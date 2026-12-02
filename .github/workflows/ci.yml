@@ -27,5 +27,13 @@ jobs:
         with:
           node-version: 22
           cache: npm
+      # Burned captions need an ffmpeg built with libass; the Ubuntu package has it.
+      - name: Install ffmpeg
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y ffmpeg
+          ffmpeg -version
       - run: npm ci
+      - run: npx playwright install --with-deps chromium
       - run: npm run check
+      - run: npm run test:e2e

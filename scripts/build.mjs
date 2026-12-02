@@ -1,5 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { build } from 'esbuild';
+import { build as buildViewer } from 'vite';
 
 const { version } = JSON.parse(readFileSync('package.json', 'utf8'));
 
@@ -25,3 +26,6 @@ await build({
   },
   logLevel: 'warning',
 });
+
+// The studio page ships beside the CLI bundle, in dist/viewer.
+await buildViewer({ configFile: 'viewer/vite.config.ts', logLevel: 'warn' });

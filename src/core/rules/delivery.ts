@@ -47,23 +47,34 @@ export function gateOptions(state: RunState, gate: Gate, options: readonly strin
 }
 
 /**
- * The answer to a request to open the final gate: go on, or a `review_missing` refusal.
+ * The answer to a request to open the final gate or end the run: go on, or a `review_missing`
+ * refusal.
  */
-export type FinalGateDecision =
-  { ok: true } | { ok: false; code: 'review_missing'; message: string };
+export type ReviewDecision = { ok: true } | { ok: false; code: 'review_missing'; message: string };
 
 /**
- * Decides whether the final gate may open. A `standard` or `full` run needs an independent
- * review first: a `reviewed` check of the run, with any verdict. A `not_run` review counts as
- * there, and then blocks delivery until the user accepts it (see `deliveryBlockers`).
+ * The steps that need an independent review on a `standard` or `full` run, with the words the
+ * refusal uses for them.
  */
-export function checkFinalGate(state: RunState): FinalGateDecision {
+const REVIEWED_STEPS = {
+  'final-gate': { before: 'the final gate', retry: 'open the final gate again' },
+  end: { before: 'the run can end', retry: 'end the run again' },
+} as const;
+
+/**
+ * Decides whether the final gate may open or the run may end. A `standard` or `full` run needs
+ * an independent review first: a `reviewed` check of the run, with any verdict. A `not_run`
+ * review counts as there, and then blocks delivery until the user accepts it (see
+ * `deliveryBlockers`). Both steps check it, so skipping the final gate cannot skip the review.
+ */
+export function checkReview(state: RunState, step: keyof typeof REVIEWED_STEPS): ReviewDecision {
   if (state.size !== 'standard' && state.size !== 'full') return { ok: true };
   if (Object.values(state.checks).some((check) => check.kind === 'reviewed')) return { ok: true };
+  const { before, retry } = REVIEWED_STEPS[step];
   return {
     ok: false,
     code: 'review_missing',
-    message: `A ${state.size} run needs an independent review before the final gate. Record it, also when the review could not run: mycs check record --asset <id> --kind reviewed --name <name> --verdict pass|fail|not_run, then open the final gate again.`,
+    message: `A ${state.size} run needs an independent review before ${before}. Record it, also when the review could not run: mycs check record --asset <id> --kind reviewed --name <name> --verdict pass|fail|not_run, then ${retry}.`,
   };
 }
 

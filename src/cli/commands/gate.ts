@@ -1,6 +1,6 @@
 import { Argument, type Command } from 'commander';
 import { resolveGate } from '../../core/actions/gate.js';
-import { checkFinalGate, gateOptions } from '../../core/rules/delivery.js';
+import { checkReview, gateOptions } from '../../core/rules/delivery.js';
 import { AUTO, type Gate, GATES, effectiveGateMode } from '../../core/rules/gates.js';
 import type { Author } from '../../core/schema/event.js';
 import { append, runContext, runState, unwrap } from '../context.js';
@@ -50,7 +50,7 @@ export function register(program: Command): void {
       const context = runContext(self);
       const state = runState(context);
       if (gate === 'final') {
-        const review = checkFinalGate(state);
+        const review = checkReview(state, 'final-gate');
         if (!review.ok) throw new Refusal(review.code, review.message);
       }
       const mode = effectiveGateMode(state, gate);

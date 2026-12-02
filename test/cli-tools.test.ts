@@ -404,11 +404,43 @@ describe('the final gate of a standard run', () => {
     });
   });
 
+  it('refuses to end the run without a review, so skipping the final gate skips no review', () => {
+    startRun('standard');
+    const source = addSource();
+
+    const refused = cli.json('end');
+    cli.ok(
+      'check',
+      'record',
+      '--asset',
+      source,
+      '--kind',
+      'reviewed',
+      '--name',
+      'reviewer',
+      '--verdict',
+      'pass',
+    );
+
+    expect(refused).toMatchObject({
+      status: 3,
+      json: {
+        refused: true,
+        code: 'review_missing',
+        message: expect.stringContaining(
+          'needs an independent review before the run can end. Record it, also when the review could not run: mycs check record --asset <id> --kind reviewed',
+        ),
+      },
+    });
+    expect(cli.ok('end')).toMatchObject({ type: 'run.end' });
+  });
+
   it('needs no review on a quick run', () => {
     startRun('quick');
 
     expect(cli.ok('gate', 'open', 'final', '--title', 'Ship it?')).toMatchObject({
       type: 'gate.open',
     });
+    expect(cli.ok('end')).toMatchObject({ type: 'run.end' });
   });
 });

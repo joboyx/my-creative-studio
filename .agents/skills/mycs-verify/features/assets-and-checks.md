@@ -8,7 +8,7 @@ The agent brings a source file into the project with its rights, records checks 
 - `asset-status` picks or rejects an asset of the run; `--slot` refuses (exit 1) an asset that is not a take of that slot.
 - `check-record` records a `measured`, `looked`, `reviewed` or `human` check on an asset; an unknown asset is exit 1.
 - `version-add` records the next version of a deliverable (numbered over the whole project) and copies the asset to `renders/<deliverable>/v<N>.<ext>`.
-- `review-missing` refuses `gate open final` on a `standard` or `full` run with no `reviewed` check (exit 3); a `not_run` review lets the gate open and shows as a delivery blocker.
+- `review-missing` refuses `gate open final` and `end` on a `standard` or `full` run with no `reviewed` check (exit 3), so skipping the final gate cannot skip the review; a `not_run` review lets the gate open and shows as a delivery blocker.
 
 ## How to get to it (user POV)
 
@@ -26,7 +26,7 @@ Preconditions:
 - A small test file made with ffmpeg's `lavfi` sources, never downloaded or private media: `ffmpeg -v error -f lavfi -i testsrc2=duration=2:size=320x240:rate=25 -f lavfi -i sine=duration=2 -shortest <project>/sources/test.mp4`.
 
 - **Add.** Run `asset add sources/test.mp4 --licence public-domain --source "test"`. Stdout `{"asset_id":"as_…","path":"assets/source/as_….mp4","type":"video","cost_usd":0,"parents":[],"checks":[]}`; `cmp` of the source and the copy is equal; the record in `.my-creative-studio/assets.jsonl` has the `sha256:` hash and `"rights":{"source":"test","licence":"public-domain",…}`.
-- **Review missing.** Run `gate open final --title Ship?`. Exit 3, `{"refused":true,"code":"review_missing","message":"… mycs check record --asset <id> --kind reviewed …"}`.
+- **Review missing.** Run `gate open final --title Ship?`. Exit 3, `{"refused":true,"code":"review_missing","message":"… mycs check record --asset <id> --kind reviewed …"}`. Run `end`: exit 3, same code, message `… before the run can end …`.
 - **Review not run.** Run `check record --asset <asset_id> --kind reviewed --name reviewer --verdict not_run`. Stdout has `"type":"check","verdict":"not_run"`. Run `gate open final --title Ship?` again: exit 0, `"waiting":true`.
 - **Blocker.** Run `status`. It shows `Delivery blocked by: reviewer (not_run)`; `status --json` has it under `delivery_blockers`.
 - **Pick.** Run `asset status <asset_id> pick`. Stdout has `"status":"picked"`.
@@ -37,4 +37,4 @@ Preconditions:
 
 - `check record` needs `--asset`: record a run-wide review on the asset the reviewer judged (the cut or the source).
 - `version add` numbers over the whole project, not per run: `renders/<deliverable>/` is shared by every run.
-- A quick run needs no review before the final gate.
+- A quick run needs no review before the final gate or the end.

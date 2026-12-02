@@ -679,6 +679,51 @@ describe('the final gate of a standard run', () => {
     expect(readEvents(project).at(-1)).toMatchObject({ type: 'asset.status' });
   });
 
+  it('treats a picked asset with no slot as shipping: its checks block and its review counts', () => {
+    startRun('standard');
+    const picked = addSource();
+    cli.ok('asset', 'status', picked, 'pick');
+    cli.ok(
+      'check',
+      'record',
+      '--asset',
+      picked,
+      '--kind',
+      'measured',
+      '--name',
+      'loudness',
+      '--verdict',
+      'fail',
+    );
+
+    const noReview = cli.json('end');
+    cli.ok(
+      'check',
+      'record',
+      '--asset',
+      picked,
+      '--kind',
+      'reviewed',
+      '--name',
+      'reviewer',
+      '--verdict',
+      'pass',
+    );
+    const blocked = cli.json('end');
+
+    expect(noReview).toMatchObject({
+      status: 3,
+      json: {
+        code: 'review_missing',
+        message: expect.stringContaining(`mycs check record --asset ${picked} --kind reviewed`),
+      },
+    });
+    expect(blocked).toMatchObject({
+      status: 3,
+      json: { code: 'delivery_blocked', message: expect.stringContaining('loudness ck_') },
+    });
+  });
+
   it('needs no review on a quick run', () => {
     startRun('quick');
 

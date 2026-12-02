@@ -39,13 +39,15 @@ export function deliveryBlockers(state: RunState): CheckResult[] {
 
 /**
  * The checks of the run that still count: those on the run as a whole (no asset), and those on
- * an asset that can ship and is not rejected: a take of a slot (`asset.add --slot`) or a version
- * of a deliverable (`version.add`). A check on any other asset (a source, a probe report, a
- * transcript) is information only: it shows in the status, but neither blocks delivery nor
+ * an asset that can ship and is not rejected: a picked asset (with or without a slot), a take of
+ * a slot (`asset.add --slot`) or a version of a deliverable (`version.add`). A check on any other
+ * asset (a source, a probe report, a transcript that is not picked) is information only: it
+ * shows in the status, but neither blocks delivery nor
  * counts as the review. A rejected asset is not delivered, so its checks do not count either.
  */
 export function liveChecks(state: RunState): CheckResult[] {
   const shipping = new Set([
+    ...state.picked,
     ...Object.values(state.slots).flat(),
     ...Object.values(state.versions)
       .flat()
@@ -112,8 +114,8 @@ const REVIEWED_STEPS = {
 
 /**
  * Decides whether the final gate may open or the run may end. A `standard` or `full` run needs
- * an independent review first: a `reviewed` check of the run, with any verdict, on a take or a
- * version that is not rejected, or on no asset (see `liveChecks`). A `not_run` review counts as
+ * an independent review first: a `reviewed` check of the run, with any verdict, on a picked
+ * asset, a take or a version that is not rejected, or on no asset (see `liveChecks`). A `not_run` review counts as
  * there, and then blocks delivery until the user accepts it (see `deliveryBlockers`). Both steps
  * check it, so skipping the final gate cannot skip the review.
  */
@@ -131,7 +133,7 @@ export function checkReview(state: RunState, step: keyof typeof REVIEWED_STEPS):
   return {
     ok: false,
     code: 'review_missing',
-    message: `A ${state.size} run needs an independent review before ${before}. Record it, also when the review could not run: mycs check record --asset ${asset} --kind reviewed --name reviewer --verdict pass|fail|not_run${picked}, on the take or version that ships (a review of a source does not count), then ${retry}.`,
+    message: `A ${state.size} run needs an independent review before ${before}. Record it, also when the review could not run: mycs check record --asset ${asset} --kind reviewed --name reviewer --verdict pass|fail|not_run${picked}, on the picked asset, take or version that ships (a review of a source that is not picked does not count), then ${retry}.`,
   };
 }
 
@@ -152,7 +154,7 @@ export function checkDelivery(state: RunState): DeliveryDecision {
   const sentences = [
     `Checks block delivery, so the run cannot end: ${names}.`,
     `To unblock: fix what a check found, run it again and record the new result under its id: ${blockers.map(recheckCommand).join('; ')}.`,
-    'Checks on a rejected asset do not block (mycs asset status <asset_id> reject); only checks on a take (--slot), a version or the run do.',
+    'Checks on a rejected asset do not block (mycs asset status <asset_id> reject); only checks on a picked asset, a take (--slot), a version or the run do.',
   ];
   if (blockers.some((check) => check.verdict === 'not_run')) {
     const askFirst =

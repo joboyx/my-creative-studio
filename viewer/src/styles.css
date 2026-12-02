@@ -867,7 +867,7 @@
   .board {
     display: grid;
     grid-auto-flow: column;
-    grid-auto-columns: minmax(150px, 190px);
+    grid-auto-columns: minmax(130px, 150px);
     gap: 14px;
     padding: 12px 16px 16px;
     overflow-x: auto;

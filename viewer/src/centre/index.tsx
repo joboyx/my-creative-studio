@@ -1,4 +1,4 @@
-import { type Stage, checkDelivery } from '../../../src/core/pure.js';
+import { type Stage, deliveryBlockers } from '../../../src/core/pure.js';
 import {
   STAGES,
   type StageMark,
@@ -85,11 +85,11 @@ function InlineGate({ props, mark }: { props: CentreProps; mark: StageMark }) {
 
 function DeliveryTable({ props }: { props: CentreProps }) {
   const rows = deliveryRows(props.state);
-  const decision = checkDelivery(props.state);
+  const blockers = deliveryBlockers(props.state);
   return (
     <section className="block" data-testid="delivery">
       <div className="bh">
-        Delivery <span>{decision.ok ? 'nothing blocks delivery' : 'blocked'}</span>
+        Delivery <span>{blockers.length === 0 ? 'nothing blocks delivery' : 'blocked'}</span>
       </div>
       {rows.length === 0 ? (
         <p className="meta pad">No deliverable has a version yet.</p>
@@ -123,7 +123,14 @@ function DeliveryTable({ props }: { props: CentreProps }) {
           </tbody>
         </table>
       )}
-      {!decision.ok && <p className="meta pad">{decision.message}</p>}
+      {blockers.length > 0 && (
+        <p className="meta pad" data-testid="blockers">
+          Blocks delivery:{' '}
+          {blockers.map((check) => `${check.name} (${check.verdict.replace('_', ' ')})`).join(', ')}
+          . A failed check needs a fix and a new run; a check that did not run can be accepted at
+          the final gate.
+        </p>
+      )}
     </section>
   );
 }

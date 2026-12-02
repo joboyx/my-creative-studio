@@ -121,7 +121,7 @@ mycs run frames.contact --source <clip_id> --count 3
 ```
 
 - Leave out `--crop-x` when the row has no `crop_x` (the crop is then centred).
-- `video.cut` records the checks `duration`, `size`, `black_frames` and `audio`. Save its `asset_id` (`<clip_id>`).
+- `video.cut` records the checks `duration`, `size`, `black_frames`, `no_bars` and `audio`. Save its `asset_id` (`<clip_id>`). It crops inside any black bands of the source (a letterboxed or windowboxed video), so the clip has none; `no_bars` fails only when a band is left.
 - Open the contact sheet. Is the speaker's face inside the frame, and is nothing important cut off at the sides? Record what you saw:
 
 ```sh
@@ -144,7 +144,7 @@ mycs wait
 - Run `captions.burn` only when all 4 checks of `captions.make` pass (see the `min_on_screen` bullet below).
 - `<plan_id>` is the `asset_id` of `captions.make`; `<version_id>` is the `asset_id` of `captions.burn`, which also prints `"version":{"deliverable","version","path"}`: the file is `renders/<row id>/v<N>.mp4`.
 - On the contact sheet: the caption lines are readable, inside the frame, and do not cover the face.
-- `captions.make` already shows a failed `min_on_screen` (a caption line under 0.8 s); `captions.burn` would record it on the version, where it blocks delivery. Its evidence names the shortest line and its time (`mycs status`, or the `check` line). `captions.make` already joins a short line inside the clip to the line before it (as a second row) and keeps lines on screen through pauses, so a failure means the first line is too short: the cut starts mid-sentence. Move `in_s` to a sentence bound (see Craft), then cut again, reject the old take (`mycs asset status <clip_id> reject`), and make the plan again from the new clip.
+- `captions.make` already shows a failed `min_on_screen` (a caption line under 0.8 s); `captions.burn` would record it on the version, where it blocks delivery. Its evidence names the shortest line and its time (`mycs status`, or the `check` line). `captions.make` already fixes a short line inside the clip: it joins the caption before it, else the one after it (as one or two rows), else words move between the two captions so both show 0.8 s; and a line stays on screen into the silence after it. So a failure means a line at the clip start or end has no room: the cut starts or ends mid-sentence, or too close to the words. Move `in_s` or `out_s` (the one the evidence time points at) to a sentence bound (see Craft), then cut again, reject the old take (`mycs asset status <clip_id> reject`), and make the plan again from the new clip.
 
 ### 4. The other clips (W3 and W4)
 
@@ -221,5 +221,5 @@ The transcript has segments with word times: `segments[{start, end, text, words[
 
 ### Crop
 
-- The clip is the largest 9:16 window of the source, centred at `crop_x`. For a speaker left of centre, `crop_x` is about the x of the face divided by the frame width (for example 0.35).
+- The clip is the largest 9:16 window of the source's picture (inside any black bands), centred at `crop_x`. For a speaker left of centre, `crop_x` is about the x of the face divided by the frame width (for example 0.35).
 - A wide shot with two speakers or slides does not fit in 9:16. Tell the user, and propose to drop the moment or to centre on the one who speaks.

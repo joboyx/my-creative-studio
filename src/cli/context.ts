@@ -1,7 +1,9 @@
-import { resolve } from 'node:path';
+import { existsSync } from 'node:fs';
+import { join, resolve } from 'node:path';
 import type { Command } from 'commander';
 import { startHooks } from '../core/hooks/index.js';
 import { type EventInputOf, appendEvent, readEvents } from '../core/log.js';
+import { STUDIO_DIR } from '../core/project-folder.js';
 import { fold } from '../core/projection.js';
 import type { RunState } from '../core/run-state.js';
 import type { EventOf, EventType, StudioEvent } from '../core/schema/event.js';
@@ -61,11 +63,28 @@ export function projectDirOf(command: Command): string {
 }
 
 /**
- * Resolves the project folder and the studio home, and loads the settings. Each settings
- * warning (a home-only key in a project file) goes to stderr as one JSON line.
+ * Returns the absolute project folder of `--project` (or the current folder), and fails with a
+ * hint when it is not a studio project (no `.my-creative-studio/` folder): a typo in the path
+ * must not start a new log somewhere else.
+ */
+export function existingProjectDir(command: Command): string {
+  const projectDir = projectDirOf(command);
+  if (!existsSync(join(projectDir, STUDIO_DIR))) {
+    throw new CliError(
+      `${projectDir} is not a studio project (no ${STUDIO_DIR} folder)`,
+      `run mycs init ${projectDir} first`,
+    );
+  }
+  return projectDir;
+}
+
+/**
+ * Resolves the project folder (it must be a studio project) and the studio home, and loads the
+ * settings. Each settings warning (a home-only key in a project file) goes to stderr as one
+ * JSON line.
  */
 export function projectContext(command: Command): ProjectContext {
-  const projectDir = projectDirOf(command);
+  const projectDir = existingProjectDir(command);
   const home = studioHome();
   const { settings, warnings } = loadSettings({ projectDir, home });
   for (const warning of warnings) printJsonError({ warning: warning.message, file: warning.file });

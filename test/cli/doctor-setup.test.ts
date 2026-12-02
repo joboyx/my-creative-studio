@@ -47,6 +47,10 @@ describe('mycs doctor', () => {
     const lines = result.stdout.split('\n');
     const ffmpeg = lines.findIndex((line) => line.startsWith('✗ ffmpeg: not found on PATH'));
     expect(lines[ffmpeg + 1]).toBe('    fix: winget install --id Gyan.FFmpeg -e');
+    expect(JSON.parse(result.stderr)).toEqual({
+      error: 'missing: ffmpeg, ffprobe',
+      hint: 'run mycs setup for install commands',
+    });
   });
 
   it('exits 0 on a ready Mac and prints the checks as JSON', async () => {
@@ -95,9 +99,37 @@ describe('mycs setup', () => {
       spend_caps: {},
       hooks: {},
     });
-    expect(fileURLToPath(loaded.settings.$schema ?? '')).toBe(
-      join(repoRoot, 'schemas', 'settings.schema.json'),
+    expect(loaded.settings.$schema).toBe('./settings.schema.json');
+    expect(readFileSync(join(home, 'settings.schema.json'), 'utf8')).toBe(
+      readFileSync(join(repoRoot, 'schemas', 'settings.schema.json'), 'utf8'),
     );
+  });
+
+  it('refreshes the schema copy in the studio home on each run', async () => {
+    const home = tempDir();
+    const { setup } = machine(READY_MAC, home);
+    await runCommand(setup, ['setup', '--yes']);
+    writeFileSync(join(home, 'settings.schema.json'), '{}');
+
+    await runCommand(setup, ['setup', '--yes']);
+
+    expect(readFileSync(join(home, 'settings.schema.json'), 'utf8')).toBe(
+      readFileSync(join(repoRoot, 'schemas', 'settings.schema.json'), 'utf8'),
+    );
+  });
+
+  it('writes the settings with --json only when --yes is given', async () => {
+    const home = tempDir();
+    const { setup } = machine(READY_MAC, home);
+    const file = join(home, 'settings.json');
+
+    const dry = await runCommand(setup, ['setup', '--json']);
+    expect(JSON.parse(dry.stdout)).toMatchObject({ settings_path: file, written: false });
+    expect(existsSync(file)).toBe(false);
+
+    const wet = await runCommand(setup, ['setup', '--json', '--yes']);
+    expect(JSON.parse(wet.stdout)).toMatchObject({ settings_path: file, written: true });
+    expect(existsSync(file)).toBe(true);
   });
 
   it('leaves an existing settings file as it is', async () => {

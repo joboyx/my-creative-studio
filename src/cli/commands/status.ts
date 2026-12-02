@@ -2,7 +2,8 @@ import type { Command } from 'commander';
 import { readEvents } from '../../core/log.js';
 import { fold } from '../../core/projection.js';
 import { statusLines, summarize } from '../../core/status-summary.js';
-import { projectDirOf, selectRun } from '../context.js';
+import { existingProjectDir, selectRun } from '../context.js';
+import { printJson } from '../output.js';
 
 /**
  * The options of `mycs status`.
@@ -25,11 +26,11 @@ export function registerStatus(program: Command): void {
     .description('Show what is waiting, the spend and what stops the run')
     .option('--json', 'print the summary as JSON for agents and scripts')
     .action((options: StatusOptions, command: Command) => {
-      const events = readEvents(projectDirOf(command));
+      const events = readEvents(existingProjectDir(command));
       const runId = selectRun(command, events);
       const summary = summarize(runId === undefined ? fold([]) : fold(events, runId));
       if (options.json) {
-        process.stdout.write(`${JSON.stringify(summary, null, 2)}\n`);
+        printJson(summary);
       } else if (summary.run === null) {
         process.stdout.write('No run yet: start one with mycs run start\n');
       } else {

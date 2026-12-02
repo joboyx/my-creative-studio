@@ -11,7 +11,7 @@ import {
 import { ev, unknownEv } from './builders.js';
 
 // Small id pools, so generated events often hit the same gate, call, asset, check or note.
-const gate = fc.constantFrom('brief', 'storyboard', 'pilot-take');
+const gate = fc.constantFrom('brief', 'concept-and-budget', 'storyboard', 'pilot-take');
 const call = fc.constantFrom('c1', 'c2', 'c3');
 const asset = fc.constantFrom('as_a', 'as_b', 'as_c');
 const usd = fc.integer({ min: 0, max: 10_000 }).map((cents) => cents / 100);
@@ -33,6 +33,7 @@ const anyEvent: fc.Arbitrary<() => StudioEvent> = fc.oneof(
     .constantFrom('run.pause', 'run.resume', 'run.stop', 'run.end')
     .map((type) => () => ev(type, {})),
   fc.string().map((target) => () => ev('share.push', { target })),
+  usd.map((value) => () => ev('budget.set', { usd: value }, { by: 'user' })),
   fc
     .record({ gate, title: fc.string(), options: fc.array(fc.string(), { maxLength: 3 }) })
     .map((data) => () => ev('gate.open', data)),
@@ -100,6 +101,26 @@ const anyEvent: fc.Arbitrary<() => StudioEvent> = fc.oneof(
 const eventLog = fc
   .array(anyEvent, { maxLength: 40 })
   .map((makers) => makers.map((make, index) => parseEventLine(JSON.stringify(make()), index + 1)));
+
+describe('fold speed', () => {
+  it('folds 50k events in under 1 s', () => {
+    const events: StudioEvent[] = [];
+    for (let i = 0; i < 50_000; i += 1) {
+      events.push(
+        i % 2 === 0
+          ? ev('say', { text: `line ${i}` })
+          : ev('spend.reserve', { call: `c${i}`, provider: 'example', usd: 0.01 }),
+      );
+    }
+
+    const started = performance.now();
+    const state = fold(events);
+    const elapsed = performance.now() - started;
+
+    expect(state.feed).toHaveLength(50_000);
+    expect(elapsed).toBeLessThan(1000);
+  });
+});
 
 describe('projection properties', () => {
   it('fold equals applying the events one at a time, and stateAt(all) equals fold', () => {

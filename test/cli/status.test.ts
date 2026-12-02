@@ -1,6 +1,12 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import { registerStatus } from '../../src/cli/commands/status.js';
-import { type EventInput, type KnownEvent, appendEvent } from '../../src/core/index.js';
+import { join } from 'node:path';
+import {
+  type EventInput,
+  type KnownEvent,
+  appendEvent,
+  initProject,
+} from '../../src/core/index.js';
 import { approvedRun, sampleRun, tempProject } from '../core/builders.js';
 import { runCommand } from './harness.js';
 
@@ -60,12 +66,17 @@ describe('mycs status', () => {
 
   it('says there is no run yet in a project with no log', async () => {
     const dir = project();
+    initProject(dir);
 
     const json = await runCommand(registerStatus, ['status', '--json', '--project', dir]);
     const text = await runCommand(registerStatus, ['status', '--project', dir]);
 
-    expect(json).toEqual({ stdout: '{\n  "run": null\n}\n', exitCode: 0 });
-    expect(text).toEqual({ stdout: 'No run yet: start one with mycs run start\n', exitCode: 0 });
+    expect(json).toEqual({ stdout: '{"run":null}\n', stderr: '', exitCode: 0 });
+    expect(text).toEqual({
+      stdout: 'No run yet: start one with mycs run start\n',
+      stderr: '',
+      exitCode: 0,
+    });
   });
 
   it('fails on a --run id that is not in the log', async () => {
@@ -77,6 +88,17 @@ describe('mycs status', () => {
       name: 'CliError',
       message: expect.stringContaining('no run "r9"'),
       hint: expect.stringContaining('r1'),
+    });
+  });
+
+  it('fails on a project folder that does not exist', async () => {
+    const missing = join(project(), 'no-such-project');
+
+    const result = runCommand(registerStatus, ['status', '--project', missing]);
+
+    await expect(result).rejects.toMatchObject({
+      name: 'CliError',
+      hint: `run mycs init ${missing} first`,
     });
   });
 

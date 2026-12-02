@@ -108,6 +108,18 @@ export type CheckKind = z.infer<typeof checkKind>;
  */
 export type CheckVerdict = z.infer<typeof checkVerdict>;
 
+/*
+ * A gate name in an event. It stays an open string, not the enum of today's gates, for forward
+ * compatibility: a newer writer can add a gate within format v1 and an older reader keeps the
+ * event. The CLI and the settings accept only the known gates (`GATES` in the rules).
+ */
+const gateName = z
+  .string()
+  .min(1)
+  .describe(
+    'A gate name. Today: brief, concept-and-budget, storyboard, pilot-take, version, final. An open string, so a newer version can add gates within format v1.',
+  );
+
 const fraction = z.number().min(0).max(1);
 const usd = z.number().nonnegative();
 
@@ -127,22 +139,24 @@ export const eventData = {
   'run.resume': z.object({}),
   'run.stop': z.object({ reason: z.string().optional() }),
   'run.end': z.object({}),
+  // A new budget for the run: a user decision, for example to unblock an over-budget refusal.
+  'budget.set': z.object({ usd }),
   warn: z.object({ source: z.string(), message: z.string() }),
   'gate.open': z.object({
-    gate: z.string().min(1),
+    gate: gateName,
     title: z.string(),
     detail: z.string().optional(),
     asset: assetId.optional(),
     options: z.array(z.string()),
   }),
   'gate.resolve': z.object({
-    gate: z.string().min(1),
+    gate: gateName,
     answer: z.string(),
     note: z.string().optional(),
   }),
   // One gate's mode, or a preset over all gates; never both in one event.
   'gates.set': z.union([
-    z.object({ gate: z.string().min(1), mode: gateMode }).strict(),
+    z.object({ gate: gateName, mode: gateMode }).strict(),
     z.object({ preset: gatePreset }).strict(),
   ]),
   'doc.put': z.object({

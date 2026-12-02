@@ -3,7 +3,7 @@ import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { build } from 'esbuild';
-import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { appendEvent, initProject, onEventAppended, readEvents } from '../../src/core/index.js';
 import { matchHooks, startHooks } from '../../src/core/hooks/index.js';
 import type { Settings } from '../../src/core/settings/index.js';
@@ -125,17 +125,24 @@ describe('matchHooks', () => {
 });
 
 describe('onEventAppended', () => {
-  it('keeps the event when a listener throws', () => {
+  it('keeps the event when a listener throws, and turns the error into a warning', () => {
     const dir = project();
+    // The warning is expected; the spy keeps it out of the test output.
+    const warn = vi.spyOn(process, 'emitWarning').mockImplementation(() => {});
     cleanups.push(
       onEventAppended(() => {
         throw new Error('listener broke');
       }),
+      () => warn.mockRestore(),
     );
 
     const event = appendEvent(dir, { run: 'r1', by: 'agent', type: 'say', data: { text: 'Hi' } });
 
     expect(readEvents(dir)).toEqual([event]);
+    expect(warn).toHaveBeenCalledWith(
+      expect.objectContaining({ message: 'listener broke' }),
+      'EventListenerError',
+    );
   });
 });
 
@@ -156,6 +163,8 @@ describe('startHooks', () => {
 
     const seen = JSON.parse(readFileSync(out, 'utf8'));
     expect(JSON.parse(seen.stdin)).toEqual(event);
+    // One line with its newline, so line-based tools (read, jq -c) take it as it is.
+    expect(seen.stdin.endsWith('}\n')).toBe(true);
     // The project folder is never the cwd: cmd.exe would find a command planted in it first.
     expect(seen).toMatchObject({ cwd: home, projectDir: dir, eventType: 'gate.open' });
   });

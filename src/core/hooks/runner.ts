@@ -43,7 +43,7 @@ const STDERR_LIMIT = 200;
 
 /**
  * Runs the hook job in `jobFile` and deletes the file. The command runs through the platform
- * shell, gets the event JSON on stdin, and has `MYCS_PROJECT_DIR` and `MYCS_EVENT_TYPE` set. It
+ * shell, gets the event as one JSON line (ending with a newline) on stdin, and has `MYCS_PROJECT_DIR` and `MYCS_EVENT_TYPE` set. It
  * runs in the studio home folder, never in the project folder: on Windows cmd.exe looks for a
  * command in the current folder before PATH, so a project made by someone else could plant one. A non-zero exit, a timeout or a start failure appends one `warn` event
  * (`by: studio`, `source: hook:<event type>`) to the project's log. Resolves when the command and
@@ -89,7 +89,8 @@ function runCommand(job: HookJob): Promise<string | undefined> {
     });
     // A command that does not read its stdin closes the pipe; that is its choice, not a failure.
     child.stdin.on('error', () => {});
-    child.stdin.end(JSON.stringify(job.event));
+    // One JSON line with its newline, so line-based tools (read, jq) take it as it is.
+    child.stdin.end(`${JSON.stringify(job.event)}\n`);
     const timer = setTimeout(() => {
       timedOut = true;
       killTree(child);

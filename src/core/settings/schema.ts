@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { GATES } from '../rules/gates.js';
 import { EVENT_TYPES, gateMode, gatePreset } from '../schema/event.js';
 
 /**
@@ -28,7 +29,8 @@ export const settingsSchema = z.strictObject({
   gates: z
     .strictObject({
       preset: gatePreset.optional(),
-      overrides: z.record(z.string().min(1), gateMode).optional(),
+      // Only the known gates: a typo in a gate name is an error, not a setting that never applies.
+      overrides: z.partialRecord(z.enum(GATES), gateMode).optional(),
     })
     .optional(),
   budget_usd: usd.optional(),

@@ -1,5 +1,6 @@
 import { Command } from 'commander';
 import { HOOK_MODE, runHookJob } from '../core/hooks/index.js';
+import { register as registerBudget } from './commands/budget.js';
 import { register as registerControl } from './commands/control.js';
 import { registerDoctor } from './commands/doctor.js';
 import { registerSetup } from './commands/setup.js';
@@ -34,8 +35,10 @@ if (mode === HOOK_MODE && jobFile !== undefined) {
     new Command('mycs')
       .description(
         'my-creative-studio: run a creative job the way a studio runs one, from brief to delivery.\n' +
-          'Commands that write print one JSON object on stdout. Exit codes: 0 done, 1 error ' +
-          '({"error","hint"} on stderr), 3 refused by a studio rule ({"refused":true,"code","message"}).',
+          'Output: a command that writes, and every --json read (status, doctor, setup), prints ' +
+          'one JSON line on stdout. Exit codes: 0 done; 1 error, with {"error","hint"} on stderr ' +
+          '(doctor and setup also exit 1 when a required tool is missing); 3 refused by a studio ' +
+          'rule, with {"refused":true,"code","message"} on stdout.',
       )
       .version(__MYCS_VERSION__),
   )
@@ -56,6 +59,7 @@ if (mode === HOOK_MODE && jobFile !== undefined) {
   registerGate(program);
   registerWait(program);
   registerSpend(program);
+  registerBudget(program);
   registerStatus(program);
   registerDoctor(program);
   registerSetup(program);

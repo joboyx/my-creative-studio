@@ -200,26 +200,26 @@ describe('studioHome', () => {
     const home = studioHome({
       platform: 'linux',
       env: { MY_CREATIVE_STUDIO_HOME: '/srv/studio-home' },
-      homedir: '/home/ana',
+      homedir: '/home/example',
     });
 
     expect(home).toBe('/srv/studio-home');
   });
 
   it.each(['linux', 'darwin'] as const)('uses ~/.config/my-creative-studio on %s', (platform) => {
-    expect(studioHome({ platform, env: {}, homedir: '/home/ana' })).toBe(
-      '/home/ana/.config/my-creative-studio',
+    expect(studioHome({ platform, env: {}, homedir: '/home/example' })).toBe(
+      '/home/example/.config/my-creative-studio',
     );
   });
 
   it('uses %APPDATA%\\my-creative-studio on Windows', () => {
     const home = studioHome({
       platform: 'win32',
-      env: { APPDATA: 'C:\\Users\\ana\\AppData\\Roaming' },
-      homedir: 'C:\\Users\\ana',
+      env: { APPDATA: 'C:\\Users\\example\\AppData\\Roaming' },
+      homedir: 'C:\\Users\\example',
     });
 
-    expect(home).toBe('C:\\Users\\ana\\AppData\\Roaming\\my-creative-studio');
+    expect(home).toBe('C:\\Users\\example\\AppData\\Roaming\\my-creative-studio');
   });
 });
 

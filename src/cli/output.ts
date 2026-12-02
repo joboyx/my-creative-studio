@@ -156,7 +156,10 @@ export function reportError(error: unknown, program: Command, args: readonly str
   if (error instanceof RunFormatError) {
     printJsonError({
       error: error.message,
-      hint: 'check the values against the command help (mycs <command> --help)',
+      hint:
+        error.line !== undefined && error.file !== undefined
+          ? `fix or remove line ${error.line} of ${error.file}`
+          : 'check the values against the command help (mycs <command> --help)',
     });
     return 1;
   }

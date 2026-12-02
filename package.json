@@ -3,7 +3,7 @@
   "version": "0.0.0",
   "description": "Agent skill and CLI that run a creative job the way a studio runs one.",
   "private": true,
-  "license": "MIT",
+  "license": "AGPL-3.0-only",
   "type": "module",
   "engines": {
     "node": ">=22.12"

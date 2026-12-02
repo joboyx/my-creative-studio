@@ -33,4 +33,4 @@ A command that writes, and every `--json` read, prints one JSON line on stdout. 
 
 - This repo will be public. Do not put private names, hosts, paths or client material in code, tests, fixtures or commits. Use made-up examples.
 - Commit scopes and branch names use the area (`core`, `cli`, `repo`), never a task or ticket id, because the repo will be public. `npm run history` checks it (part of `npm run check` and CI).
-- Do not copy code from AGPL-licensed projects. Write features from behaviour specs.
+- The repo is AGPL-3.0-only. Code may be adapted from OpenMontage (also AGPL-3.0); an adapted file starts with a comment that names the OpenMontage source path and says it was modified. Do not copy code under a licence that is not compatible with AGPL-3.0.

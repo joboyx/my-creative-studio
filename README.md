@@ -40,4 +40,4 @@ When the user names a budget for the run, relay it: `mycs run start --title "Lau
 
 ## License
 
-MIT
+Copyright (c) 2026 Joboy Jordan. Licensed under the GNU Affero General Public License v3.0 (AGPL-3.0-only); see `LICENSE`. Parts are adapted from [OpenMontage](https://github.com/calesthio/OpenMontage) (AGPL-3.0); each adapted file names its source at the top.

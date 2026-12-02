@@ -27,5 +27,13 @@ jobs:
         with:
           node-version: 22
           cache: npm
+      # The clip tools run ffmpeg and ffprobe; captions are drawn as images, so no libass is needed.
+      - name: Install ffmpeg
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y ffmpeg
+          ffmpeg -version
       - run: npm ci
+      - run: npx playwright install --with-deps chromium
       - run: npm run check
+      - run: npm run test:e2e

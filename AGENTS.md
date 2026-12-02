@@ -6,17 +6,23 @@ This repo is the my-creative-studio agent skill and its Node CLI (`my-creative-s
 
 - `src/cli/`: the CLI (commander): `main.ts` registers the commands; one module per command in `src/cli/commands/` (each exports a `register…(program)` function); `context.ts` owns the global `--project` and `--run` options and resolves the project, settings, run and hooks (a command never declares its own); `output.ts` holds the JSON output and exit-code contract.
 - `src/core/`: the run format and its rules, with no CLI code: zod schemas (`schema/`), the event log and its lock, the projection of events into a run state, the gate, spend, stop and delivery rules (`rules/`), settings, hooks and the doctor checks.
-- `src/server/`: the studio page server (added by later work).
-- `viewer/`: the studio page front end (added later).
+- `src/server/`: the studio page server (Hono): the page API, the event stream and the media files (added by later work).
+- `src/tools/`: the local tools that `mycs run <tool>` starts, such as ffmpeg cuts and captions (added by later work).
+- `viewer/`: the studio page front end (React, Vite, Tailwind, shadcn/ui, TanStack Router). `npm run build` writes it to `dist/viewer/`. It imports core code only through `src/core/pure.ts`.
+- `data/`: static data files that the tools and workflows read. `fonts/` holds the OFL caption fonts (source in its README); more is added by later work.
+- `python/`: Python helpers that the tools start, such as speech-to-text (added by later work).
+- `workflows/`: workflow definitions: the steps, gates and page layout of a creative job (added by later work).
+- `e2e/`: Playwright tests of the studio page, at a phone and a desktop size (`npm run test:e2e`; added by later work).
 - `schemas/`: JSON Schema files generated from the zod schemas. Do not edit them by hand.
 - `bin/`: launchers (`mycs`, `my-creative-studio`, and `.cmd` versions for Windows). They check for Node 22.12 or later and run `dist/mycs.mjs`.
-- `dist/`: build output, one bundled file. Not committed.
+- `dist/`: build output: the CLI bundle `mycs.mjs` and the studio page in `viewer/`. Not committed.
 
 ## Commands
 
 - `npm run check`: the full gate (commit history rules, typecheck, lint, format check, build, tests). Run it before you push.
 - `npm test`: the tests. They build the bundle first and run it as a user would.
-- `npm run build`: bundles the CLI to `dist/mycs.mjs`.
+- `npm run build`: bundles the CLI to `dist/mycs.mjs` and builds the studio page to `dist/viewer/`.
+- `npm run test:e2e`: the Playwright page tests (not part of `npm run check` yet; CI runs them). Run `npx playwright install chromium` once first.
 - `npm run schemas`: writes `schemas/` from the zod schemas. Run it after any zod schema change.
 
 ## Definition of done

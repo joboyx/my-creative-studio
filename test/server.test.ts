@@ -264,6 +264,7 @@ describe('mycs serve', () => {
     expect(result.status).toBe(200);
     expect(result.body).toContain('<div id="root">');
     expect(result.headers['content-security-policy']).toContain("script-src 'self'");
+    expect(result.headers['content-security-policy']).toContain("frame-ancestors 'self'");
   });
 });
 
@@ -439,8 +440,10 @@ describe('html block frame', () => {
 
     expect(result.status).toBe(200);
     expect(result.headers['content-type']).toContain('text/html');
+    // The sandbox directive keeps the block HTML in an opaque origin even outside the page iframe.
     expect(result.headers['content-security-policy']).toBe(
-      "default-src 'none'; script-src 'unsafe-inline' https://cdn.jsdelivr.net https://unpkg.com " +
+      "sandbox allow-scripts; frame-ancestors 'self'; " +
+        "default-src 'none'; script-src 'unsafe-inline' https://cdn.jsdelivr.net https://unpkg.com " +
         "https://cdnjs.cloudflare.com; style-src 'unsafe-inline' https:; img-src 'self' data: " +
         "blob: https:; media-src 'self' blob:; font-src https: data:",
     );

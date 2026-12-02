@@ -17,18 +17,24 @@ import type { LogLine, LogTail } from './tail.js';
 /**
  * The Content-Security-Policy of every response: the page loads only its own scripts, styles,
  * fonts and media, and talks only to this server. Inline styles are allowed for the style
- * attributes React and the UI kit set; frames come only from this server (`/frame/...`).
+ * attributes React and the UI kit set; frames come only from this server (`/frame/...`). No other
+ * site may frame the page, so a gate button cannot be clicked through a disguised frame.
  */
 export const CSP =
   "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; " +
-  "img-src 'self' data: blob:; media-src 'self' blob:; frame-src 'self'; connect-src 'self'";
+  "img-src 'self' data: blob:; media-src 'self' blob:; frame-src 'self'; connect-src 'self'; " +
+  "frame-ancestors 'self'";
 
 /**
  * The Content-Security-Policy of an html block frame (`/frame/:run/:block`): inline scripts and
  * scripts from the common public CDNs run, images, fonts and styles load, and no request can
- * send data out (no connect-src, no form-action).
+ * send data out (no connect-src, no form-action). The `sandbox` directive gives the frame an opaque
+ * origin on every load, also when it is opened in its own tab, so its requests never pass the
+ * same-origin guard; only the studio page may frame it.
  */
 export const FRAME_CSP =
+  'sandbox allow-scripts; ' +
+  "frame-ancestors 'self'; " +
   "default-src 'none'; " +
   "script-src 'unsafe-inline' https://cdn.jsdelivr.net https://unpkg.com https://cdnjs.cloudflare.com; " +
   "style-src 'unsafe-inline' https:; img-src 'self' data: blob: https:; media-src 'self' blob:; " +

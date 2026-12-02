@@ -242,22 +242,26 @@ describe('mycs run <tool> through the bundle', () => {
 });
 
 describe('mycs tools', () => {
-  it('lists the clip tools in the bundle users run, and the fake tool only in the test bundle', () => {
-    const shipped = cli.ok('tools', '--json');
-    const withFake = fake.ok('tools', '--json');
+  it('lists the shipped tools in the bundle users run, and the fake tool only in the test bundle', () => {
+    const shipped = cli.ok('tools', '--json')['tools'] as { id: string }[];
+    const withFake = fake.ok('tools', '--json')['tools'] as { id: string }[];
 
-    const clipTools = [
+    expect(shipped).toEqual([
       expect.objectContaining({
         id: 'frames.contact',
         capability: 'frames.contact',
         output: 'image',
       }),
+      expect.objectContaining({
+        id: 'speech.transcribe',
+        capability: 'speech.transcribe',
+        output: 'text',
+      }),
       expect.objectContaining({ id: 'video.cut', capability: 'video.edit', output: 'video' }),
       expect.objectContaining({ id: 'video.probe', capability: 'video.measure', output: 'text' }),
-    ];
-    expect(shipped['tools']).toEqual(clipTools);
-    expect(withFake['tools']).toEqual([
-      ...clipTools,
+    ]);
+    expect(withFake).toEqual([
+      ...shipped,
       expect.objectContaining({ id: 'test.fake', capability: 'test.fake', output: 'text' }),
     ]);
     expect(
@@ -265,8 +269,8 @@ describe('mycs tools', () => {
         .text('tools')
         .stdout.split('\n')
         .map((line) => line.split('  ')[0]),
-    ).toEqual(['frames.contact', 'video.cut', 'video.probe']);
-    expect(fake.text('tools').stdout).toMatch(/\ntest\.fake {2}test\.fake {2}A fake tool/);
+    ).toEqual(['frames.contact', 'speech.transcribe', 'video.cut', 'video.probe']);
+    expect(fake.text('tools').stdout).toMatch(/^test\.fake {2}test\.fake {2}A fake tool/m);
   });
 });
 

@@ -1,5 +1,6 @@
 import type { ToolRun } from '../core/tools/contract.js';
 import { framesContact } from './frames-contact.js';
+import { transcribeTool } from './transcribe.js';
 import { videoCut } from './video-cut.js';
 import { videoProbe } from './video-probe.js';
 
@@ -10,6 +11,7 @@ import { videoProbe } from './video-probe.js';
  */
 export const TOOL_RUNS: Record<string, ToolRun> = {
   'frames.contact': framesContact,
+  'speech.transcribe': transcribeTool,
   'video.cut': videoCut,
   'video.probe': videoProbe,
 };

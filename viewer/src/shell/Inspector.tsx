@@ -1,28 +1,13 @@
-import { Fragment } from 'react';
 import {
   type AssetRecord,
-  type CheckVerdict,
   DEFAULT_PRESET,
   type RunState,
-  usdText,
+  type StudioEvent,
 } from '../../../src/core/pure.js';
-import { type StageMark, type Tone, defaultMode, statusText } from '../model/run-view.js';
+import { SelectionDetails } from '../centre/Details.js';
+import { type StageMark, defaultMode, statusText } from '../model/run-view.js';
 import type { Selection } from './centre-slot.js';
-
-const VERDICT_TONE: Record<CheckVerdict, Tone> = { pass: 'ok', fail: 'risk', not_run: 'warn' };
-
-function Rows({ rows }: { rows: [string, string][] }) {
-  return (
-    <dl className="kv">
-      {rows.map(([term, value]) => (
-        <Fragment key={term}>
-          <dt>{term}</dt>
-          <dd>{value}</dd>
-        </Fragment>
-      ))}
-    </dl>
-  );
-}
+import { Rows } from './parts.js';
 
 /**
  * The details pane: the selected item, the selected stage and the run facts. On a phone it is a
@@ -30,17 +15,14 @@ function Rows({ rows }: { rows: [string, string][] }) {
  */
 export function Inspector(props: {
   state: RunState;
+  events: readonly StudioEvent[];
   mark: StageMark;
   layout: string | null;
   selection: Selection | null;
   assets: readonly AssetRecord[];
   onClose: () => void;
 }) {
-  const { state, mark, layout, selection } = props;
-  const asset =
-    selection === null ? undefined : props.assets.find((record) => record.id === selection.asset);
-  const checks =
-    asset === undefined ? [] : Object.values(state.checks).filter((c) => c.asset === asset.id);
+  const { state, mark, layout } = props;
   const mode = defaultMode(mark.stage);
   const promise = state.promise;
   return (
@@ -51,31 +33,12 @@ export function Inspector(props: {
           Close
         </button>
       </div>
-      {asset !== undefined && (
-        <div className="isec">
-          <span className="lbl">Selected asset</span>
-          <Rows
-            rows={[
-              ['Id', asset.id],
-              ['Type', asset.type],
-              ['Made by', asset.made.tool],
-              ...(asset.made.model === undefined
-                ? []
-                : [['Model', asset.made.model] as [string, string]]),
-              ['Cost', usdText(asset.cost_usd)],
-              ['Status', state.assets[asset.id] ?? 'not in this run'],
-            ]}
-          />
-          {checks.map((check) => (
-            <div className="ck" key={check.id}>
-              <span>{check.name}</span>
-              <span className="chip" data-tone={VERDICT_TONE[check.verdict]}>
-                {check.verdict === 'not_run' ? 'not run' : check.verdict}
-              </span>
-            </div>
-          ))}
-        </div>
-      )}
+      <SelectionDetails
+        selection={props.selection}
+        state={state}
+        events={props.events}
+        assets={props.assets}
+      />
       <div className="isec">
         <span className="lbl">Stage</span>
         <Rows

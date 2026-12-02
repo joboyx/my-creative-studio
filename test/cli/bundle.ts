@@ -53,17 +53,20 @@ export interface CliRunner {
 }
 
 /**
- * Makes a runner for a CLI bundle. `project` and `home` are read at each call, so a test can make
- * new temp folders in `beforeEach`.
+ * Makes a runner for a CLI bundle. `project`, `home` and `env` are read at each call, so a test
+ * can make new temp folders in `beforeEach`. `env` adds to or replaces variables of the test
+ * process environment.
  */
 export function cliRunner(options: {
   project: () => string;
   home: () => string;
   bundle?: string;
+  env?: () => NodeJS.ProcessEnv;
 }): CliRunner {
   const bundle = options.bundle ?? BUNDLE;
   const env = (): NodeJS.ProcessEnv => ({
     ...process.env,
+    ...options.env?.(),
     MY_CREATIVE_STUDIO_HOME: options.home(),
   });
 

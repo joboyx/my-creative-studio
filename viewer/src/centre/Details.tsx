@@ -1,0 +1,104 @@
+import {
+  type AssetRecord,
+  type RunState,
+  type StudioEvent,
+  usdText,
+} from '../../../src/core/pure.js';
+import { authorName, clockText } from '../model/run-view.js';
+import type { Selection } from '../shell/centre-slot.js';
+import { Rows, VerdictChip } from '../shell/parts.js';
+import { blockHistory, madeFrom } from './model.js';
+
+const settingText = (value: unknown): string =>
+  typeof value === 'string' ? value : JSON.stringify(value);
+
+/**
+ * The details pane part for the centre's selection: a take (its checks, what it was made from,
+ * the tool and its settings) or a block (its versions).
+ */
+export function SelectionDetails(props: {
+  selection: Selection | null;
+  state: RunState;
+  events: readonly StudioEvent[];
+  assets: readonly AssetRecord[];
+}) {
+  const { selection, state } = props;
+  if (selection === null) return null;
+  if (selection.kind === 'block') {
+    const versions = blockHistory(props.events, selection.block);
+    const doc = state.docs[selection.block];
+    return (
+      <div className="isec" data-testid="selected-block">
+        <span className="lbl">Selected block</span>
+        <Rows
+          rows={[
+            ['Id', selection.block],
+            ['Type', doc?.block ?? 'unknown'],
+          ]}
+        />
+        <span className="lbl">Versions</span>
+        <div className="lin">
+          {versions.map((version, index) => (
+            <div key={version.id}>
+              v{index + 1} · {clockText(version.at)} · {authorName(version.by)}
+              {version.title === undefined ? '' : ` · ${version.title}`}
+            </div>
+          ))}
+        </div>
+      </div>
+    );
+  }
+  const record = props.assets.find((asset) => asset.id === selection.asset);
+  const checks = Object.values(state.checks).filter((check) => check.asset === selection.asset);
+  const slot = Object.entries(state.slots).find(([, ids]) => ids.includes(selection.asset))?.[0];
+  return (
+    <>
+      <div className="isec" data-testid="selected-take">
+        <span className="lbl">Selected take</span>
+        <Rows
+          rows={[
+            ['Id', selection.asset],
+            ['Slot', slot ?? 'none'],
+            ['Status', state.assets[selection.asset] ?? 'not in this run'],
+            ...(record === undefined
+              ? []
+              : ([
+                  ['Tool', record.made.tool],
+                  ...(record.made.model === undefined ? [] : [['Model', record.made.model]]),
+                  ...Object.entries(record.made.settings ?? {}).map(([key, value]) => [
+                    key,
+                    settingText(value),
+                  ]),
+                  ['Cost', usdText(record.cost_usd)],
+                ] as [string, string][])),
+          ]}
+        />
+      </div>
+      <div className="isec">
+        <span className="lbl">Checks</span>
+        {checks.length === 0 && <span className="meta">No checks recorded.</span>}
+        {checks.map((check) => (
+          <div className="ck" key={check.id}>
+            <span>
+              {check.name}
+              {check.value !== undefined && (
+                <span className="meta num"> {String(check.value)}</span>
+              )}
+            </span>
+            <VerdictChip check={check} />
+          </div>
+        ))}
+      </div>
+      <div className="isec">
+        <span className="lbl">Made from</span>
+        <div className="lin">
+          {madeFrom(selection.asset, props.assets).map((asset) => (
+            <div key={asset.id}>
+              {asset.made.tool} · {asset.path}
+            </div>
+          ))}
+        </div>
+      </div>
+    </>
+  );
+}

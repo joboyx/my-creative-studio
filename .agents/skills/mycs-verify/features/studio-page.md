@@ -1,6 +1,6 @@
 # Studio page
 
-The studio page lets the user watch a run and steer it in a browser. `mycs serve` serves one project: the page API, a live event stream, the media files of its assets and the built page. The page shell is built: the top bar (project, run, run state, spend ring, command palette), the gate banner that the user answers instead of in chat, the "events since you last looked" bar, the stage list with sign-off marks, the details pane, and the feed drawer with the replay scrubber and the pause, resume and stop controls. Page actions go through the same core actions as the CLI, written `by: user`. **The centre (composed blocks and media) is not built yet: it shows "Nothing here yet".**
+The studio page lets the user watch a run and steer it in a browser. `mycs serve` serves one project: the page API, a live event stream, the media files of its assets and the built page. The page shell is built: the top bar (project, run, run state, spend ring, command palette), the gate banner that the user answers instead of in chat, the "events since you last looked" bar, the stage list with sign-off marks, the details pane, and the feed drawer with the replay scrubber and the pause, resume and stop controls. Page actions go through the same core actions as the CLI, written `by: user`. The centre draws the selected stage as a document (the agent's `say` lines and composed blocks in the order they were written, the stage gate in place, the delivery table at W6) or as media (a batch board of takes, one column per slot); D, M and the palette switch the mode.
 
 ## Sub-features
 
@@ -25,7 +25,9 @@ Page shell:
 - `page-since`: "N events since you last looked", per project folder and run in localStorage; E marks them read.
 - `page-keys`: every action is a palette command (⌘K or Ctrl+K); single keys J K D M I F A N E W Esc.
 - `page-states`: loading, failed load (with a retry), no runs, and "server stopped answering".
-- Planned (centre): `page-blocks`, `page-media`.
+- `page-blocks`: document mode. `brief` (a form with the questions and answers), `concepts` (cards; the concept a gate answer names shows `picked`), `storyboard` (one row per clip: in–out time, length, hook, why), `card` (Markdown with tables; raw HTML shows as text), `html` (`<iframe sandbox="allow-scripts" src="/frame/<run>/<block>">`, no `allow-same-origin`). A body that does not fit its schema, or a type with no view (`script`, `look`, `cast`, `sound`), shows as a plain card with the raw JSON folded away. Clicking a block header shows its versions in the details pane. Empty states: `Not reached yet`, `Skipped`, `Nothing here yet`.
+- `page-delivery`: at W6, one row per deliverable (latest version, its checks as chips, what blocks it) and a `Blocks delivery:` line from the same rule as `mycs end`.
+- `page-media`: media mode. One column per slot of the takes added in that stage; each take is a 9:16 tile (`<video preload="metadata">` from `/media/<path>`, an image made from the take as its poster), its status chip (draft, picked, rejected) and one chip per check (pass, fail, not run). A click selects the take: the details pane shows its checks, the tool and settings, and `Made from` (the asset parents). `Safe zones` (also a palette command, kept in localStorage `mycs:safe-zones`) draws the safe-zone frame.
 
 ## How to get to it (user POV)
 
@@ -65,11 +67,23 @@ Page shell (use a second `up` folder, or one where the gate is still open):
 6. **Answer from the page.** At 1280 px press A (focus moves to `Night-drive`), then Enter. The banner detaches with no reload, the chip turns `running`, and the Concept stage title reads `signed off <time> by you`. Keep `evidence/page-after-answer-1280.png` and its ARIA snapshot.
 7. **Prove it.** `run -- wait --timeout 1` → `{"status":"resolved","gate":"concept-and-budget","answer":"night-drive","note":null}`, exit 0. `node $D capture <dir>`: the last line of `events.jsonl` is `gate.resolve` with `"by":"user"` and `"answer":"night-drive"`.
 
+Centre (blocks and media; a fresh `up` folder, then `serve` it). Take each screenshot at 1280 × 800 and 390 × 844 and collect page and console errors (none expected):
+
+1. **Blocks.** Write `work/brief.json`, `work/concepts.json` (ids `night-drive`, `city-lights`), `work/plan.json` (2–3 rows with `in_s`, `out_s`, `hook`, `why`), `work/card.md` (a GFM table and a `<script>` line) and `work/timeline.html` (a script that writes `window.origin`). Run `run start --title "Lecture clips" --size standard`, `stage W0`, `say …`, `doc put brief brief --file work/brief.json`, `stage W1`, `say …`, `doc put concepts concepts --file work/concepts.json`, `gate open concept-and-budget --title "Pick a concept" --options night-drive,city-lights`.
+2. **W1 with the gate.** Click Concept: the `say` line, two concept cards and the gate card `needs you` under them. Then `gate resolve concept-and-budget night-drive --by user`: the first card shows `picked` and the gate card `approved <time>`.
+3. **Plan.** `stage W2`, `doc put storyboard plan --file work/plan.json --title "Clips plan"`, `say …`, `doc put card captions --file work/card.md`, `doc put html timeline --file work/timeline.html`, `gate open storyboard --title "Approve the clips plan?"`. Pre-production shows the rows with `m:ss.s–m:ss.s · <length> s`, the table, the `<script>` line as text, and the frame text `origin: null` (the frame has no page origin). A second `doc put card captions …` and a click on its header list v1 and v2 under `Versions`.
+4. **Board.** Make 9:16 clips: `ffmpeg -f lavfi -i testsrc2=size=360x640:rate=30:duration=3 -c:v libx264 -pix_fmt yuv420p work/take1.mp4` (2–3 of them). `gate resolve storyboard approve --by user`, `stage W3`, `asset add work/take1.mp4 --licence public-domain --source "test pattern" --slot c1` (two takes in `c1`, one in `c2`), `check record --asset <id> --kind measured --name duration --verdict pass`, one `--verdict fail` and one `--kind reviewed … --verdict not_run`, `asset status <id> pick` and `… reject`. Production opens in media mode: columns `C1`, `C2`, playable tiles (the frames load through `/media/`), status and check chips, the rejected take dimmed; `Safe zones` draws the frame; a tile click fills `Selected take`, `Checks`, `Made from`.
+5. **Delivery.** `stage W6`, `version add <deliverable> --asset <id>` for a take with passing checks and one with the `not_run` check: Delivery lists both, the second blocked by `review`; `end` exits 3 `delivery_blocked` with the same check.
+
 Teardown: `node $D serve-stop <dir>` → `{"stopped":true,"serveJsonRemoved":true}`; `down` also stops a server that is still running.
 
 ## Gotchas
 
-- `media` cannot be driven on the real path until a command writes asset records (`mycs asset add`, a later task); until then `test/server.test.ts` covers Range, `..` and symlink escapes, and the proof reports `media` as not driven.
+- `media` is driven through the board tiles (step 4 of Centre); `test/server.test.ts` covers Range, `..` and symlink escapes.
+- `Made from` and poster frames need assets with `parents`: `asset add` writes none, so until a tool (`mycs run <tool>`) makes takes from a source, the lineage shows only the take itself and tiles have no poster (`viewer/src/centre/centre.test.tsx` covers both).
+- The `html` frame always shows the latest version of its block, also while you replay an earlier event.
+- To screenshot a gate that is already answered, replay to it (K) instead of making a new run.
+- A stage click in Playwright: match the stage name from the start (`hasText: /^Production/`); a plain `Production` also matches `Pre-production`.
 - On a private network bind the guard compares the Host header with that address exactly: open the page at the URL `serve` printed.
 - A busy log lock blocks the whole server for up to 5 s (the core lock waits synchronously): the stream and other requests stall meanwhile.
 - A stream client without `Last-Event-ID` gets every event from line 0; skip ids you already have from `/api/bootstrap`. The page asks for `?lastEventId=<bootstrap events - 1>` on its first connect and keeps each event and asset once, by id.

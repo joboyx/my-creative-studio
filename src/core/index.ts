@@ -3,6 +3,7 @@ export * from './schema/event.js';
 export * from './schema/asset.js';
 export * from './schema/blocks.js';
 export * from './schema/registry.js';
+export * from './schema/transcript.js';
 export * from './schema/json-schema.js';
 export * from './log.js';
 export * from './log-lock.js';

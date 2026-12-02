@@ -1,0 +1,27 @@
+{
+  "$schema": "../../schemas/registry.schema.json",
+  "id": "speech.transcribe",
+  "capability": "speech.transcribe",
+  "description": "Speech to text with word times (faster-whisper on the CPU, through uv): writes a transcript JSON {language, duration_s, segments[{start, end, text, words[{start, end, word, prob}]}]}. The first run downloads the model once.",
+  "inputs": {
+    "source": {
+      "type": "asset",
+      "required": true,
+      "help": "the video or audio asset to transcribe"
+    },
+    "model": {
+      "type": "string",
+      "default": "small",
+      "help": "the faster-whisper model: tiny, base, small, medium or large-v3; a larger one is slower and more exact"
+    },
+    "language": {
+      "type": "string",
+      "help": "the language code of the speech, such as en; detected when not given"
+    }
+  },
+  "output": "text",
+  "deterministic": false,
+  "checks": [{ "name": "covers-source", "kind": "measured" }],
+  "cost_usd": 0,
+  "example": "mycs run speech.transcribe --source as_01JD0000000000000000000000 --language en"
+}

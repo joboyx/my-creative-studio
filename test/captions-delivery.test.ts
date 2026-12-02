@@ -4,7 +4,7 @@ import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { captionPlan, readEvents } from '../src/core/index.js';
 import { cliRunner } from './cli/bundle.js';
-import { ffprobe, talk } from './cli/media.js';
+import { ffprobe, makeSource, talk } from './cli/media.js';
 import { makeTempDir, removeTempDir } from './temp-dir.js';
 
 /*
@@ -71,16 +71,19 @@ const SPEECH = {
 };
 
 /**
- * Starts a quick run, adds the talk source and a transcript of it, and cuts the clip at 1–7 s as
- * a take of `clip-1`; returns the asset ids.
+ * Starts a quick run, adds an 8 s source (the talk test pattern unless `makeVideo` makes another)
+ * and a transcript of it, and cuts the clip at 1–7 s as a take of `clip-1`; returns the asset ids.
  */
-function prepare(speech: unknown = SPEECH): { clip: string; transcript: string } {
+function prepare(
+  speech: unknown = SPEECH,
+  makeVideo: () => string = () => talk(project),
+): { clip: string; transcript: string } {
   cli.ok('init');
   cli.ok('run', 'start', '--title', 'Captioned clip', '--size', 'quick');
   const source = cli.ok(
     'asset',
     'add',
-    talk(project),
+    makeVideo(),
     '--licence',
     'public-domain',
     '--source',
@@ -262,15 +265,19 @@ describe('mycs run captions.make', MEDIA, () => {
 });
 
 /**
- * Prepares the clip, makes its plan and burns it as version 1 of `clip-1`.
+ * Prepares the clip (from the given speech and source), makes its plan and burns it as version 1
+ * of `clip-1`.
  */
-function burned(): {
+function burned(
+  makeVideo?: () => string,
+  speech: unknown = SPEECH,
+): {
   clip: string;
   clipPath: string;
   plan: string;
   contract: Record<string, unknown>;
 } {
-  const { clip, transcript } = prepare();
+  const { clip, transcript } = prepare(speech, makeVideo);
   const plan = cli.ok('run', 'captions.make', '--clip', clip, '--transcript', transcript)[
     'asset_id'
   ] as string;
@@ -301,6 +308,10 @@ describe('mycs run captions.burn', MEDIA, () => {
       duration: 'pass',
       size: 'pass',
       captions_visible: 'pass',
+      within_clip: 'pass',
+      min_on_screen: 'pass',
+      chars_per_line: 'pass',
+      safe_zone: 'pass',
     });
     expect(readEvents(project).at(-1)).toMatchObject({
       type: 'version.add',
@@ -331,18 +342,81 @@ describe('mycs run captions.burn', MEDIA, () => {
     expect(difference(clipPath, render, 1.0, { x: 0, y: 300, w: 1080, h: 600 })).toBeLessThan(2);
   });
 
-  it('lights the spoken word in the accent colour', () => {
-    const { contract } = burned();
-    const render = contract['version'] as { path: string };
+  it('puts the spoken word on an accent pill that moves with the speech', () => {
+    // A black source, so every yellow pixel is the pill.
+    const { contract } = burned(() =>
+      makeSource(
+        project,
+        'black.mp4',
+        8,
+        ['color=black:size=1280x720:rate=30:duration=8'],
+        '[0:v]null[v]',
+      ),
+    );
+    const render = (contract['version'] as { path: string }).path;
 
-    // The yellow (#FFD60A) pixels of the band: "need" is spoken at 1.35–1.6 s.
-    const pixels = area(render.path, 1.45, BAND);
-    let yellow = 0;
-    for (let index = 0; index < pixels.length; index += 3) {
-      const [r, g, b] = [pixels[index]!, pixels[index + 1]!, pixels[index + 2]!];
-      if (r > 200 && g > 170 && b < 90) yellow += 1;
-    }
-    expect(yellow).toBeGreaterThan(300);
+    // The yellow (#FFD60A) pixels of the band, and their mean x.
+    const pill = (at: number) => {
+      const pixels = area(render, at, BAND);
+      let count = 0;
+      let sumX = 0;
+      for (let index = 0; index < pixels.length; index += 3) {
+        const [r, g, b] = [pixels[index]!, pixels[index + 1]!, pixels[index + 2]!];
+        if (r > 200 && g > 170 && b < 90) {
+          count += 1;
+          sumX += (index / 3) % BAND.w;
+        }
+      }
+      return { count, x: count === 0 ? 0 : sumX / count };
+    };
+
+    // "Short" is spoken at 0.6–0.9 s, "need" at 1.35–1.6 s: the first and the last word of the line.
+    const first = pill(0.75);
+    const last = pill(1.45);
+    expect(first.count).toBeGreaterThan(2000);
+    expect(last.count).toBeGreaterThan(2000);
+    expect(last.x - first.x).toBeGreaterThan(200);
+    // Between lines there is no pill.
+    expect(pill(3.1).count).toBe(0);
+  });
+
+  it('records the line checks on the version, so a line that flashes by blocks delivery', () => {
+    // "One two" ends a sentence and "three four" starts the next 0.1 s later, so the first line
+    // can show only 0.5 s (0.5–1.0 s on the clip).
+    const { contract } = burned(undefined, {
+      language: 'en',
+      duration_s: 8,
+      segments: [
+        {
+          start: 1.5,
+          end: 1.9,
+          text: 'One two.',
+          words: [word('One', 1.5, 1.7), word('two.', 1.7, 1.9)],
+        },
+        {
+          start: 2.0,
+          end: 2.6,
+          text: 'Three four.',
+          words: [word('Three', 2.0, 2.3), word('four.', 2.3, 2.6)],
+        },
+      ],
+    });
+    const version = contract['asset_id'] as string;
+
+    expect(verdicts(contract)).toMatchObject({ captions_visible: 'pass', min_on_screen: 'fail' });
+    const check = checkData(version)['min_on_screen'];
+    expect(check).toMatchObject({
+      value: 0.5,
+      threshold: 0.8,
+      evidence: 'shortest line "One two." at 0.5 s',
+    });
+    expect(cli.json('end')).toMatchObject({
+      status: 3,
+      json: {
+        code: 'delivery_blocked',
+        message: expect.stringContaining(`min_on_screen ${String(check?.['id'])} (fail)`),
+      },
+    });
   });
 
   it('refuses a plan made for another clip and records nothing', () => {
@@ -504,6 +578,52 @@ describe('mycs run deliver.platform', MEDIA, () => {
     expect(Math.abs(lufs + 14)).toBeLessThanOrEqual(1);
     expect(peak).toBeLessThanOrEqual(-1);
     expect(cli.json('end')).toMatchObject({ status: 0, json: { type: 'run.end' } });
+  });
+
+  it('blocks the end of the run with a failed spec check of the delivered file', () => {
+    /*
+     * A target the ceiling makes unreachable: a sine with its true peak under -8.5 dBTP is at most
+     * about -12 LUFS, far from -5 (loudnorm then gives up the peak too, so true_peak may fail).
+     */
+    writeFileSync(
+      join(home, 'settings.json'),
+      JSON.stringify({
+        checks: { 'platform.reels.loudness_lufs': -5, 'platform.reels.true_peak_max_dbtp': -8.5 },
+      }),
+    );
+    const { contract } = burned();
+
+    const delivered = cli.ok(
+      'run',
+      'deliver.platform',
+      '--source',
+      contract['asset_id'] as string,
+      '--platform',
+      'reels',
+      '--deliverable',
+      'clip-1',
+    );
+
+    expect(verdicts(delivered)).toMatchObject({ size: 'pass', duration: 'pass', loudness: 'fail' });
+    const loudness = checkData(delivered['asset_id'] as string)['loudness'];
+    expect(loudness).toMatchObject({ threshold: '-5 ±1', verdict: 'fail' });
+    expect(
+      readEvents(project).find(
+        (event) =>
+          event.type === 'asset.add' &&
+          (event.data as { asset: string }).asset === delivered['asset_id'],
+      )?.data,
+    ).toEqual({
+      asset: delivered['asset_id'],
+      deliver: { platform: 'reels', deliverable: 'clip-1' },
+    });
+    expect(cli.json('end')).toMatchObject({
+      status: 3,
+      json: {
+        code: 'delivery_blocked',
+        message: expect.stringContaining(`loudness ${String(loudness?.['id'])} (fail)`),
+      },
+    });
   });
 
   it('never replaces a delivered file and names the presets for an unknown platform', () => {

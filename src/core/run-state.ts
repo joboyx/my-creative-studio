@@ -229,6 +229,28 @@ export interface VersionEntry {
 }
 
 /**
+ * One delivered file: the final file of a deliverable for a platform.
+ */
+export interface DeliveryEntry {
+  /**
+   * The asset of the delivered file.
+   */
+  asset: string;
+  /**
+   * The platform preset it was made for, such as `reels`.
+   */
+  platform: string;
+  /**
+   * The deliverable it is the final file of.
+   */
+  deliverable: string;
+  /**
+   * When it was added.
+   */
+  at: string;
+}
+
+/**
  * The state of a run, computed from its events only.
  */
 export interface RunState {
@@ -309,6 +331,10 @@ export interface RunState {
    */
   versions: Record<string, VersionEntry[]>;
   /**
+   * The delivered files, in the order they were added.
+   */
+  deliveries: DeliveryEntry[];
+  /**
    * The latest result of each check, by check id.
    */
   checks: Record<string, CheckResult>;
@@ -384,6 +410,7 @@ export function emptyRunState(): RunState {
     picked: [],
     rejected: [],
     versions: {},
+    deliveries: [],
     checks: {},
     checkCounts: { pass: 0, fail: 0, not_run: 0 },
     notes: {},

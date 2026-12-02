@@ -1,7 +1,12 @@
 import { readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { z } from 'zod';
-import type { CaptionLine, CaptionPlan, PixelBox } from '../core/schema/caption-plan.js';
+import type {
+  CaptionLine,
+  CaptionPlan,
+  CaptionStyle,
+  PixelBox,
+} from '../core/schema/caption-plan.js';
 import { type Transcript, transcript } from '../core/schema/transcript.js';
 import {
   type ToolAsset,
@@ -10,21 +15,43 @@ import {
   type ToolRun,
   type ToolRunInput,
 } from '../core/tools/contract.js';
-import { CAPTION_FONT, drawCaption } from './caption-render.js';
+import { CAPTION_FONT, type Frame, captionBox } from './caption-render.js';
 import { probeMedia } from './ffmpeg.js';
 import { round3 } from './measure.js';
 import { socialThresholds } from './profile.js';
 
 /*
- * The caption look, for a 1080-pixel-wide frame (scaled to the clip width): bold white text with
- * a black outline, the spoken word in yellow, its baseline at 70% of the frame height.
+ * The caption look: bold white text with a black outline (0.14 em), the spoken word in dark text
+ * on a yellow pill, the baseline at 70% of the frame height. The font size makes the widest line
+ * of the plan fill 92% of the safe width, from 56 to 96 pixels on a 1080-pixel-wide frame (scaled
+ * to the clip width); a word too long for the safe zone at 56 pixels fails the safe-zone check.
  */
-const FONT_SIZE_AT_1080 = 64;
-const OUTLINE_AT_1080 = 10;
+const FONT_FILL = 0.92;
+const FONT_MIN_AT_1080 = 56;
+const FONT_MAX_AT_1080 = 96;
+const OUTLINE_EM = 0.14;
 const BASELINE_Y = 0.7;
 const FILL = '#FFFFFF';
 const HIGHLIGHT = '#FFD60A';
+const HIGHLIGHT_TEXT = '#111111';
 const OUTLINE = '#000000';
+
+/**
+ * The pixel area a line covers in any of its states: plain, and with the pill on its first or
+ * its last word (the pill reaches past the outline at the ends).
+ */
+function lineBox(frame: Frame, style: CaptionStyle, words: readonly string[]): PixelBox {
+  const boxes = [undefined, 0, words.length - 1]
+    .map((highlight) => captionBox(frame, style, words, highlight))
+    .filter((box): box is PixelBox => box !== undefined);
+  // Every line has a word with a letter, so it always draws.
+  if (boxes.length === 0) throw new Error(`the caption line "${words.join(' ')}" drew nothing`);
+  const left = Math.min(...boxes.map((box) => box.x));
+  const top = Math.min(...boxes.map((box) => box.y));
+  const right = Math.max(...boxes.map((box) => box.x + box.width));
+  const bottom = Math.max(...boxes.map((box) => box.y + box.height));
+  return { x: left, y: top, width: right - left, height: bottom - top };
+}
 
 /**
  * A pause between two words of at least this many seconds starts a new line.
@@ -116,9 +143,13 @@ export function clipWords(
 /**
  * Groups words into lines: a new line starts at a new transcript segment, after a pause of
  * `PAUSE_S`; inside such a run, `balanceRun` splits the words into lines of at most `maxChars`
- * characters.
+ * characters that stay on screen at least `minS` seconds where the speech allows it.
  */
-export function breakLines(words: readonly ClipWord[], maxChars: number): ClipWord[][] {
+export function breakLines(
+  words: readonly ClipWord[],
+  maxChars: number,
+  minS: number,
+): ClipWord[][] {
   const runs: ClipWord[][] = [];
   for (const word of words) {
     const run = runs.at(-1);
@@ -127,25 +158,45 @@ export function breakLines(words: readonly ClipWord[], maxChars: number): ClipWo
     else if (word.segment !== last.segment || word.start - last.end >= PAUSE_S) runs.push([word]);
     else run.push(word);
   }
-  return runs.flatMap((run) => balanceRun(run, maxChars));
+  return runs.flatMap((run) => balanceRun(run, maxChars, minS));
 }
 
-/**
- * Splits a run of words into the fewest lines of at most `maxChars` characters, with lengths as
- * even as possible (least squared distance from the mean), so a sentence does not end in a
- * one-word line that flashes by. A single word longer than `maxChars` gets a line of its own (the
- * chars check then fails).
+/*
+ * The weight of one second that a line falls short of the minimum on-screen time, against the
+ * squared character distance from the mean line length: a short line costs more than any uneven
+ * split.
  */
-export function balanceRun(words: readonly ClipWord[], maxChars: number): ClipWord[][] {
+const SHORT_WEIGHT = 10_000;
+
+/**
+ * Splits a run of words into the fewest lines of at most `maxChars` characters. Among those
+ * splits it picks the one whose lines fall least short of `minS` seconds on screen (a line shows
+ * from its first word to the next line's first word), then the one with lengths most even (least
+ * squared distance from the mean), so a sentence does not end in a one-word line that flashes
+ * by. A single word longer than `maxChars` gets a line of its own (the chars check then fails).
+ */
+export function balanceRun(
+  words: readonly ClipWord[],
+  maxChars: number,
+  minS: number,
+): ClipWord[][] {
   const length = (from: number, to: number) =>
     words
       .slice(from, to)
       .map((word) => word.word)
       .join(' ').length;
   const fits = (from: number, to: number) => to - from === 1 || length(from, to) <= maxChars;
+  // The last line of the run can stay up after its last word, so only earlier lines fall short.
+  const shortfall = (from: number, to: number) => {
+    const next = words[to];
+    const first = words[from];
+    return next === undefined || first === undefined
+      ? 0
+      : Math.max(0, minS - (next.start - first.start));
+  };
   /*
    * Two passes of the same dynamic programme over the word positions: the first finds the fewest
-   * lines, the second the most even split into that many, against their mean length.
+   * lines, the second the best split into that many, against their mean length.
    */
   const solve = (target: number | undefined) => {
     const best: { lines: number; cost: number; from: number }[] = [{ lines: 0, cost: 0, from: 0 }];
@@ -154,7 +205,11 @@ export function balanceRun(words: readonly ClipWord[], maxChars: number): ClipWo
       for (let from = 0; from < to; from++) {
         const before = best[from];
         if (before === undefined || !fits(from, to)) continue;
-        const cost = before.cost + (target === undefined ? 0 : (length(from, to) - target) ** 2);
+        const cost =
+          before.cost +
+          (target === undefined
+            ? 0
+            : (length(from, to) - target) ** 2 + SHORT_WEIGHT * shortfall(from, to));
         const lines = before.lines + 1;
         if (lines < pick.lines || (lines === pick.lines && cost < pick.cost)) {
           pick = { lines, cost, from };
@@ -300,30 +355,35 @@ export const captionsMake: ToolRun = async (input) => {
     width: round3(frame.width * (1 - limits.safe_left - limits.safe_right)),
     height: round3(frame.height * (1 - limits.safe_top - limits.safe_bottom)),
   };
-  const style = {
+  const styleAt = (size: number): CaptionStyle => ({
     font_family: CAPTION_FONT.family,
     font_weight: CAPTION_FONT.weight,
-    font_size: Math.round(FONT_SIZE_AT_1080 * scale),
+    font_size: size,
     fill: FILL,
     highlight: HIGHLIGHT,
+    highlight_text: HIGHLIGHT_TEXT,
     outline: OUTLINE,
-    outline_width: Math.round(OUTLINE_AT_1080 * scale),
+    outline_width: round3(size * OUTLINE_EM),
     // Centred in the safe zone, not the frame, so the line keeps clear of the side buttons.
     centre_x: round3(safe.x + safe.width / 2),
     baseline_y: Math.round(frame.height * BASELINE_Y),
-  };
-  const grouped = breakLines(words, limits.caption_max_chars);
+  });
+  const grouped = breakLines(words, limits.caption_max_chars, limits.caption_min_s);
+  const texts = grouped.map((line) => line.map((word) => word.word));
+  // Every drawn size scales with the font, so the widest line at 100 px sets the size.
+  const widest = Math.max(...texts.map((line) => lineBox(frame, styleAt(100), line).width));
+  const fill = Math.floor((FONT_FILL * safe.width * 100) / widest);
+  const style = styleAt(
+    Math.round(Math.min(Math.max(fill, FONT_MIN_AT_1080 * scale), FONT_MAX_AT_1080 * scale)),
+  );
   const times = timeLines(grouped, limits.caption_min_s, duration);
   const lines: CaptionLine[] = grouped.map((line, index) => {
     const { start, end } = times[index] ?? { start: 0, end: 0 };
-    const texts = line.map((word) => word.word);
-    const { box } = drawCaption(frame, style, texts);
-    // Every line has a word with a letter, so it always draws.
-    if (box === undefined) throw new Error(`the caption line "${texts.join(' ')}" drew nothing`);
+    const box = lineBox(frame, style, texts[index] ?? []);
     return {
       start,
       end,
-      text: texts.join(' '),
+      text: (texts[index] ?? []).join(' '),
       words: line.map((word) => ({
         start: Math.max(word.start, start),
         end: Math.min(word.end, end),

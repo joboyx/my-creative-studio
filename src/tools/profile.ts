@@ -59,20 +59,33 @@ export const SOCIAL_9X16 = 'social-9x16';
  */
 export function socialThresholds(settings: LoadedSettings): Thresholds {
   const shipped = profile.parse(social9x16).thresholds;
-  const merged: Record<string, number> = { ...shipped };
-  const prefix = `${SOCIAL_9X16}.`;
+  return thresholds.parse(withOverrides(settings, SOCIAL_9X16, shipped));
+}
+
+/**
+ * Returns the numeric values of `shipped` with the `checks` overrides of the settings applied: an
+ * entry `"<name>.<key>": <number>` replaces the number at `key`. Throws a ToolFailure for an
+ * override that names no number of `shipped` or is not a number, so a typo does not pass
+ * silently.
+ */
+export function withOverrides<T extends Record<string, unknown>>(
+  settings: LoadedSettings,
+  name: string,
+  shipped: T,
+): T {
+  const merged: Record<string, unknown> = { ...shipped };
+  const prefix = `${name}.`;
+  const numbers = Object.keys(shipped).filter((key) => typeof shipped[key] === 'number');
   for (const [key, value] of Object.entries(settings.checks ?? {})) {
     if (!key.startsWith(prefix)) continue;
-    const name = key.slice(prefix.length);
-    if (!(name in shipped) || typeof value !== 'number') {
+    const field = key.slice(prefix.length);
+    if (!numbers.includes(field) || typeof value !== 'number') {
       throw new ToolFailure(
-        `the checks setting "${key}" is not a number for a threshold of ${SOCIAL_9X16}`,
-        `use a number for one of: ${Object.keys(shipped)
-          .map((threshold) => prefix + threshold)
-          .join(', ')}`,
+        `the checks setting "${key}" is not a number for a threshold of ${name}`,
+        `use a number for one of: ${numbers.map((threshold) => prefix + threshold).join(', ')}`,
       );
     }
-    merged[name] = value;
+    merged[field] = value;
   }
-  return thresholds.parse(merged);
+  return merged as T;
 }

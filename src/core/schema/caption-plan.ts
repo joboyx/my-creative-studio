@@ -35,8 +35,9 @@ export const captionLine = z.object({
 
 /**
  * How the caption lines are drawn: the font, its size in pixels, the text colour, the colour of
- * the word that is spoken, the outline colour and width in pixels, and the baseline of the text
- * in pixels from the top of the frame. The text is centred on `centre_x`.
+ * the pill behind the word that is spoken and of its text, the outline colour and width in
+ * pixels, and the baseline of the text in pixels from the top of the frame. The text is centred
+ * on `centre_x`.
  */
 export const captionStyle = z.object({
   font_family: z.string().min(1),
@@ -44,6 +45,7 @@ export const captionStyle = z.object({
   font_size: z.number().positive(),
   fill: z.string().min(1),
   highlight: z.string().min(1),
+  highlight_text: z.string().min(1),
   outline: z.string().min(1),
   outline_width: z.number().nonnegative(),
   centre_x: z.number(),

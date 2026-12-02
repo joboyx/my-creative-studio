@@ -188,9 +188,10 @@ function applyKnown(draft: RunState, event: KnownEvent): void {
       return;
     }
     case 'asset.add': {
-      const { asset, slot } = event.data;
+      const { asset, slot, deliver } = event.data;
       draft.assets[asset] = 'draft';
       if (slot !== undefined) (draft.slots[slot] ??= []).push(asset);
+      if (deliver !== undefined) draft.deliveries.push({ asset, ...deliver, at: event.at });
       return;
     }
     case 'asset.status':
@@ -317,6 +318,10 @@ function feedText(event: KnownEvent, before: RunState): string | null {
       return `${head}: ${promiseText(event.data)}`;
     }
     case 'asset.add':
+      if (event.data.deliver !== undefined) {
+        const { platform, deliverable } = event.data.deliver;
+        return `Asset ${event.data.asset} delivered as ${deliverable} for ${platform}`;
+      }
       return event.data.slot === undefined
         ? `Asset ${event.data.asset} added`
         : `Asset ${event.data.asset} added to ${event.data.slot}`;

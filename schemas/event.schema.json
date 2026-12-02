@@ -930,6 +930,23 @@
                 "slot": {
                   "type": "string",
                   "minLength": 1
+                },
+                "deliver": {
+                  "type": "object",
+                  "properties": {
+                    "platform": {
+                      "type": "string",
+                      "minLength": 1
+                    },
+                    "deliverable": {
+                      "type": "string",
+                      "minLength": 1
+                    }
+                  },
+                  "required": [
+                    "platform",
+                    "deliverable"
+                  ]
                 }
               },
               "required": [

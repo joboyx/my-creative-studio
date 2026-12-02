@@ -113,6 +113,7 @@ export async function runTool(
       cost_usd: entry.cost_usd,
       rights: derivedRights(parentRecords),
       ...(request.slot === undefined ? {} : { slot: request.slot }),
+      ...(output.deliver === undefined ? {} : { deliver: output.deliver }),
     });
     if ('refused' in added) return added;
     const checks: ContractCheck[] = [];

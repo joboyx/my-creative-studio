@@ -40,7 +40,8 @@ export function deliveryBlockers(state: RunState): CheckResult[] {
 /**
  * The checks of the run that still count: those on the run as a whole (no asset), and those on
  * an asset that can ship and is not rejected: a picked asset (with or without a slot), a take of
- * a slot (`asset.add --slot`) or a version of a deliverable (`version.add`). A check on any other
+ * a slot (`asset.add --slot`), a version of a deliverable (`version.add`) or a delivered platform
+ * file (`asset.add` with `deliver`, from `deliver.platform`). A check on any other
  * asset (a source, a probe report, a transcript that is not picked) is information only: it
  * shows in the status, but neither blocks delivery nor
  * counts as the review. A rejected asset is not delivered, so its checks do not count either.
@@ -52,6 +53,7 @@ export function liveChecks(state: RunState): CheckResult[] {
     ...Object.values(state.versions)
       .flat()
       .map((entry) => entry.asset),
+    ...state.deliveries.map((entry) => entry.asset),
   ]);
   return Object.values(state.checks).filter(
     (check) =>

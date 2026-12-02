@@ -4,12 +4,13 @@ import { readEvents } from '../core/log.js';
 import { fold } from '../core/projection.js';
 import { checkDelivery } from '../core/rules/delivery.js';
 import { type ToolCheckResult, ToolFailure, type ToolRun } from '../core/tools/contract.js';
+import type { LoadedSettings } from '../core/settings/schema.js';
 import { DELIVERABLE_NAME } from '../core/versions.js';
 import { refused } from '../core/writer.js';
 import { type MediaInfo, analyzeMedia, loudnormReport, probeMedia, runMedia } from './ffmpeg.js';
 import { sourceFile } from './inputs.js';
 import { loudnessCheck, notRun, round3, sizeCheck, truePeakCheck } from './measure.js';
-import { type PlatformPreset, platformPresets } from './platforms.js';
+import { type PlatformPreset, platformNames, platformPreset } from './platforms.js';
 import { socialThresholds } from './profile.js';
 
 /**
@@ -23,13 +24,12 @@ const TRUE_PEAK_MARGIN_DB = 0.5;
  */
 const LOUDNESS_RANGE_LU = 11;
 
-function choosePreset(name: string): PlatformPreset {
-  const presets = platformPresets();
-  const preset = presets[name];
+function choosePreset(name: string, settings: LoadedSettings): PlatformPreset {
+  const preset = platformPreset(name, settings);
   if (preset === undefined) {
     throw new ToolFailure(
       `--platform ${name} is not a platform preset`,
-      `use --platform ${Object.keys(presets).join('|')}`,
+      `use --platform ${platformNames().join('|')}`,
     );
   }
   return preset;
@@ -148,7 +148,7 @@ export const deliverPlatform: ToolRun = async (input) => {
   if (!decision.ok) return refused(decision.code, decision.message);
 
   const platform = String(input.values['platform']);
-  const preset = choosePreset(platform);
+  const preset = choosePreset(platform, input.settings);
   const deliverable = String(input.values['deliverable']);
   if (!DELIVERABLE_NAME.test(deliverable)) {
     throw new ToolFailure(

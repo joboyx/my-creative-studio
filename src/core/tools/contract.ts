@@ -79,7 +79,8 @@ export interface ToolRunOutput {
   version?: string;
   /**
    * Also copy the output to `deliver/<platform>/<deliverable>.<ext>`, the final file for a
-   * platform. The copy never replaces a file.
+   * platform, and mark it delivered in its `asset.add`, so its checks block delivery. The copy
+   * never replaces a file.
    */
   deliver?: { platform: string; deliverable: string };
 }

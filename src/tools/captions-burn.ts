@@ -17,6 +17,7 @@ import {
 import { DELIVERABLE_NAME } from '../core/versions.js';
 import { drawCaption } from './caption-render.js';
 import { probeMedia, runMedia, runMediaBytes } from './ffmpeg.js';
+import { planChecks } from './captions-make.js';
 import { round3, sizeCheck } from './measure.js';
 import { socialThresholds } from './profile.js';
 
@@ -78,7 +79,7 @@ function readPlan(file: ToolAsset, clip: ToolAsset): CaptionPlan {
  */
 export function drawLayer(plan: CaptionPlan, dir: string): Shown[] {
   const blank = join(dir, 'blank.png');
-  writeFileSync(blank, drawCaption(plan.frame, plan.style, []).png);
+  writeFileSync(blank, drawCaption(plan.frame, plan.style, []));
   const shown: Shown[] = [];
   let cursor = 0;
   const lines = [...plan.lines].sort((a, b) => a.start - b.start);
@@ -93,7 +94,7 @@ export function drawLayer(plan: CaptionPlan, dir: string): Shown[] {
       const to = Math.max(from, starts[wordIndex + 1] ?? line.end);
       if (to <= from) return;
       const file = join(dir, `l${lineIndex}w${wordIndex}.png`);
-      writeFileSync(file, drawCaption(plan.frame, plan.style, texts, wordIndex).png);
+      writeFileSync(file, drawCaption(plan.frame, plan.style, texts, wordIndex));
       shown.push({ file, from: Math.max(from, cursor), to });
     });
     cursor = Math.max(cursor, line.end);
@@ -216,7 +217,8 @@ async function visibleCheck(
  * image's duration taken from the word times, and one `overlay` puts the layer on the clip: one
  * input and one filter for any number of words, with the timing exact to the frame. The video is
  * encoded again (H.264), the audio copied. Checks: duration within one frame of the clip, frame
- * size, and captions visible in the line boxes.
+ * size, captions visible in the line boxes, and the line checks of the plan (`planChecks`), which
+ * on the plan itself are information only.
  */
 export const captionsBurn: ToolRun = async (input) => {
   const clip = asset(input, 'clip');
@@ -287,6 +289,8 @@ export const captionsBurn: ToolRun = async (input) => {
     },
     sizeCheck(made, limits),
     await visibleCheck(clip.file, out, plan),
+    // The plan's line checks again, on the version that ships, so a failed one blocks delivery.
+    ...planChecks(plan),
   ];
   return { file: out, checks, version: deliverable };
 };

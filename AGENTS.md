@@ -19,15 +19,25 @@ This repo is the my-creative-studio agent skill and its Node CLI (`my-creative-s
 
 ## Commands
 
+- `npm run setup`: makes a fresh clone or worktree ready (`npm ci`, build, Playwright Chromium, the `.claude/skills` link); safe to run again. `npm run setup:check` only reports what is ready and the fix for the rest (exit 1 when a required item is missing).
 - `npm run check`: the full gate (commit history rules, typecheck, lint, format check, build, tests). Run it before you push.
 - `npm test`: the tests. They build the bundle first and run it as a user would.
 - `npm run build`: bundles the CLI to `dist/mycs.mjs` and builds the studio page to `dist/viewer/`.
 - `npm run test:e2e`: the Playwright page tests (not part of `npm run check` yet; CI runs them). Run `npx playwright install chromium` once first.
 - `npm run schemas`: writes `schemas/` from the zod schemas. Run it after any zod schema change.
 
+## Skills
+
+Repo skills live in `.agents/skills/`; `.claude/skills` links to it. They are for people and agents who change this repo and do not ship to users.
+
+| Skill         | Use it to                                                                                                             |
+| ------------- | --------------------------------------------------------------------------------------------------------------------- |
+| `mycs-setup`  | Make a fresh clone or worktree ready and check it (`npm run setup`, `npm run setup:check`)                            |
+| `mycs-verify` | Run the gate, then prove a change on the real path: the built CLI in a scratch project and studio home, with evidence |
+
 ## Definition of done
 
-A change is done when `npm run check` passes locally, CI is green on its pull request, the change was run on the real path (the built CLI through `bin/mycs`, as an agent would), and the pull request is merged into `main` with a merge commit (never squashed).
+A change is done when `npm run check` passes locally, CI is green on its pull request, the change was run on the real path (the built CLI through `bin/mycs`, as an agent would; the `mycs-verify` skill), and the pull request is merged into `main` with a merge commit (never squashed).
 
 ## CLI contract
 

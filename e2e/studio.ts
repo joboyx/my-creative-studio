@@ -213,7 +213,12 @@ export const test = base.extend<{ studio: Studio }, { media: string }>({
     await server.stop();
     rmSync(root, { recursive: true, force: true });
   },
-  page: async ({ page }, use) => {
+  /*
+   * The page depends on the studio, so the server stops only after the page's checks: media that
+   * still loads when a test ends must not hit a stopped server.
+   */
+  // eslint-disable-next-line @typescript-eslint/no-unused-vars
+  page: async ({ page, studio }, use) => {
     const problems: string[] = [];
     await page.addInitScript({ content: WATCH_CSP });
     page.on('pageerror', (error) => problems.push(`page error: ${error.message}`));

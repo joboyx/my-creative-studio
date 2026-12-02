@@ -178,10 +178,25 @@ const source = mycs(
   'test pattern',
 ).asset_id;
 mycs('say', 'Cutting the takes from the plan.');
+// The agent changes one plan row after the user approved the plan: the page marks it.
+const recut = {
+  rows: plan.rows.map((row) => (row.id === 'c2' ? { ...row, in_s: 13, out_s: 18.5 } : row)),
+};
+mycs(
+  'doc',
+  'put',
+  'storyboard',
+  'plan',
+  '--file',
+  work('plan-2.json', recut),
+  '--title',
+  'Clips plan',
+);
+mycs('say', 'c2 now starts at 13 s', '--why', 'The first second was silence');
 const cut = (...args) => mycs('run', 'video.cut', '--source', source, ...args).asset_id;
 const c1a = cut('--in', '2', '--out', '8', '--slot', 'c1');
 const c1b = cut('--in', '2.5', '--out', '8.5', '--crop-x', '0.4', '--slot', 'c1');
-const c2 = cut('--in', '12', '--out', '19', '--slot', 'c2');
+const c2 = cut('--in', '13', '--out', '18.5', '--slot', 'c2');
 cut('--in', '20', '--out', '26', '--slot', 'c3');
 mycs('run', 'frames.contact', '--source', c1a, '--count', '3');
 mycs('run', 'frames.contact', '--source', c2, '--count', '3');
@@ -202,6 +217,14 @@ mycs(
 mycs('asset', 'status', c1a, 'pick', '--slot', 'c1');
 mycs('asset', 'status', c1b, 'reject', '--slot', 'c1');
 mycs('asset', 'status', c2, 'pick', '--slot', 'c2');
+// The versions come from Production and Post; the final gate waits in Review rounds.
+const v1 = mycs('version', 'add', 'clip-1', '--asset', c1a);
+
+mycs('stage', 'W4');
+mycs('version', 'add', 'clip-2', '--asset', c2);
+mycs('gate', 'open', 'version', '--title', 'Both clips have a version');
+
+mycs('stage', 'W5');
 mycs(
   'check',
   'record',
@@ -218,11 +241,10 @@ mycs(
   '--note',
   'The hook lands in the first two seconds',
 );
-
-mycs('stage', 'W6');
-const v1 = mycs('version', 'add', 'clip-1', '--asset', c1a);
-mycs('version', 'add', 'clip-2', '--asset', c2);
-// Delivery refuses while any check blocks, so clip-1 ships before clip-2 gets its checks.
+/*
+ * A delivered file for the delivery table. Delivery refuses while any check blocks, so clip-1
+ * ships before clip-2 gets its checks.
+ */
 mycs(
   'run',
   'deliver.platform',

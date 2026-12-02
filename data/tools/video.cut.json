@@ -1,7 +1,7 @@
 {
   "id": "video.cut",
   "capability": "video.edit",
-  "description": "Cut a stretch of a video into a 1080x1920 vertical clip (H.264 and AAC, faststart), cropped around crop_x.",
+  "description": "Cut a stretch of a video into a 1080x1920 vertical clip (H.264 and AAC, faststart), cropped around crop_x inside any black bands of the source.",
   "inputs": {
     "source": { "type": "asset", "required": true, "help": "the video to cut" },
     "in": { "type": "number", "required": true, "help": "the start of the clip in seconds" },
@@ -19,6 +19,7 @@
     { "name": "duration", "kind": "measured" },
     { "name": "size", "kind": "measured" },
     { "name": "black_frames", "kind": "measured" },
+    { "name": "no_bars", "kind": "measured" },
     { "name": "audio", "kind": "measured" }
   ],
   "cost_usd": 0,

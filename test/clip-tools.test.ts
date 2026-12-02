@@ -81,9 +81,10 @@ function ffprobe(path: string): Probe {
 }
 
 /**
- * The mean colour of the first frame of a video, as [r, g, b].
+ * The mean colour of the first frame of a video, or of one area of it, as [r, g, b].
  */
-function meanColour(path: string): number[] {
+function meanColour(path: string, area?: { x: number; y: number; w: number; h: number }): number[] {
+  const crop = area === undefined ? '' : `crop=${area.w}:${area.h}:${area.x}:${area.y},`;
   const rgb = execFileSync('ffmpeg', [
     '-v',
     'error',
@@ -92,7 +93,7 @@ function meanColour(path: string): number[] {
     '-frames:v',
     '1',
     '-vf',
-    'scale=1:1:flags=area',
+    `${crop}scale=1:1:flags=area`,
     '-f',
     'rawvideo',
     '-pix_fmt',
@@ -136,7 +137,7 @@ describe('mycs run video.cut', SLOW, () => {
       type: 'video',
       cost_usd: 0,
       parents: [source],
-      checks: ['duration', 'size', 'black_frames', 'audio'].map((name) => ({
+      checks: ['duration', 'size', 'black_frames', 'no_bars', 'audio'].map((name) => ({
         id: expect.stringMatching(/^ck_/),
         kind: 'measured',
         name,
@@ -153,10 +154,26 @@ describe('mycs run video.cut', SLOW, () => {
     const bytes = readFileSync(join(project, path));
     expect(bytes.indexOf('moov')).toBeLessThan(bytes.indexOf('mdat'));
     expect(checkData(id)['duration']).toMatchObject({ value: 3, threshold: 3, verdict: 'pass' });
+    expect(checkData(id)['no_bars']).toMatchObject({
+      metric: 'fraction',
+      value: 0,
+      threshold: 0.01,
+      evidence: 'black bands top 0, bottom 0, left 0, right 0 px of 1080x1920',
+    });
     expect(readAssets(project).at(-1)).toMatchObject({
       id,
       parents: [source],
-      made: { tool: 'video.cut', settings: { in: 2.5, out: 5.5, aspect: '9:16', crop_x: 0.5 } },
+      made: {
+        tool: 'video.cut',
+        settings: {
+          in: 2.5,
+          out: 5.5,
+          aspect: '9:16',
+          crop_x: 0.5,
+          // A source with no black band is cropped from the whole frame, as before.
+          picture: { x: 0, y: 0, width: 1280, height: 720 },
+        },
+      },
       rights: { licence: 'public-domain', source: 'lavfi' },
     });
     expect(readEvents(project).filter((event) => event.type === 'asset.add')).toContainEqual(
@@ -206,6 +223,75 @@ describe('mycs run video.cut', SLOW, () => {
     expect([lr! > 200, lb! < 50]).toEqual([true, true]);
     expect([rr! < 50, rb! > 200]).toEqual([true, true]);
   });
+
+  it.each([
+    {
+      band: 'letterbox',
+      // The pattern at 1280x540 between black bands of 90 rows.
+      graph: '[0:v]scale=1280:540,pad=1280:720:0:90[v]',
+      cropX: '0.5',
+      picture: { x: 0, y: 92, width: 1280, height: 536 },
+      probed: { x: 0, y: 90, width: 1280, height: 540 },
+    },
+    {
+      band: 'pillarbox',
+      // The pattern at 960x720 between black bands of 160 columns; the crop is pushed left.
+      graph: '[0:v]scale=960:720,pad=1280:720:160:0[v]',
+      cropX: '0',
+      picture: { x: 162, y: 0, width: 956, height: 720 },
+      probed: { x: 160, y: 0, width: 960, height: 720 },
+    },
+    {
+      band: 'windowbox',
+      // The pattern at 960x540 inside black bands on all four sides.
+      graph: '[0:v]scale=960:540,pad=1280:720:160:90[v]',
+      cropX: '0.5',
+      picture: { x: 162, y: 92, width: 956, height: 536 },
+      probed: { x: 160, y: 90, width: 960, height: 540 },
+    },
+  ])(
+    'crops inside the black bands of a $band source, so the clip has none',
+    ({ graph, cropX, picture, probed }) => {
+      startRun();
+      const source = addSource(
+        makeSource('banded.mp4', 4, ['testsrc2=duration=4:size=1280x720:rate=30'], graph),
+      );
+
+      const contract = cli.ok(
+        'run',
+        'video.cut',
+        '--source',
+        source,
+        '--in',
+        '0.5',
+        '--out',
+        '3.5',
+        '--crop-x',
+        cropX,
+      );
+      const probe = cli.ok('run', 'video.probe', '--source', source);
+
+      const id = contract['asset_id'] as string;
+      expect(checkData(id)['no_bars']).toMatchObject({ value: 0, verdict: 'pass' });
+      expect(readAssets(project).find((asset) => asset.id === id)?.made.settings).toMatchObject({
+        picture,
+      });
+      // Each edge strip of 8 pixels of the clip shows the pattern, not black.
+      const path = contract['path'] as string;
+      for (const strip of [
+        { x: 0, y: 0, w: 1080, h: 8 },
+        { x: 0, y: 1912, w: 1080, h: 8 },
+        { x: 0, y: 0, w: 8, h: 1920 },
+        { x: 1072, y: 0, w: 8, h: 1920 },
+      ]) {
+        expect(Math.max(...meanColour(path, strip)), JSON.stringify(strip)).toBeGreaterThan(40);
+      }
+      const report = JSON.parse(
+        readFileSync(join(project, probe['path'] as string), 'utf8'),
+      ) as Record<string, unknown>;
+      expect(report['picture']).toEqual(probed);
+    },
+  );
 
   it('fails the black_frames check when the clip holds a black stretch', () => {
     startRun();

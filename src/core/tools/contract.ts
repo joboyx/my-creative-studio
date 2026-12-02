@@ -73,6 +73,12 @@ export interface ToolRunOutput {
    */
   checks: ToolCheckResult[];
   /**
+   * What the tool found or chose at run time that the inputs do not hold, such as the picture
+   * area `video.cut` detected in its source. The runtime adds it to the inputs in the record's
+   * `made.settings`.
+   */
+  settings?: Record<string, unknown>;
+  /**
    * Also record the output as the next version of this deliverable (`renders/<deliverable>/v<N>`
    * and `version.add`, as `mycs version add` does).
    */

@@ -8,7 +8,7 @@ Server:
 
 - `serve-start` prints `{"url"}` and writes `.my-creative-studio/serve.json` `{url,pid,started_at}`; a second `mycs serve` for the same project prints `{"url","reused":true}` and exits 0.
 - `serve-stop` on SIGINT or SIGTERM removes `serve.json`.
-- `api-bootstrap` `GET /api/bootstrap` → `{project,runs,events,assets,workflows,version}`.
+- `api-bootstrap` `GET /api/bootstrap` → `{project,runs,events,assets,workflows,version}`; `workflows` holds the `layout` of each `workflows/*.md` header, shipped and from the studio home (see [skill-and-workflows.md](./skill-and-workflows.md)).
 - `api-stream` `GET /api/stream`: server-sent events, `event` messages (id = event log line index) and `asset` messages (no id; every asset record is sent on connect); `Last-Event-ID` (or `?lastEventId=`) resumes after that line; a heartbeat comment every 15 s.
 - `api-gate-answer` `POST /api/runs/:run/gates/:gate {answer,note?}` and `api-run-control` `POST /api/runs/:run/control {action: pause|resume|stop, reason?}` → 200 `{event}`, 409 refusal JSON, 400 `{error,hint}`, 503 `{error,hint}` while another process holds the log lock (retry).
 - `frame` `GET /frame/:run/:block`: the latest `doc.put` body of an `html` block as one document, with `<base href="/media/">` and its own CSP (inline and CDN scripts, no connect-src); the page embeds it as `<iframe sandbox="allow-scripts" src="/frame/…">`. 404 for a block that is not `html` or does not exist.

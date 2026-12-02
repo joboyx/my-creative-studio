@@ -33,24 +33,29 @@ export const flatHelp: Partial<Help> = {
 };
 
 /**
- * The `Flow:` section of the top-level help: the stages, the gate that guards money, and how the
- * user answers.
+ * The `Flow:` section of the top-level help: the run loop in order, the gate that guards money,
+ * and how the user answers. SKILL.md and workflows/*.md hold the full steps.
  */
 export const FLOW_HELP = `
 Flow:
-  Stages: W0 brief, W1 concept, W2 pre-production, W3 production, W4 post,
-  W5 review rounds, W6 delivery, W7 wrap. Enter one with mycs stage <stage>.
-  At a gate, ask the user and wait: mycs gate open <gate> --title <question>, then mycs wait.
+  The run loop; SKILL.md and workflows/*.md of the install hold the full steps.
+  1. mycs doctor; mycs init <dir>; mycs run start --title <title> --size standard
+     --workflow <name>. Start mycs serve in the background and give the user its URL.
+  2. Enter each stage when its work starts: mycs stage <stage>. Stages: W0 brief,
+     W1 concept, W2 pre-production, W3 production, W4 post, W5 review rounds,
+     W6 delivery, W7 wrap.
+  3. Composed blocks: mycs doc put brief|storyboard <id> --file work/<file>.json.
+  4. Sources and tools: mycs asset add <file> --licence <id> --source <url|text>;
+     mycs tools lists the tools; mycs run <tool> makes one asset, records its checks and
+     prints {asset_id, path, type, cost_usd, parents, checks}.
+  5. Checks: mycs check record --kind looked after you look at a contact sheet. A standard
+     or full run needs an independent review (--kind reviewed) before the final gate.
+  6. Gates: mycs gate open <gate> --title <question>, then mycs wait (call again on
+     "waiting"). The user answers on the studio page, or in chat: relay the user's own
+     words with mycs gate resolve <gate> <answer> --by user.
+  7. Deliver and end: mycs run deliver.platform, then mycs end.
   The concept-and-budget gate guards money: no paid call (mycs spend reserve) before the
   user approves it.
-  Tools: mycs tools lists them; mycs run <tool> makes one asset, records its checks and
-  prints {asset_id, path, type, cost_usd, parents, checks}. Bring in a source with
-  mycs asset add <file> --licence <id> --source <url|text>.
-  A standard or full run needs an independent review (mycs check record --kind reviewed)
-  before the final gate.
-  How the user answers: in this version, in chat; relay the user's own words with
-  mycs gate resolve <gate> <answer> --by user. From the next milestone the user can also
-  answer on the studio page.
   Never answer for the user: --by user only relays what the user said.`;
 
 /**

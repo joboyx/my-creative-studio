@@ -1,16 +1,15 @@
 import { existsSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import type { Command } from 'commander';
-import { startHooks } from '../core/hooks/index.js';
-import { type EventInput, type EventInputOf, appendEvent, readEvents } from '../core/log.js';
+import { type EventInputOf, readEvents } from '../core/log.js';
 import { STUDIO_DIR } from '../core/project-folder.js';
 import { fold } from '../core/projection.js';
-import { AUTHORITY_TYPES, checkAuthority } from '../core/rules/authority.js';
 import type { RunState } from '../core/run-state.js';
 import type { EventOf, EventType, StudioEvent } from '../core/schema/event.js';
 import { studioHome } from '../core/settings/home.js';
 import { loadSettings } from '../core/settings/load.js';
 import type { LoadedSettings } from '../core/settings/schema.js';
+import { type WriteResult, writeEvent } from '../core/writer.js';
 import { CliError, Refusal, printJsonError } from './output.js';
 
 /**
@@ -161,31 +160,22 @@ export function runState(context: RunContext): RunState {
   return fold(readEvents(context.projectDir), context.run);
 }
 
-let hooksStarted = false;
+/**
+ * Returns the event of a write or action result, or throws its refusal (exit 3).
+ */
+export function unwrap<T extends EventType>(result: WriteResult<T>): EventOf<T> {
+  if ('refused' in result) throw new Refusal(result.code, result.message);
+  return result.event;
+}
 
 /**
- * Appends one event to the project's log. An agent-authored event that needs the user (see
- * `checkAuthority`) is refused with exit 3 and `needs_user` before it is written. The first
- * append of the process starts the event hooks of the home settings, so every event this
- * process writes can fire a hook.
+ * Appends one event to the project's log through the core writer (`writeEvent`): an
+ * agent-authored event that needs the user is refused with exit 3 and `needs_user` before it is
+ * written, and the first append of the process starts the event hooks.
  */
 export function append<T extends EventType>(
   context: ProjectContext,
   input: EventInputOf<T>,
 ): EventOf<T> {
-  const event = input as EventInput;
-  if (event.by === 'agent' && AUTHORITY_TYPES.has(event.type)) {
-    const decision = checkAuthority(fold(readEvents(context.projectDir), event.run), event);
-    if (!decision.ok) throw new Refusal(decision.code, decision.message);
-  }
-  if (!hooksStarted) {
-    hooksStarted = true;
-    startHooks({
-      projectDir: context.projectDir,
-      home: context.home,
-      settings: context.settings,
-      entry: process.argv[1],
-    });
-  }
-  return appendEvent(context.projectDir, input);
+  return unwrap(writeEvent(context, input));
 }

@@ -259,6 +259,14 @@ describe('apply rules', () => {
     expect(fold([pause, resume]).feed.at(-1)).toMatchObject({ by: 'user', text: 'Resumed' });
   });
 
+  it('shows a gate the studio passed in auto mode as auto-approved', () => {
+    const state = fold([ev('gate.resolve', { gate: 'brief', answer: 'auto' }, { by: 'studio' })]);
+
+    expect(state.feed).toEqual([
+      expect.objectContaining({ kind: 'gate.resolve', by: 'studio', text: 'Auto-approved brief' }),
+    ]);
+  });
+
   it('shows shares in the feed', () => {
     const state = fold([ev('share.push', { target: 'dailies' }, { by: 'studio' })]);
 

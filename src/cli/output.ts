@@ -1,0 +1,168 @@
+import { type Command, CommanderError, InvalidArgumentError } from 'commander';
+import { LogLockError } from '../core/log-lock.js';
+import { RunFormatError } from '../core/log.js';
+import { SettingsError } from '../core/settings/load.js';
+
+/**
+ * The exit code of a command that a studio rule refused (for example a paid call before the
+ * concept and budget are approved).
+ */
+export const EXIT_REFUSED = 3;
+
+/**
+ * An error the user or agent can fix: the message says what is wrong, the hint says what to do.
+ */
+export class CliError extends Error {
+  /**
+   * What to do next, as one line.
+   */
+  readonly hint: string;
+
+  /**
+   * Makes the error.
+   */
+  constructor(message: string, hint: string) {
+    super(message);
+    this.name = 'CliError';
+    this.hint = hint;
+  }
+}
+
+/**
+ * A studio rule refused the command. It prints `{"refused": true, "code", "message"}` on stdout
+ * and exits with `EXIT_REFUSED`.
+ */
+export class Refusal extends Error {
+  /**
+   * The rule code, for code that branches on it.
+   */
+  readonly code: string;
+
+  /**
+   * Makes the refusal.
+   */
+  constructor(code: string, message: string) {
+    super(message);
+    this.name = 'Refusal';
+    this.code = code;
+  }
+}
+
+/**
+ * Prints one JSON object as one line on stdout: the result an agent parses.
+ */
+export function printJson(value: object): void {
+  process.stdout.write(`${JSON.stringify(value)}\n`);
+}
+
+/**
+ * Prints the result of a command that wrote one event: the run, the event type and id, and any
+ * extra fields of that command.
+ */
+export function printEvent(event: { run: string; type: string; id: string }, extra = {}): void {
+  printJson({ run: event.run, type: event.type, id: event.id, ...extra });
+}
+
+/**
+ * Prints one JSON object as one line on stderr.
+ */
+export function printJsonError(value: object): void {
+  process.stderr.write(`${JSON.stringify(value)}\n`);
+}
+
+/**
+ * Parses a dollar amount option: a number of 0 or more.
+ */
+export function parseUsd(value: string): number {
+  const usd = Number(value);
+  if (value.trim() === '' || !Number.isFinite(usd) || usd < 0) {
+    throw new InvalidArgumentError('must be a dollar amount of 0 or more, for example 1.20.');
+  }
+  return usd;
+}
+
+/**
+ * Parses a number option that must be more than 0, such as seconds.
+ */
+export function parsePositive(value: string): number {
+  const number = Number(value);
+  if (value.trim() === '' || !Number.isFinite(number) || number <= 0) {
+    throw new InvalidArgumentError('must be a number more than 0.');
+  }
+  return number;
+}
+
+/*
+ * The command the arguments name, for example `gate open`, so a usage error can point to its
+ * help. Options and their values are skipped: a token counts only when it names a subcommand.
+ */
+function commandAt(program: Command, args: readonly string[]): { path: string; command: Command } {
+  const names: string[] = [];
+  let current = program;
+  for (const arg of args) {
+    const sub = current.commands.find((command) => command.name() === arg);
+    if (sub === undefined) continue;
+    names.push(arg);
+    current = sub;
+  }
+  return { path: names.join(' '), command: current };
+}
+
+/**
+ * Prints an error the way the CLI contract says and returns the exit code: a refusal on stdout
+ * with code 3, a help or version request with code 0, anything else as
+ * `{"error", "hint"}` on stderr with code 1.
+ */
+export function reportError(error: unknown, program: Command, args: readonly string[]): number {
+  if (error instanceof Refusal) {
+    printJson({ refused: true, code: error.code, message: error.message });
+    return EXIT_REFUSED;
+  }
+  if (error instanceof CommanderError) {
+    // --help and --version end with exit code 0.
+    if (error.exitCode === 0) return 0;
+    const { path, command } = commandAt(program, args);
+    const name = path === '' ? 'mycs' : `mycs ${path}`;
+    // A group called with no subcommand (`mycs run`); commander's own help text is switched off.
+    if (error.code === 'commander.help') {
+      const subcommands = command.commands.map((sub) => sub.name());
+      printJsonError({
+        error: `${name} needs a command`,
+        hint: `use ${name} <${subcommands.join('|')}>; see ${name} --help`,
+      });
+      return 1;
+    }
+    printJsonError({
+      error: error.message.replace(/^error: /, '').replaceAll('\n', ' '),
+      hint: `run mycs ${path === '' ? '' : `${path} `}--help for the usage`,
+    });
+    return 1;
+  }
+  if (error instanceof CliError) {
+    printJsonError({ error: error.message, hint: error.hint });
+    return 1;
+  }
+  if (error instanceof LogLockError) {
+    printJsonError({
+      error: error.message,
+      hint: `run the command again; if no mycs command is running, delete ${error.file}`,
+    });
+    return 1;
+  }
+  if (error instanceof SettingsError) {
+    printJsonError({ error: error.message, hint: 'fix or remove the setting the error names' });
+    return 1;
+  }
+  if (error instanceof RunFormatError) {
+    printJsonError({
+      error: error.message,
+      hint: 'check the values against the command help (mycs <command> --help)',
+    });
+    return 1;
+  }
+  printJsonError({
+    error: error instanceof Error ? error.message : String(error),
+    hint: 'an unexpected error; report it with the command you ran',
+  });
+  return 1;
+}

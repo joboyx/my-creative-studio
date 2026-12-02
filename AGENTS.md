@@ -4,7 +4,7 @@ This repo is the my-creative-studio agent skill and its Node CLI (`my-creative-s
 
 ## Layout
 
-- `src/cli/`: the CLI entry point (commander).
+- `src/cli/`: the CLI (commander): `main.ts` registers the commands; one module per command in `src/cli/commands/` (each exports a `register…(program)` function); `context.ts` owns the global `--project` and `--run` options and resolves the project, settings, run and hooks (a command never declares its own); `output.ts` holds the JSON output and exit-code contract.
 - `src/core/`: the run format and the rules (added by later work).
 - `src/server/`: the studio page server (added by later work).
 - `viewer/`: the studio page front end (added later).

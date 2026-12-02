@@ -706,6 +706,75 @@ describe('errors', () => {
   });
 });
 
+describe('composed blocks', () => {
+  const clip = {
+    id: 'c1',
+    title: 'The lighthouse keeper',
+    in_s: 62.5,
+    out_s: 91,
+    hook: 'Nobody had seen the light go out in forty years',
+    why: 'A complete story in under 30 seconds',
+  };
+
+  function putFile(name: string, body: unknown, ...args: string[]) {
+    writeFileSync(join(project, name), typeof body === 'string' ? body : JSON.stringify(body));
+    return mycs('doc', 'put', ...args, '--file', name);
+  }
+
+  function docPuts() {
+    return readEvents(project).filter((event) => event.type === 'doc.put');
+  }
+
+  it('writes a clips plan as a storyboard block', () => {
+    startRun('steer');
+
+    expect(putFile('plan.json', { rows: [clip] }, 'storyboard', 'plan')).toMatchObject({
+      status: 0,
+      json: { type: 'doc.put', block: 'storyboard', block_id: 'plan' },
+    });
+    expect(docPuts()).toMatchObject([{ data: { block: 'storyboard', body: { rows: [clip] } } }]);
+  });
+
+  it('refuses a clips plan whose clip ends before it starts, and writes nothing', () => {
+    startRun('steer');
+
+    const result = putFile('plan.json', { rows: [{ ...clip, out_s: 10 }] }, 'storyboard', 'plan');
+
+    expect(result).toMatchObject({ status: 1, stdout: '' });
+    expect(JSON.parse(result.stderr)).toEqual({
+      error: expect.stringMatching(/out_s must be greater than in_s .*at rows\[0\]\.out_s/),
+      hint: expect.stringContaining('schemas/blocks.schema.json'),
+    });
+    expect(docPuts()).toEqual([]);
+  });
+
+  it('refuses a Markdown card given as JSON data', () => {
+    startRun('steer');
+
+    const result = putFile('notes.json', { markdown: '# Notes' }, 'card', 'notes');
+
+    expect(result).toMatchObject({ status: 1, stdout: '' });
+    expect(JSON.parse(result.stderr)).toMatchObject({ error: expect.stringContaining('card') });
+  });
+
+  it('keeps any body for a block type with no body schema', () => {
+    startRun('steer');
+
+    expect(putFile('vo.json', { lines: [{ at_s: 0, text: 'Hello' }] }, 'script', 'vo').status).toBe(
+      0,
+    );
+    expect(docPuts()).toMatchObject([{ data: { block: 'script' } }]);
+  });
+
+  it('shows an example for each typed block in the doc put help', () => {
+    const { stdout } = mycsText('doc', 'put', '--help');
+
+    for (const block of ['brief', 'concepts', 'storyboard', 'card', 'html']) {
+      expect(stdout).toMatch(new RegExp(`\\$ mycs doc put ${block} `));
+    }
+  });
+});
+
 describe('CLI help', () => {
   it('lists every run command in mycs --help', () => {
     const { stdout } = mycsText('--help');

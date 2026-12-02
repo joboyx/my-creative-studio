@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { extname, resolve } from 'node:path';
 import { Argument, type Command } from 'commander';
+import { checkBlockBody } from '../../core/schema/blocks.js';
 import { type BlockType, blockType } from '../../core/schema/event.js';
 import { append, runContext } from '../context.js';
 import { example } from '../help.js';
@@ -49,6 +50,13 @@ export function register(program: Command): void {
       (block: BlockType, id: string, options: { file: string; title?: string }, self: Command) => {
         const context = runContext(self);
         const body = readBody(options.file);
+        const check = checkBlockBody(block, body);
+        if (!check.ok) {
+          throw new CliError(
+            `invalid ${block} body in ${options.file}: ${check.problems}`,
+            `fix the body to match $defs.${block} in schemas/blocks.schema.json; see mycs doc put --help`,
+          );
+        }
         const data = {
           block,
           id,
@@ -59,5 +67,12 @@ export function register(program: Command): void {
         printEvent(event, { block, block_id: id });
       },
     );
-  example(put, 'mycs doc put concepts concepts --file work/concepts.json');
+  example(
+    put,
+    'mycs doc put brief brief --file work/brief.json   # {goal, platform?, length?, questions?: [{text}]}',
+    'mycs doc put concepts concepts --file work/concepts.json   # {concepts: [{id, title, pitch}]}, 1 to 3',
+    'mycs doc put storyboard plan --file work/plan.json   # {rows: [{id, title, in_s, out_s, hook, why, crop_x?}]}',
+    'mycs doc put card notes --file work/notes.md   # Markdown text',
+    'mycs doc put html timeline --file work/timeline.html   # one HTML document',
+  );
 }

@@ -1,0 +1,169 @@
+import { z } from 'zod';
+import {
+  type AssetRecord,
+  type StudioEvent,
+  assetRecord,
+  envelope,
+  isEventType,
+  knownEvent,
+} from '../../../src/core/pure.js';
+
+/**
+ * What `GET /api/bootstrap` returns, as the page reads it. The page derives the run list from the
+ * events (title and state come from the fold), so it does not read `runs`.
+ */
+export interface Bootstrap {
+  /**
+   * The project: its folder name, shown in the top bar, and its folder path, which keys what the
+   * page remembers per project.
+   */
+  project: { name: string; dir: string };
+  /**
+   * Every event of the project, oldest first.
+   */
+  events: StudioEvent[];
+  /**
+   * Every asset record of the project, oldest first.
+   */
+  assets: AssetRecord[];
+  /**
+   * The page layout of each workflow, by workflow name.
+   */
+  workflows: Record<string, { layout?: string }>;
+  /**
+   * The studio version that serves the page.
+   */
+  version: string;
+}
+
+const bootstrapWire = z.object({
+  project: z.object({ name: z.string(), dir: z.string() }),
+  events: z.array(z.unknown()),
+  assets: z.array(z.unknown()),
+  workflows: z.record(z.string(), z.object({ layout: z.string().optional() }).loose()),
+  version: z.string(),
+});
+
+/**
+ * Reads one event from the wire: a known type is checked against its data schema, an unknown type
+ * only against the envelope, so an older page keeps the events of a newer studio.
+ */
+export function parseEvent(raw: unknown): StudioEvent {
+  const head = envelope.parse(raw);
+  return isEventType(head.type) ? knownEvent.parse(raw) : head;
+}
+
+/**
+ * Reads one asset record from the wire.
+ */
+export function parseAsset(raw: unknown): AssetRecord {
+  return assetRecord.parse(raw);
+}
+
+/**
+ * Reads the bootstrap body.
+ */
+export function parseBootstrap(raw: unknown): Bootstrap {
+  const wire = bootstrapWire.parse(raw);
+  return {
+    project: wire.project,
+    events: wire.events.map(parseEvent),
+    assets: wire.assets.map(parseAsset),
+    workflows: wire.workflows,
+    version: wire.version,
+  };
+}
+
+/**
+ * A failed request, with the text the page shows and the step that fixes it, when known.
+ */
+export class ApiError extends Error {
+  /**
+   * The step that fixes it, from the server's `hint`.
+   */
+  readonly hint: string | undefined;
+
+  /**
+   * Makes an error with a message and an optional hint.
+   */
+  constructor(message: string, hint?: string) {
+    super(message);
+    this.name = 'ApiError';
+    this.hint = hint;
+  }
+}
+
+/**
+ * Loads the project: `GET /api/bootstrap`. The server serves the page at its root.
+ */
+export async function fetchBootstrap(): Promise<Bootstrap> {
+  const response = await fetch('/api/bootstrap', { headers: { accept: 'application/json' } });
+  if (!response.ok) throw await apiError(response);
+  return parseBootstrap(await response.json());
+}
+
+/**
+ * The result of a page action: the event the server wrote, a studio rule refusal (409) with the
+ * message that names the unblock step, or an error with its hint. `retry` is true when the
+ * server was busy (503: another writer held the log lock), so the same request can go again.
+ */
+export type ActionResult =
+  | { kind: 'done'; event: unknown }
+  | { kind: 'refused'; code: string; message: string }
+  | { kind: 'error'; message: string; hint?: string; retry: boolean };
+
+const refusalWire = z.object({ code: z.string(), message: z.string() });
+const errorWire = z.object({ error: z.string(), hint: z.string().optional() });
+
+/**
+ * Answers an open gate as the user: `POST /api/runs/:run/gates/:gate {answer, note?}`.
+ */
+export function postGateAnswer(
+  run: string,
+  gate: string,
+  answer: string,
+  note?: string,
+): Promise<ActionResult> {
+  const body = note === undefined ? { answer } : { answer, note };
+  return postAction(`/api/runs/${encodeURIComponent(run)}/gates/${encodeURIComponent(gate)}`, body);
+}
+
+/**
+ * The run controls the page offers.
+ */
+export type ControlAction = 'pause' | 'resume' | 'stop';
+
+/**
+ * Pauses, resumes or stops a run as the user: `POST /api/runs/:run/control {action, reason?}`.
+ */
+export function postControl(run: string, action: ControlAction): Promise<ActionResult> {
+  return postAction(`/api/runs/${encodeURIComponent(run)}/control`, { action });
+}
+
+async function postAction(url: string, body: unknown): Promise<ActionResult> {
+  // The server accepts a POST only as JSON from its own origin (the browser sets Origin).
+  const response = await fetch(url, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json', accept: 'application/json' },
+    body: JSON.stringify(body),
+  });
+  if (response.ok) {
+    const { event } = z.object({ event: z.unknown() }).parse(await response.json());
+    return { kind: 'done', event };
+  }
+  if (response.status === 409) {
+    const refusal = refusalWire.parse(await response.json());
+    return { kind: 'refused', code: refusal.code, message: refusal.message };
+  }
+  const error = await apiError(response);
+  const retry = response.status === 503;
+  return error.hint === undefined
+    ? { kind: 'error', message: error.message, retry }
+    : { kind: 'error', message: error.message, hint: error.hint, retry };
+}
+
+async function apiError(response: Response): Promise<ApiError> {
+  const parsed = errorWire.safeParse(await response.json().catch(() => null));
+  if (parsed.success) return new ApiError(parsed.data.error, parsed.data.hint);
+  return new ApiError(`The studio server answered ${response.status} ${response.statusText}`);
+}

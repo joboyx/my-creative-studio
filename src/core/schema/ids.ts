@@ -1,0 +1,44 @@
+import { monotonicFactory } from 'ulid';
+import { z } from 'zod';
+
+/*
+ * Ids carry a short prefix that names the kind of thing: ev_ (event), as_ (asset), ck_ (check),
+ * nt_ (note). The studio makes event and asset ids from a ULID (26 Crockford base-32 characters),
+ * so they sort by creation time. Asset, check and note ids from other writers only need the prefix
+ * and letters or digits.
+ */
+const nextUlid = monotonicFactory();
+
+/**
+ * An event id: `ev_` and a ULID.
+ */
+export const eventId = z.string().regex(/^ev_[0-9A-HJKMNP-TV-Z]{26}$/, 'must be ev_ and a ULID');
+
+/**
+ * An asset id: `as_` and letters or digits.
+ */
+export const assetId = z.string().regex(/^as_[0-9A-Za-z]+$/, 'must be as_ and letters or digits');
+
+/**
+ * A check id: `ck_` and letters or digits.
+ */
+export const checkId = z.string().regex(/^ck_[0-9A-Za-z]+$/, 'must be ck_ and letters or digits');
+
+/**
+ * A review note id: `nt_` and letters or digits.
+ */
+export const noteId = z.string().regex(/^nt_[0-9A-Za-z]+$/, 'must be nt_ and letters or digits');
+
+/**
+ * Makes a new event id. Ids made in one process sort in the order they were made.
+ */
+export function newEventId(): string {
+  return `ev_${nextUlid()}`;
+}
+
+/**
+ * Makes a new asset id.
+ */
+export function newAssetId(): string {
+  return `as_${nextUlid()}`;
+}

@@ -1,0 +1,63 @@
+import { z } from 'zod';
+import { assetRecord } from './asset.js';
+import { envelope, knownEvent } from './event.js';
+
+type JsonSchema = Record<string, unknown>;
+
+// A sub-schema without its own `$schema`: the dialect is named once, at the top of the file.
+function toJson(schema: z.ZodType): JsonSchema {
+  const json: JsonSchema = z.toJSONSchema(schema, { io: 'input' });
+  delete json['$schema'];
+  return json;
+}
+
+/*
+ * The event schema matches what the reader accepts: a known type with its data, or a valid
+ * envelope whose type is not a known type, with any data. The known-type list comes from the
+ * same union, so a new event type moves out of the second branch on its own.
+ */
+function eventJsonSchema(): JsonSchema {
+  const knownTypes = knownEvent.options.map((option) => option.shape.type.value);
+  const unknown = toJson(envelope) as { properties: Record<string, JsonSchema> };
+  return {
+    $schema: 'https://json-schema.org/draft/2020-12/schema',
+    title: 'my-creative-studio event',
+    description: [
+      'One line of .my-creative-studio/events.jsonl (run format v1).',
+      'Forward compatibility: a newer writer can add event types within v1.',
+      'A line with a valid envelope and a type that is not listed here is valid;',
+      'a reader keeps it and does not fail on it.',
+      'A listed type must carry the data of that type.',
+    ].join(' '),
+    anyOf: [
+      toJson(knownEvent),
+      {
+        ...unknown,
+        properties: {
+          ...unknown.properties,
+          type: { ...unknown.properties['type'], not: { enum: knownTypes } },
+        },
+      },
+    ],
+  };
+}
+
+/**
+ * Renders the JSON Schema files of the run format, by file name, as the text that goes into the
+ * `schemas/` folder. They come from the same zod schemas the CLI uses.
+ */
+export function renderJsonSchemas(): Record<string, string> {
+  const files: Record<string, JsonSchema> = {
+    'event.schema.json': eventJsonSchema(),
+    'asset.schema.json': z.toJSONSchema(
+      assetRecord.meta({
+        title: 'my-creative-studio asset record',
+        description: 'One line of .my-creative-studio/assets.jsonl (run format v1).',
+      }),
+      { io: 'input' },
+    ),
+  };
+  return Object.fromEntries(
+    Object.entries(files).map(([name, schema]) => [name, `${JSON.stringify(schema, null, 2)}\n`]),
+  );
+}

@@ -286,7 +286,8 @@ function mycs(dir, args) {
     cwd: project,
     encoding: 'utf8',
     env: { ...process.env, MY_CREATIVE_STUDIO_HOME: home },
-    timeout: 120_000,
+    // Long enough for speech.transcribe of a long source (about 3 min for 30 min of speech).
+    timeout: 3_600_000,
   });
   const entry = {
     at: new Date().toISOString(),

@@ -242,16 +242,22 @@ describe('mycs run <tool> through the bundle', () => {
 });
 
 describe('mycs tools', () => {
-  it('lists no tool in the bundle users run, and the fake tool in the test bundle', () => {
-    const shipped = cli.ok('tools', '--json');
-    const withFake = fake.ok('tools', '--json');
+  it('lists the shipped tools in the bundle users run, and the fake tool only in the test bundle', () => {
+    const shipped = cli.ok('tools', '--json')['tools'] as { id: string }[];
+    const withFake = fake.ok('tools', '--json')['tools'] as { id: string }[];
 
-    expect(shipped).toEqual({ tools: [] });
-    expect(withFake['tools']).toEqual([
+    expect(shipped).toContainEqual(
+      expect.objectContaining({ id: 'speech.transcribe', capability: 'speech.transcribe' }),
+    );
+    expect(shipped.map((tool) => tool.id)).not.toContain('test.fake');
+    expect(withFake).toEqual([
+      ...shipped,
       expect.objectContaining({ id: 'test.fake', capability: 'test.fake', output: 'text' }),
     ]);
-    expect(cli.text('tools').stdout).toBe('No tools in this version.');
-    expect(fake.text('tools').stdout).toMatch(/^test\.fake {2}test\.fake {2}A fake tool/);
+    expect(cli.text('tools').stdout).toMatch(
+      /^speech\.transcribe {2}speech\.transcribe {2}Speech/m,
+    );
+    expect(fake.text('tools').stdout).toMatch(/^test\.fake {2}test\.fake {2}A fake tool/m);
   });
 });
 

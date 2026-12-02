@@ -83,6 +83,12 @@ test('media mode shows the batch board: one column per slot, pick and reject sta
   await stage(page, /^Production/);
   const centre = page.getByTestId('centre');
   await expect(modeButton(page, 'Media')).toHaveAttribute('aria-pressed', 'true');
+  // The run follows the clips workflow: the chip names its layout once the server serves the
+  // workflow definitions, else the mode.
+  const { workflows } = (await (await page.request.get(`${studio.url}/api/bootstrap`)).json()) as {
+    workflows: Record<string, { layout?: string }>;
+  };
+  await expect(page.locator('.chead .chip.shape')).toHaveText(workflows.clips?.layout ?? 'media');
   await expect(centre).toContainText('3 slots · 4 takes');
   for (const slot of ['c1', 'c2', 'c3']) {
     await expect(centre.getByRole('region', { name: `Slot ${slot}` })).toBeVisible();

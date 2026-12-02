@@ -52,7 +52,7 @@ const ffmpeg = spawnSync('ffmpeg', [
 ]);
 if (ffmpeg.status !== 0) throw new Error(`ffmpeg failed: ${ffmpeg.stderr}`);
 
-mycs('run', 'start', '--title', 'Lecture clips', '--size', 'standard');
+mycs('run', 'start', '--title', 'Lecture clips', '--size', 'standard', '--workflow', 'clips');
 mycs('stage', 'W0');
 mycs('say', 'Brief drafted from your request.', '--why', 'You asked for three short clips');
 const brief = {

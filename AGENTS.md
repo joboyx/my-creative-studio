@@ -19,6 +19,10 @@ This repo is the my-creative-studio agent skill and its Node CLI (`my-creative-s
 - `npm run build`: bundles the CLI to `dist/mycs.mjs`.
 - `npm run schemas`: writes `schemas/` from the zod schemas. Run it after any zod schema change.
 
+## Definition of done
+
+A change is done when `npm run check` passes locally, CI is green on its pull request, the change was run on the real path (the built CLI through `bin/mycs`, as an agent would), and the pull request is merged into `main` with a merge commit (never squashed).
+
 ## CLI contract
 
 A command that writes, and every `--json` read, prints one JSON line on stdout. Exit 0 is done; exit 1 is an error with `{"error","hint"}` on stderr; exit 3 is a studio rule refusal with `{"refused":true,"code","message"}` on stdout, and the message names the step that unblocks it.

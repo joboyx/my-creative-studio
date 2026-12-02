@@ -1,5 +1,6 @@
 import type { ToolCheckResult } from '../core/tools/contract.js';
 import type { Interval, Loudness, MediaInfo } from './ffmpeg.js';
+import { type PictureBox, pictureBands } from './picture.js';
 import type { Thresholds } from './profile.js';
 
 /**
@@ -29,6 +30,35 @@ export function sizeCheck(info: MediaInfo, limits: Thresholds): ToolCheckResult 
     value,
     threshold,
     verdict: value === threshold ? 'pass' : 'fail',
+  };
+}
+
+/**
+ * The `no_bars` check: no black band at an edge of the frame is thicker than `bar_max_fraction`
+ * of the frame height (top, bottom) or width (left, right). The value is the thickest band as
+ * that fraction; the evidence lists each band in pixels. `picture` is the picture area that
+ * `detectPicture` found, undefined when every sampled frame is black.
+ */
+export function barsCheck(
+  picture: PictureBox | undefined,
+  frame: { width: number; height: number },
+  limits: Thresholds,
+): ToolCheckResult {
+  if (picture === undefined) return notRun('no_bars', 'every sampled frame is black');
+  const bands = pictureBands(picture, frame);
+  const thickest = Math.max(
+    bands.top / frame.height,
+    bands.bottom / frame.height,
+    bands.left / frame.width,
+    bands.right / frame.width,
+  );
+  return {
+    name: 'no_bars',
+    metric: 'fraction',
+    value: round3(thickest),
+    threshold: limits.bar_max_fraction,
+    verdict: thickest <= limits.bar_max_fraction ? 'pass' : 'fail',
+    evidence: `black bands top ${bands.top}, bottom ${bands.bottom}, left ${bands.left}, right ${bands.right} px of ${frame.width}x${frame.height}`,
   };
 }
 

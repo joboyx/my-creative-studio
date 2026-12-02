@@ -443,23 +443,17 @@ describe('mycs run captions.burn', MEDIA, () => {
   });
 
   it('records the line checks on the version, so a line that flashes by blocks delivery', () => {
-    // "One two" ends a sentence and "three four" starts the next 0.1 s later, so the first line
-    // can show only 0.5 s (0.5–1.0 s on the clip).
+    // The only line, "One two.", starts 0.5 s before the clip ends: it has no neighbour to join
+    // and can show only 0.5 s (5.5–6.0 s on the clip).
     const { contract } = burned(undefined, {
       language: 'en',
       duration_s: 8,
       segments: [
         {
-          start: 1.5,
-          end: 1.9,
+          start: 6.5,
+          end: 6.9,
           text: 'One two.',
-          words: [word('One', 1.5, 1.7), word('two.', 1.7, 1.9)],
-        },
-        {
-          start: 2.0,
-          end: 2.6,
-          text: 'Three four.',
-          words: [word('Three', 2.0, 2.3), word('four.', 2.3, 2.6)],
+          words: [word('One', 6.5, 6.7), word('two.', 6.7, 6.9)],
         },
       ],
     });
@@ -470,7 +464,7 @@ describe('mycs run captions.burn', MEDIA, () => {
     expect(check).toMatchObject({
       value: 0.5,
       threshold: 0.8,
-      evidence: 'shortest line "One two." at 0.5 s',
+      evidence: 'shortest line "One two." at 5.5 s',
     });
     expect(cli.json('end')).toMatchObject({
       status: 3,

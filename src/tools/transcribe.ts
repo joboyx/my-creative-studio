@@ -1,10 +1,10 @@
-import { spawn } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { findInstalledFile } from '../core/installed-file.js';
 import { type Transcript, transcript } from '../core/schema/transcript.js';
 import { valid } from '../core/tools/assets.js';
 import { type ToolCheckResult, ToolFailure, type ToolRun } from '../core/tools/contract.js';
+import { spawnTool } from './children.js';
 
 /**
  * The pinned Python packages and Python version of the speech-to-text helper. uv caches them, so
@@ -135,7 +135,8 @@ function coveredSeconds(text: Transcript): number {
  * python/transcribe.py …`, on the CPU with int8. `--no-project` keeps uv from reading a
  * pyproject.toml in the user's project folder. The helper's stdout and stderr (the model
  * download notice, uv's install lines) go to the CLI's stderr, so stdout keeps only the contract
- * line. A missing uv is a ToolFailure with the install hint.
+ * line. A missing uv is a ToolFailure with the install hint. uv and the Python it starts stop
+ * with mycs (see `spawnTool`).
  */
 export const uvRunner: TranscribeRunner = async ({ media, out, model, language }) => {
   const script = findInstalledFile(import.meta.url, join('python', 'transcribe.py'));
@@ -155,7 +156,7 @@ export const uvRunner: TranscribeRunner = async ({ media, out, model, language }
     ...(language === undefined ? [] : ['--language', language]),
   ];
   await new Promise<void>((resolve, reject) => {
-    const child = spawn('uv', args, { stdio: ['ignore', 'pipe', 'pipe'] });
+    const child = spawnTool('uv', args);
     child.stdout.pipe(process.stderr, { end: false });
     let tail = '';
     child.stderr.on('data', (chunk: Buffer) => {

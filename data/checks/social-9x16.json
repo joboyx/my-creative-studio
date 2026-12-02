@@ -12,6 +12,7 @@
     "true_peak_max_dbtp": -1,
     "black_min_s": 0.1,
     "black_pixel_threshold": 0.1,
+    "bar_max_fraction": 0.01,
     "freeze_min_s": 2,
     "freeze_noise_db": -60,
     "silence_min_s": 2,

@@ -1,5 +1,5 @@
-import { spawn } from 'node:child_process';
 import { ToolFailure } from '../core/tools/contract.js';
+import { spawnTool } from './children.js';
 
 /**
  * What a finished ffmpeg or ffprobe run printed.
@@ -16,7 +16,8 @@ export interface MediaRunResult {
 }
 
 /**
- * Runs ffmpeg or ffprobe from PATH with no shell and waits for it to end. Throws a ToolFailure
+ * Runs ffmpeg or ffprobe from PATH with no shell (see `spawnTool`: it stops with mycs) and waits
+ * for it to end. Throws a ToolFailure
  * that points at `mycs doctor` when the binary is not installed, and one with the last lines of
  * stderr when it exits with an error.
  */
@@ -36,7 +37,7 @@ export function runMediaBytes(
   args: readonly string[],
 ): Promise<{ stdout: Buffer; stderr: string }> {
   return new Promise((resolve, reject) => {
-    const child = spawn(command, args, { stdio: ['ignore', 'pipe', 'pipe'] });
+    const child = spawnTool(command, args);
     const chunks: Buffer[] = [];
     let stderr = '';
     child.stderr.setEncoding('utf8');

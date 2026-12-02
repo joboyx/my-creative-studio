@@ -250,10 +250,31 @@ describe('mycs serve', () => {
       project: { dir: studio.dir },
       runs: [{ id: 'r1', title: 'Night drive' }],
       assets: [],
-      workflows: {},
+      workflows: { clips: { layout: 'batch' } },
       version: packageVersion,
     });
     expect(body.events).toMatchObject([{ type: 'run.start' }, { type: 'gate.open' }]);
+  });
+
+  it('sends the layout of the shipped workflows and of the workflows in the studio home', async () => {
+    const dir = tempDir('mycs-serve-');
+    const home = tempDir('mycs-serve-home-');
+    initProject(dir);
+    mkdirSync(join(home, 'workflows'));
+    writeFileSync(
+      join(home, 'workflows', 'talk-recap.md'),
+      '---\nname: talk-recap\nlayout: rounds\n---\n\n# Talk recap\n',
+    );
+    writeFileSync(join(home, 'workflows', 'notes.md'), '# No header\n');
+    const { url } = await startServe(dir, home);
+
+    const result = await http(url, '/api/bootstrap');
+
+    expect((JSON.parse(result.body) as { workflows: unknown }).workflows).toEqual({
+      clips: { layout: 'batch' },
+      'talk-recap': { layout: 'rounds' },
+      notes: {},
+    });
   });
 
   it('serves the page for a client route with the content security policy', async () => {

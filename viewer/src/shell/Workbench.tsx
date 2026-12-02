@@ -38,6 +38,7 @@ import { TopBar } from './TopBar.js';
 const MAC = /Mac|iPhone|iPad/.test(navigator.userAgent);
 const PALETTE_KEY = keyLabel('mod+k', MAC);
 const SINGLE_KEYS = 'mycs:single-keys';
+const SAFE_ZONES = 'mycs:safe-zones';
 
 /**
  * The studio page: loads the project, then shows the run named in the address (or the newest
@@ -149,6 +150,12 @@ function RunView(props: {
   const [notesOpen, setNotesOpen] = useState(false);
   const [selection, setSelection] = useState<Selection | null>(null);
   const [singleKeys, setSingleKeys] = useStored(SINGLE_KEYS);
+  const [safeZones, setSafeZones] = useStored(SAFE_ZONES);
+  const toggleSafeZones = () => setSafeZones(safeZones === 'on' ? 'off' : 'on');
+  const shown = useMemo(
+    () => (position === null ? events : events.slice(0, position)),
+    [events, position],
+  );
   const narrow = useMedia('(max-width: 820px)');
 
   // "Since you last looked": with no record yet, the newest event at first sight is the baseline.
@@ -277,6 +284,12 @@ function RunView(props: {
       title: 'Show as media',
       key: 'm',
       run: () => setModePick({ stage, mode: 'media' }),
+    },
+    {
+      id: 'media.safe-zones',
+      group: 'Commands',
+      title: safeZones === 'on' ? 'Hide safe zones on takes' : 'Show safe zones on takes',
+      run: toggleSafeZones,
     },
     {
       id: 'details.toggle',
@@ -532,7 +545,7 @@ function RunView(props: {
           <div className="cbody" data-testid="centre">
             <Centre
               state={state}
-              events={position === null ? events : events.slice(0, position)}
+              events={shown}
               assets={data.assets}
               stage={stage}
               mode={mode}
@@ -543,11 +556,14 @@ function RunView(props: {
                 setSelection(next);
                 if (next !== null && narrow) setSheetOpen(true);
               }}
+              safeZones={safeZones === 'on'}
+              toggleSafeZones={toggleSafeZones}
             />
           </div>
         </main>
         <Inspector
           state={state}
+          events={shown}
           mark={mark}
           layout={layout}
           selection={selection}

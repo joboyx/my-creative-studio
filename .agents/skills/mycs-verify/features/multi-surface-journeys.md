@@ -5,7 +5,7 @@ A user job crosses several features: setup, a run, a gate the user answers, a pa
 ## Sub-features
 
 - `journey-chat` is the job as it runs today: the user answers in chat and the agent relays with `--by user`.
-- `journey-page` is planned: the same job with the gate answered on the studio page (not built yet).
+- `journey-page`: the clips job with the gates answered on the studio page by `evals/clips-long-talk/answer-gates.mjs`, checked by `evals/run.sh clips-long-talk --project <dir>/project` (see [skill-and-workflows.md](./skill-and-workflows.md), Eval check).
 
 ## How to get to it (user POV)
 
@@ -27,4 +27,4 @@ Preconditions:
 
 ## Gotchas
 
-- `journey-page` is not verified until the studio page exists; report it as skipped with that reason.
+- `journey-page` needs uv and a 262 MB download (once, into `evals/.cache/`), and takes about 15 min; the transcript alone takes about 3 min.

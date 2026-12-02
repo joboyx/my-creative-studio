@@ -25,6 +25,7 @@ Preconditions:
 - **Expected.** `run start … --workflow clips` → `{"run":"r1"}`; `gate open brief` → `"waiting":false` (auto under `checkpoints`); `gate open storyboard` → `"waiting":true`, and `gate resolve storyboard approve --by agent` is exit 3 `needs_user`; `pilot-take` and `version` pass at once; `gate open final` before any review is exit 3 `review_missing`; with a `not_run` review the final gate offers `accept-not-run`; after the user's `accept-not-run`, `deliver.platform` writes `deliver/<platform>/<clip id>.mp4`; `end` is exit 0.
 - **Layout.** With the server up, `node $D http <dir> GET /api/bootstrap`: `"workflows":{"clips":{"layout":"batch"}}`.
 - **Proof.** `node $D capture <dir>`; keep `evidence/transcript.jsonl` and `evidence/events.jsonl`, and list the guesses and the doc fixes in the report.
+- **Eval check.** `evals/run.sh <job> --project <dir>/project` checks a finished run from its project folder only (see `evals/` in `AGENTS.md`). `clip-test-pattern` passes on a run that delivered one clip to Reels; `clips-long-talk` needs 3 captioned clips each to Reels and Shorts from the public-domain speech that `evals/clips-long-talk/fetch.sh` downloads, with the gates answered on the page by `evals/clips-long-talk/answer-gates.mjs --root <dir>/project --shots <evidence>/shots`. Delete one delivered file in a copy of the project: the check fails and names the file.
 
 ## Gotchas
 

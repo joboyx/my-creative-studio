@@ -33,6 +33,7 @@ Read [SKILL.md](../SKILL.md) first: it holds the rules, the output contract and 
 
 - `mycs doctor` shows `✓ ffmpeg`, `✓ ffprobe` and `✓ uv`. Without uv there is no transcript, and this workflow cannot run: give the user the fix line that `mycs doctor` prints.
 - The first `speech.transcribe` downloads the speech model once (about 500 MB for `small`). Tell the user before you start it.
+- `speech.transcribe` prints nothing until it ends; it takes about a tenth of the video's length on a laptop CPU (about 3 min for a 30 min talk). Give it a command timeout longer than that, or run it as a background command and wait for it to end: a tool that stops a command after 2 min stops the transcript too.
 
 ## Steps
 
@@ -218,8 +219,10 @@ The transcript has segments with word times: `segments[{start, end, text, words[
 - `in_s`: the `start` of the first word of the opening sentence, minus 0.15 s (but not before the `end` of the word before it).
 - `out_s`: the `end` of the last word of the closing sentence, plus 0.3 s (but not past the `start` of the next word). Word ends often fall up to 0.25 s early, so the pad keeps the last syllable.
 - A sentence ends at a word that ends with `.`, `?` or `!`, or before a pause of 0.6 s or more. Never cut inside a sentence: a cut mid-sentence leaves a caption line that fails `min_on_screen`.
+- Take `in_s` and `out_s` from the word times, not the segment times: a segment can hold a long pause (applause after "Now,"), and a clip that opens on it loses its hook. Start on the first word after such a pause.
 
 ### Crop
 
 - The clip is the largest 9:16 window of the source's picture (inside any black bands), centred at `crop_x`. For a speaker left of centre, `crop_x` is about the x of the face divided by the frame width (for example 0.35).
 - A wide shot with two speakers or slides does not fit in 9:16. Tell the user, and propose to drop the moment or to centre on the one who speaks.
+- A source with black bars around the picture (letterbox, pillarbox or windowbox) needs nothing from you: `video.cut` finds the picture inside the bars, crops to it, records the box in its settings, and its `no_bars` check fails if a bar is left. A small picture inside wide bars gets soft when it is scaled up to 1080×1920; say so at the plan gate.

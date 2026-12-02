@@ -1,6 +1,5 @@
-import type { EventInput } from '../log.js';
 import type { RunState } from '../run-state.js';
-import type { EventDataOf } from '../schema/event.js';
+import type { EventDataOf, EventInput } from '../schema/event.js';
 import { type Gate, effectiveGateMode } from './gates.js';
 
 /**

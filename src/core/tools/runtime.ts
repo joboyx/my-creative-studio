@@ -7,7 +7,7 @@ import { eventData } from '../schema/event.js';
 import { newAssetId, newCheckId } from '../schema/ids.js';
 import { toolEntry } from '../schema/registry.js';
 import { addVersion } from '../versions.js';
-import { type Refused, type WriterContext, writeEvent } from '../writer.js';
+import { type Refused, type WriterContext, refused, writeEvent } from '../writer.js';
 import { addAsset, derivedRights, valid } from './assets.js';
 import type {
   ContractCheck,
@@ -49,9 +49,10 @@ export interface ToolRunRequest {
  * `assets/<capability>/<asset_id>.<ext>`, then its asset record, one `asset.add` and one `check`
  * event per check of the registry entry are written. A check the tool did not report is recorded
  * as `not_run`. A tool that asks for it also gets its output recorded as the next version of a
- * deliverable, or copied to `deliver/<platform>/`. A tool that throws or refuses records
- * nothing; the error goes to the caller. Returns the tool contract, or a refusal of the tool or
- * the writer.
+ * deliverable, or copied to `deliver/<platform>/` when all its checks pass (otherwise it is
+ * recorded, not copied, and the run is refused with `delivery_blocked`). A tool that throws or
+ * refuses records nothing; the error goes to the caller. Returns the tool contract, or a refusal
+ * of the tool or the writer.
  */
 export async function runTool(
   context: WriterContext,
@@ -97,11 +98,17 @@ export async function runTool(
         kind: declared.kind,
       }),
     );
-    // The platform copy goes first: a name that is taken fails before anything is recorded.
+    /*
+     * Only a file whose checks all pass goes to a platform folder; a failed one is still recorded,
+     * so its checks show, but as a plain asset that ships nowhere. The platform copy goes first:
+     * a name that is taken fails before anything is recorded.
+     */
+    const deliver =
+      output.deliver !== undefined && checkData.every((data) => data.verdict === 'pass')
+        ? output.deliver
+        : undefined;
     const delivered =
-      output.deliver === undefined
-        ? undefined
-        : deliverCopy(context.projectDir, output.file, output.deliver);
+      deliver === undefined ? undefined : deliverCopy(context.projectDir, output.file, deliver);
     const { record, added } = addAsset(context, {
       id: assetId,
       run: request.run,
@@ -113,7 +120,7 @@ export async function runTool(
       cost_usd: entry.cost_usd,
       rights: derivedRights(parentRecords),
       ...(request.slot === undefined ? {} : { slot: request.slot }),
-      ...(output.deliver === undefined ? {} : { deliver: output.deliver }),
+      ...(deliver === undefined ? {} : { deliver }),
     });
     if ('refused' in added) return added;
     const checks: ContractCheck[] = [];
@@ -122,6 +129,9 @@ export async function runTool(
       if ('refused' in written) return written;
       const { id, kind, name, verdict } = written.event.data;
       checks.push({ id, kind, name, verdict });
+    }
+    if (output.deliver !== undefined && deliver === undefined) {
+      return undeliveredRefusal(record.id, output.file, output.deliver, checks);
     }
     let version: ToolContract['version'];
     if (output.version !== undefined) {
@@ -163,6 +173,27 @@ function deliverCopy(
   mkdirSync(join(projectDir, 'deliver', platform), { recursive: true });
   copyFileSync(file, join(projectDir, path), constants.COPYFILE_EXCL | constants.COPYFILE_FICLONE);
   return path;
+}
+
+/**
+ * The `delivery_blocked` refusal for a platform file that failed its own checks: it names the
+ * recorded asset and the checks, and says that nothing went to the platform folder.
+ */
+function undeliveredRefusal(
+  asset: string,
+  file: string,
+  { platform, deliverable }: NonNullable<ToolRunOutput['deliver']>,
+  checks: readonly ContractCheck[],
+): Refused {
+  const failed = checks
+    .filter((check) => check.verdict !== 'pass')
+    .map((check) => `${check.name} ${check.id} (${check.verdict})`)
+    .join(', ');
+  const path = `deliver/${platform}/${deliverable}${extname(file).toLowerCase()}`;
+  return refused(
+    'delivery_blocked',
+    `The file made for ${platform} failed its checks, so it was not delivered to ${path}: ${failed}. It is recorded as ${asset}, which ships nowhere. Fix what a check found (the source, or a platform.${platform}.<field> override in the checks setting) and run deliver.platform again.`,
+  );
 }
 
 /**

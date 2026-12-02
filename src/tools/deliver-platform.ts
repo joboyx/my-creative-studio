@@ -2,7 +2,7 @@ import { existsSync } from 'node:fs';
 import { join } from 'node:path';
 import { readEvents } from '../core/log.js';
 import { fold } from '../core/projection.js';
-import { checkDelivery } from '../core/rules/delivery.js';
+import { checkDelivery, checkSourceDelivery } from '../core/rules/delivery.js';
 import { type ToolCheckResult, ToolFailure, type ToolRun } from '../core/tools/contract.js';
 import type { LoadedSettings } from '../core/settings/schema.js';
 import { DELIVERABLE_NAME } from '../core/versions.js';
@@ -136,16 +136,22 @@ function specChecks(made: MediaInfo, source: MediaInfo, preset: PlatformPreset):
 
 /**
  * `deliver.platform`: encodes a finished video for one platform preset of
- * `data/platforms.json` and copies it to `deliver/<platform>/<deliverable>.mp4`. It refuses
- * with `delivery_blocked` (the rule of `mycs end`) while a check blocks delivery, before any
- * work. The video is scaled and padded to the preset size, its frame rate capped, and encoded as
+ * `data/platforms.json`; the runtime copies it to `deliver/<platform>/<deliverable>.mp4` when
+ * every check of the encoded file passes. It refuses with `delivery_blocked`, before any work,
+ * while a check blocks delivery (the rule of `mycs end`) and when the source is rejected or one of
+ * its own checks blocks (`checkSourceDelivery`). The video is scaled and padded to the preset size, its frame rate capped, and encoded as
  * H.264 under the bit rate cap; the audio gets two-pass loudness normalisation (measure, then a
  * linear gain to the target) and AAC. Checks on the delivered file: size, duration, frame rate,
  * video codec and bit rate, audio codec, sample rate and bit rate, loudness and true peak.
  */
 export const deliverPlatform: ToolRun = async (input) => {
-  const decision = checkDelivery(fold(readEvents(input.projectDir), input.run), 'deliver');
+  const state = fold(readEvents(input.projectDir), input.run);
+  const decision = checkDelivery(state, 'deliver');
   if (!decision.ok) return refused(decision.code, decision.message);
+  const source = input.assets['source'];
+  if (source === undefined) throw new Error('the source input is required');
+  const own = checkSourceDelivery(state, source.record.id);
+  if (!own.ok) return refused(own.code, own.message);
 
   const platform = String(input.values['platform']);
   const preset = choosePreset(platform, input.settings);

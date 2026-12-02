@@ -417,6 +417,27 @@ describe('mycs run captions.burn', MEDIA, () => {
         message: expect.stringContaining(`min_on_screen ${String(check?.['id'])} (fail)`),
       },
     });
+
+    // Rejecting the version clears the run's blockers, but the rejected file still cannot ship.
+    cli.ok('asset', 'status', version, 'reject');
+    const deliver = cli.json(
+      'run',
+      'deliver.platform',
+      '--source',
+      version,
+      '--platform',
+      'reels',
+      '--deliverable',
+      'clip-1',
+    );
+    expect(deliver).toMatchObject({
+      status: 3,
+      json: {
+        code: 'delivery_blocked',
+        message: `${version} is rejected, and a rejected asset cannot be delivered. Fix what its checks found and make a new take or version, then deliver that.`,
+      },
+    });
+    expect(existsSync(join(project, 'deliver', 'reels'))).toBe(false);
   });
 
   it('refuses a plan made for another clip and records nothing', () => {
@@ -580,50 +601,61 @@ describe('mycs run deliver.platform', MEDIA, () => {
     expect(cli.json('end')).toMatchObject({ status: 0, json: { type: 'run.end' } });
   });
 
-  it('blocks the end of the run with a failed spec check of the delivered file', () => {
+  it('keeps a file that fails its spec checks out of the platform folder, and delivers a retry', () => {
     /*
      * A target the ceiling makes unreachable: a sine with its true peak under -8.5 dBTP is at most
      * about -12 LUFS, far from -5 (loudnorm then gives up the peak too, so true_peak may fail).
      */
+    const settings = join(home, 'settings.json');
     writeFileSync(
-      join(home, 'settings.json'),
+      settings,
       JSON.stringify({
         checks: { 'platform.reels.loudness_lufs': -5, 'platform.reels.true_peak_max_dbtp': -8.5 },
       }),
     );
     const { contract } = burned();
+    const version = contract['asset_id'] as string;
+    const deliver = () =>
+      cli.json(
+        'run',
+        'deliver.platform',
+        '--source',
+        version,
+        '--platform',
+        'reels',
+        '--deliverable',
+        'clip-1',
+      );
 
-    const delivered = cli.ok(
-      'run',
-      'deliver.platform',
-      '--source',
-      contract['asset_id'] as string,
-      '--platform',
-      'reels',
-      '--deliverable',
-      'clip-1',
-    );
+    const blocked = deliver();
 
-    expect(verdicts(delivered)).toMatchObject({ size: 'pass', duration: 'pass', loudness: 'fail' });
-    const loudness = checkData(delivered['asset_id'] as string)['loudness'];
+    // The encoded file is recorded with its checks, but ships nowhere.
+    const added = readEvents(project)
+      .filter((event) => event.type === 'asset.add')
+      .at(-1)?.data as { asset: string };
+    const loudness = checkData(added.asset)['loudness'];
     expect(loudness).toMatchObject({ threshold: '-5 ±1', verdict: 'fail' });
-    expect(
-      readEvents(project).find(
-        (event) =>
-          event.type === 'asset.add' &&
-          (event.data as { asset: string }).asset === delivered['asset_id'],
-      )?.data,
-    ).toEqual({
-      asset: delivered['asset_id'],
-      deliver: { platform: 'reels', deliverable: 'clip-1' },
-    });
-    expect(cli.json('end')).toMatchObject({
+    expect(added).toEqual({ asset: added.asset });
+    expect(blocked).toMatchObject({
       status: 3,
       json: {
+        refused: true,
         code: 'delivery_blocked',
-        message: expect.stringContaining(`loudness ${String(loudness?.['id'])} (fail)`),
+        message: expect.stringMatching(
+          new RegExp(
+            `^The file made for reels failed its checks, so it was not delivered to deliver/reels/clip-1\\.mp4: .*loudness ${String(loudness?.['id'])} \\(fail\\).*It is recorded as ${added.asset}, which ships nowhere\\.`,
+          ),
+        ),
       },
     });
+    expect(existsSync(join(project, 'deliver', 'reels', 'clip-1.mp4'))).toBe(false);
+
+    // With the shipped preset back, the same delivery goes through.
+    writeFileSync(settings, JSON.stringify({ checks: {} }));
+    const retry = deliver();
+    expect(retry).toMatchObject({ status: 0, json: { delivered: 'deliver/reels/clip-1.mp4' } });
+    expect(existsSync(join(project, 'deliver', 'reels', 'clip-1.mp4'))).toBe(true);
+    expect(cli.json('end')).toMatchObject({ status: 0, json: { type: 'run.end' } });
   });
 
   it('never replaces a delivered file and names the presets for an unknown platform', () => {

@@ -21,6 +21,24 @@ export const ACCEPT_NOT_RUN = 'accept-not-run';
  * a probe report) is information only.
  */
 export function deliveryBlockers(state: RunState): CheckResult[] {
+  return unaccepted(state, liveChecks(state));
+}
+
+/**
+ * Returns the checks of one asset that block its delivery, by the same rule as
+ * `deliveryBlockers` (a `fail`, or a `not_run` the user has not accepted at the final gate),
+ * whether or not the asset counts as shipping: a file handed to a platform ships from that
+ * moment, so its source must be clean even when it is no take or version.
+ */
+export function assetBlockers(state: RunState, asset: string): CheckResult[] {
+  return unaccepted(
+    state,
+    Object.values(state.checks).filter((check) => check.asset === asset),
+  );
+}
+
+// The checks among `checks` that failed, or did not run and were not accepted after their result.
+function unaccepted(state: RunState, checks: readonly CheckResult[]): CheckResult[] {
   const mode = effectiveGateMode(state, 'final');
   const acceptances = state.resolvedGates
     .filter(
@@ -31,7 +49,7 @@ export function deliveryBlockers(state: RunState): CheckResult[] {
     )
     .map((resolved) => resolved.index);
   const lastAcceptance = acceptances.length === 0 ? -1 : Math.max(...acceptances);
-  return liveChecks(state).filter(
+  return checks.filter(
     (check) =>
       check.verdict === 'fail' || (check.verdict === 'not_run' && check.index > lastAcceptance),
   );
@@ -180,5 +198,33 @@ export function checkDelivery(
     );
   }
   sentences.push('To quit without delivery, use mycs stop.');
+  return { ok: false, code: 'delivery_blocked', message: sentences.join(' ') };
+}
+
+/**
+ * Decides whether one asset may be delivered to a platform: not when it is rejected, and not
+ * while one of its own checks blocks (see `assetBlockers`). Rejecting an asset takes its checks
+ * out of the run's blockers, so this rule keeps a rejected or failed asset from shipping anyway.
+ */
+export function checkSourceDelivery(state: RunState, asset: string): DeliveryDecision {
+  if (state.assets[asset] === 'rejected') {
+    return {
+      ok: false,
+      code: 'delivery_blocked',
+      message: `${asset} is rejected, and a rejected asset cannot be delivered. Fix what its checks found and make a new take or version, then deliver that.`,
+    };
+  }
+  const blockers = assetBlockers(state, asset);
+  if (blockers.length === 0) return { ok: true };
+  const names = blockers.map((check) => `${check.name} ${check.id} (${check.verdict})`).join(', ');
+  const sentences = [
+    `Checks on ${asset} block its delivery: ${names}.`,
+    `To unblock: fix what a check found, run it again and record the new result under its id (${blockers.map(recheckCommand).join('; ')}), or make a new take or version and deliver that. A rejected asset cannot be delivered.`,
+  ];
+  if (blockers.some((check) => check.verdict === 'not_run')) {
+    sentences.push(
+      `To deliver without the checks that did not run, the user answers ${ACCEPT_NOT_RUN} at the final gate (mycs gate resolve final ${ACCEPT_NOT_RUN} --by user).`,
+    );
+  }
   return { ok: false, code: 'delivery_blocked', message: sentences.join(' ') };
 }

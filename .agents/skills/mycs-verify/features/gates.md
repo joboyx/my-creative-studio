@@ -10,6 +10,7 @@ At a gate the agent asks the user a question and waits for the answer. Only the 
 - `gate-resolve-user` records the user's answer (`--by user`).
 - `gate-resolve-agent` is refused at an `ask` gate (`needs_user`).
 - `gates-set` changes the preset or one gate's mode (`--by user`; `--by agent` is refused).
+- `review-missing`: on a `standard` or `full` run, `gate open final` is refused (exit 3) until a `reviewed` check exists; recipe in [assets-and-checks.md](./assets-and-checks.md).
 
 ## How to get to it (user POV)
 

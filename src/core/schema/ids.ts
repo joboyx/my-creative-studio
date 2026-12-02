@@ -3,7 +3,7 @@ import { z } from 'zod';
 
 /*
  * Ids carry a short prefix that names the kind of thing: ev_ (event), as_ (asset), ck_ (check),
- * nt_ (note). The studio makes event and asset ids from a ULID (26 Crockford base-32 characters),
+ * nt_ (note). The studio makes event, asset and check ids from a ULID (26 Crockford base-32 characters),
  * so they sort by creation time. Asset, check and note ids from other writers only need the prefix
  * and letters or digits.
  */
@@ -41,4 +41,11 @@ export function newEventId(): string {
  */
 export function newAssetId(): string {
   return `as_${nextUlid()}`;
+}
+
+/**
+ * Makes a new check id.
+ */
+export function newCheckId(): string {
+  return `ck_${nextUlid()}`;
 }

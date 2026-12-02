@@ -1,10 +1,17 @@
 import { describe, expect, it } from 'vitest';
 import { type CheckVerdict, fold } from '../../../src/core/index.js';
-import { checkDelivery, deliveryBlockers, gateOptions } from '../../../src/core/rules/index.js';
+import {
+  checkDelivery,
+  checkIdFor,
+  deliveryBlockers,
+  gateOptions,
+} from '../../../src/core/rules/index.js';
 import { ev } from '../builders.js';
 
-function check(id: string, verdict: CheckVerdict) {
-  return ev('check', { id, kind: 'measured', name: id, verdict }, { by: 'studio' });
+function check(id: string, verdict: CheckVerdict, asset?: string) {
+  const name = id.replace(/^ck_/, '');
+  const data = { id, kind: 'measured' as const, name, verdict };
+  return ev('check', asset === undefined ? data : { ...data, asset }, { by: 'studio' });
 }
 
 const acceptNotRun = ev(
@@ -77,6 +84,20 @@ describe('gateOptions', () => {
   });
 });
 
+describe('checkIdFor', () => {
+  it('returns the latest check with the same asset, kind and name', () => {
+    const state = fold([
+      check('ck_a', 'fail', 'as_take'),
+      check('ck_peak', 'fail', 'as_other'),
+      ev('check', { id: 'ck_b', asset: 'as_take', kind: 'measured', name: 'a', verdict: 'fail' }),
+    ]);
+
+    expect(checkIdFor(state, { asset: 'as_take', kind: 'measured', name: 'a' })).toBe('ck_b');
+    expect(checkIdFor(state, { asset: 'as_take', kind: 'looked', name: 'a' })).toBeUndefined();
+    expect(checkIdFor(state, { asset: 'as_take', kind: 'measured', name: 'peak' })).toBeUndefined();
+  });
+});
+
 describe('checkDelivery', () => {
   const userStart = (gates: 'checkpoints' | 'autopilot') =>
     ev('run.start', { title: 'T', size: 'standard', budget_usd: 20, gates }, { by: 'user' });
@@ -89,15 +110,30 @@ describe('checkDelivery', () => {
 
   it('refuses with delivery_blocked, names the checks and the steps that unblock them', () => {
     const decision = checkDelivery(
-      fold([userStart('checkpoints'), check('ck_loud', 'not_run'), check('ck_peak', 'fail')]),
+      fold([
+        userStart('checkpoints'),
+        check('ck_loud', 'not_run'),
+        check('ck_peak', 'fail', 'as_take'),
+      ]),
     );
 
     expect(decision).toEqual({
       ok: false,
       code: 'delivery_blocked',
       message:
-        'Checks block delivery, so the run cannot end: ck_loud (not_run), ck_peak (fail). To unblock: fix what the failed checks found and run them again; to deliver without the checks that did not run, open the final gate (mycs gate open final --title <question>) and the user answers accept-not-run (mycs gate resolve final accept-not-run --by user). To quit without delivery, use mycs stop.',
+        'Checks block delivery, so the run cannot end: loud ck_loud (not_run), peak ck_peak (fail). To unblock: fix what a check found, run it again and record the new result under its id: mycs check record --id ck_loud --asset <id> --kind measured --name loud --verdict pass|fail|not_run; mycs check record --id ck_peak --asset as_take --kind measured --name peak --verdict pass|fail|not_run. Checks on a rejected asset do not block (mycs asset status <asset_id> reject). To deliver without the checks that did not run, open the final gate (mycs gate open final --title <question>) and the user answers accept-not-run (mycs gate resolve final accept-not-run --by user). To quit without delivery, use mycs stop.',
     });
+  });
+
+  it('does not block on the checks of a rejected asset', () => {
+    const events = [
+      userStart('checkpoints'),
+      ev('asset.add', { asset: 'as_take' }, { by: 'studio' }),
+      check('ck_peak', 'fail', 'as_take'),
+      ev('asset.status', { asset: 'as_take', status: 'rejected' }),
+    ];
+
+    expect(checkDelivery(fold(events))).toEqual({ ok: true });
   });
 
   it('says to set an auto final gate to ask before the user can accept', () => {

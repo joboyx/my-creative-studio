@@ -16,6 +16,12 @@ import { register as registerServe } from './commands/serve.js';
 import { register as registerSpend } from './commands/spend.js';
 import { register as registerStage } from './commands/stage.js';
 import { register as registerWait } from './commands/wait.js';
+import { register as registerAsset } from './commands/asset.js';
+import { register as registerCheck } from './commands/check.js';
+import { register as registerTools, registerToolRuns } from './commands/tools.js';
+import { register as registerVersion } from './commands/version.js';
+import { pairTools } from '../core/tools/runtime.js';
+import { TOOL_RUNS } from '../tools/index.js';
 import { addGlobalOptions } from './context.js';
 import { FLOW_HELP, flatHelp } from './help.js';
 import { reportError } from './output.js';
@@ -24,6 +30,12 @@ import { reportError } from './output.js';
  * The package.json version. scripts/build.mjs replaces it with a string literal at build time.
  */
 declare const __MYCS_VERSION__: string;
+
+/**
+ * The tool registry entries (`data/tools/*.json`). scripts/cli-bundle.mjs compiles them in at
+ * build time.
+ */
+declare const __MYCS_TOOLS__: unknown[];
 
 const [, , mode, jobFile] = process.argv;
 
@@ -50,8 +62,9 @@ if (mode === HOOK_MODE && jobFile !== undefined) {
     .configureOutput({ outputError: () => {}, writeErr: () => {} })
     .exitOverride();
 
+  const tools = pairTools(__MYCS_TOOLS__, TOOL_RUNS);
   registerInit(program);
-  registerRun(program);
+  registerToolRuns(registerRun(program), tools);
   registerStage(program);
   registerSay(program);
   registerDoc(program);
@@ -62,6 +75,10 @@ if (mode === HOOK_MODE && jobFile !== undefined) {
   registerWait(program);
   registerSpend(program);
   registerBudget(program);
+  registerAsset(program);
+  registerCheck(program);
+  registerVersion(program);
+  registerTools(program, tools);
   registerStatus(program);
   registerDoctor(program);
   registerSetup(program);

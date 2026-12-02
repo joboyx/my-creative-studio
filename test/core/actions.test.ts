@@ -114,18 +114,34 @@ describe('controlRun', () => {
     type: 'check',
     data: { id: 'ck_loud', kind: 'measured', name: 'loudness', verdict: 'not_run' },
   };
+  // The independent review a standard run needs before it can end.
+  const passedReview: EventInput = {
+    run: 'r1',
+    by: 'agent',
+    type: 'check',
+    data: { id: 'ck_review', kind: 'reviewed', name: 'reviewer', verdict: 'pass' },
+  };
+
+  it('refuses to end a standard run with no review and writes nothing', () => {
+    given(userStart);
+
+    const result = controlRun(context, { run: 'r1', action: 'end', by: 'user' });
+
+    expect(result).toMatchObject({ refused: true, code: 'review_missing' });
+    expect(eventCount()).toBe(1);
+  });
 
   it('refuses to end the run while a check blocks delivery and writes nothing', () => {
-    given(userStart, notRunCheck);
+    given(userStart, passedReview, notRunCheck);
 
     const result = controlRun(context, { run: 'r1', action: 'end', by: 'user' });
 
     expect(result).toMatchObject({ refused: true, code: 'delivery_blocked' });
-    expect(eventCount()).toBe(2);
+    expect(eventCount()).toBe(3);
   });
 
   it('ends the run once the user accepts the check that did not run', () => {
-    given(userStart, notRunCheck, {
+    given(userStart, passedReview, notRunCheck, {
       run: 'r1',
       by: 'agent',
       type: 'gate.open',

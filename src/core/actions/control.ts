@@ -1,7 +1,7 @@
 import { withLogLock } from '../log-lock.js';
 import { readEvents } from '../log.js';
 import { fold } from '../projection.js';
-import { checkDelivery } from '../rules/delivery.js';
+import { checkDelivery, checkReview } from '../rules/delivery.js';
 import type { Author } from '../schema/event.js';
 import { type WriteResult, type WriterContext, refused, writeEvent } from '../writer.js';
 
@@ -39,8 +39,9 @@ export interface RunControl {
 
 /**
  * Pauses, resumes, stops or ends a run. `resume` of a pause the user or the studio made is
- * refused with `needs_user` for the agent. `end` is refused with `delivery_blocked` while a check
- * blocks delivery (see `checkDelivery`); its check and write are one step under the log lock.
+ * refused with `needs_user` for the agent. `end` is refused with `review_missing` on a standard or
+ * full run with no `reviewed` check (see `checkReview`), and with `delivery_blocked` while a check
+ * blocks delivery (see `checkDelivery`); its checks and write are one step under the log lock.
  */
 export function controlRun(
   context: WriterContext,
@@ -57,7 +58,10 @@ export function controlRun(
       return writeEvent(context, { run, by, type: 'run.resume', data: {} });
     case 'end':
       return withLogLock(context.projectDir, () => {
-        const decision = checkDelivery(fold(readEvents(context.projectDir), run));
+        const state = fold(readEvents(context.projectDir), run);
+        const review = checkReview(state, 'end');
+        if (!review.ok) return refused(review.code, review.message);
+        const decision = checkDelivery(state);
         if (!decision.ok) return refused(decision.code, decision.message);
         return writeEvent(context, { run, by, type: 'run.end', data: {} });
       });

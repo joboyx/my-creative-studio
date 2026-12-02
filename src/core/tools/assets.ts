@@ -1,0 +1,153 @@
+import { createHash } from 'node:crypto';
+import { closeSync, constants, copyFileSync, mkdirSync, openSync, readSync } from 'node:fs';
+import { extname, join } from 'node:path';
+import { z } from 'zod';
+import { RunFormatError, appendAsset, readAssets } from '../log.js';
+import { type AssetRecord, type AssetType, assetRecord } from '../schema/asset.js';
+import { FORMAT_VERSION, eventData } from '../schema/event.js';
+import { newAssetId } from '../schema/ids.js';
+import { type WriteResult, type WriterContext, writeEvent } from '../writer.js';
+
+/**
+ * A new asset to take into a project: a file and what its record says.
+ */
+export interface NewAsset {
+  /**
+   * The asset id; a new one when not given (a tool run makes it first, for its checks).
+   */
+  id?: string;
+  /**
+   * The run the asset is added to.
+   */
+  run: string;
+  /**
+   * The absolute path of the file. It is copied; the file itself is not changed.
+   */
+  file: string;
+  /**
+   * The capability that made the file; the copy goes to `assets/<capability>/`.
+   */
+  capability: string;
+  /**
+   * The media type.
+   */
+  type: AssetType;
+  /**
+   * The ids of the assets the file was made from.
+   */
+  parents: string[];
+  /**
+   * How the file was made.
+   */
+  made: AssetRecord['made'];
+  /**
+   * What making the file cost in US dollars.
+   */
+  cost_usd: number;
+  /**
+   * Where the file comes from and who may use it.
+   */
+  rights: AssetRecord['rights'];
+  /**
+   * The shot or output the asset is a take for.
+   */
+  slot?: string;
+}
+
+/**
+ * The SHA-256 of a file as `sha256:<hex>`. It reads the file in parts, so a long source film
+ * does not have to fit in memory.
+ */
+export function hashFile(path: string): string {
+  const hash = createHash('sha256');
+  const buffer = Buffer.alloc(1 << 20);
+  const fd = openSync(path, 'r');
+  try {
+    let read: number;
+    while ((read = readSync(fd, buffer, 0, buffer.length, null)) > 0) {
+      hash.update(buffer.subarray(0, read));
+    }
+  } finally {
+    closeSync(fd);
+  }
+  return `sha256:${hash.digest('hex')}`;
+}
+
+/**
+ * Takes a file into the project as a new asset: copies it to
+ * `assets/<capability>/<asset_id>.<ext>` (never over an existing file), appends its immutable
+ * record to `assets.jsonl`, then writes `asset.add` through the one writer. The record and the
+ * event data are checked against their schemas before anything is written, so a bad value
+ * (an empty slot) leaves no file, record or event. The record comes before its `asset.add`, so a
+ * reader that sees the event finds the record. Throws a RunFormatError for a bad value.
+ */
+export function addAsset(
+  context: WriterContext,
+  asset: NewAsset,
+): { record: AssetRecord; added: WriteResult<'asset.add'> } {
+  const id = asset.id ?? newAssetId();
+  // The record path uses `/` on every platform, so a log made on one machine reads on another.
+  const path = `assets/${asset.capability}/${id}${extname(asset.file).toLowerCase()}`;
+  const record = valid(assetRecord, 'asset record', {
+    v: FORMAT_VERSION,
+    id,
+    path,
+    type: asset.type,
+    hash: hashFile(asset.file),
+    parents: asset.parents,
+    made: asset.made,
+    cost_usd: asset.cost_usd,
+    rights: asset.rights,
+  });
+  const data = valid(
+    eventData['asset.add'],
+    'asset.add data',
+    asset.slot === undefined ? { asset: id } : { asset: id, slot: asset.slot },
+  );
+  mkdirSync(join(context.projectDir, 'assets', asset.capability), { recursive: true });
+  // EXCL: never overwrite. FICLONE: a copy-on-write clone where the file system has it.
+  copyFileSync(
+    asset.file,
+    join(context.projectDir, path),
+    constants.COPYFILE_EXCL | constants.COPYFILE_FICLONE,
+  );
+  appendAsset(context.projectDir, record);
+  const added = writeEvent(context, { run: asset.run, by: 'studio', type: 'asset.add', data });
+  return { record, added };
+}
+
+/**
+ * Parses a value with a schema, or throws a RunFormatError that names what was checked.
+ */
+export function valid<T>(schema: z.ZodType<T>, what: string, value: unknown): T {
+  const parsed = schema.safeParse(value);
+  if (!parsed.success) {
+    throw new RunFormatError(
+      `invalid ${what}: ${z.prettifyError(parsed.error).replaceAll('\n', ' ')}`,
+    );
+  }
+  return parsed.data;
+}
+
+/**
+ * Returns the record of an asset id from the project's `assets.jsonl`, or undefined.
+ */
+export function findAsset(projectDir: string, id: string): AssetRecord | undefined {
+  return readAssets(projectDir).find((record) => record.id === id);
+}
+
+/**
+ * The rights of a file made from other assets: the licences of all parents (joined with `AND`
+ * when they differ), their shared source, every person in them, and AI-made when any parent is.
+ * A file made from no asset has the licence `unknown`: the studio does not guess rights.
+ */
+export function derivedRights(parents: readonly AssetRecord[]): AssetRecord['rights'] {
+  const licences = [...new Set(parents.map((parent) => parent.rights.licence))];
+  const sources = [...new Set(parents.map((parent) => parent.rights.source))];
+  return {
+    source: sources.length === 1 ? (sources[0] ?? null) : null,
+    licence: licences.length === 0 ? 'unknown' : licences.join(' AND '),
+    ai_made: parents.some((parent) => parent.rights.ai_made),
+    people: [...new Set(parents.flatMap((parent) => parent.rights.people))],
+  };
+}

@@ -1,0 +1,130 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "properties": {
+    "$schema": {
+      "type": "string"
+    },
+    "id": {
+      "type": "string",
+      "pattern": "^[a-z][a-z0-9-]*(\\.[a-z][a-z0-9-]*)+$"
+    },
+    "capability": {
+      "type": "string",
+      "pattern": "^[a-z][a-z0-9-]*(\\.[a-z][a-z0-9-]*)*$",
+      "description": "What the tool does; its outputs go to assets/<capability>/."
+    },
+    "description": {
+      "type": "string",
+      "minLength": 1
+    },
+    "inputs": {
+      "type": "object",
+      "propertyNames": {
+        "type": "string",
+        "pattern": "^[a-z][a-z0-9_]*$"
+      },
+      "additionalProperties": {
+        "type": "object",
+        "properties": {
+          "type": {
+            "type": "string",
+            "enum": [
+              "string",
+              "number",
+              "boolean",
+              "asset"
+            ]
+          },
+          "required": {
+            "default": false,
+            "type": "boolean"
+          },
+          "default": {
+            "type": [
+              "string",
+              "number",
+              "boolean"
+            ]
+          },
+          "help": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "required": [
+          "type",
+          "help"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "output": {
+      "type": "string",
+      "enum": [
+        "video",
+        "image",
+        "audio",
+        "text",
+        "model3d",
+        "other"
+      ],
+      "description": "The media type of the one file a run makes."
+    },
+    "deterministic": {
+      "type": "boolean",
+      "description": "True when a rerun with the same inputs makes the same file (an ffmpeg cut)."
+    },
+    "checks": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "minLength": 1
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "measured",
+              "looked",
+              "reviewed",
+              "human"
+            ]
+          }
+        },
+        "required": [
+          "name",
+          "kind"
+        ],
+        "additionalProperties": false
+      },
+      "description": "The checks a run records on its output. One that did not run is not_run."
+    },
+    "cost_usd": {
+      "type": "number",
+      "const": 0,
+      "description": "Local tools only in this version: no cost."
+    },
+    "example": {
+      "type": "string",
+      "minLength": 1,
+      "description": "One example command, shown in the tool help."
+    }
+  },
+  "required": [
+    "id",
+    "capability",
+    "description",
+    "inputs",
+    "output",
+    "deterministic",
+    "checks",
+    "cost_usd",
+    "example"
+  ],
+  "additionalProperties": false,
+  "title": "my-creative-studio tool registry entry",
+  "description": "One file data/tools/<id>.json: a tool that mycs run <id> starts."
+}

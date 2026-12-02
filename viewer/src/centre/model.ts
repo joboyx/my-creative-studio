@@ -1,0 +1,213 @@
+import {
+  type AssetRecord,
+  type AssetStatus,
+  type CheckResult,
+  type DocState,
+  type KnownEvent,
+  type RunState,
+  type Stage,
+  type StudioEvent,
+  deliveryBlockers,
+  isKnownEvent,
+} from '../../../src/core/pure.js';
+
+/**
+ * One item of a stage document, in the order the run wrote it: a `say` line of the agent, or a
+ * composed block (its latest version).
+ */
+export type DocItem =
+  | { kind: 'say'; id: string; text: string; why: string | undefined }
+  | { kind: 'block'; doc: DocState };
+
+/*
+ * The known events written while the run was in one stage: the stage of the latest
+ * `stage.enter` before the event, or W0 before the first one.
+ */
+function* inStage(events: readonly StudioEvent[], stage: Stage): Generator<KnownEvent> {
+  let current: Stage = 'W0';
+  for (const event of events) {
+    if (!isKnownEvent(event)) continue;
+    if (event.type === 'stage.enter') current = event.data.stage;
+    else if (current === stage) yield event;
+  }
+}
+
+/**
+ * The document of a stage: its `say` lines and its blocks in the order they were written. A
+ * block shows once, where it was first written in the stage, with its latest version.
+ */
+export function docItems(state: RunState, events: readonly StudioEvent[], stage: Stage) {
+  const items: DocItem[] = [];
+  const placed = new Set<string>();
+  for (const event of inStage(events, stage)) {
+    if (event.type === 'say') {
+      items.push({ kind: 'say', id: event.id, text: event.data.text, why: event.data.why });
+    } else if (event.type === 'doc.put' && !placed.has(event.data.id)) {
+      placed.add(event.data.id);
+      const doc = state.docs[event.data.id];
+      if (doc !== undefined) items.push({ kind: 'block', doc });
+    }
+  }
+  return items;
+}
+
+/**
+ * One take on the batch board.
+ */
+export interface Take {
+  /**
+   * The asset id.
+   */
+  id: string;
+  /**
+   * The asset record, or undefined while the stream has not sent it yet.
+   */
+  record: AssetRecord | undefined;
+  /**
+   * Draft, picked or rejected.
+   */
+  status: AssetStatus;
+  /**
+   * The latest result of each check on the take.
+   */
+  checks: CheckResult[];
+  /**
+   * An image made from the take (a poster frame), when one exists.
+   */
+  poster: AssetRecord | undefined;
+}
+
+/**
+ * The takes of one slot (a shot or an output).
+ */
+export interface Column {
+  /**
+   * The slot name.
+   */
+  slot: string;
+  /**
+   * The takes in the order they were added.
+   */
+  takes: Take[];
+}
+
+/**
+ * The batch board of a stage: one column per slot, with the takes added to it in that stage.
+ */
+export function boardColumns(
+  state: RunState,
+  events: readonly StudioEvent[],
+  assets: readonly AssetRecord[],
+  stage: Stage,
+): Column[] {
+  const checks = Object.values(state.checks);
+  const columns = new Map<string, Take[]>();
+  for (const event of inStage(events, stage)) {
+    if (event.type !== 'asset.add' || event.data.slot === undefined) continue;
+    const id = event.data.asset;
+    const takes = columns.get(event.data.slot) ?? [];
+    takes.push({
+      id,
+      record: assets.find((asset) => asset.id === id),
+      status: state.assets[id] ?? 'draft',
+      checks: checks.filter((check) => check.asset === id),
+      poster: assets.find((asset) => asset.type === 'image' && asset.parents.includes(id)),
+    });
+    columns.set(event.data.slot, takes);
+  }
+  return [...columns].map(([slot, takes]) => ({ slot, takes }));
+}
+
+/**
+ * What an asset was made from: its ancestors through `parents`, oldest first, then the asset.
+ */
+export function madeFrom(id: string, assets: readonly AssetRecord[]): AssetRecord[] {
+  const chain: AssetRecord[] = [];
+  const seen = new Set<string>();
+  const visit = (next: string) => {
+    if (seen.has(next)) return;
+    seen.add(next);
+    const record = assets.find((asset) => asset.id === next);
+    if (record === undefined) return;
+    record.parents.forEach(visit);
+    chain.push(record);
+  };
+  visit(id);
+  return chain;
+}
+
+/**
+ * The versions of one block (its `doc.put` events), oldest first.
+ */
+export function blockHistory(events: readonly StudioEvent[], block: string) {
+  return events.flatMap((event) =>
+    isKnownEvent(event) && event.type === 'doc.put' && event.data.id === block
+      ? [{ id: event.id, at: event.at, by: event.by, title: event.data.title }]
+      : [],
+  );
+}
+
+/**
+ * One row of the delivery table: a deliverable, its latest version, the checks on that version
+ * and the ones among them that block delivery.
+ */
+export interface DeliveryRow {
+  /**
+   * The deliverable, for example a platform file.
+   */
+  deliverable: string;
+  /**
+   * The latest version number.
+   */
+  version: number;
+  /**
+   * The checks on the asset of that version.
+   */
+  checks: CheckResult[];
+  /**
+   * The checks that block delivery (`deliveryBlockers`).
+   */
+  blockers: CheckResult[];
+}
+
+/**
+ * The delivery table of a run: one row per deliverable.
+ */
+export function deliveryRows(state: RunState): DeliveryRow[] {
+  const blockers = deliveryBlockers(state);
+  const checks = Object.values(state.checks);
+  return Object.entries(state.versions).flatMap(([deliverable, versions]) => {
+    const latest = versions.at(-1);
+    if (latest === undefined) return [];
+    return [
+      {
+        deliverable,
+        version: latest.version,
+        checks: checks.filter((check) => check.asset === latest.asset),
+        blockers: blockers.filter((check) => check.asset === latest.asset),
+      },
+    ];
+  });
+}
+
+/**
+ * The concept the user picked: the latest gate answer that names one of the concept ids.
+ */
+export function pickedConcept(state: RunState, ids: readonly string[]): string | null {
+  return state.resolvedGates.findLast((gate) => ids.includes(gate.answer))?.answer ?? null;
+}
+
+/**
+ * The page URL of an asset file.
+ */
+export function mediaUrl(record: AssetRecord): string {
+  return `/media/${record.path.split('/').map(encodeURIComponent).join('/')}`;
+}
+
+/**
+ * A time in seconds as m:ss.s, for example 1:02.5.
+ */
+export function timeText(seconds: number): string {
+  const whole = Math.floor(seconds / 60);
+  return `${whole}:${(seconds - whole * 60).toFixed(1).padStart(4, '0')}`;
+}

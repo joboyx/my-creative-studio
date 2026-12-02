@@ -1,0 +1,301 @@
+import { act } from 'react';
+import { createRoot } from 'react-dom/client';
+import { describe, expect, it } from 'vitest';
+import { type AssetRecord, type Stage, fold } from '../../../src/core/pure.js';
+import { defaultMode } from '../model/run-view.js';
+import { LogBuilder } from '../model/run-fixture.js';
+import type { CentreProps, Selection } from '../shell/centre-slot.js';
+import { SelectionDetails } from './Details.js';
+import { Centre } from './index.js';
+
+(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+
+// A detached host: happy-dom loads no frame page for a node outside the document.
+function render(node: React.ReactNode): HTMLElement {
+  const host = document.createElement('div');
+  const root = createRoot(host);
+  act(() => root.render(node));
+  return host;
+}
+
+const asset = (id: string, path: string, more: Partial<AssetRecord> = {}): AssetRecord => ({
+  v: 1,
+  id,
+  path,
+  type: 'video',
+  hash: `sha256:${'0'.repeat(64)}`,
+  parents: [],
+  made: { tool: 'video.cut', deterministic: true },
+  cost_usd: 0,
+  rights: { source: null, licence: 'public-domain', ai_made: false, people: [] },
+  ...more,
+});
+
+const ASSETS = [
+  asset('as_src', 'assets/source/talk.mp4', { made: { tool: 'import', deterministic: true } }),
+  asset('as_a', 'assets/video/as_a.mp4', {
+    parents: ['as_src'],
+    made: { tool: 'video.cut', settings: { crop_x: 0.4 }, deterministic: true },
+  }),
+  asset('as_b', 'assets/video/as_b.mp4', { parents: ['as_src'] }),
+  asset('as_p', 'assets/image/as_p.png', { type: 'image', parents: ['as_a'] }),
+];
+
+/*
+ * A clips run: a brief at W0, concepts and an open gate at W1, after the pick a storyboard, a
+ * card and an html block at W2, two takes in slot c1 at W3 with checks, one version at W6.
+ */
+function clipsRun(pick = true) {
+  const log = new LogBuilder()
+    .add('run.start', 'user', {
+      title: 'Talk clips',
+      size: 'standard',
+      budget_usd: 0,
+      gates: 'checkpoints',
+    })
+    .add('stage.enter', 'agent', { stage: 'W0' })
+    .add('doc.put', 'agent', {
+      block: 'brief',
+      id: 'brief',
+      body: { goal: 'Three clips from a talk', questions: [{ text: 'Captions?', answer: 'yes' }] },
+    })
+    .add('stage.enter', 'agent', { stage: 'W1' })
+    .add('say', 'agent', { text: 'Two ways to cut the talk.' })
+    .add('doc.put', 'agent', {
+      block: 'concepts',
+      id: 'concepts',
+      body: {
+        concepts: [
+          { id: 'quotes', title: 'Best quotes', pitch: 'The three lines that land.' },
+          { id: 'story', title: 'Story arc', pitch: 'Setup, turn, payoff.', cost_usd: 0 },
+        ],
+      },
+    })
+    .add('gate.open', 'agent', {
+      gate: 'concept-and-budget',
+      title: 'Pick a concept',
+      options: ['quotes', 'story'],
+    });
+  if (!pick) return log.events;
+  return log
+    .add('gate.resolve', 'user', { gate: 'concept-and-budget', answer: 'story' })
+    .add('stage.enter', 'agent', { stage: 'W2' })
+    .add('doc.put', 'agent', {
+      block: 'storyboard',
+      id: 'plan',
+      title: 'Clips plan',
+      body: {
+        rows: [
+          { id: 'c1', title: 'The setup', in_s: 12, out_s: 41.5, hook: 'A question', why: 'Opens' },
+          { id: 'c2', title: 'The turn', in_s: 75, out_s: 98, hook: 'A twist', why: 'Peak' },
+        ],
+      },
+    })
+    .add('say', 'agent', { text: 'Notes on the plan follow.', why: 'You asked for them' })
+    .add('doc.put', 'agent', {
+      block: 'card',
+      id: 'notes',
+      body: '| Clip | Words |\n| --- | --- |\n| c1 | 80 |\n\n<script>alert(1)</script>',
+    })
+    .add('doc.put', 'agent', { block: 'html', id: 'timeline', body: '<p>hi</p>' })
+    .add('doc.put', 'agent', { block: 'concepts', id: 'bad', body: { concepts: [] } })
+    .add('doc.put', 'agent', { block: 'script', id: 'vo', body: { lines: ['Hello'] } })
+    .add('doc.put', 'agent', { block: 'card', id: 'notes', title: 'Notes v2', body: '**Two**' })
+    .add('stage.enter', 'agent', { stage: 'W3' })
+    .add('asset.add', 'studio', { asset: 'as_a', slot: 'c1' })
+    .add('asset.add', 'studio', { asset: 'as_b', slot: 'c1' })
+    .add('asset.status', 'agent', { asset: 'as_b', status: 'rejected' })
+    .add('check', 'studio', {
+      id: 'ck_len',
+      asset: 'as_a',
+      kind: 'measured',
+      name: 'duration',
+      value: 29.5,
+      verdict: 'pass',
+    })
+    .add('check', 'studio', {
+      id: 'ck_rev',
+      asset: 'as_a',
+      kind: 'reviewed',
+      name: 'review',
+      verdict: 'not_run',
+    })
+    .add('stage.enter', 'agent', { stage: 'W6' })
+    .add('version.add', 'studio', { deliverable: 'shorts-c1', version: 1, asset: 'as_a' }).events;
+}
+
+function centre(stage: Stage, over: Partial<CentreProps> = {}): HTMLElement {
+  const events = over.events ?? clipsRun();
+  const props: CentreProps = {
+    state: fold(events),
+    events,
+    assets: ASSETS,
+    stage,
+    mode: defaultMode(stage),
+    layout: null,
+    replaying: false,
+    selection: null,
+    select: () => {},
+    safeZones: false,
+    toggleSafeZones: () => {},
+    ...over,
+  };
+  return render(<Centre {...props} />);
+}
+
+const block = (page: HTMLElement, id: string) =>
+  page.querySelector<HTMLElement>(`[data-testid="block-${id}"]`)!;
+
+describe('document mode', () => {
+  it('shows the brief with the answers to its questions', () => {
+    const text = block(centre('W0'), 'brief').textContent;
+    expect(text).toContain('Three clips from a talk');
+    expect(text).toContain('Captions?');
+    expect(text).toContain('yes');
+  });
+
+  it('shows concept cards and the open gate in place; the pick shows once the user answers', () => {
+    const waiting = centre('W1', { events: clipsRun(false) });
+    expect(waiting.querySelectorAll('.card')).toHaveLength(2);
+    expect(waiting.querySelector('.card.on')).toBeNull();
+    expect(waiting.querySelector('.say')?.textContent).toBe('Two ways to cut the talk.');
+    expect(waiting.querySelector('[data-testid="inline-gate"]')?.textContent).toContain(
+      'Pick a concept',
+    );
+    const picked = centre('W1');
+    expect(picked.querySelector('.card.on')?.textContent).toContain('Story arc');
+    expect(picked.querySelector('.card.on .chip')?.textContent).toBe('picked');
+  });
+
+  it('shows the clips plan as one row per clip with its times, hook and why', () => {
+    const rows = [...block(centre('W2'), 'plan').querySelectorAll('.shots > div')];
+    expect(rows.map((row) => row.textContent)).toEqual([
+      '1The setupA questionOpens0:12.0–0:41.5 · 29.5 s',
+      '2The turnA twistPeak1:15.0–1:38.0 · 23.0 s',
+    ]);
+  });
+
+  it('keeps say lines between the blocks in the order the run wrote them', () => {
+    const page = centre('W2');
+    const order = [...page.querySelectorAll('.doc > .say, .doc > .block')].map(
+      (node) => node.getAttribute('data-testid') ?? node.textContent,
+    );
+    expect(order).toEqual([
+      'block-plan',
+      'Notes on the plan follow. · You asked for them',
+      'block-notes',
+      'block-timeline',
+      'block-bad',
+      'block-vo',
+    ]);
+  });
+
+  it('renders card Markdown with tables, the latest version, and raw HTML as text', () => {
+    const before = centre('W2', { events: clipsRun().slice(0, 14) });
+    const card = block(before, 'notes');
+    expect(card.querySelector('table td')?.textContent).toBe('c1');
+    expect(card.querySelector('script')).toBeNull();
+    expect(card.textContent).toContain('<script>alert(1)</script>');
+    expect(block(centre('W2'), 'notes').querySelector('strong')?.textContent).toBe('Two');
+  });
+
+  it('shows an html block in a sandboxed frame that cannot reach the page origin', () => {
+    const frame = block(centre('W2'), 'timeline').querySelector('iframe')!;
+    expect(frame.getAttribute('sandbox')).toBe('allow-scripts');
+    expect(frame.getAttribute('src')).toBe('/frame/r1/timeline');
+  });
+
+  it('shows a malformed body and a block with no view as plain cards with the raw JSON', () => {
+    const page = centre('W2');
+    const bad = block(page, 'bad');
+    expect(bad.querySelector('.plain')?.textContent).toContain('does not fit a concepts block');
+    expect(bad.querySelector('details pre')?.textContent).toBe('{\n  "concepts": []\n}');
+    const unknown = block(page, 'vo');
+    expect(unknown.querySelector('.plain')?.textContent).toContain('no view for "script" blocks');
+    expect(unknown.querySelector('details pre')?.textContent).toContain('"Hello"');
+  });
+
+  it('lists each deliverable with its checks and blockers at W6', () => {
+    const table = centre('W6').querySelector('[data-testid="delivery"]')!;
+    expect(table.querySelector('tbody td')?.textContent).toBe('shorts-c1 v1');
+    expect([...table.querySelectorAll('tbody .chip')].map((chip) => chip.textContent)).toEqual([
+      'duration · pass',
+      'review · not run',
+    ]);
+    expect(table.querySelector('tbody td:last-child')?.textContent).toBe('review');
+  });
+
+  it('says a stage is not reached yet', () => {
+    const page = centre('W4', { events: clipsRun(false) });
+    expect(page.querySelector('[data-testid="centre-empty"]')?.textContent).toContain(
+      'Not reached yet',
+    );
+  });
+});
+
+describe('media mode', () => {
+  it('shows one column per slot with 9:16 video takes, their status and check chips', () => {
+    const page = centre('W3', { safeZones: true });
+    expect([...page.querySelectorAll('.col > .lbl')].map((n) => n.textContent)).toEqual(['c1']);
+    const a = page.querySelector('[data-testid="take-as_a"]')!;
+    const video = a.querySelector('video')!;
+    expect(video.getAttribute('src')).toBe('/media/assets/video/as_a.mp4');
+    expect(video.getAttribute('preload')).toBe('metadata');
+    expect(video.getAttribute('poster')).toBe('/media/assets/image/as_p.png');
+    expect(a.querySelector('.safe')).not.toBeNull();
+    expect([...a.querySelectorAll('.cks .chip')].map((chip) => chip.textContent)).toEqual([
+      'duration · pass',
+      'review · not run',
+    ]);
+    const b = page.querySelector('[data-testid="take-as_b"]')!;
+    expect(b.querySelector('.cap .chip')?.textContent).toBe('rejected');
+    expect(b.querySelector('.cks')).toBeNull();
+  });
+
+  it('hides the safe zones when they are off, and selects a take on click', () => {
+    let picked: Selection | null = null;
+    const page = centre('W3', { select: (next) => (picked = next) });
+    expect(page.querySelector('.safe')).toBeNull();
+    act(() => page.querySelector<HTMLElement>('[data-testid="take-as_b"] .tile')!.click());
+    expect(picked).toEqual({ kind: 'asset', asset: 'as_b' });
+  });
+
+  it('says when a stage has no takes', () => {
+    expect(centre('W4', { mode: 'media' }).textContent).toContain('Takes show here');
+    expect(centre('W2', { mode: 'media' }).textContent).toContain('This stage has no media');
+  });
+});
+
+describe('selection details', () => {
+  const events = clipsRun();
+  const details = (selection: Selection) =>
+    render(
+      <SelectionDetails
+        selection={selection}
+        state={fold(events)}
+        events={events}
+        assets={ASSETS}
+      />,
+    );
+
+  it('shows a take with its checks, settings and what it was made from', () => {
+    const page = details({ kind: 'asset', asset: 'as_a' });
+    const text = page.textContent;
+    expect(text).toContain('crop_x0.4');
+    expect(text).toContain('Slotc1');
+    expect([...page.querySelectorAll('.lin div')].map((n) => n.textContent)).toEqual([
+      'import · assets/source/talk.mp4',
+      'video.cut · assets/video/as_a.mp4',
+    ]);
+    expect([...page.querySelectorAll('.ck')].map((n) => n.textContent)).toEqual([
+      'duration 29.5pass',
+      'reviewnot run',
+    ]);
+  });
+
+  it('shows the versions of a block', () => {
+    const rows = [...details({ kind: 'block', block: 'notes' }).querySelectorAll('.lin div')];
+    expect(rows).toHaveLength(2);
+    expect(rows[1]?.textContent).toMatch(/^v2 · \d\d:\d\d · agent · Notes v2$/);
+  });
+});

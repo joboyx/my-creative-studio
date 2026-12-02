@@ -225,11 +225,11 @@ function isGate(name: string): name is Gate {
   return (GATES as readonly string[]).includes(name);
 }
 
-/*
+/**
  * The stage an open gate belongs to: the stage its known gate closes, else the current stage (a
  * newer studio can add gates within format v1).
  */
-function stageOfGate(state: RunState, open: OpenGate): Stage | null {
+export function stageOfGate(state: RunState, open: OpenGate): Stage | null {
   return isGate(open.gate) ? GATE_STAGE[open.gate] : state.stage;
 }
 

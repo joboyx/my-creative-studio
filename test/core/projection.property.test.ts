@@ -52,7 +52,20 @@ const anyEvent: fc.Arbitrary<() => StudioEvent> = fc.oneof(
     .map((data) => () => ev('doc.put', { block: 'card', ...data })),
   fc.string().map((text) => () => ev('say', { text })),
   fc.string().map((message) => () => ev('warn', { source: 'hook', message })),
-  asset.map((id) => () => ev('asset.add', { asset: id })),
+  fc.record({ asset, slot: fc.option(fc.constantFrom('shot1', 'shot2'), { nil: undefined }) }).map(
+    ({ asset: id, slot }) =>
+      () =>
+        ev('asset.add', slot === undefined ? { asset: id } : { asset: id, slot }),
+  ),
+  fc
+    .record({
+      model: fc.constantFrom('video-1', 'video-2'),
+      length_s: fc.constantFrom(15, 30),
+    })
+    .map(
+      (data) => () =>
+        ev('promise.lock', { provider: 'example', format: '9:16', motion: 'live action', ...data }),
+    ),
   fc
     .record({ asset, status: fc.constantFrom('draft', 'picked', 'rejected') })
     .map((data) => () => ev('asset.status', data)),

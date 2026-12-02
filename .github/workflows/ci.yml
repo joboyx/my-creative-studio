@@ -14,8 +14,9 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        # Windows runs on demand in windows.yml until the release hardening milestone.
-        os: [ubuntu-latest, macos-latest]
+        # macOS runs locally (npm run check before each push); Windows runs on demand in
+        # windows.yml until the release hardening milestone.
+        os: [ubuntu-latest]
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4

@@ -1,11 +1,11 @@
 import { Argument, type Command } from 'commander';
 import { resolveGate } from '../../core/actions/gate.js';
-import { gateOptions } from '../../core/rules/delivery.js';
+import { checkReview, gateOptions } from '../../core/rules/delivery.js';
 import { AUTO, type Gate, GATES, effectiveGateMode } from '../../core/rules/gates.js';
 import type { Author } from '../../core/schema/event.js';
 import { append, runContext, runState, unwrap } from '../context.js';
 import { byOption, example } from '../help.js';
-import { printEvent } from '../output.js';
+import { Refusal, printEvent } from '../output.js';
 
 interface OpenOptions {
   title: string;
@@ -34,7 +34,9 @@ export function register(program: Command): void {
 
   const open = group
     .command('open')
-    .description('Ask the user at a gate; an auto gate passes at once')
+    .description(
+      'Ask the user at a gate; an auto gate passes at once. The final gate of a standard or full run needs a reviewed check first',
+    )
     .addArgument(gateArgument())
     .requiredOption('--title <title>', 'the question the user sees')
     .option('--detail <detail>', 'more text under the title')
@@ -47,6 +49,10 @@ export function register(program: Command): void {
     .action((gate: Gate, options: OpenOptions, self: Command) => {
       const context = runContext(self);
       const state = runState(context);
+      if (gate === 'final') {
+        const review = checkReview(state, 'final-gate');
+        if (!review.ok) throw new Refusal(review.code, review.message);
+      }
       const mode = effectiveGateMode(state, gate);
       if (mode === 'auto') {
         const event = append(context, {

@@ -1,0 +1,69 @@
+import { z } from 'zod';
+import { assetType } from './asset.js';
+import { checkKind } from './event.js';
+
+/*
+ * A dotted name: lowercase words of letters, digits and `-`, joined by dots. A capability is also
+ * a folder name under `assets/`, so it can hold no slash and no `..`.
+ */
+const dottedName = /^[a-z][a-z0-9-]*(\.[a-z][a-z0-9-]*)*$/;
+
+/**
+ * The type of one tool input. `asset` takes an asset id (`as_...`); the asset becomes a parent of
+ * the output. `boolean` is a flag with no value.
+ */
+export const toolInputType = z.enum(['string', 'number', 'boolean', 'asset']);
+
+/**
+ * One typed input of a tool. `mycs run <tool>` turns it into the option `--<name>` (with `_` as
+ * `-`).
+ */
+export const toolInput = z
+  .object({
+    type: toolInputType,
+    required: z.boolean().default(false),
+    default: z.union([z.string(), z.number(), z.boolean()]).optional(),
+    help: z.string().min(1),
+  })
+  .strict();
+
+/**
+ * One entry of the tool registry: a file `data/tools/<id>.json`. It says what the tool makes,
+ * which inputs it takes and which checks it records, so the agent can plan a chain of tools.
+ */
+export const toolEntry = z
+  .object({
+    $schema: z.string().optional(),
+    id: z
+      .string()
+      .regex(/^[a-z][a-z0-9-]*(\.[a-z][a-z0-9-]*)+$/, 'must be dotted words, such as video.cut'),
+    capability: z
+      .string()
+      .regex(dottedName, 'must be lowercase dotted words, such as video.edit')
+      .describe('What the tool does; its outputs go to assets/<capability>/.'),
+    description: z.string().min(1),
+    inputs: z.record(
+      z.string().regex(/^[a-z][a-z0-9_]*$/, 'must be lowercase letters, digits and _'),
+      toolInput,
+    ),
+    output: assetType.describe('The media type of the one file a run makes.'),
+    deterministic: z
+      .boolean()
+      .describe('True when a rerun with the same inputs makes the same file (an ffmpeg cut).'),
+    checks: z
+      .array(z.object({ name: z.string().min(1), kind: checkKind }).strict())
+      .describe('The checks a run records on its output. One that did not run is not_run.'),
+    cost_usd: z.literal(0).describe('Local tools only in this version: no cost.'),
+    example: z.string().min(1).describe('One example command, shown in the tool help.'),
+  })
+  .strict();
+
+/**
+ * A tool registry entry.
+ */
+export type ToolEntry = z.infer<typeof toolEntry>;
+
+/**
+ * One typed tool input.
+ */
+export type ToolInput = z.infer<typeof toolInput>;

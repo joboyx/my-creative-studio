@@ -34,6 +34,7 @@ Each feature file has an H1 title, one paragraph on the user-visible behavior, t
 - [Gates](./gates.md): gate presets, open, wait, resolve, and the `needs_user` rule.
 - [Spend](./spend.md): reserve, settle, release, budget and the over-budget pause.
 - [Status and the event log](./status-and-events.md): `status`, `status --json` and `events.jsonl`.
+- [Assets and checks](./assets-and-checks.md): asset add and status, check record, version add, and the `review_missing` rule at the final gate.
 - [Studio page](./studio-page.md): `mycs serve`, the page API, event stream, media and browser guard, and the page shell (gate answers, run controls, replay, since bar, keys); the centre is not built yet.
-- [Clip tools](./clip-tools.md): not built yet.
+- [Clip tools](./clip-tools.md): the tool runtime, `mycs tools` and the `mycs run <tool>` contract; no tool ships yet.
 - [Multi-surface journeys](./multi-surface-journeys.md): a full job across the features; a full sweep ends here.

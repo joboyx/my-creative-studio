@@ -1,0 +1,23 @@
+{
+  "id": "test.fake",
+  "capability": "test.fake",
+  "description": "A fake tool for the tests: writes a label and the size of its source as text.",
+  "inputs": {
+    "source": { "type": "asset", "required": true, "help": "the asset to read" },
+    "label": { "type": "string", "default": "take", "help": "the text to write" },
+    "start_s": { "type": "number", "help": "a number, stored in the record settings" },
+    "fail": { "type": "boolean", "help": "fail before writing any file" },
+    "bad_check": {
+      "type": "boolean",
+      "help": "report the size check with a verdict that is not valid"
+    }
+  },
+  "output": "text",
+  "deterministic": true,
+  "checks": [
+    { "name": "size", "kind": "measured" },
+    { "name": "spelling", "kind": "measured" }
+  ],
+  "cost_usd": 0,
+  "example": "mycs run test.fake --source as_01JD0000000000000000000000 --label take-1"
+}

@@ -3,6 +3,7 @@ import { assetRecord } from './asset.js';
 import { type TypedBlock, blockBodies } from './blocks.js';
 import { settingsSchema } from '../settings/schema.js';
 import { envelope, knownEvent } from './event.js';
+import { toolEntry } from './registry.js';
 
 type JsonSchema = Record<string, unknown>;
 
@@ -87,6 +88,13 @@ export function renderJsonSchemas(): Record<string, string> {
       assetRecord.meta({
         title: 'my-creative-studio asset record',
         description: 'One line of .my-creative-studio/assets.jsonl (run format v1).',
+      }),
+      { io: 'input' },
+    ),
+    'registry.schema.json': z.toJSONSchema(
+      toolEntry.meta({
+        title: 'my-creative-studio tool registry entry',
+        description: 'One file data/tools/<id>.json: a tool that mycs run <id> starts.',
       }),
       { io: 'input' },
     ),

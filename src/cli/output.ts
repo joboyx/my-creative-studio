@@ -2,6 +2,7 @@ import { type Command, CommanderError, InvalidArgumentError } from 'commander';
 import { LogLockError } from '../core/log-lock.js';
 import { RunFormatError } from '../core/log.js';
 import { SettingsError } from '../core/settings/load.js';
+import { ToolFailure } from '../core/tools/contract.js';
 
 /**
  * The exit code of a command that a studio rule refused (for example a paid call before the
@@ -97,6 +98,25 @@ export function parsePositive(value: string): number {
   return number;
 }
 
+/**
+ * Parses a number option, such as a time in seconds: a finite number, 0 or negative allowed.
+ */
+export function parseNumber(value: string): number {
+  const number = Number(value);
+  if (value.trim() === '' || !Number.isFinite(number)) {
+    throw new InvalidArgumentError('must be a number.');
+  }
+  return number;
+}
+
+/**
+ * Parses a text option that must not be empty, such as a slot name.
+ */
+export function parseNonEmpty(value: string): string {
+  if (value.trim() === '') throw new InvalidArgumentError('must not be empty.');
+  return value;
+}
+
 /*
  * The command the arguments name, for example `gate open`, so a usage error can point to its
  * help. Options and their values are skipped: a token counts only when it names a subcommand.
@@ -143,7 +163,7 @@ export function reportError(error: unknown, program: Command, args: readonly str
     });
     return 1;
   }
-  if (error instanceof CliError) {
+  if (error instanceof CliError || error instanceof ToolFailure) {
     printJsonError({ error: error.message, hint: error.hint });
     return 1;
   }

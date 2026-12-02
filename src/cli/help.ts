@@ -43,6 +43,11 @@ Flow:
   At a gate, ask the user and wait: mycs gate open <gate> --title <question>, then mycs wait.
   The concept-and-budget gate guards money: no paid call (mycs spend reserve) before the
   user approves it.
+  Tools: mycs tools lists them; mycs run <tool> makes one asset, records its checks and
+  prints {asset_id, path, type, cost_usd, parents, checks}. Bring in a source with
+  mycs asset add <file> --licence <id> --source <url|text>.
+  A standard or full run needs an independent review (mycs check record --kind reviewed)
+  before the final gate.
   How the user answers: in this version, in chat; relay the user's own words with
   mycs gate resolve <gate> <answer> --by user. From the next milestone the user can also
   answer on the studio page.

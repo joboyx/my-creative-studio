@@ -35,7 +35,7 @@ Preconditions:
 - **Block.** Write `project/work/brief.json` with `{"goal":"A 30 s launch cut"}`, then run `doc put brief brief --file work/brief.json`. Stdout has `"type":"doc.put","block":"brief","block_id":"brief"`.
 - **Promise.** Run `promise lock --provider example --model video-1 --length 30 --format 9:16 --motion "live action"`. Stdout has `"type":"promise.lock"`.
 - **User pause.** Run `pause --by user --reason "Waiting for the logo files"`, then `resume`. The resume exits 3 with code `needs_user`; `resume --by user` exits 0 and `status --json` has `"paused":false`.
-- **End.** Run `end`. Exit 0 with `"type":"run.end"` when no check failed or did not run; exit 3 with code `delivery_blocked` while one did and the user has not accepted it at the `final` gate.
+- **End.** Run `end`. Exit 0 with `"type":"run.end"` when no check failed or did not run; exit 3 with code `delivery_blocked` while one did and the user has not accepted it at the `final` gate. A `standard` or `full` run with no `reviewed` check is refused first with code `review_missing` (see [assets-and-checks.md](./assets-and-checks.md)).
 - **Proof.** `node $D capture <dir>`; `evidence/events.jsonl` has one line per command above, each with `"run"` and `"by"`.
 
 ## Gotchas

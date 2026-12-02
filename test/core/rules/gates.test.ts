@@ -1,6 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import { type GatePreset, fold } from '../../../src/core/index.js';
-import { type Gate, GATES, gateMode, isGatePassed } from '../../../src/core/rules/index.js';
+import {
+  type Gate,
+  GATES,
+  effectiveGateMode,
+  isGatePassed,
+} from '../../../src/core/rules/index.js';
 import { ev, sampleRun } from '../builders.js';
 
 function started(gates: GatePreset) {
@@ -20,7 +25,7 @@ const DESIGN_TABLE: [Gate, string, string, string, string][] = [
   ['final', 'ask', 'ask', 'ask', 'auto'],
 ];
 
-describe('gateMode', () => {
+describe('effectiveGateMode', () => {
   it('covers every gate of the design table', () => {
     expect(DESIGN_TABLE.map(([gate]) => gate)).toEqual([...GATES]);
   });
@@ -28,12 +33,12 @@ describe('gateMode', () => {
   it.each(DESIGN_TABLE)(
     '%s: steer %s, checkpoints %s when paid and %s when free, autopilot %s',
     (gate, steer, checkpointsPaid, checkpointsFree, autopilot) => {
-      expect(gateMode(fold([started('steer')]), gate, paid)).toBe(steer);
-      expect(gateMode(fold([started('steer')]), gate, free)).toBe(steer);
-      expect(gateMode(fold([started('checkpoints')]), gate, paid)).toBe(checkpointsPaid);
-      expect(gateMode(fold([started('checkpoints')]), gate, free)).toBe(checkpointsFree);
-      expect(gateMode(fold([started('autopilot')]), gate, paid)).toBe(autopilot);
-      expect(gateMode(fold([started('autopilot')]), gate, free)).toBe(autopilot);
+      expect(effectiveGateMode(fold([started('steer')]), gate, paid)).toBe(steer);
+      expect(effectiveGateMode(fold([started('steer')]), gate, free)).toBe(steer);
+      expect(effectiveGateMode(fold([started('checkpoints')]), gate, paid)).toBe(checkpointsPaid);
+      expect(effectiveGateMode(fold([started('checkpoints')]), gate, free)).toBe(checkpointsFree);
+      expect(effectiveGateMode(fold([started('autopilot')]), gate, paid)).toBe(autopilot);
+      expect(effectiveGateMode(fold([started('autopilot')]), gate, free)).toBe(autopilot);
     },
   );
 
@@ -44,19 +49,19 @@ describe('gateMode', () => {
       ev('gates.set', { gate: 'concept-and-budget', mode: 'auto' }, { by: 'user' }),
     ];
 
-    expect(gateMode(fold(events), 'final', paid)).toBe('ask');
-    expect(gateMode(fold(events), 'pilot-take', paid)).toBe('auto');
+    expect(effectiveGateMode(fold(events), 'final', paid)).toBe('ask');
+    expect(effectiveGateMode(fold(events), 'pilot-take', paid)).toBe('auto');
 
     const steer = fold([started('steer'), ...events.slice(1)]);
-    expect(gateMode(steer, 'concept-and-budget', paid)).toBe('auto');
+    expect(effectiveGateMode(steer, 'concept-and-budget', paid)).toBe('auto');
 
     const reset = fold([...events, ev('gates.set', { preset: 'steer' }, { by: 'user' })]);
-    expect(gateMode(reset, 'concept-and-budget', paid)).toBe('ask');
+    expect(effectiveGateMode(reset, 'concept-and-budget', paid)).toBe('ask');
   });
 
   it('uses Checkpoints before the run sets a preset', () => {
-    expect(gateMode(fold([]), 'final', paid)).toBe('ask');
-    expect(gateMode(fold([]), 'brief', paid)).toBe('auto');
+    expect(effectiveGateMode(fold([]), 'final', paid)).toBe('ask');
+    expect(effectiveGateMode(fold([]), 'brief', paid)).toBe('auto');
   });
 });
 

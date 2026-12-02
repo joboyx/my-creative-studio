@@ -69,7 +69,7 @@ function presetMode(preset: GatePreset, gate: Gate, options: GateOptions): GateM
  * Returns the mode of one gate: the mode the user set for that gate with `gates.set`, else the
  * mode the preset gives it.
  */
-export function gateMode(state: RunState, gate: Gate, options: GateOptions): GateMode {
+export function effectiveGateMode(state: RunState, gate: Gate, options: GateOptions): GateMode {
   return state.gates.modes[gate] ?? presetMode(state.gates.preset ?? DEFAULT_PRESET, gate, options);
 }
 
@@ -103,7 +103,7 @@ export function isGatePassed(state: RunState, gate: Gate, options: GateOptions):
   if (state.openGates.some((open) => open.gate === gate)) return false;
   const latest = state.resolvedGates.findLast((resolved) => resolved.gate === gate);
   if (latest !== undefined) return isPassingAnswer(latest.answer);
-  if (gateMode(state, gate, options) !== 'auto') return false;
+  if (effectiveGateMode(state, gate, options) !== 'auto') return false;
   const closes = STAGE_ORDER.indexOf(GATE_STAGE[gate]);
   return state.stages.some((stage) => STAGE_ORDER.indexOf(stage) > closes);
 }

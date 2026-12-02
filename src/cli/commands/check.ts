@@ -8,9 +8,10 @@ import {
 import { withLogLock } from '../../core/log-lock.js';
 import { checkIdFor } from '../../core/rules/delivery.js';
 import { newCheckId } from '../../core/schema/ids.js';
+import type { RunState } from '../../core/run-state.js';
 import { append, projectContext, readRun } from '../context.js';
 import { example } from '../help.js';
-import { printEvent } from '../output.js';
+import { CliError, printEvent } from '../output.js';
 import { requireAsset } from './asset.js';
 
 interface RecordOptions {
@@ -25,6 +26,27 @@ interface RecordOptions {
 
 // A value that reads as a plain number is stored as a number, so the page can compare it.
 const PLAIN_NUMBER = /^-?\d+(\.\d+)?$/;
+
+/*
+ * `--id` records a new result of an existing check, so it must name a check of the run on the
+ * same asset: an id from another asset would overwrite that asset's verdict (clear a fail on a
+ * take that is still picked). A check recorded with no asset may get one.
+ */
+function requireSameCheck(state: RunState, id: string, asset: string): void {
+  const existing = state.checks[id];
+  if (existing === undefined) {
+    throw new CliError(
+      `no check "${id}" in run ${state.run ?? ''}`,
+      'leave out --id to record a new check, or use a check id that mycs status or a refusal named',
+    );
+  }
+  if (existing.asset !== undefined && existing.asset !== asset) {
+    throw new CliError(
+      `check "${id}" is on asset ${existing.asset}, not ${asset}`,
+      `record it with --asset ${existing.asset}, or leave out --id to record a new check on ${asset}`,
+    );
+  }
+}
 
 /**
  * Registers `mycs check record`: records a check that the agent, a reviewer or the user made.
@@ -70,6 +92,7 @@ export function register(program: Command): void {
       const event = withLogLock(project.projectDir, () => {
         const { context, state } = readRun(self, project);
         const identity = { asset: options.asset, kind: options.kind, name: options.name };
+        if (options.id !== undefined) requireSameCheck(state, options.id, options.asset);
         return append(context, {
           run: context.run,
           by: 'agent',

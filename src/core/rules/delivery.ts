@@ -29,10 +29,19 @@ export function deliveryBlockers(state: RunState): CheckResult[] {
     )
     .map((resolved) => resolved.index);
   const lastAcceptance = acceptances.length === 0 ? -1 : Math.max(...acceptances);
-  return Object.values(state.checks).filter(
+  return liveChecks(state).filter(
     (check) =>
-      (check.asset === undefined || state.assets[check.asset] !== 'rejected') &&
-      (check.verdict === 'fail' || (check.verdict === 'not_run' && check.index > lastAcceptance)),
+      check.verdict === 'fail' || (check.verdict === 'not_run' && check.index > lastAcceptance),
+  );
+}
+
+/**
+ * The checks of the run that still count: those with no asset or on an asset that is not
+ * rejected. A rejected asset is not delivered, so its checks neither block nor count as review.
+ */
+export function liveChecks(state: RunState): CheckResult[] {
+  return Object.values(state.checks).filter(
+    (check) => check.asset === undefined || state.assets[check.asset] !== 'rejected',
   );
 }
 
@@ -90,13 +99,15 @@ const REVIEWED_STEPS = {
 
 /**
  * Decides whether the final gate may open or the run may end. A `standard` or `full` run needs
- * an independent review first: a `reviewed` check of the run, with any verdict. A `not_run`
+ * an independent review first: a `reviewed` check of the run, with any verdict, on an asset that
+ * is not rejected (or on no asset). A `not_run`
  * review counts as there, and then blocks delivery until the user accepts it (see
  * `deliveryBlockers`). Both steps check it, so skipping the final gate cannot skip the review.
  */
 export function checkReview(state: RunState, step: keyof typeof REVIEWED_STEPS): ReviewDecision {
   if (state.size !== 'standard' && state.size !== 'full') return { ok: true };
-  if (Object.values(state.checks).some((check) => check.kind === 'reviewed')) return { ok: true };
+  // A review of a rejected asset does not count: the asset that ships was never reviewed.
+  if (liveChecks(state).some((check) => check.kind === 'reviewed')) return { ok: true };
   const { before, retry } = REVIEWED_STEPS[step];
   // Name the picked assets, the likely subjects of the review, so the command can be run as is.
   const asset = state.picked.length === 1 ? state.picked[0] : '<id>';

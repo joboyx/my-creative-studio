@@ -449,6 +449,56 @@ describe('mycs check record', () => {
     expect(cli.ok('end')).toMatchObject({ type: 'run.end' });
   });
 
+  it('refuses an --id that is not a check of the run, or that is on another asset', () => {
+    startRun();
+    const first = addSource('a.txt');
+    const second = addSource('b.txt');
+    const failed = recordCheck(first, 'fail');
+    cli.ok('asset', 'status', first, 'pick');
+    const eventsBefore = readEvents(project).length;
+
+    const unknown = cli.json(
+      'check',
+      'record',
+      '--id',
+      'ck_unknown',
+      '--asset',
+      first,
+      '--kind',
+      'measured',
+      '--name',
+      'loudness',
+      '--verdict',
+      'pass',
+    );
+    const otherAsset = cli.json(
+      'check',
+      'record',
+      '--id',
+      failed,
+      '--asset',
+      second,
+      '--kind',
+      'measured',
+      '--name',
+      'loudness',
+      '--verdict',
+      'pass',
+    );
+
+    expect([unknown.status, otherAsset.status]).toEqual([1, 1]);
+    expect(JSON.parse(unknown.stderr)).toEqual({
+      error: 'no check "ck_unknown" in run r1',
+      hint: 'leave out --id to record a new check, or use a check id that mycs status or a refusal named',
+    });
+    expect(JSON.parse(otherAsset.stderr)).toEqual({
+      error: `check "${failed}" is on asset ${first}, not ${second}`,
+      hint: `record it with --asset ${first}, or leave out --id to record a new check on ${second}`,
+    });
+    expect(readEvents(project)).toHaveLength(eventsBefore);
+    expect(cli.json('end')).toMatchObject({ status: 3, json: { code: 'delivery_blocked' } });
+  });
+
   it('does not block delivery on the checks of a rejected asset', () => {
     startRun();
     const first = addSource('a.txt');
@@ -557,6 +607,40 @@ describe('the final gate of a standard run', () => {
       },
     });
     expect(cli.ok('end')).toMatchObject({ type: 'run.end' });
+  });
+
+  it('does not count the review of a rejected asset, so a re-cut take needs its own review', () => {
+    startRun('standard');
+    const first = addSource('a.txt');
+    const second = addSource('b.txt');
+    cli.ok(
+      'check',
+      'record',
+      '--asset',
+      first,
+      '--kind',
+      'reviewed',
+      '--name',
+      'reviewer',
+      '--verdict',
+      'fail',
+    );
+    cli.ok('asset', 'status', first, 'reject');
+    cli.ok('asset', 'status', second, 'pick');
+
+    const gate = cli.json('gate', 'open', 'final', '--title', 'Ship it?');
+    const end = cli.json('end');
+
+    for (const refused of [gate, end]) {
+      expect(refused).toMatchObject({
+        status: 3,
+        json: {
+          code: 'review_missing',
+          message: expect.stringContaining(`mycs check record --asset ${second} --kind reviewed`),
+        },
+      });
+    }
+    expect(readEvents(project).at(-1)).toMatchObject({ type: 'asset.status' });
   });
 
   it('needs no review on a quick run', () => {

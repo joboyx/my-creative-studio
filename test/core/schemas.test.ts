@@ -3,7 +3,7 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { Ajv2020 } from 'ajv/dist/2020.js';
 import { describe, expect, it } from 'vitest';
-import { parseEventLine, renderJsonSchemas } from '../../src/core/index.js';
+import { checkBlockBody, parseEventLine, renderJsonSchemas } from '../../src/core/index.js';
 import { ev, unknownEv } from './builders.js';
 
 const schemasDir = fileURLToPath(new URL('../../schemas', import.meta.url));
@@ -42,6 +42,26 @@ describe('published settings schema', () => {
     expect(validate(settings)).toBe(true);
     expect(validate({ ...settings, budget: 20 })).toBe(false);
     expect(validate({ hooks: { 'gate.opne': 'notify-me' } })).toBe(false);
+  });
+});
+
+describe('published blocks schema', () => {
+  const validate = new Ajv2020().compile(
+    JSON.parse(readFileSync(join(schemasDir, 'blocks.schema.json'), 'utf8')),
+  );
+  const row = { id: 'c1', title: 'Opening', in_s: 0, out_s: 20, hook: 'A question', why: 'Short' };
+
+  it('checks the body of a typed block and keeps any body of another block', () => {
+    const plan = { block: 'storyboard', id: 'plan', body: { rows: [row] } };
+    const badPlan = { ...plan, body: { rows: [{ ...row, in_s: 'start' }] } };
+    const script = { block: 'script', id: 'vo', body: 'VO: Hello.' };
+
+    expect([validate(plan), checkBlockBody(plan.block, plan.body).ok]).toEqual([true, true]);
+    expect([validate(badPlan), checkBlockBody(badPlan.block, badPlan.body).ok]).toEqual([
+      false,
+      false,
+    ]);
+    expect([validate(script), checkBlockBody(script.block, script.body).ok]).toEqual([true, true]);
   });
 });
 

@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { assetRecord } from './asset.js';
+import { type TypedBlock, blockBodies } from './blocks.js';
 import { settingsSchema } from '../settings/schema.js';
 import { envelope, knownEvent } from './event.js';
 
@@ -43,6 +44,37 @@ function eventJsonSchema(): JsonSchema {
   };
 }
 
+/*
+ * The blocks schema checks the `data` of a `doc.put` event: each typed block's body is in
+ * `$defs`, and an if/then picks it by `block`. A block type with no entry keeps any body.
+ */
+function blocksJsonSchema(): JsonSchema {
+  const blocks = Object.keys(blockBodies) as TypedBlock[];
+  return {
+    $schema: 'https://json-schema.org/draft/2020-12/schema',
+    title: 'my-creative-studio composed block bodies',
+    description: [
+      'The data of a doc.put event (run format v1): the body of each composed block type,',
+      'by type, in $defs. A block type that is not listed here keeps any body;',
+      'the studio page shows it as a plain card.',
+      'In a storyboard row, out_s must also be greater than in_s.',
+    ].join(' '),
+    type: 'object',
+    required: ['block', 'id', 'body'],
+    properties: {
+      block: { type: 'string', minLength: 1 },
+      id: { type: 'string', minLength: 1 },
+      title: { type: 'string' },
+      body: {},
+    },
+    allOf: blocks.map((block) => ({
+      if: { properties: { block: { const: block } } },
+      then: { properties: { body: { $ref: `#/$defs/${block}` } } },
+    })),
+    $defs: Object.fromEntries(blocks.map((block) => [block, toJson(blockBodies[block])])),
+  };
+}
+
 /**
  * Renders the JSON Schema files of the run format, by file name, as the text that goes into the
  * `schemas/` folder. They come from the same zod schemas the CLI uses.
@@ -50,6 +82,7 @@ function eventJsonSchema(): JsonSchema {
 export function renderJsonSchemas(): Record<string, string> {
   const files: Record<string, JsonSchema> = {
     'event.schema.json': eventJsonSchema(),
+    'blocks.schema.json': blocksJsonSchema(),
     'asset.schema.json': z.toJSONSchema(
       assetRecord.meta({
         title: 'my-creative-studio asset record',

@@ -1,0 +1,310 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "my-creative-studio composed block bodies",
+  "description": "The data of a doc.put event (run format v1): the body of each composed block type, by type, in $defs. A block type that is not listed here keeps any body; the studio page shows it as a plain card. In a storyboard row, out_s must also be greater than in_s.",
+  "type": "object",
+  "required": [
+    "block",
+    "id",
+    "body"
+  ],
+  "properties": {
+    "block": {
+      "type": "string",
+      "minLength": 1
+    },
+    "id": {
+      "type": "string",
+      "minLength": 1
+    },
+    "title": {
+      "type": "string"
+    },
+    "body": {}
+  },
+  "allOf": [
+    {
+      "if": {
+        "properties": {
+          "block": {
+            "const": "brief"
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "body": {
+            "$ref": "#/$defs/brief"
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "block": {
+            "const": "concepts"
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "body": {
+            "$ref": "#/$defs/concepts"
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "block": {
+            "const": "storyboard"
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "body": {
+            "$ref": "#/$defs/storyboard"
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "block": {
+            "const": "card"
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "body": {
+            "$ref": "#/$defs/card"
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "block": {
+            "const": "html"
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "body": {
+            "$ref": "#/$defs/html"
+          }
+        }
+      }
+    }
+  ],
+  "$defs": {
+    "brief": {
+      "type": "object",
+      "properties": {
+        "goal": {
+          "type": "string",
+          "minLength": 1,
+          "description": "What the job is for, in one or two sentences."
+        },
+        "audience": {
+          "type": "string",
+          "minLength": 1
+        },
+        "platform": {
+          "type": "string",
+          "minLength": 1
+        },
+        "length": {
+          "description": "The length or length range, as the user said it.",
+          "type": "string",
+          "minLength": 1
+        },
+        "deadline": {
+          "type": "string",
+          "minLength": 1
+        },
+        "budget": {
+          "description": "The budget as the user said it; the run budget is separate.",
+          "type": "string",
+          "minLength": 1
+        },
+        "must_keep": {
+          "description": "What the work must keep or use.",
+          "type": "string",
+          "minLength": 1
+        },
+        "must_avoid": {
+          "description": "What the work must not use.",
+          "type": "string",
+          "minLength": 1
+        },
+        "rights": {
+          "type": "string",
+          "minLength": 1
+        },
+        "workflow": {
+          "description": "The workflow the agent picked, or \"none\".",
+          "type": "string",
+          "minLength": 1
+        },
+        "questions": {
+          "description": "The questions the agent asks the user about the brief.",
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "text": {
+                "type": "string",
+                "minLength": 1
+              },
+              "options": {
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "minLength": 1
+                }
+              },
+              "answer": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "text"
+            ]
+          }
+        }
+      },
+      "required": [
+        "goal"
+      ]
+    },
+    "concepts": {
+      "type": "object",
+      "properties": {
+        "concepts": {
+          "minItems": 1,
+          "maxItems": 3,
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string",
+                "minLength": 1
+              },
+              "title": {
+                "type": "string",
+                "minLength": 1
+              },
+              "pitch": {
+                "type": "string",
+                "minLength": 1,
+                "description": "The idea of the concept, in a few sentences."
+              },
+              "frames": {
+                "description": "Mood board or style frame assets.",
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "pattern": "^as_[0-9A-Za-z]+$"
+                }
+              },
+              "cost_usd": {
+                "description": "The cost estimate.",
+                "type": "number",
+                "minimum": 0
+              },
+              "sound": {
+                "description": "The sound plan.",
+                "type": "string",
+                "minLength": 1
+              }
+            },
+            "required": [
+              "id",
+              "title",
+              "pitch"
+            ]
+          }
+        }
+      },
+      "required": [
+        "concepts"
+      ]
+    },
+    "storyboard": {
+      "type": "object",
+      "properties": {
+        "rows": {
+          "minItems": 1,
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string",
+                "minLength": 1
+              },
+              "title": {
+                "type": "string",
+                "minLength": 1
+              },
+              "in_s": {
+                "type": "number",
+                "minimum": 0,
+                "description": "Start in seconds."
+              },
+              "out_s": {
+                "type": "number",
+                "minimum": 0,
+                "description": "End in seconds; greater than in_s."
+              },
+              "hook": {
+                "type": "string",
+                "minLength": 1,
+                "description": "What holds the viewer in the first seconds."
+              },
+              "why": {
+                "type": "string",
+                "minLength": 1,
+                "description": "Why this shot or moment is in the plan."
+              },
+              "crop_x": {
+                "description": "The horizontal centre of a vertical crop, as a fraction of the source width (0 left, 1 right).",
+                "type": "number",
+                "minimum": 0,
+                "maximum": 1
+              }
+            },
+            "required": [
+              "id",
+              "title",
+              "in_s",
+              "out_s",
+              "hook",
+              "why"
+            ]
+          }
+        }
+      },
+      "required": [
+        "rows"
+      ]
+    },
+    "card": {
+      "type": "string",
+      "description": "Markdown text."
+    },
+    "html": {
+      "type": "string",
+      "description": "One HTML document."
+    }
+  }
+}

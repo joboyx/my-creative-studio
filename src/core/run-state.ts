@@ -333,6 +333,12 @@ export interface RunState {
    */
   paused: boolean;
   /**
+   * Who paused the run, or null when it is not paused. A later pause by a stronger author (the
+   * user or the studio over the agent) takes over, so the agent cannot re-pause a user's pause
+   * and then resume it.
+   */
+  pausedBy: Author | null;
+  /**
    * True after `run.stop`.
    */
   stopped: boolean;
@@ -384,6 +390,7 @@ export function emptyRunState(): RunState {
     docs: {},
     feed: [],
     paused: false,
+    pausedBy: null,
     stopped: false,
     ended: false,
     lastIndex: -1,

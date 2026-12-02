@@ -1,19 +1,10 @@
 import { spawn, spawnSync } from 'node:child_process';
-import {
-  appendFileSync,
-  existsSync,
-  mkdtempSync,
-  readFileSync,
-  realpathSync,
-  rmSync,
-  utimesSync,
-  writeFileSync,
-} from 'node:fs';
-import { tmpdir } from 'node:os';
+import { appendFileSync, existsSync, readFileSync, utimesSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { fold, readEvents } from '../src/core/index.js';
+import { makeTempDir, removeTempDir } from './temp-dir.js';
 
 const bundle = fileURLToPath(new URL('../dist/mycs.mjs', import.meta.url));
 
@@ -21,13 +12,13 @@ let project: string;
 let home: string;
 
 beforeEach(() => {
-  project = realpathSync(mkdtempSync(join(tmpdir(), 'mycs-run-')));
-  home = realpathSync(mkdtempSync(join(tmpdir(), 'mycs-home-')));
+  project = makeTempDir('mycs-run-');
+  home = makeTempDir('mycs-home-');
 });
 
 afterEach(() => {
-  rmSync(project, { recursive: true, force: true });
-  rmSync(home, { recursive: true, force: true });
+  removeTempDir(project);
+  removeTempDir(home);
 });
 
 function env(): NodeJS.ProcessEnv {
@@ -101,6 +92,9 @@ function delay(ms: number): Promise<void> {
   return new Promise((resolve) => setTimeout(resolve, ms));
 }
 
+/**
+ * Starts a run with the preset and budget the user picked (the agent relays them with --by user).
+ */
 function startRun(gates: string, budget = '20'): void {
   ok('init');
   ok(
@@ -114,6 +108,8 @@ function startRun(gates: string, budget = '20'): void {
     budget,
     '--gates',
     gates,
+    '--by',
+    'user',
   );
 }
 
@@ -150,6 +146,8 @@ describe('a run driven through the CLI', () => {
         'steer',
         '--workflow',
         'clips',
+        '--by',
+        'user',
       ),
     ).toEqual({ run: 'r1' });
     ok('stage', 'W0');
@@ -260,14 +258,56 @@ describe('a run driven through the CLI', () => {
     });
   });
 
-  it('refuses a budget change that is not the user’s, with exit code 3', () => {
+  it('refuses agent changes of who decides or how much may be spent, with exit code 3', () => {
+    // A home budget, so a run start with --gates alone gets as far as the authority check.
+    writeFileSync(join(home, 'settings.json'), JSON.stringify({ budget_usd: 5 }));
     startRun('checkpoints', '5');
+    ok('pause', '--by', 'user');
+    const refusals = [
+      ['budget', 'set', '50', '--by', 'agent'],
+      ['gates', 'set', '--preset', 'autopilot', '--by', 'agent'],
+      ['gates', 'set', '--gate', 'concept-and-budget', '--mode', 'auto', '--by', 'agent'],
+      ['resume'],
+      ['run', 'start', '--title', 'Again', '--size', 'standard', '--gates', 'autopilot'],
+      ['run', 'start', '--title', 'Again', '--size', 'standard', '--budget', '900'],
+    ];
 
-    expect(mycs('budget', 'set', '50', '--by', 'agent')).toMatchObject({
-      status: 3,
-      json: { refused: true, code: 'needs_user' },
+    for (const args of refusals) {
+      expect(mycs(...args), `mycs ${args.join(' ')}`).toMatchObject({
+        status: 3,
+        json: { refused: true, code: 'needs_user', message: expect.stringContaining('--by user') },
+      });
+    }
+    const events = readEvents(project);
+    expect(events.map((event) => event.type)).toEqual(['run.start', 'run.pause']);
+    expect(fold(events)).toMatchObject({ budgetUsd: 5, paused: true });
+  });
+
+  it('takes the preset and budget of the home settings when the agent starts a run', () => {
+    writeFileSync(
+      join(home, 'settings.json'),
+      JSON.stringify({ budget_usd: 12, gates: { preset: 'steer' } }),
+    );
+    ok('init');
+
+    ok('run', 'start', '--title', 'Launch cut', '--size', 'standard');
+
+    expect(readEvents(project)[0]).toMatchObject({ by: 'studio', type: 'run.start' });
+    expect(fold(readEvents(project))).toMatchObject({
+      budgetUsd: 12,
+      gates: { preset: 'steer' },
     });
-    expect(fold(readEvents(project)).budgetUsd).toBe(5);
+  });
+
+  it.each(['0x10', '1e3', '-1', 'Infinity', '1.'])('refuses %s as a dollar amount', (usd) => {
+    startRun('checkpoints');
+
+    const result = mycsText('spend', 'reserve', '--provider', 'example', '--usd', usd);
+
+    expect(result.status).toBe(1);
+    expect(JSON.parse(result.stderr)).toMatchObject({
+      error: expect.stringContaining('must be a dollar amount such as 12 or 1.20'),
+    });
   });
 
   it('pauses the run when a settled cost goes over the budget, until the user raises it', () => {
@@ -292,26 +332,16 @@ describe('a run driven through the CLI', () => {
     expect(fold(readEvents(project)).budgetUsd).toBe(20);
   });
 
-  it('refuses paid calls in a quick job', () => {
+  it('starts a quick job with no budget and refuses its paid calls', () => {
     ok('init');
-    ok(
-      'run',
-      'start',
-      '--title',
-      'Teaser',
-      '--size',
-      'quick',
-      '--budget',
-      '5',
-      '--gates',
-      'autopilot',
-    );
+    ok('run', 'start', '--title', 'Teaser', '--size', 'quick');
     ok('stage', 'W3');
 
     expect(mycs('spend', 'reserve', '--provider', 'example', '--usd', '1')).toMatchObject({
       status: 3,
       json: { code: 'size_quick', message: expect.stringContaining('--size standard') },
     });
+    expect(fold(readEvents(project)).budgetUsd).toBe(0);
   });
 
   it('passes a gate in auto mode at once and does not wait', () => {
@@ -346,19 +376,25 @@ describe('a run driven through the CLI', () => {
 
   it('runs the gate.open hook of the home settings', async () => {
     const marker = join(home, 'gate-open.json');
+    // Written last, so the capture is complete and the hook runner is about to exit.
+    const done = join(home, 'hook-done');
     // A node script, so the hook runs the same through /bin/sh and cmd.exe.
     const script = join(home, 'capture.mjs');
     writeFileSync(
       script,
-      "import { readFileSync, writeFileSync } from 'node:fs';\nwriteFileSync(process.argv[2], readFileSync(0, 'utf8'));\n",
+      [
+        "import { readFileSync, writeFileSync } from 'node:fs';",
+        "writeFileSync(process.argv[2], readFileSync(0, 'utf8'));",
+        "writeFileSync(process.argv[3], '');",
+      ].join('\n'),
     );
-    const command = [process.execPath, script, marker].map((part) => `"${part}"`).join(' ');
+    const command = [process.execPath, script, marker, done].map((part) => `"${part}"`).join(' ');
     writeFileSync(join(home, 'settings.json'), JSON.stringify({ hooks: { 'gate.open': command } }));
     startRun('steer');
 
     ok('gate', 'open', 'brief', '--title', 'Approve the brief?');
 
-    for (let tries = 0; tries < 50 && !existsSync(marker); tries += 1) {
+    for (let tries = 0; tries < 50 && !existsSync(done); tries += 1) {
       await delay(100);
     }
     expect(JSON.parse(readFileSync(marker, 'utf8'))).toMatchObject({
@@ -369,13 +405,20 @@ describe('a run driven through the CLI', () => {
 });
 
 describe('gate answers', () => {
-  it('does not take an agent answer at an ask gate as approval', () => {
+  it('refuses an agent answer at an ask gate and keeps the gate open', () => {
     startRun('checkpoints');
     ok('stage', 'W1');
     ok('gate', 'open', 'concept-and-budget', '--title', 'Approve $20?', '--options', 'approve');
 
-    ok('gate', 'resolve', 'concept-and-budget', 'approve', '--by', 'agent');
+    const answer = mycs('gate', 'resolve', 'concept-and-budget', 'approve', '--by', 'agent');
 
+    expect(answer).toMatchObject({ status: 3, json: { refused: true, code: 'needs_user' } });
+    expect(answer.json?.['message']).toContain(
+      'mycs gate resolve concept-and-budget <answer> --by user',
+    );
+    expect(fold(readEvents(project)).openGates.map((open) => open.gate)).toEqual([
+      'concept-and-budget',
+    ]);
     expect(mycs('spend', 'reserve', '--provider', 'example', '--usd', '1')).toMatchObject({
       status: 3,
       json: { code: 'concept_gate_not_passed' },
@@ -448,7 +491,7 @@ describe('wait on a paused run', () => {
 
 describe('project folder', () => {
   it('refuses to write to a folder that is not a studio project', () => {
-    const result = mycsText('run', 'start', '--title', 'T', '--size', 'quick', '--budget', '1');
+    const result = mycsText('run', 'start', '--title', 'T', '--size', 'quick');
 
     expect(result.status).toBe(1);
     expect(JSON.parse(result.stderr)).toEqual({
@@ -463,10 +506,13 @@ describe('settings at run start', () => {
   it('applies each gates.overrides entry over the preset', () => {
     writeFileSync(
       join(home, 'settings.json'),
-      JSON.stringify({ gates: { preset: 'checkpoints', overrides: { 'pilot-take': 'ask' } } }),
+      JSON.stringify({
+        budget_usd: 20,
+        gates: { preset: 'checkpoints', overrides: { 'pilot-take': 'ask' } },
+      }),
     );
     ok('init');
-    ok('run', 'start', '--title', 'Launch cut', '--size', 'standard', '--budget', '20');
+    ok('run', 'start', '--title', 'Launch cut', '--size', 'standard');
 
     // Checkpoints alone passes pilot-take; the override makes it ask.
     expect(ok('gate', 'open', 'pilot-take', '--title', 'Pilot take is ready')).toMatchObject({
@@ -493,7 +539,9 @@ describe('read-only commands through the bundle', () => {
     expect(result.status).toBe(0);
     expect(JSON.parse(result.stdout)).toMatchObject({
       run: 'r1',
-      waiting: [{ gate: 'brief', title: 'Approve the brief?' }],
+      waiting: [
+        { gate: 'brief', title: 'Approve the brief?', options: ['approve', 'notes', 'reject'] },
+      ],
     });
   });
 
@@ -541,9 +589,7 @@ describe('parallel writers', () => {
     ok('init');
 
     const results = await Promise.all(
-      [1, 2, 3, 4].map(() =>
-        mycsAsync('run', 'start', '--title', 'Variant', '--size', 'quick', '--budget', '1'),
-      ),
+      [1, 2, 3, 4].map(() => mycsAsync('run', 'start', '--title', 'Variant', '--size', 'quick')),
     );
 
     expect(results.map((result) => result.json?.['run']).sort()).toEqual(['r1', 'r2', 'r3', 'r4']);
@@ -557,7 +603,7 @@ describe('parallel writers', () => {
     utimesSync(lock, old, old);
 
     const started = Date.now();
-    expect(ok('run', 'start', '--title', 'T', '--size', 'quick', '--budget', '1')).toEqual({
+    expect(ok('run', 'start', '--title', 'T', '--size', 'quick')).toEqual({
       run: 'r1',
     });
     expect(Date.now() - started).toBeLessThan(4000);
@@ -633,6 +679,15 @@ describe('CLI help', () => {
     ]) {
       expect(stdout).toMatch(new RegExp(`^  ${command} `, 'm'));
     }
+  });
+
+  it('ends mycs --help with the flow: the money gate and how the user answers', () => {
+    const { stdout } = mycsText('--help');
+
+    expect(stdout).toContain('\nFlow:\n');
+    expect(stdout).toContain('The concept-and-budget gate guards money');
+    expect(stdout).toContain('mycs gate resolve <gate> <answer> --by user');
+    expect(stdout).toContain('Never answer for the user');
   });
 
   it('shows an example in the help of a command', () => {

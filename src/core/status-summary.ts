@@ -1,5 +1,10 @@
 import { committedUsd, roundUsd, usdText } from './money.js';
-import { type ProductionStop, deliveryBlockers, productionStop } from './rules/index.js';
+import {
+  type ProductionStop,
+  allowedAnswers,
+  deliveryBlockers,
+  productionStop,
+} from './rules/index.js';
 import type { FeedItem, RunState } from './run-state.js';
 import type { CheckVerdict, Size, Stage } from './schema/event.js';
 
@@ -20,6 +25,10 @@ export interface WaitingGate {
    * The question the user sees.
    */
   title: string;
+  /**
+   * The answers the gate accepts (see `allowedAnswers`).
+   */
+  options: string[];
   /**
    * When the gate opened.
    */
@@ -129,7 +138,12 @@ export function summarize(state: RunState): StatusSummary | { run: null } {
     paused: state.paused,
     stopped: state.stopped,
     ended: state.ended,
-    waiting: state.openGates.map(({ gate, title, at }) => ({ gate, title, since: at })),
+    waiting: state.openGates.map((open) => ({
+      gate: open.gate,
+      title: open.title,
+      options: allowedAnswers(open),
+      since: open.at,
+    })),
     spend: {
       settled: state.spend.settledUsd,
       reserved: state.spend.reservedUsd,

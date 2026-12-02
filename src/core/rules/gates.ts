@@ -1,4 +1,4 @@
-import type { ResolvedGate, RunState } from '../run-state.js';
+import type { OpenGate, ResolvedGate, RunState } from '../run-state.js';
 import type { GateMode, GatePreset, Stage } from '../schema/event.js';
 
 /**
@@ -33,6 +33,20 @@ export const REJECT = 'reject';
  * passes the gate like any answer other than `notes` and `reject`.
  */
 export const AUTO = 'auto';
+
+/**
+ * The answer of a gate opened with no options.
+ */
+export const APPROVE = 'approve';
+
+/**
+ * Returns the answers an open gate accepts: its options, plus `notes` and `reject`. A gate
+ * opened with no options accepts `approve`, `notes` and `reject`.
+ */
+export function allowedAnswers(open: Pick<OpenGate, 'options'>): string[] {
+  const options = open.options.length === 0 ? [APPROVE] : open.options;
+  return [...new Set([...options, NOTES, REJECT])];
+}
 
 /**
  * Tells whether a gate answer passes the gate. Every answer except `notes` and `reject` passes:

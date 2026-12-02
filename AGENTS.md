@@ -23,6 +23,8 @@ This repo is the my-creative-studio agent skill and its Node CLI (`my-creative-s
 
 A command that writes, and every `--json` read, prints one JSON line on stdout. Exit 0 is done; exit 1 is an error with `{"error","hint"}` on stderr; exit 3 is a studio rule refusal with `{"refused":true,"code","message"}` on stdout, and the message names the step that unblocks it.
 
+`--by user` means the agent relays the user's own answer; the CLI cannot prove who a person is. An agent-authored change of who decides or how much may be spent (run preset and budget, `gates set`, `budget set`, resuming the user's pause, an answer at an `ask` gate) is refused with code `needs_user`, in one place: `src/core/rules/authority.ts`, called from `append` in `src/cli/context.ts`. The settings keys `gates`, `spend_caps` and `budget_usd` are read from the home settings only.
+
 ## Rules
 
 - This repo will be public. Do not put private names, hosts, paths or client material in code, tests, fixtures or commits. Use made-up examples.

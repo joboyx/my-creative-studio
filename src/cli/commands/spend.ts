@@ -4,7 +4,7 @@ import { withLogLock } from '../../core/log-lock.js';
 import { checkPaidCall } from '../../core/rules/spend.js';
 import { productionStop } from '../../core/rules/stops.js';
 import type { RunState } from '../../core/run-state.js';
-import { append, runContext, runState } from '../context.js';
+import { append, projectContext, readRun, runContext, runState } from '../context.js';
 import { example } from '../help.js';
 import { CliError, Refusal, parseUsd, printEvent } from '../output.js';
 
@@ -46,11 +46,13 @@ export function register(program: Command): void {
     .requiredOption('--usd <amount>', 'the estimated cost in US dollars', parseUsd)
     .option('--model <model>', 'the model of the call')
     .action((options: ReserveOptions, self: Command) => {
-      const context = runContext(self);
+      const project = projectContext(self);
       // The check and the reservation are one step: parallel reserves must not all pass the budget.
-      const event = withLogLock(context.projectDir, () => {
+      const event = withLogLock(project.projectDir, () => {
+        // One read and one fold of the log: it picks the run and gives its state.
+        const { context, state } = readRun(self, project);
         const decision = checkPaidCall(
-          runState(context),
+          state,
           { provider: options.provider, usd: options.usd },
           context.settings.spend_caps,
         );

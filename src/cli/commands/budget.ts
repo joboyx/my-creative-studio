@@ -2,7 +2,7 @@ import type { Command } from 'commander';
 import type { Author } from '../../core/schema/event.js';
 import { append, runContext } from '../context.js';
 import { byOption, example } from '../help.js';
-import { Refusal, parseUsd, printEvent } from '../output.js';
+import { parseUsd, printEvent } from '../output.js';
 
 /**
  * Registers `mycs budget set <usd> --by user`: a new budget for the run, a user decision. The
@@ -18,13 +18,7 @@ export function register(program: Command): void {
     .argument('<usd>', 'the new budget in US dollars', parseUsd)
     .addOption(byOption(true))
     .action((usd: number, options: { by: Author }, self: Command) => {
-      // The budget caps what the agent may spend, so the agent cannot raise it for itself.
-      if (options.by !== 'user') {
-        throw new Refusal(
-          'needs_user',
-          'Only the user can change the budget: ask the user, then run mycs budget set <usd> --by user.',
-        );
-      }
+      // The budget caps what the agent may spend: `append` refuses it by the agent (needs_user).
       const context = runContext(self);
       const event = append(context, {
         run: context.run,

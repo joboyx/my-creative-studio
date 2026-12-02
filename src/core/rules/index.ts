@@ -3,3 +3,4 @@ export * from './spend.js';
 export * from './stops.js';
 export * from './delivery.js';
 export * from './promise.js';
+export * from './authority.js';

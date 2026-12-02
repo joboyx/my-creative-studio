@@ -1,6 +1,3 @@
-import { mkdtempSync, realpathSync, rmSync } from 'node:fs';
-import { tmpdir } from 'node:os';
-import { join } from 'node:path';
 import {
   type AssetInput,
   type Author,
@@ -12,6 +9,7 @@ import {
   type UnknownEvent,
   newEventId,
 } from '../../src/core/index.js';
+import { makeTempDir, removeTempDir } from '../temp-dir.js';
 
 const START = Date.parse('2026-12-02T14:00:00.000Z');
 let tick = 0;
@@ -85,8 +83,8 @@ export function assetInput(overrides: Partial<AssetInput> = {}): AssetInput {
  * Makes an empty temp folder for one test and returns its path and a cleanup function.
  */
 export function tempProject(): { dir: string; cleanup: () => void } {
-  const dir = realpathSync(mkdtempSync(join(tmpdir(), 'mycs-core-')));
-  return { dir, cleanup: () => rmSync(dir, { recursive: true, force: true }) };
+  const dir = makeTempDir('mycs-core-');
+  return { dir, cleanup: () => removeTempDir(dir) };
 }
 
 /**
@@ -101,19 +99,23 @@ export const PROMISE: EventDataOf<'promise.lock'> = {
 };
 
 /**
- * A run that may spend: started with a budget and a preset, the concept and budget approved by
- * the user, and the promise locked. Defaults: $20 budget, Checkpoints.
+ * A run that may spend: started by the user with a budget and a preset, the concept and budget
+ * approved by the user, and the promise locked. Defaults: $20 budget, Checkpoints.
  */
 export function approvedRun(
   options: { budgetUsd?: number; gates?: GatePreset } = {},
 ): KnownEvent[] {
   return [
-    ev('run.start', {
-      title: 'Launch cut',
-      size: 'standard',
-      budget_usd: options.budgetUsd ?? 20,
-      gates: options.gates ?? 'checkpoints',
-    }),
+    ev(
+      'run.start',
+      {
+        title: 'Launch cut',
+        size: 'standard',
+        budget_usd: options.budgetUsd ?? 20,
+        gates: options.gates ?? 'checkpoints',
+      },
+      { by: 'user' },
+    ),
     ev('stage.enter', { stage: 'W1' }),
     ev('gate.resolve', { gate: 'concept-and-budget', answer: 'approve' }, { by: 'user' }),
     ev('promise.lock', PROMISE),
@@ -127,13 +129,18 @@ export function approvedRun(
  */
 export function sampleRun(): KnownEvent[] {
   return [
-    ev('run.start', {
-      title: 'Launch cut',
-      size: 'standard',
-      budget_usd: 20,
-      gates: 'checkpoints',
-      workflow: 'clips',
-    }),
+    // The studio starts the run on the preset and budget of the user's home settings.
+    ev(
+      'run.start',
+      {
+        title: 'Launch cut',
+        size: 'standard',
+        budget_usd: 20,
+        gates: 'checkpoints',
+        workflow: 'clips',
+      },
+      { by: 'studio' },
+    ),
     ev('stage.enter', { stage: 'W0' }),
     ev('doc.put', { block: 'brief', id: 'brief', title: 'Brief', body: { goal: 'Launch' } }),
     ev('gate.open', { gate: 'brief', title: 'Approve the brief?', options: ['approve', 'notes'] }),

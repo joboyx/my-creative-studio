@@ -183,7 +183,11 @@ describe('apply rules', () => {
   });
 
   it('sets one gate mode, and a preset replaces the single gate modes', () => {
-    const start = ev('run.start', { title: 'T', size: 'full', budget_usd: 1, gates: 'steer' });
+    const start = ev(
+      'run.start',
+      { title: 'T', size: 'full', budget_usd: 1, gates: 'steer' },
+      { by: 'user' },
+    );
     const oneGate = ev('gates.set', { gate: 'pilot-take', mode: 'auto' }, { by: 'user' });
     const preset = ev('gates.set', { preset: 'autopilot' }, { by: 'user' });
 

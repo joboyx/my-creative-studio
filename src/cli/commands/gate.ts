@@ -4,13 +4,11 @@ import {
   AUTO,
   type Gate,
   GATES,
-  NOTES,
-  REJECT,
+  allowedAnswers,
   effectiveGateMode,
 } from '../../core/rules/gates.js';
-import type { OpenGate } from '../../core/run-state.js';
 import type { Author } from '../../core/schema/event.js';
-import { append, runContext, runState } from '../context.js';
+import { append, projectContext, readRun, runContext, runState } from '../context.js';
 import { byOption, example } from '../help.js';
 import { Refusal, printEvent } from '../output.js';
 
@@ -26,22 +24,8 @@ interface ResolveOptions {
   by: Author;
 }
 
-/**
- * The answer of a gate opened with no options.
- */
-const APPROVE = 'approve';
-
 function gateArgument(): Argument {
   return new Argument('<gate>', 'the gate').choices(GATES);
-}
-
-/**
- * Returns the answers a gate accepts: its options, plus `notes` and `reject`. A gate opened with
- * no options accepts `approve`, `notes` and `reject`.
- */
-export function allowedAnswers(open: OpenGate): string[] {
-  const options = open.options.length === 0 ? [APPROVE] : open.options;
-  return [...new Set([...options, NOTES, REJECT])];
 }
 
 /**
@@ -108,12 +92,12 @@ export function register(program: Command): void {
     .option('--note <note>', 'a note with the answer')
     .addOption(byOption(true))
     .action((gate: Gate, answer: string, options: ResolveOptions, self: Command) => {
-      const context = runContext(self);
+      const project = projectContext(self);
       const data =
         options.note === undefined ? { gate, answer } : { gate, answer, note: options.note };
       // The check and the answer are one step: two answers to one gate must not both pass.
-      const event = withLogLock(context.projectDir, () => {
-        const state = runState(context);
+      const event = withLogLock(project.projectDir, () => {
+        const { context, state } = readRun(self, project);
         const waiting = state.openGates.find((g) => g.gate === gate);
         if (waiting === undefined) {
           const others = state.openGates.map((g) => g.gate);

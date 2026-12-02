@@ -1,18 +1,9 @@
 import { spawnSync } from 'node:child_process';
-import {
-  chmodSync,
-  cpSync,
-  mkdtempSync,
-  readFileSync,
-  realpathSync,
-  rmSync,
-  symlinkSync,
-  writeFileSync,
-} from 'node:fs';
-import { tmpdir } from 'node:os';
+import { chmodSync, cpSync, readFileSync, symlinkSync, writeFileSync } from 'node:fs';
 import { delimiter, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { afterEach, describe, expect, it } from 'vitest';
+import { makeTempDir, removeTempDir } from './temp-dir.js';
 
 const repoRoot = fileURLToPath(new URL('..', import.meta.url));
 const packageVersion = (
@@ -22,8 +13,8 @@ const isWindows = process.platform === 'win32';
 
 const tempDirs: string[] = [];
 
-function makeTempDir(): string {
-  const dir = realpathSync(mkdtempSync(join(tmpdir(), 'mycs-test-')));
+function tempDir(): string {
+  const dir = makeTempDir('mycs-test-');
   tempDirs.push(dir);
   return dir;
 }
@@ -34,7 +25,7 @@ function run(command: string, args: string[], env: NodeJS.ProcessEnv = process.e
 }
 
 afterEach(() => {
-  for (const dir of tempDirs.splice(0)) rmSync(dir, { recursive: true, force: true });
+  for (const dir of tempDirs.splice(0)) removeTempDir(dir);
 });
 
 describe('bundled CLI', () => {
@@ -62,7 +53,7 @@ describe.skipIf(isWindows)('sh launchers (POSIX only; Windows uses the .cmd laun
   });
 
   it('runs the CLI when called through a symlink from another folder', () => {
-    const link = join(makeTempDir(), 'mycs');
+    const link = join(tempDir(), 'mycs');
     symlinkSync(join(repoRoot, 'bin', 'mycs'), link);
 
     const result = run(link, ['--version']);
@@ -71,7 +62,7 @@ describe.skipIf(isWindows)('sh launchers (POSIX only; Windows uses the .cmd laun
   });
 
   it('says how to build when dist/mycs.mjs is missing', () => {
-    const unbuiltRoot = makeTempDir();
+    const unbuiltRoot = tempDir();
     cpSync(join(repoRoot, 'bin'), join(unbuiltRoot, 'bin'), { recursive: true });
 
     const result = run(join(unbuiltRoot, 'bin', 'mycs'), ['--version']);
@@ -83,7 +74,7 @@ describe.skipIf(isWindows)('sh launchers (POSIX only; Windows uses the .cmd laun
   });
 
   it.each(['v18.19.0', 'v22.11.0'])('refuses Node %s and names the fix', (oldVersion) => {
-    const fakeBin = makeTempDir();
+    const fakeBin = tempDir();
     const fakeNode = join(fakeBin, 'node');
     writeFileSync(fakeNode, `#!/bin/sh\necho ${oldVersion}\n`);
     chmodSync(fakeNode, 0o755);

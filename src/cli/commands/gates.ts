@@ -24,17 +24,17 @@ interface SetOptions {
  */
 export function register(program: Command): void {
   const group = program.command('gates').description('Change which gates ask the user');
-  example(group, 'mycs gates set --preset autopilot');
+  example(group, 'mycs gates set --preset autopilot --by user');
 
   const set = group
     .command('set')
-    .description('Set the preset over all gates, or one gate to ask or auto')
+    .description('Set the preset over all gates, or one gate to ask or auto (the user decides)')
     .addOption(
       new Option('--preset <preset>', 'the preset over all gates').choices(gatePreset.options),
     )
     .addOption(new Option('--gate <gate>', 'one gate').choices(GATES))
     .addOption(new Option('--mode <mode>', 'the mode of --gate').choices(gateMode.options))
-    .addOption(byOption())
+    .addOption(byOption(true))
     .action((options: SetOptions, self: Command) => {
       const { preset, gate, mode } = options;
       let data: EventDataOf<'gates.set'>;
@@ -53,7 +53,7 @@ export function register(program: Command): void {
     });
   example(
     set,
-    'mycs gates set --preset steer',
+    'mycs gates set --preset steer --by user',
     'mycs gates set --gate pilot-take --mode ask --by user',
   );
 }

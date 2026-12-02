@@ -1,4 +1,5 @@
 import { sumSpend, usdText } from './money.js';
+import { AGENT_RUN_TERMS, hasAuthority } from './rules/authority.js';
 import { AUTO } from './rules/gates.js';
 import {
   type DocState,
@@ -75,13 +76,26 @@ function step(draft: RunState, event: StudioEvent): void {
     draft.unknownEvents += 1;
     return;
   }
+  const known = withAuthority(draft, event);
+  if (known === null) return;
   // The feed text reads the state before the event (an open gate's title, the promise before).
-  const text = feedText(event, draft);
-  applyKnown(draft, event);
+  const text = feedText(known, draft);
+  applyKnown(draft, known);
   if (text === null) return;
   const item: FeedItem = { at: event.at, by: event.by, kind: event.type, text };
   if (event.type === 'say' && event.data.why !== undefined) item.why = event.data.why;
   draft.feed.push(item);
+}
+
+/*
+ * An agent-authored event that needs the user (see rules/authority.ts) does not count: it is
+ * skipped, and a `run.start` gets the strict terms instead of its own preset and budget. The CLI
+ * refuses such events; this catches one that reached the log another way.
+ */
+function withAuthority(draft: RunState, event: KnownEvent): KnownEvent | null {
+  if (hasAuthority(draft, event)) return event;
+  if (event.type === 'run.start') return { ...event, data: { ...event.data, ...AGENT_RUN_TERMS } };
+  return null;
 }
 
 function derive(draft: RunState): void {
@@ -113,10 +127,12 @@ function applyKnown(draft: RunState, event: KnownEvent): void {
       draft.stages.push(event.data.stage);
       return;
     case 'run.pause':
+      if (!draft.paused || draft.pausedBy === 'agent') draft.pausedBy = event.by;
       draft.paused = true;
       return;
     case 'run.resume':
       draft.paused = false;
+      draft.pausedBy = null;
       return;
     case 'run.stop':
       draft.stopped = true;

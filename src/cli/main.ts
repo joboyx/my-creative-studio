@@ -16,7 +16,7 @@ import { register as registerSpend } from './commands/spend.js';
 import { register as registerStage } from './commands/stage.js';
 import { register as registerWait } from './commands/wait.js';
 import { addGlobalOptions } from './context.js';
-import { flatHelp } from './help.js';
+import { FLOW_HELP, flatHelp } from './help.js';
 import { reportError } from './output.js';
 
 /**
@@ -42,6 +42,7 @@ if (mode === HOOK_MODE && jobFile !== undefined) {
       )
       .version(__MYCS_VERSION__),
   )
+    .addHelpText('after', FLOW_HELP)
     .configureHelp(flatHelp)
     // Errors and the help that commander prints for a bare group become one JSON line in
     // reportError; requested help (--help) goes to stdout and stays.

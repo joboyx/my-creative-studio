@@ -4,10 +4,10 @@ import type { Command } from 'commander';
 import { readEvents } from '../../core/log.js';
 import { STUDIO_DIR } from '../../core/project-folder.js';
 import { fold } from '../../core/projection.js';
+import { allowedAnswers } from '../../core/rules/gates.js';
 import type { RunState } from '../../core/run-state.js';
 import type { StudioEvent } from '../../core/schema/event.js';
 import { type RunContext, runContext } from '../context.js';
-import { allowedAnswers } from './gate.js';
 import { example } from '../help.js';
 import { parsePositive, printJson } from '../output.js';
 

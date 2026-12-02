@@ -15,11 +15,22 @@ import {
 export const SETTINGS_FILE = 'settings.json';
 
 /**
- * The keys that can run commands or send files off the machine (`share` can name a command, a
- * folder or a bucket). They are read only from the home settings: a project made by someone else
- * must never run commands or pick where shares go.
+ * The keys read only from the home settings, because a project made by someone else must never
+ * set them:
+ *
+ * - keys that can run commands or send files off the machine (`share` can name a command, a
+ *   folder or a bucket);
+ * - keys that decide who decides or how much may be spent (`gates`, `spend_caps`, `budget_usd`).
  */
-export const HOME_ONLY_KEYS = ['hooks', 'keys_command', 'reviewer_command', 'share'] as const;
+export const HOME_ONLY_KEYS = [
+  'hooks',
+  'keys_command',
+  'reviewer_command',
+  'share',
+  'gates',
+  'spend_caps',
+  'budget_usd',
+] as const;
 
 /**
  * A settings file that is not valid JSON or does not match the settings schema.
@@ -112,8 +123,7 @@ export interface LoadedSettingsResult {
 /**
  * Loads the settings with their precedence: shipped defaults, then the home `settings.json`, then
  * the project's `settings.json`. Objects merge key by key; other values replace. The home-only keys
- * (`hooks`, `keys_command`, `reviewer_command`, `share`) of a project file are not used and each
- * gives a warning. A missing file is skipped. A file that is not valid JSON or does not match the schema
+ * (`HOME_ONLY_KEYS`) of a project file are not used and each gives a warning. A missing file is skipped. A file that is not valid JSON or does not match the schema
  * throws a SettingsError that names the file and the JSON path.
  */
 export function loadSettings(options: LoadSettingsOptions): LoadedSettingsResult {

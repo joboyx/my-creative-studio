@@ -10,7 +10,7 @@ import {
 import { PROMISE, ev, sampleRun } from '../builders.js';
 
 function started(gates: GatePreset) {
-  return ev('run.start', { title: 'T', size: 'standard', budget_usd: 10, gates });
+  return ev('run.start', { title: 'T', size: 'standard', budget_usd: 10, gates }, { by: 'user' });
 }
 
 // A run whose locked promise uses the local provider: its generation is free.

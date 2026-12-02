@@ -6,10 +6,10 @@ Status: in development. The first version is not released yet.
 
 ## Install
 
-Needs Node 22.12 or later.
+Needs Node 22.12 or later and ffmpeg.
 
 ```sh
-git clone https://github.com/<owner>/my-creative-studio.git
+git clone https://github.com/joboyx/my-creative-studio.git
 cd my-creative-studio
 npm ci
 npm run build
@@ -17,16 +17,22 @@ ln -s "$PWD/bin/mycs" ~/.local/bin/mycs   # or put bin/ on your PATH
 mycs setup
 ```
 
+On Windows, install Node and ffmpeg with `winget install OpenJS.NodeJS.LTS Gyan.FFmpeg`, then run the same steps and call `bin\mycs.cmd` (put `bin\` on your PATH).
+
 ## Quick start
 
 ```sh
 mycs init launch-cut && cd launch-cut
-mycs run start --title "Launch cut" --size standard --budget 20
+mycs run start --title "Launch cut" --size standard --budget 20 --by user
 mycs stage W1
 mycs gate open concept-and-budget --title "Pick a concept and approve $20" --options night-drive,city-lights
 mycs wait                     # returns when the user answers; call again on "waiting"
 mycs status
 ```
+
+In this version the user answers in chat. The agent relays the user's own answer with `mycs gate resolve concept-and-budget night-drive --by user`, and never answers for the user. The studio page, where the user answers directly, comes in the next milestone.
+
+Only the user changes who decides or how much may be spent: the gate preset, a gate's mode, the budget, and resuming a pause the user made. The agent gets exit 3 (`needs_user`) when it tries these without `--by user`. Without `--gates` and `--budget`, `mycs run start` takes them from the home settings.
 
 `mycs --help` lists every command; each command's `--help` has an example.
 

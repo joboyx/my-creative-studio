@@ -33,6 +33,22 @@ export const flatHelp: Partial<Help> = {
 };
 
 /**
+ * The `Flow:` section of the top-level help: the stages, the gate that guards money, and how the
+ * user answers.
+ */
+export const FLOW_HELP = `
+Flow:
+  Stages: W0 brief, W1 concept, W2 pre-production, W3 production, W4 post,
+  W5 review rounds, W6 delivery, W7 wrap. Enter one with mycs stage <stage>.
+  At a gate, ask the user and wait: mycs gate open <gate> --title <question>, then mycs wait.
+  The concept-and-budget gate guards money: no paid call (mycs spend reserve) before the
+  user approves it.
+  How the user answers: in this version, in chat; relay the user's own words with
+  mycs gate resolve <gate> <answer> --by user. From the next milestone the user can also
+  answer on the studio page.
+  Never answer for the user: --by user only relays what the user said.`;
+
+/**
  * Adds an `Example:` section to a command's help.
  */
 export function example(command: Command, ...lines: string[]): Command {
@@ -50,7 +66,7 @@ export function example(command: Command, ...lines: string[]): Command {
 export function byOption(required = false): Option {
   const option = new Option(
     '--by <who>',
-    'who acts: the agent, or the user through the agent',
+    "who acts: agent, or user only when relaying the user's own answer",
   ).choices(['agent', 'user']);
   return required ? option.makeOptionMandatory() : option.default('agent');
 }

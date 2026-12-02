@@ -61,11 +61,7 @@ describe('loadSettings', () => {
       spend_caps: { 'example-video': 3 },
       hook_timeout_s: 4,
     });
-    writeJson(projectFile, {
-      budget_usd: 2,
-      gates: { preset: 'autopilot' },
-      checks: { loudness: '-14 LUFS' },
-    });
+    writeJson(projectFile, { checks: { loudness: '-14 LUFS' }, hook_timeout_s: 6 });
 
     const result = loadSettings({
       projectDir,
@@ -75,11 +71,11 @@ describe('loadSettings', () => {
 
     expect(result.settings).toEqual({
       $schema: 'https://example.com/settings.schema.json',
-      budget_usd: 2,
-      gates: { preset: 'autopilot', overrides: { brief: 'auto' } },
+      budget_usd: 10,
+      gates: { preset: 'steer', overrides: { brief: 'auto' } },
       spend_caps: { 'example-video': 3 },
       checks: { duration_s: 30, loudness: '-14 LUFS' },
-      hook_timeout_s: 4,
+      hook_timeout_s: 6,
     });
     expect(result.sources).toEqual([
       { layer: 'shipped' },
@@ -103,13 +99,21 @@ describe('loadSettings', () => {
 
   it('ignores home-only keys in a project file and warns for each one', () => {
     const { projectDir, home, homeFile, projectFile } = layout();
-    writeJson(homeFile, { hooks: { 'gate.open': 'notify-me' }, share: { target: 'dir' } });
+    writeJson(homeFile, {
+      hooks: { 'gate.open': 'notify-me' },
+      share: { target: 'dir' },
+      budget_usd: 20,
+      gates: { preset: 'steer' },
+    });
     writeJson(projectFile, {
       hooks: { '*': 'run-something' },
       keys_command: 'print-keys',
       reviewer_command: 'review-it',
       share: { target: 'command', command: 'upload-it' },
-      budget_usd: 3,
+      gates: { preset: 'autopilot', overrides: { 'concept-and-budget': 'auto' } },
+      spend_caps: { example: 500 },
+      budget_usd: 900,
+      checks: { loudness: '-14 LUFS' },
     });
 
     const result = loadSettings({ projectDir, home });
@@ -117,7 +121,9 @@ describe('loadSettings', () => {
     expect(result.settings).toEqual({
       hooks: { 'gate.open': 'notify-me' },
       share: { target: 'dir' },
-      budget_usd: 3,
+      budget_usd: 20,
+      gates: { preset: 'steer' },
+      checks: { loudness: '-14 LUFS' },
       hook_timeout_s: 10,
     });
     expect(result.warnings.map(({ file, key }) => ({ file, key }))).toEqual([
@@ -125,6 +131,9 @@ describe('loadSettings', () => {
       { file: projectFile, key: 'keys_command' },
       { file: projectFile, key: 'reviewer_command' },
       { file: projectFile, key: 'share' },
+      { file: projectFile, key: 'gates' },
+      { file: projectFile, key: 'spend_caps' },
+      { file: projectFile, key: 'budget_usd' },
     ]);
   });
 

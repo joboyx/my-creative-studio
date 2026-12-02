@@ -70,15 +70,20 @@ export function printJsonError(value: object): void {
   process.stderr.write(`${JSON.stringify(value)}\n`);
 }
 
+/*
+ * A plain decimal: digits, then an optional point and digits. `Number` alone would also take
+ * `0x10`, `1e3` and `Infinity`, which no one means as a dollar amount.
+ */
+const PLAIN_DECIMAL = /^\d+(\.\d+)?$/;
+
 /**
- * Parses a dollar amount option: a number of 0 or more.
+ * Parses a dollar amount option: a plain decimal of 0 or more, such as `12` or `1.20`.
  */
 export function parseUsd(value: string): number {
-  const usd = Number(value);
-  if (value.trim() === '' || !Number.isFinite(usd) || usd < 0) {
-    throw new InvalidArgumentError('must be a dollar amount of 0 or more, for example 1.20.');
+  if (!PLAIN_DECIMAL.test(value)) {
+    throw new InvalidArgumentError('must be a dollar amount such as 12 or 1.20.');
   }
-  return usd;
+  return Number(value);
 }
 
 /**

@@ -1,7 +1,23 @@
 import fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
-import { fold } from '../../../src/core/index.js';
-import { checkPaidCall, isGatePassed } from '../../../src/core/rules/index.js';
+import {
+  type Author,
+  type GateMode,
+  type GatePreset,
+  type KnownEvent,
+  type Stage,
+  apply,
+  emptyRunState,
+  fold,
+} from '../../../src/core/index.js';
+import {
+  AUTO,
+  type Gate,
+  checkPaidCall,
+  effectiveGateMode,
+  isGatePassed,
+  isPassingAnswer,
+} from '../../../src/core/rules/index.js';
 import { PROMISE, approvedRun, ev } from '../builders.js';
 
 const call = { provider: 'example', usd: 3 };
@@ -167,55 +183,114 @@ describe('checkPaidCall', () => {
 });
 
 /*
- * The events the CLI can write in a run whose concept gate asks (Steer or Checkpoints, never set
- * to auto) when the user never answers that gate: any stage, any gate opened, agent answers to
- * any gate, user answers to the other gates, promise locks, budgets, pauses and spend. The studio
- * writes its `auto` answer only at an auto gate, so the concept gate gets none here.
+ * Every event the CLI can write in a run, each with a random author (`--by agent` or
+ * `--by user`): run starts and gate settings with every preset and mode, budgets, pauses and
+ * resumes, stages, gates opened and answered, promise locks, spend and talk.
  */
-const otherGate = fc.constantFrom('brief', 'storyboard', 'pilot-take', 'version', 'final');
-const anyGate = fc.oneof(otherGate, fc.constant('concept-and-budget'));
-const cliEvent = fc.oneof(
+const by = fc.constantFrom<Author>('agent', 'user');
+const preset = fc.constantFrom<GatePreset>('steer', 'checkpoints', 'autopilot');
+const someGate = fc.constantFrom('brief', 'concept-and-budget', 'storyboard', 'final');
+const cliEvent: fc.Arbitrary<KnownEvent> = fc.oneof(
   fc
-    .constantFrom('W0', 'W1', 'W2', 'W3', 'W4', 'W5', 'W6', 'W7')
-    .map((stage) => ev('stage.enter', { stage })),
+    .record({ by, gates: preset })
+    .map(({ by, gates }) =>
+      ev('run.start', { title: 'T', size: 'standard', budget_usd: 50, gates }, { by }),
+    ),
+  fc.record({ by, preset }).map(({ by, preset }) => ev('gates.set', { preset }, { by })),
   fc
-    .record({ gate: anyGate, options: fc.array(fc.constantFrom('approve', 'night-drive')) })
-    .map(({ gate, options }) => ev('gate.open', { gate, title: 'Q', options })),
+    .record({ by, gate: someGate, mode: fc.constantFrom<GateMode>('ask', 'auto') })
+    .map(({ by, gate, mode }) => ev('gates.set', { gate, mode }, { by })),
+  fc.record({ by, usd: cents(5_000) }).map(({ by, usd }) => ev('budget.set', { usd }, { by })),
   fc
-    .record({ gate: anyGate, answer: fc.constantFrom('approve', 'night-drive', 'auto') })
-    .map((data) => ev('gate.resolve', data, { by: 'agent' })),
+    .record({ by, type: fc.constantFrom('run.pause', 'run.resume') })
+    .map(({ by, type }) => ev(type, {}, { by })),
+  fc.constantFrom<Stage>('W0', 'W1', 'W2', 'W3').map((stage) => ev('stage.enter', { stage })),
+  someGate.map((gate) => ev('gate.open', { gate, title: 'Q', options: ['approve', 'concept-a'] })),
   fc
-    .record({ gate: otherGate, answer: fc.constantFrom('approve', 'auto') })
-    .map((data) => ev('gate.resolve', data, { by: 'user' })),
-  fc
-    .record({ gate: otherGate, mode: fc.constantFrom('ask', 'auto') })
-    .map((data) => ev('gates.set', data, { by: 'user' })),
+    .record({
+      by,
+      gate: someGate,
+      answer: fc.constantFrom('approve', 'concept-a', 'auto', 'notes'),
+    })
+    .map(({ by, gate, answer }) => ev('gate.resolve', { gate, answer }, { by })),
   fc
     .constantFrom('example', 'local')
     .map((provider) => ev('promise.lock', { ...PROMISE, provider })),
-  cents(5_000).map((usd) => ev('budget.set', { usd }, { by: 'user' })),
-  fc.constantFrom('run.pause', 'run.resume').map((type) => ev(type, {}, { by: 'user' })),
-  cents(500).map((usd) => ev('spend.reserve', { call: 'c1', provider: 'example', usd })),
+  cents(500).map((usd) =>
+    ev('spend.reserve', { call: 'c1', provider: 'example', usd }, { by: 'studio' }),
+  ),
+  fc.string().map((text) => ev('say', { text })),
 );
+
+/*
+ * Turns the generated events into the log the CLI would write: an answer needs an open gate, and
+ * opening a gate in `auto` mode writes the studio's `auto` answer instead.
+ */
+function cliLog(candidates: readonly KnownEvent[]): KnownEvent[] {
+  const log: KnownEvent[] = [];
+  let state = emptyRunState();
+  for (const candidate of candidates) {
+    let written = candidate;
+    if (candidate.type === 'gate.open') {
+      const gate = candidate.data.gate as Gate;
+      if (effectiveGateMode(state, gate) === 'auto') {
+        written = ev('gate.resolve', { gate, answer: AUTO }, { by: 'studio' });
+      }
+    } else if (candidate.type === 'gate.resolve') {
+      if (!state.openGates.some((open) => open.gate === candidate.data.gate)) continue;
+    }
+    log.push(written);
+    state = apply(state, written);
+  }
+  return log;
+}
+
+/*
+ * Tells whether the user decided about money in the log: a user answer that passes the
+ * concept-and-budget gate while it was open and asking, or a user setting (run start or gate
+ * setting) that turns that gate to auto.
+ */
+function userDecided(log: readonly KnownEvent[]): boolean {
+  let before = emptyRunState();
+  for (const event of log) {
+    if (event.by === 'user') {
+      if (
+        event.type === 'gate.resolve' &&
+        event.data.gate === 'concept-and-budget' &&
+        isPassingAnswer(event.data.answer) &&
+        before.openGates.some((open) => open.gate === 'concept-and-budget') &&
+        effectiveGateMode(before, 'concept-and-budget') === 'ask'
+      ) {
+        return true;
+      }
+      if (event.type === 'run.start' && event.data.gates === 'autopilot') return true;
+      if (event.type === 'gates.set') {
+        if ('preset' in event.data && event.data.preset === 'autopilot') return true;
+        if ('gate' in event.data && event.data.gate === 'concept-and-budget') {
+          if (event.data.mode === 'auto') return true;
+        }
+      }
+    }
+    before = apply(before, event);
+  }
+  return false;
+}
 
 function cents(max: number) {
   return fc.integer({ min: 0, max }).map((c) => c / 100);
 }
 
 describe('checkPaidCall property', () => {
-  it('never allows a paid call while the user has not answered an asking concept gate', () => {
+  it('never allows a paid call unless the user approved the concept and budget or set that gate to auto', () => {
     fc.assert(
-      fc.property(
-        fc.constantFrom('steer', 'checkpoints'),
-        fc.array(cliEvent, { maxLength: 30 }),
-        (gates, events) => {
-          const start = ev('run.start', { title: 'T', size: 'standard', budget_usd: 50, gates });
+      fc.property(fc.array(cliEvent, { maxLength: 40 }), (candidates) => {
+        const log = cliLog(candidates);
 
-          const decision = checkPaidCall(fold([start, ...events]), { provider: 'example', usd: 0 });
+        const decision = checkPaidCall(fold(log), { provider: 'example', usd: 0 });
 
-          expect(decision.ok).toBe(false);
-        },
-      ),
+        if (decision.ok) expect(userDecided(log)).toBe(true);
+      }),
+      { numRuns: 500 },
     );
   });
 

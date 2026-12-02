@@ -2,15 +2,16 @@ import { existsSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import type { Command } from 'commander';
 import { startHooks } from '../core/hooks/index.js';
-import { type EventInputOf, appendEvent, readEvents } from '../core/log.js';
+import { type EventInput, type EventInputOf, appendEvent, readEvents } from '../core/log.js';
 import { STUDIO_DIR } from '../core/project-folder.js';
 import { fold } from '../core/projection.js';
+import { AUTHORITY_TYPES, checkAuthority } from '../core/rules/authority.js';
 import type { RunState } from '../core/run-state.js';
 import type { EventOf, EventType, StudioEvent } from '../core/schema/event.js';
 import { studioHome } from '../core/settings/home.js';
 import { loadSettings } from '../core/settings/load.js';
 import type { LoadedSettings } from '../core/settings/schema.js';
-import { CliError, printJsonError } from './output.js';
+import { CliError, Refusal, printJsonError } from './output.js';
 
 /**
  * The global options every command reads: the project folder and the run.
@@ -139,6 +140,21 @@ export function runContext(command: Command): RunContext {
 }
 
 /**
+ * Reads the log once and returns the run a command acts on (as `runContext` picks it) with its
+ * state. Call it inside `withLogLock` for a read, check and append step, so the check sees the
+ * log as it is when the event is written.
+ */
+export function readRun(
+  command: Command,
+  context: ProjectContext,
+): { context: RunContext; state: RunState } {
+  const events = readEvents(context.projectDir);
+  const run = selectRun(command, events);
+  if (run === undefined) throw new CliError(`no run in ${context.projectDir}`, START_HINT);
+  return { context: { ...context, run }, state: fold(events, run) };
+}
+
+/**
  * Returns the state of the context's run, folded from the log.
  */
 export function runState(context: RunContext): RunState {
@@ -148,13 +164,20 @@ export function runState(context: RunContext): RunState {
 let hooksStarted = false;
 
 /**
- * Appends one event to the project's log. The first append of the process starts the event
- * hooks of the home settings, so every event this process writes can fire a hook.
+ * Appends one event to the project's log. An agent-authored event that needs the user (see
+ * `checkAuthority`) is refused with exit 3 and `needs_user` before it is written. The first
+ * append of the process starts the event hooks of the home settings, so every event this
+ * process writes can fire a hook.
  */
 export function append<T extends EventType>(
   context: ProjectContext,
   input: EventInputOf<T>,
 ): EventOf<T> {
+  const event = input as EventInput;
+  if (event.by === 'agent' && AUTHORITY_TYPES.has(event.type)) {
+    const decision = checkAuthority(fold(readEvents(context.projectDir), event.run), event);
+    if (!decision.ok) throw new Refusal(decision.code, decision.message);
+  }
   if (!hooksStarted) {
     hooksStarted = true;
     startHooks({

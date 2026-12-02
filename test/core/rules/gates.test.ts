@@ -82,6 +82,7 @@ describe('isGatePassed', () => {
 
   it.each([
     ['approve', true],
+    ['auto', true],
     ['night-drive', true],
     ['notes', false],
     ['reject', false],

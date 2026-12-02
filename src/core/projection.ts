@@ -1,4 +1,5 @@
 import { sumSpend, usdText } from './money.js';
+import { AUTO } from './rules/gates.js';
 import {
   type DocState,
   type FeedItem,
@@ -268,6 +269,7 @@ function feedText(event: KnownEvent, before: RunState): string | null {
     case 'gate.open':
       return `Waiting at ${event.data.gate}: ${event.data.title}`;
     case 'gate.resolve': {
+      if (event.data.answer === AUTO) return `Auto-approved ${event.data.gate}`;
       const title = before.openGates.find((g) => g.gate === event.data.gate)?.title;
       const head = `${event.data.gate}: ${event.data.answer}`;
       const text = title === undefined ? head : `${head} (${title})`;

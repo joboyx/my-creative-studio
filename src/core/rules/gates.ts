@@ -29,6 +29,12 @@ export const NOTES = 'notes';
 export const REJECT = 'reject';
 
 /**
+ * The answer the studio records when it passes a gate in `auto` mode instead of asking. It
+ * passes the gate like any answer other than `notes` and `reject`.
+ */
+export const AUTO = 'auto';
+
+/**
  * Tells whether a gate answer passes the gate. Every answer except `notes` and `reject` passes:
  * `approve`, and the pick of a choice gate (the `concept-and-budget` gate answers with the id of
  * the picked concept).

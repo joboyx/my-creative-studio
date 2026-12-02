@@ -1,0 +1,40 @@
+# Assets and checks
+
+The agent brings a source file into the project with its rights, records checks on assets, picks or rejects takes and records versions of a deliverable. Every file is copied, never moved or overwritten: a source goes to `assets/source/<asset_id>.<ext>`, a version to `renders/<deliverable>/v<N>.<ext>`. A check that did not run is `not_run`, never `pass`, and blocks delivery until the user accepts it. A `standard` or `full` run cannot open the final gate before a `reviewed` check exists (refusal `review_missing`).
+
+## Sub-features
+
+- `asset-add` copies a source into `assets/source/`, appends its record to `assets.jsonl` (hash, licence, source) and writes `asset.add`; prints the tool contract shape `{asset_id, path, type, cost_usd, parents, checks}`.
+- `asset-status` picks or rejects an asset of the run; `--slot` refuses (exit 1) an asset that is not a take of that slot.
+- `check-record` records a `measured`, `looked`, `reviewed` or `human` check on an asset; an unknown asset is exit 1.
+- `version-add` records the next version of a deliverable (numbered over the whole project) and copies the asset to `renders/<deliverable>/v<N>.<ext>`.
+- `review-missing` refuses `gate open final` on a `standard` or `full` run with no `reviewed` check (exit 3); a `not_run` review lets the gate open and shows as a delivery blocker.
+
+## How to get to it (user POV)
+
+- `mycs asset add <file> --licence <id> --source <url|text> [--type <type>] [--slot <slot>]`.
+- `mycs asset status <asset_id> pick|reject [--slot <slot>]`.
+- `mycs check record --asset <id> --kind measured|looked|reviewed|human --name <name> --verdict pass|fail|not_run [--value <v>] [--note <text>]`.
+- `mycs version add <deliverable> --asset <id>`.
+- `mycs gate open final --title <question>` (see [gates.md](./gates.md)).
+
+## Driving it with drive.mjs
+
+Preconditions:
+
+- A fresh `up` folder with `run start --title "Tool proof" --size standard` done.
+- A small test file made with ffmpeg's `lavfi` sources, never downloaded or private media: `ffmpeg -v error -f lavfi -i testsrc2=duration=2:size=320x240:rate=25 -f lavfi -i sine=duration=2 -shortest <project>/sources/test.mp4`.
+
+- **Add.** Run `asset add sources/test.mp4 --licence public-domain --source "test"`. Stdout `{"asset_id":"as_…","path":"assets/source/as_….mp4","type":"video","cost_usd":0,"parents":[],"checks":[]}`; `cmp` of the source and the copy is equal; the record in `.my-creative-studio/assets.jsonl` has the `sha256:` hash and `"rights":{"source":"test","licence":"public-domain",…}`.
+- **Review missing.** Run `gate open final --title Ship?`. Exit 3, `{"refused":true,"code":"review_missing","message":"… mycs check record --asset <id> --kind reviewed …"}`.
+- **Review not run.** Run `check record --asset <asset_id> --kind reviewed --name reviewer --verdict not_run`. Stdout has `"type":"check","verdict":"not_run"`. Run `gate open final --title Ship?` again: exit 0, `"waiting":true`.
+- **Blocker.** Run `status`. It shows `Delivery blocked by: reviewer (not_run)`; `status --json` has it under `delivery_blockers`.
+- **Pick.** Run `asset status <asset_id> pick`. Stdout has `"status":"picked"`.
+- **Version.** Run `version add clip-1 --asset <asset_id>`. Stdout has `"version":1,"path":"renders/clip-1/v1.mp4"`; keep `ffprobe -v error -show_format -show_streams -of json <project>/renders/clip-1/v1.mp4` in `evidence/`.
+- **Proof.** `node $D capture <dir>`; `events.jsonl` has `asset.add`, `check` (`"by":"agent"`), `gate.open`, `asset.status` and `version.add`, and no line for the refused gate open. Copy `assets.jsonl` into `evidence/` before `down`.
+
+## Gotchas
+
+- `check record` needs `--asset`: record a run-wide review on the asset the reviewer judged (the cut or the source).
+- `version add` numbers over the whole project, not per run: `renders/<deliverable>/` is shared by every run.
+- A quick run needs no review before the final gate.

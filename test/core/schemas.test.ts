@@ -20,6 +20,31 @@ describe('committed JSON Schema files', () => {
   });
 });
 
+describe('published settings schema', () => {
+  const validate = new Ajv2020().compile(
+    JSON.parse(readFileSync(join(schemasDir, 'settings.schema.json'), 'utf8')),
+  );
+
+  it('accepts a full settings file and rejects an unknown key', () => {
+    const settings = {
+      $schema: 'https://example.com/settings.schema.json',
+      gates: { preset: 'checkpoints', overrides: { 'pilot-take': 'ask' } },
+      budget_usd: 20,
+      spend_caps: { 'example-video': 5 },
+      keys_command: 'print-keys',
+      reviewer_command: 'review-it',
+      checks: { duration_s: 30, loudness: '-14 LUFS' },
+      share: { target: 'dir', path: '/srv/shares' },
+      hooks: { 'gate.open': 'notify-me', '*': 'log-event' },
+      hook_timeout_s: 5,
+    };
+
+    expect(validate(settings)).toBe(true);
+    expect(validate({ ...settings, budget: 20 })).toBe(false);
+    expect(validate({ hooks: { 'gate.opne': 'notify-me' } })).toBe(false);
+  });
+});
+
 describe('published event schema', () => {
   // `at` is checked by the schema's pattern; ajv needs a plugin to check the date-time format too.
   const validate = new Ajv2020({ validateFormats: false }).compile(

@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { assetRecord } from './asset.js';
+import { settingsSchema } from '../settings/schema.js';
 import { envelope, knownEvent } from './event.js';
 
 type JsonSchema = Record<string, unknown>;
@@ -53,6 +54,16 @@ export function renderJsonSchemas(): Record<string, string> {
       assetRecord.meta({
         title: 'my-creative-studio asset record',
         description: 'One line of .my-creative-studio/assets.jsonl (run format v1).',
+      }),
+      { io: 'input' },
+    ),
+    'settings.schema.json': z.toJSONSchema(
+      settingsSchema.meta({
+        title: 'my-creative-studio settings',
+        description: [
+          "settings.json in the studio home folder or in a project's .my-creative-studio folder.",
+          'hooks, keys_command, reviewer_command and share are read only from the home folder.',
+        ].join(' '),
       }),
       { io: 'input' },
     ),

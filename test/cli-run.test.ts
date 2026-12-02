@@ -332,6 +332,57 @@ describe('a run driven through the CLI', () => {
     expect(fold(readEvents(project)).budgetUsd).toBe(20);
   });
 
+  it('pauses for the user at a production stop also when the agent had paused', () => {
+    startRun('checkpoints', '5');
+    approveConcept();
+    const { call } = ok('spend', 'reserve', '--provider', 'example', '--usd', '4');
+    ok('pause', '--reason', 'Waiting for a render');
+
+    expect(ok('spend', 'settle', String(call), '--usd', '6')).toMatchObject({
+      paused: { code: 'over_budget' },
+    });
+    expect(mycs('resume')).toMatchObject({ status: 3, json: { code: 'needs_user' } });
+    expect(fold(readEvents(project))).toMatchObject({ paused: true, pausedBy: 'studio' });
+  });
+
+  it('treats provider names in spend and in spend_caps as one, whatever their case', () => {
+    writeFileSync(join(home, 'settings.json'), JSON.stringify({ spend_caps: { replicate: 2 } }));
+    startRun('checkpoints');
+    approveConcept();
+
+    expect(mycs('spend', 'reserve', '--provider', 'Replicate', '--usd', '3')).toMatchObject({
+      status: 3,
+      json: { code: 'over_provider_cap' },
+    });
+    ok('spend', 'reserve', '--provider', ' REPLICATE ', '--usd', '1.50');
+    expect(Object.values(fold(readEvents(project)).spend.byCall)).toMatchObject([
+      { provider: 'replicate', reservedUsd: 1.5 },
+    ]);
+  });
+
+  it('says a changed promise needs the concept and budget again', () => {
+    startRun('checkpoints');
+    const lock = (length: string) =>
+      ok(
+        'promise',
+        'lock',
+        '--provider',
+        'example',
+        '--model',
+        'video-1',
+        '--length',
+        length,
+        '--format',
+        '9:16',
+        '--motion',
+        'live action',
+      );
+
+    expect(lock('30')).not.toHaveProperty('swap');
+    expect(lock('30')).not.toHaveProperty('swap');
+    expect(lock('60')).toMatchObject({ swap: true, needs: 'concept-and-budget' });
+  });
+
   it('starts a quick job with no budget and refuses its paid calls', () => {
     ok('init');
     ok('run', 'start', '--title', 'Teaser', '--size', 'quick');
@@ -558,7 +609,12 @@ describe('read-only commands through the bundle', () => {
     const result = mycs('setup', '--yes', '--json');
 
     const file = join(home, 'settings.json');
-    expect(result.json).toMatchObject({ home, settings_path: file, written: true });
+    expect(result.json).toMatchObject({
+      home,
+      settings_path: file,
+      written: true,
+      budget_usd: 10,
+    });
     expect(Array.isArray(result.json?.['missing'])).toBe(true);
     // The bundle in dist/ must find the installed schema and copy it next to the settings.
     const settings = JSON.parse(readFileSync(file, 'utf8')) as { $schema: string };

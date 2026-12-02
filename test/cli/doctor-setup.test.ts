@@ -124,12 +124,31 @@ describe('mycs setup', () => {
     const file = join(home, 'settings.json');
 
     const dry = await runCommand(setup, ['setup', '--json']);
-    expect(JSON.parse(dry.stdout)).toMatchObject({ settings_path: file, written: false });
+    expect(JSON.parse(dry.stdout)).toMatchObject({
+      settings_path: file,
+      written: false,
+      budget_usd: null,
+    });
     expect(existsSync(file)).toBe(false);
 
     const wet = await runCommand(setup, ['setup', '--json', '--yes']);
-    expect(JSON.parse(wet.stdout)).toMatchObject({ settings_path: file, written: true });
+    expect(JSON.parse(wet.stdout)).toMatchObject({
+      settings_path: file,
+      written: true,
+      budget_usd: 10,
+    });
     expect(existsSync(file)).toBe(true);
+  });
+
+  it('names the starter budget it wrote', async () => {
+    const home = tempDir();
+    const { setup } = machine(READY_MAC, home);
+
+    const result = await runCommand(setup, ['setup', '--yes']);
+
+    expect(result.stdout).toContain(
+      `Settings: wrote a starter ${join(home, 'settings.json')} with a $10.00 budget per run`,
+    );
   });
 
   it('leaves an existing settings file as it is', async () => {

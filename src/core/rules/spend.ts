@@ -25,6 +25,14 @@ const APPROVE_STEP =
 const RAISE_BUDGET_STEP = 'ask the user to raise it: mycs budget set <usd> --by user.';
 
 /**
+ * Returns the canonical name of a provider: trimmed and lowercase, so `Replicate` and
+ * `replicate ` are one provider for the log and for the `spend_caps` keys.
+ */
+export function canonicalProvider(name: string): string {
+  return name.trim().toLowerCase();
+}
+
+/**
  * A paid call the studio is asked to make.
  */
 export interface PaidCall {
@@ -69,7 +77,8 @@ export type SpendDecision =
  * 7. `over_budget`: settled + reserved + the call would be more than the budget. A run with no
  *    budget yet (no `run.start`) has a budget of $0.
  * 8. `over_provider_cap`: settled + reserved for the provider + the call would be more than the
- *    cap of that provider in `caps`. A provider with no entry has no cap.
+ *    cap of that provider in `caps`. A provider with no entry has no cap. Provider names and
+ *    cap keys compare by `canonicalProvider`.
  */
 export function checkPaidCall(
   state: RunState,
@@ -123,13 +132,14 @@ export function checkPaidCall(
       `${what} would bring the run to ${usdText(roundUsd(committed + call.usd))}, over its ${usdText(budget)} budget (${usdText(committed)} already spent or reserved); ${RAISE_BUDGET_STEP}`,
     );
   }
-  const cap = caps[call.provider];
+  const provider = canonicalProvider(call.provider);
+  const cap = Object.entries(caps).find(([key]) => canonicalProvider(key) === provider)?.[1];
   if (cap !== undefined) {
-    const used = committedForProvider(state, call.provider);
+    const used = committedForProvider(state, provider);
     if (roundUsd(used + call.usd) > cap) {
       return refuse(
         'over_provider_cap',
-        `${what} would bring it to ${usdText(roundUsd(used + call.usd))}, over its ${usdText(cap)} cap (${usdText(used)} already spent or reserved); ask the user to raise spend_caps.${call.provider} in the home settings.json.`,
+        `${what} would bring it to ${usdText(roundUsd(used + call.usd))}, over its ${usdText(cap)} cap (${usdText(used)} already spent or reserved); ask the user to raise spend_caps.${provider} in the home settings.json.`,
       );
     }
   }

@@ -1,7 +1,7 @@
 import type { Command } from 'commander';
 import { ulid } from 'ulid';
 import { withLogLock } from '../../core/log-lock.js';
-import { checkPaidCall } from '../../core/rules/spend.js';
+import { canonicalProvider, checkPaidCall } from '../../core/rules/spend.js';
 import { productionStop } from '../../core/rules/stops.js';
 import type { RunState } from '../../core/run-state.js';
 import { append, projectContext, readRun, runContext, runState } from '../context.js';
@@ -51,9 +51,10 @@ export function register(program: Command): void {
       const event = withLogLock(project.projectDir, () => {
         // One read and one fold of the log: it picks the run and gives its state.
         const { context, state } = readRun(self, project);
+        const provider = canonicalProvider(options.provider);
         const decision = checkPaidCall(
           state,
-          { provider: options.provider, usd: options.usd },
+          { provider, usd: options.usd },
           context.settings.spend_caps,
         );
         if (!decision.ok) throw new Refusal(decision.code, decision.message);
@@ -63,7 +64,7 @@ export function register(program: Command): void {
           type: 'spend.reserve',
           data: {
             call: `sp_${ulid()}`,
-            provider: options.provider,
+            provider,
             usd: options.usd,
             ...(options.model === undefined ? {} : { model: options.model }),
           },
@@ -90,7 +91,9 @@ export function register(program: Command): void {
         });
         const after = runState(context);
         const stop = productionStop(after);
-        if (stop === null || after.paused) return { event: settled, paused: null };
+        // The studio pause goes in also over an agent's pause, so only the user can resume a stop.
+        const userHolds = after.paused && after.pausedBy !== 'agent';
+        if (stop === null || userHolds) return { event: settled, paused: null };
         append(context, {
           run: context.run,
           by: 'studio',

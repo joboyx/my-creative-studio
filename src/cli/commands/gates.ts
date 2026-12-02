@@ -44,7 +44,7 @@ export function register(program: Command): void {
       else {
         throw new CliError(
           'pass either --preset, or --gate with --mode',
-          'for example mycs gates set --preset steer, or mycs gates set --gate final --mode ask',
+          'for example mycs gates set --preset steer --by user, or mycs gates set --gate final --mode ask --by user',
         );
       }
       const context = runContext(self);

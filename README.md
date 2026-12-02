@@ -23,9 +23,9 @@ On Windows, install Node and ffmpeg with `winget install OpenJS.NodeJS.LTS Gyan.
 
 ```sh
 mycs init launch-cut && cd launch-cut
-mycs run start --title "Launch cut" --size standard --budget 20 --by user
+mycs run start --title "Launch cut" --size standard   # preset and budget from the home settings
 mycs stage W1
-mycs gate open concept-and-budget --title "Pick a concept and approve $20" --options night-drive,city-lights
+mycs gate open concept-and-budget --title "Pick a concept and approve the $10 budget" --options night-drive,city-lights
 mycs wait                     # returns when the user answers; call again on "waiting"
 mycs status
 ```
@@ -33,6 +33,8 @@ mycs status
 In this version the user answers in chat. The agent relays the user's own answer with `mycs gate resolve concept-and-budget night-drive --by user`, and never answers for the user. The studio page, where the user answers directly, comes in the next milestone.
 
 Only the user changes who decides or how much may be spent: the gate preset, a gate's mode, the budget, and resuming a pause the user made. The agent gets exit 3 (`needs_user`) when it tries these without `--by user`. Without `--gates` and `--budget`, `mycs run start` takes them from the home settings.
+
+When the user names a budget for the run, relay it: `mycs run start --title "Launch cut" --size standard --budget 20 --by user`.
 
 `mycs --help` lists every command; each command's `--help` has an example.
 

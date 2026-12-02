@@ -1,5 +1,5 @@
 import type { Command } from 'commander';
-import { append, runContext } from '../context.js';
+import { append, runContext, runState } from '../context.js';
 import { example } from '../help.js';
 import { parsePositive, printEvent } from '../output.js';
 
@@ -13,7 +13,8 @@ interface LockOptions {
 
 /**
  * Registers `mycs promise lock`: fixes the promise at W1. A later lock that changes any field is
- * a swap, which re-opens the concept and budget gate.
+ * a swap, which re-opens the concept and budget gate; its output then adds
+ * `"swap": true, "needs": "concept-and-budget"`.
  */
 export function register(program: Command): void {
   const group = program.command('promise').description('Lock the promise of the run');
@@ -44,7 +45,10 @@ export function register(program: Command): void {
           motion: options.motion,
         },
       });
-      printEvent(event);
+      // A swap re-opens the concept and budget: the output says which gate to pass again.
+      const after = runState(context);
+      const swap = after.lastSwapIndex !== null && after.lastSwapIndex === after.lastIndex;
+      printEvent(event, swap ? { swap: true, needs: 'concept-and-budget' } : {});
     });
   example(
     lock,

@@ -146,11 +146,20 @@ export function clipWords(
 }
 
 /**
+ * Whether `next` follows `last` in the same run of speech: the same transcript segment, with no
+ * pause of `PAUSE_S` or more between them.
+ */
+function sameRun(last: ClipWord, next: ClipWord): boolean {
+  return next.segment === last.segment && next.start - last.end < PAUSE_S;
+}
+
+/**
  * Groups words into lines: a new line starts at a new transcript segment, after a pause of
  * `PAUSE_S`; inside such a run, `balanceRun` splits the words into lines of at most `maxChars`
  * characters that stay on screen at least `minS` seconds where the speech allows it (a run's
  * last line can stay up until the next run starts, or to the clip end at `duration`). A line
- * that still shows for less than `minS` joins the line before it (see `joinShortLines`).
+ * that still shows for less than `minS` joins a neighbour or takes words from it (see
+ * `fixShortLines`).
  */
 export function breakLines(
   words: readonly ClipWord[],
@@ -162,14 +171,13 @@ export function breakLines(
   for (const word of words) {
     const run = runs.at(-1);
     const last = run?.at(-1);
-    if (run === undefined || last === undefined) runs.push([word]);
-    else if (word.segment !== last.segment || word.start - last.end >= PAUSE_S) runs.push([word]);
+    if (run === undefined || last === undefined || !sameRun(last, word)) runs.push([word]);
     else run.push(word);
   }
   const lines = runs.flatMap((run, index) =>
     balanceRun(run, maxChars, minS, runs[index + 1]?.[0]?.start ?? duration),
   );
-  return joinShortLines(
+  return fixShortLines(
     lines.map((line) => ({ words: line, breaks: [] })),
     maxChars,
     minS,
@@ -213,36 +221,107 @@ function asRows(words: ClipWord[], maxChars: number): PlannedLine | undefined {
 }
 
 /**
- * Joins each line that shows for less than `minS` seconds (see `timeLines`) to the one-row line
- * before it: as one row when the words fit in `maxChars` characters, else as a second row of the
- * same caption. Fast speech can leave no split of a sentence into one-row lines that all show
- * `minS` (two lines need twice `minS` before the next sentence starts); a two-row caption shows
- * the whole sentence for that time instead.
+ * Fixes each line that shows for less than `minS` seconds (see `timeLines`). Fast speech can
+ * leave no split of a sentence into one-row lines that all show `minS` (two lines need twice
+ * `minS` before the next one starts). The fixes, in order:
+ *
+ * 1. The line joins the caption before it, else the caption after it, as one row when the words
+ *    fit `maxChars` characters, else as two rows. A neighbour in the same run of speech comes
+ *    first, then one across a pause or a new segment.
+ * 2. Words move across the boundary with the caption before it, else the one after it, so both
+ *    captions show `minS` and each fits two rows.
+ *
+ * A fix counts only when every caption it makes shows `minS`. When none does, the first join
+ * that fits two rows is taken anyway: the longer caption is then fixed in turn. A line with no
+ * neighbour left to take (a line alone at the clip start or end, cut short by the clip) stays
+ * short.
  */
-function joinShortLines(
+function fixShortLines(
   lines: readonly PlannedLine[],
   maxChars: number,
   minS: number,
   duration: number,
 ): PlannedLine[] {
-  const joined = [...lines];
-  for (let index = 1; index < joined.length;) {
-    const shown = timeLines(
-      joined.map((line) => line.words),
+  const shown = (plan: readonly PlannedLine[]) =>
+    timeLines(
+      plan.map((line) => line.words),
       minS,
       duration,
-    )[index];
-    const line = joined[index];
-    const before = joined[index - 1];
-    const short = shown !== undefined && shown.end - shown.start < minS - 0.001;
-    const merged =
-      short && line !== undefined && before !== undefined && before.breaks.length === 0
-        ? asRows([...before.words, ...line.words], maxChars)
-        : undefined;
-    if (merged === undefined) index++;
-    else joined.splice(index - 1, 2, merged);
+    ).map(({ start, end }) => end - start);
+  // A margin of 1 ms for the rounding of the times, as in the min_on_screen check.
+  const meets = (plan: readonly PlannedLine[], indices: readonly number[]) => {
+    const seconds = shown(plan);
+    return indices.every((index) => (seconds[index] ?? 0) >= minS - 0.001);
+  };
+  /*
+   * The plan with the captions at `at` and `at + 1` joined, the index of the joined caption, and
+   * whether the two follow each other in the same run of speech.
+   */
+  const join = (plan: readonly PlannedLine[], at: number) => {
+    const first = plan[at];
+    const second = plan[at + 1];
+    if (first === undefined || second === undefined) return undefined;
+    const joined = asRows([...first.words, ...second.words], maxChars);
+    if (joined === undefined) return undefined;
+    const last = first.words.at(-1);
+    const next = second.words[0];
+    return {
+      plan: [...plan.slice(0, at), joined, ...plan.slice(at + 2)],
+      touched: [at],
+      inRun: last !== undefined && next !== undefined && sameRun(last, next),
+    };
+  };
+  /*
+   * The plan with the words of the captions at `at` and `at + 1` split anew, at the boundary
+   * where both show `minS` and the shorter one shows longest; undefined when no boundary does.
+   */
+  const move = (plan: readonly PlannedLine[], at: number) => {
+    const first = plan[at];
+    const second = plan[at + 1];
+    if (first === undefined || second === undefined) return undefined;
+    const words = [...first.words, ...second.words];
+    let best: { plan: PlannedLine[]; touched: number[]; shortest: number } | undefined;
+    for (let split = 1; split < words.length; split++) {
+      const top = asRows(words.slice(0, split), maxChars);
+      const bottom = asRows(words.slice(split), maxChars);
+      if (top === undefined || bottom === undefined) continue;
+      const candidate = [...plan.slice(0, at), top, bottom, ...plan.slice(at + 2)];
+      const seconds = shown(candidate);
+      const shortest = Math.min(seconds[at] ?? 0, seconds[at + 1] ?? 0);
+      if (shortest >= minS - 0.001 && (best === undefined || shortest > best.shortest)) {
+        best = { plan: candidate, touched: [at, at + 1], shortest };
+      }
+    }
+    return best;
+  };
+
+  let plan = [...lines];
+  for (let index = 0; index < plan.length;) {
+    if (meets(plan, [index])) {
+      index++;
+      continue;
+    }
+    const before = join(plan, index - 1);
+    const after = join(plan, index);
+    const joins = [
+      before?.inRun === true ? before : undefined,
+      after?.inRun === true ? after : undefined,
+      before,
+      after,
+    ].filter((fix) => fix !== undefined);
+    const fixes = [...joins, move(plan, index - 1), move(plan, index)].filter(
+      (fix) => fix !== undefined,
+    );
+    const fix = fixes.find((candidate) => meets(candidate.plan, candidate.touched)) ?? joins[0];
+    if (fix === undefined) {
+      index++;
+    } else {
+      plan = fix.plan;
+      // The fix can leave the caption before this one fixable, or the joined caption short.
+      index = Math.max(0, index - 1);
+    }
   }
-  return joined;
+  return plan;
 }
 
 /*

@@ -2,7 +2,8 @@ import { join } from 'node:path';
 import { ToolFailure, type ToolRun } from '../core/tools/contract.js';
 import { type MediaInfo, analyzeMedia, probeMedia, runMedia } from './ffmpeg.js';
 import { numberValue, sourceFile } from './inputs.js';
-import { round3, sizeCheck, stretchCheck } from './measure.js';
+import { barsCheck, notRun, round3, sizeCheck, stretchCheck } from './measure.js';
+import { type PictureBox, detectPicture, pictureBands } from './picture.js';
 import { socialThresholds } from './profile.js';
 
 /**
@@ -17,21 +18,52 @@ function even(value: number): number {
   return Math.floor(value / 2) * 2;
 }
 
+/*
+ * The pixels trimmed off each side of the picture area that has a black band: a compressed
+ * source fades from the band to the picture over a row or two, which the upscale to 1920 rows
+ * would turn into a dark line.
+ */
+const SOFT_EDGE_PX = 2;
+
 /**
- * The crop window, in source pixels, of the largest `width`:`height` area of the source. Its
- * horizontal centre is at `cropX` (a fraction of the source width), moved in so the window stays
- * inside the frame; a source narrower than the aspect is cropped at its vertical centre.
+ * The area of the source to crop from: the picture area inside the black bands, with
+ * `SOFT_EDGE_PX` trimmed off each side that has a band, on even pixels. The whole frame when
+ * the source has no band, or when every sampled frame is black.
+ */
+export function pictureArea(
+  detected: PictureBox | undefined,
+  source: { width: number; height: number },
+): PictureBox {
+  if (detected === undefined) return { x: 0, y: 0, width: source.width, height: source.height };
+  const bands = pictureBands(detected, source);
+  const left = bands.left > 0 ? detected.x + SOFT_EDGE_PX : 0;
+  const top = bands.top > 0 ? detected.y + SOFT_EDGE_PX : 0;
+  const right = detected.x + detected.width - (bands.right > 0 ? SOFT_EDGE_PX : 0);
+  const bottom = detected.y + detected.height - (bands.bottom > 0 ? SOFT_EDGE_PX : 0);
+  // Round the edges inward to even pixels: H.264 with 4:2:0 chroma crops on even offsets.
+  const x = Math.ceil(left / 2) * 2;
+  const y = Math.ceil(top / 2) * 2;
+  return { x, y, width: even(right - x), height: even(bottom - y) };
+}
+
+/**
+ * The crop window, in source pixels, of the largest `width`:`height` area of the picture area
+ * `picture`. Its horizontal centre is at `cropX` (a fraction of the source width `sourceWidth`),
+ * moved in so the window stays inside the picture; a picture narrower than the aspect is cropped
+ * at its vertical centre.
  */
 export function cropWindow(
-  source: { width: number; height: number },
+  picture: PictureBox,
+  sourceWidth: number,
   aspect: { width: number; height: number },
   cropX: number,
 ): { w: number; h: number; x: number; y: number } {
-  const wide = source.width * aspect.height >= source.height * aspect.width;
-  const w = wide ? even((source.height * aspect.width) / aspect.height) : even(source.width);
-  const h = wide ? even(source.height) : even((source.width * aspect.height) / aspect.width);
-  const x = even(Math.min(Math.max(cropX * source.width - w / 2, 0), source.width - w));
-  const y = even((source.height - h) / 2);
+  const wide = picture.width * aspect.height >= picture.height * aspect.width;
+  const w = wide ? even((picture.height * aspect.width) / aspect.height) : even(picture.width);
+  const h = wide ? even(picture.height) : even((picture.width * aspect.height) / aspect.width);
+  const centre = cropX * sourceWidth - picture.x;
+  const x = picture.x + even(Math.min(Math.max(centre - w / 2, 0), picture.width - w));
+  const y = picture.y + even((picture.height - h) / 2);
   return { w, h, x, y };
 }
 
@@ -58,10 +90,12 @@ function checkRange(info: MediaInfo, start: number, end: number, cropX: number):
 
 /**
  * `video.cut`: cuts `in`–`out` seconds of a source into a vertical clip at the size of the
- * `social-9x16` profile (1080x1920): a crop of the largest 9:16 window, centred at `crop_x`,
- * scaled to size; H.264 and AAC, with the index at the start of the file (faststart). The cut
- * seeks frame-accurately (input seek with a re-encode). Checks the clip: duration within one
- * frame of `out - in`, frame size, no black stretch, audio present.
+ * `social-9x16` profile (1080x1920): a crop of the largest 9:16 window of the source's picture
+ * area (inside any black bands of a letterboxed, pillarboxed or windowboxed source, found over
+ * `in`–`out` and recorded as `picture` in the record settings), centred at `crop_x`, scaled to
+ * size; H.264 and AAC, with the index at the start of the file (faststart). The cut seeks
+ * frame-accurately (input seek with a re-encode). Checks the clip: duration within one frame of
+ * `out - in`, frame size, no black stretch, no black band at an edge, audio present.
  */
 export const videoCut: ToolRun = async (input) => {
   const file = sourceFile(input);
@@ -82,7 +116,16 @@ export const videoCut: ToolRun = async (input) => {
   }
   checkRange(info, start, end, cropX);
 
-  const crop = cropWindow(info.video, { width: limits.width, height: limits.height }, cropX);
+  const picture = pictureArea(
+    await detectPicture(file, { start, end }, limits.black_pixel_threshold),
+    info.video,
+  );
+  const crop = cropWindow(
+    picture,
+    info.video.width,
+    { width: limits.width, height: limits.height },
+    cropX,
+  );
   const out = join(input.outDir, 'clip.mp4');
   // -ss before -i seeks the input; with a re-encode the first frame is the one at --in.
   await runMedia('ffmpeg', [
@@ -123,12 +166,16 @@ export const videoCut: ToolRun = async (input) => {
   ]);
 
   const clip = await probeMedia(out);
-  const analysis = await analyzeMedia(out, clip, limits);
+  const [analysis, clipPicture] = await Promise.all([
+    analyzeMedia(out, clip, limits),
+    detectPicture(out, { start: 0, end: clip.duration_s }, limits.black_pixel_threshold),
+  ]);
   const expected = round3(end - start);
   const frame = 1 / info.video.fps;
   const measured = round3(clip.duration_s);
   return {
     file: out,
+    settings: { picture },
     checks: [
       {
         name: 'duration',
@@ -141,6 +188,9 @@ export const videoCut: ToolRun = async (input) => {
       },
       sizeCheck(clip, limits),
       stretchCheck('black_frames', 'black', analysis.black, 'no video stream'),
+      clip.video === undefined
+        ? notRun('no_bars', 'no video stream')
+        : barsCheck(clipPicture, clip.video, limits),
       clip.audio === undefined
         ? { name: 'audio', verdict: 'fail', evidence: 'no audio stream in the clip' }
         : {

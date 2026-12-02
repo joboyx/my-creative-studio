@@ -33,6 +33,7 @@ Read [SKILL.md](../SKILL.md) first: it holds the rules, the output contract and 
 
 - `mycs doctor` shows `✓ ffmpeg`, `✓ ffprobe` and `✓ uv`. Without uv there is no transcript, and this workflow cannot run: give the user the fix line that `mycs doctor` prints.
 - The first `speech.transcribe` downloads the speech model once (about 500 MB for `small`). Tell the user before you start it.
+- `speech.transcribe` prints nothing until it ends; it takes about a tenth of the video's length on a laptop CPU (about 3 min for a 30 min talk). Give it a command timeout longer than that, or run it as a background command and wait for it to end: a tool that stops a command after 2 min stops the transcript too.
 
 ## Steps
 
@@ -121,7 +122,7 @@ mycs run frames.contact --source <clip_id> --count 3
 ```
 
 - Leave out `--crop-x` when the row has no `crop_x` (the crop is then centred).
-- `video.cut` records the checks `duration`, `size`, `black_frames` and `audio`. Save its `asset_id` (`<clip_id>`).
+- `video.cut` records the checks `duration`, `size`, `black_frames`, `no_bars` and `audio`. Save its `asset_id` (`<clip_id>`). It crops inside any black bands of the source (a letterboxed or windowboxed video), so the clip has none; `no_bars` fails only when a band is left.
 - Open the contact sheet. Is the speaker's face inside the frame, and is nothing important cut off at the sides? Record what you saw:
 
 ```sh
@@ -144,7 +145,7 @@ mycs wait
 - Run `captions.burn` only when all 4 checks of `captions.make` pass (see the `min_on_screen` bullet below).
 - `<plan_id>` is the `asset_id` of `captions.make`; `<version_id>` is the `asset_id` of `captions.burn`, which also prints `"version":{"deliverable","version","path"}`: the file is `renders/<row id>/v<N>.mp4`.
 - On the contact sheet: the caption lines are readable, inside the frame, and do not cover the face.
-- `captions.make` already shows a failed `min_on_screen` (a caption line under 0.8 s); `captions.burn` would record it on the version, where it blocks delivery. Its evidence names the shortest line and its time (`mycs status`, or the `check` line). `captions.make` already joins a short line inside the clip to the line before it (as a second row) and keeps lines on screen through pauses, so a failure means the first line is too short: the cut starts mid-sentence. Move `in_s` to a sentence bound (see Craft), then cut again, reject the old take (`mycs asset status <clip_id> reject`), and make the plan again from the new clip.
+- `captions.make` already shows a failed `min_on_screen` (a caption line under 0.8 s); `captions.burn` would record it on the version, where it blocks delivery. Its evidence names the shortest line and its time (`mycs status`, or the `check` line). `captions.make` already fixes a short line inside the clip: it joins the caption before it, else the one after it (as one or two rows), else words move between the two captions so both show 0.8 s; and a line stays on screen into the silence after it. So a failure means a line at the clip start or end has no room: the cut starts or ends mid-sentence, or too close to the words. Move `in_s` or `out_s` (the one the evidence time points at) to a sentence bound (see Craft), then cut again, reject the old take (`mycs asset status <clip_id> reject`), and make the plan again from the new clip.
 
 ### 4. The other clips (W3 and W4)
 
@@ -218,8 +219,10 @@ The transcript has segments with word times: `segments[{start, end, text, words[
 - `in_s`: the `start` of the first word of the opening sentence, minus 0.15 s (but not before the `end` of the word before it).
 - `out_s`: the `end` of the last word of the closing sentence, plus 0.3 s (but not past the `start` of the next word). Word ends often fall up to 0.25 s early, so the pad keeps the last syllable.
 - A sentence ends at a word that ends with `.`, `?` or `!`, or before a pause of 0.6 s or more. Never cut inside a sentence: a cut mid-sentence leaves a caption line that fails `min_on_screen`.
+- Take `in_s` and `out_s` from the word times, not the segment times: a segment can hold a long pause (applause after "Now,"), and a clip that opens on it loses its hook. Start on the first word after such a pause.
 
 ### Crop
 
-- The clip is the largest 9:16 window of the source, centred at `crop_x`. For a speaker left of centre, `crop_x` is about the x of the face divided by the frame width (for example 0.35).
+- The clip is the largest 9:16 window of the source's picture (inside any black bands), centred at `crop_x`. For a speaker left of centre, `crop_x` is about the x of the face divided by the frame width (for example 0.35).
 - A wide shot with two speakers or slides does not fit in 9:16. Tell the user, and propose to drop the moment or to centre on the one who speaks.
+- A source with black bars around the picture (letterbox, pillarbox or windowbox) needs nothing from you: `video.cut` finds the picture inside the bars, crops to it, records the box in its settings, and its `no_bars` check fails if a bar is left. A small picture inside wide bars gets soft when it is scaled up to 1080×1920; say so at the plan gate.

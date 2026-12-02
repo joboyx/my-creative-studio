@@ -1,6 +1,7 @@
-import { type ChildProcess, spawn, spawnSync } from 'node:child_process';
+import { spawn } from 'node:child_process';
 import { mkdirSync, readFileSync, rmSync } from 'node:fs';
 import { appendEvent } from '../log.js';
+import { killTree } from '../process-tree.js';
 import type { StudioEvent } from '../schema/event.js';
 import { HOOK_SOURCE_PREFIX } from './match.js';
 
@@ -111,13 +112,4 @@ function runCommand(job: HookJob): Promise<string | undefined> {
       else resolve(withStderr(`exited with code ${code}`));
     });
   });
-}
-
-function killTree(child: ChildProcess): void {
-  if (child.pid === undefined) return;
-  if (process.platform === 'win32') {
-    spawnSync('taskkill', ['/pid', String(child.pid), '/T', '/F'], { windowsHide: true });
-  } else {
-    process.kill(-child.pid, 'SIGKILL');
-  }
 }

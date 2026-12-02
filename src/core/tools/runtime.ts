@@ -117,7 +117,11 @@ export async function runTool(
       capability: entry.capability,
       type: entry.output,
       parents,
-      made: { tool: entry.id, settings: request.values, deterministic: entry.deterministic },
+      made: {
+        tool: entry.id,
+        settings: { ...request.values, ...output.settings },
+        deterministic: entry.deterministic,
+      },
       cost_usd: entry.cost_usd,
       rights: derivedRights(parentRecords),
       ...(request.slot === undefined ? {} : { slot: request.slot }),

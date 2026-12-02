@@ -1,9 +1,9 @@
-import { spawnSync } from 'node:child_process';
-import { existsSync, readFileSync, writeFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { spawn, spawnSync } from 'node:child_process';
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { delimiter, join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { readAssets, readEvents, transcript } from '../src/core/index.js';
-import { FAKE_TOOL_BUNDLE, cliRunner } from './cli/bundle.js';
+import { BUNDLE, FAKE_TOOL_BUNDLE, cliRunner } from './cli/bundle.js';
 import { makeTempDir, removeTempDir } from './temp-dir.js';
 
 let project: string;
@@ -244,7 +244,76 @@ describe('mycs run speech.transcribe', () => {
     });
     expect(readEvents(project)).toHaveLength(eventsBefore);
   });
+
+  /*
+   * A fake uv on PATH, in the bundle users run: like uv, it starts a child of its own (a sleep in
+   * place of Python), writes both process ids and waits.
+   */
+  it.skipIf(process.platform === 'win32').each([
+    { signal: 'SIGTERM', code: 143 },
+    { signal: 'SIGINT', code: 130 },
+  ] as const)(
+    'stops the helper and its child when mycs gets $signal, and records nothing',
+    async ({ signal, code }) => {
+      const source = addSource('talk.wav');
+      const eventsBefore = readEvents(project).length;
+      const bin = join(scratch, 'bin');
+      const pids = join(scratch, 'pids');
+      mkdirSync(bin);
+      writeFileSync(join(bin, 'uv'), `#!/bin/sh\nsleep 300 &\necho "$$ $!" > "${pids}"\nwait\n`, {
+        mode: 0o755,
+      });
+      env = { PATH: `${bin}${delimiter}${process.env['PATH'] ?? ''}` };
+
+      const mycs = spawn(
+        process.execPath,
+        [BUNDLE, 'run', 'speech.transcribe', '--source', source],
+        {
+          cwd: project,
+          env: { ...process.env, ...env, MY_CREATIVE_STUDIO_HOME: home },
+          stdio: 'ignore',
+        },
+      );
+      const exited = new Promise<number | null>((done) =>
+        mycs.on('exit', (status) => done(status)),
+      );
+      const helper = await until(() =>
+        existsSync(pids) ? readFileSync(pids, 'utf8').trim().split(' ').map(Number) : undefined,
+      );
+      mycs.kill(signal);
+
+      expect(await exited).toBe(code);
+      expect(await until(() => (helper.every((pid) => !alive(pid)) ? 'gone' : undefined))).toBe(
+        'gone',
+      );
+      expect(readEvents(project)).toHaveLength(eventsBefore);
+    },
+  );
 });
+
+/**
+ * Whether a process with this id runs.
+ */
+function alive(pid: number): boolean {
+  try {
+    process.kill(pid, 0);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Calls `read` every 50 ms until it returns a value, for at most 10 s.
+ */
+async function until<T>(read: () => T | undefined): Promise<T> {
+  for (let tries = 0; tries < 200; tries++) {
+    const value = read();
+    if (value !== undefined) return value;
+    await new Promise((wait) => setTimeout(wait, 50));
+  }
+  throw new Error('timed out after 10 s');
+}
 
 const has = (command: string, ...args: string[]) =>
   spawnSync(command, args, { stdio: 'ignore' }).status === 0;

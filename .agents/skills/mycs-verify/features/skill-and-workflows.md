@@ -25,9 +25,10 @@ Preconditions:
 - **Expected.** `run start … --workflow clips` → `{"run":"r1"}`; `gate open brief` → `"waiting":false` (auto under `checkpoints`); `gate open storyboard` → `"waiting":true`, and `gate resolve storyboard approve --by agent` is exit 3 `needs_user`; `pilot-take` and `version` pass at once; `gate open final` before any review is exit 3 `review_missing`; with a `not_run` review the final gate offers `accept-not-run`; after the user's `accept-not-run`, `deliver.platform` writes `deliver/<platform>/<clip id>.mp4`; `end` is exit 0.
 - **Layout.** With the server up, `node $D http <dir> GET /api/bootstrap`: `"workflows":{"clips":{"layout":"batch"}}`.
 - **Proof.** `node $D capture <dir>`; keep `evidence/transcript.jsonl` and `evidence/events.jsonl`, and list the guesses and the doc fixes in the report.
+- **Eval check.** `evals/run.sh <job> --project <dir>/project` checks a finished run from its project folder only (see `evals/` in `AGENTS.md`). `clip-test-pattern` passes on a run that delivered one clip to Reels; `clips-long-talk` needs 3 captioned clips each to Reels and Shorts from the public-domain speech that `evals/clips-long-talk/fetch.sh` downloads, with the gates answered on the page by `evals/clips-long-talk/answer-gates.mjs --root <dir>/project --shots <evidence>/shots`. Delete one delivered file in a copy of the project: the check fails and names the file.
 
 ## Gotchas
 
-- `say` speaks fast, so a short sentence inside a clip can make a caption line under 0.8 s (`min_on_screen` fail on the plan); the workflow says to move a bound to leave that sentence out.
+- `say` speaks fast; `captions.make` joins or rebalances a short line inside a clip, so only a line at the clip start or end can fail `min_on_screen` (the cut is too close to the words); the workflow says to move that bound to a sentence bound.
 - `deliver.platform` can miss `loudness` (about −15.2 LUFS against −14 ±1) on a short `say` clip with sharp peaks: the linear gain stops at the −1.5 dBTP ceiling. The failed file ships nowhere and does not block `end`.
 - The scratch home from `up` has a $10 budget, so `run start --size standard` needs no `--budget`. With no `budget_usd` in the home settings it is exit 1 `no budget`, and the agent asks the user.

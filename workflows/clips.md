@@ -144,7 +144,7 @@ mycs wait
 - Run `captions.burn` only when all 4 checks of `captions.make` pass (see the `min_on_screen` bullet below).
 - `<plan_id>` is the `asset_id` of `captions.make`; `<version_id>` is the `asset_id` of `captions.burn`, which also prints `"version":{"deliverable","version","path"}`: the file is `renders/<row id>/v<N>.mp4`.
 - On the contact sheet: the caption lines are readable, inside the frame, and do not cover the face.
-- `captions.make` already shows a failed `min_on_screen` (a caption line under 0.8 s); `captions.burn` would record it on the version, where it blocks delivery. Its evidence names the shortest line and its time (`mycs status`, or the `check` line). When that line is the first or the last, the cut starts or ends mid-sentence: move `in_s` or `out_s` to a sentence bound (see Craft). When it is inside the clip (a short sentence spoken fast, such as "They are caused by water."), move a bound so the clip leaves that sentence out. Either way: cut again, reject the old take (`mycs asset status <clip_id> reject`), and make the plan again from the new clip.
+- `captions.make` already shows a failed `min_on_screen` (a caption line under 0.8 s); `captions.burn` would record it on the version, where it blocks delivery. Its evidence names the shortest line and its time (`mycs status`, or the `check` line). `captions.make` already joins a short line inside the clip to the line before it (as a second row) and keeps lines on screen through pauses, so a failure means the first line is too short: the cut starts mid-sentence. Move `in_s` to a sentence bound (see Craft), then cut again, reject the old take (`mycs asset status <clip_id> reject`), and make the plan again from the new clip.
 
 ### 4. The other clips (W3 and W4)
 

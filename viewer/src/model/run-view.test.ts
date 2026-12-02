@@ -1,0 +1,199 @@
+import { describe, expect, it } from 'vitest';
+import { emptyRunState, fold } from '../../../src/core/pure.js';
+import { LogBuilder, waitingAtPilotGate } from './run-fixture.js';
+import {
+  gateView,
+  positionOfFeedLine,
+  replayState,
+  runSummaries,
+  sinceView,
+  spendRing,
+  stageMarks,
+  stateChip,
+  stepPosition,
+} from './run-view.js';
+
+const events = waitingAtPilotGate();
+const at = (n: number): string => events[n - 1]!.at;
+const id = (n: number): string => events[n - 1]!.id;
+
+function marks(state = fold(events)) {
+  return stageMarks(state).map(({ stage, status, signedAt, signedBy }) => ({
+    stage,
+    status,
+    signedAt,
+    signedBy,
+  }));
+}
+
+describe('stage marks', () => {
+  it('signs off each stage whose gate passed, and marks the stage that waits at a gate', () => {
+    expect(marks()).toEqual([
+      // The brief gate is auto on Checkpoints: it passed when the run entered W1, with no answer.
+      { stage: 'W0', status: 'signed', signedAt: null, signedBy: null },
+      { stage: 'W1', status: 'signed', signedAt: at(6), signedBy: 'user' },
+      { stage: 'W2', status: 'signed', signedAt: at(13), signedBy: 'user' },
+      { stage: 'W3', status: 'waiting', signedAt: null, signedBy: null },
+      { stage: 'W4', status: 'todo', signedAt: null, signedBy: null },
+      { stage: 'W5', status: 'todo', signedAt: null, signedBy: null },
+      { stage: 'W6', status: 'todo', signedAt: null, signedBy: null },
+      { stage: 'W7', status: 'todo', signedAt: null, signedBy: null },
+    ]);
+  });
+
+  it('marks the stages a quick job skips, and the current stage with no open gate', () => {
+    const quick = new LogBuilder()
+      .add('run.start', 'user', {
+        title: 'Cut',
+        size: 'quick',
+        budget_usd: 0,
+        gates: 'checkpoints',
+      })
+      .add('stage.enter', 'agent', { stage: 'W0' })
+      .add('stage.enter', 'agent', { stage: 'W3' }).events;
+    expect(marks(fold(quick)).map((mark) => mark.status)).toEqual([
+      'signed', // brief: auto, and the run went past W0
+      'skipped', // concept-and-budget asks on Checkpoints, so skipping W1 does not pass it
+      'skipped', // storyboard asks too: with no promise yet, generation counts as paid
+      'now',
+      'todo',
+      'todo',
+      'todo',
+      'todo',
+    ]);
+  });
+});
+
+describe('spend ring', () => {
+  it('shows settled and reserved spend against the budget', () => {
+    expect(spendRing(fold(events))).toMatchObject({
+      settledUsd: 0.6,
+      reservedUsd: 1.2,
+      settledPct: 5,
+      committedPct: 15,
+      over: false,
+      amount: '$0.60',
+      ofBudget: '/ $12.00',
+      label: '$0.60 settled, $1.20 reserved of a $12.00 budget',
+    });
+  });
+
+  it('says so when the run has no budget', () => {
+    expect(spendRing(emptyRunState())).toMatchObject({
+      budgetUsd: null,
+      settledPct: 0,
+      committedPct: 0,
+      ofBudget: 'no budget',
+      label: '$0.00 settled, $0.00 reserved, no budget',
+    });
+  });
+
+  it('fills the ring and flags over budget when a $0 run commits money', () => {
+    const free = new LogBuilder()
+      .add('run.start', 'user', { title: 'Free', size: 'quick', budget_usd: 0, gates: 'steer' })
+      .add('spend.reserve', 'studio', { call: 'k1', provider: 'gateway', usd: 0.5 }).events;
+    expect(spendRing(fold(free))).toMatchObject({ committedPct: 100, over: true });
+  });
+});
+
+describe('gate answers', () => {
+  it('offers one button per allowed answer, the first one primary, notes with a text field', () => {
+    expect(gateView(fold(events))).toEqual({
+      gate: 'pilot-take',
+      title: 'Approve the shot 2 pilot as the house style?',
+      detail: null,
+      at: at(16),
+      more: 0,
+      answers: [
+        { answer: 'approve', label: 'Approve', primary: true, needsNote: false },
+        { answer: 'notes', label: 'Notes', primary: false, needsNote: true },
+        { answer: 'reject', label: 'Reject', primary: false, needsNote: false },
+      ],
+    });
+  });
+
+  it('offers the options of a choice gate before notes and reject', () => {
+    const atConcept = replayState(events, 5);
+    expect(gateView(atConcept)?.answers.map((answer) => answer.answer)).toEqual([
+      'c1',
+      'c2',
+      'notes',
+      'reject',
+    ]);
+  });
+
+  it('shows no gate when none is open', () => {
+    expect(gateView(replayState(events, 4))).toBeNull();
+  });
+});
+
+describe('events since the user last looked', () => {
+  it('counts the run events after the last one seen, with who wrote the newest', () => {
+    expect(sinceView(events, id(13))).toEqual({ count: 3, lastBy: 'agent', lastAt: at(16) });
+  });
+
+  it('counts nothing before the first record', () => {
+    expect(sinceView(events, null).count).toBe(0);
+  });
+
+  it('counts nothing when the newest event was seen', () => {
+    expect(sinceView(events, id(16)).count).toBe(0);
+  });
+});
+
+describe('scrubber replay', () => {
+  it('shows the run as it was at a past event', () => {
+    const atStoryboard = replayState(events, 12);
+    expect(gateView(atStoryboard)?.gate).toBe('storyboard');
+    expect(stateChip(atStoryboard)).toEqual({ label: 'waiting on you', tone: 'decide' });
+    expect(marks(atStoryboard)[2]?.status).toBe('waiting');
+    expect(spendRing(atStoryboard).committedPct).toBe(15);
+    expect(spendRing(replayState(events, 9)).committedPct).toBe(10);
+
+    const afterApproval = replayState(events, 13);
+    expect(marks(afterApproval)[2]?.status).toBe('signed');
+    expect(stateChip(afterApproval)).toEqual({ label: 'running', tone: 'info' });
+  });
+
+  it('shows the live run at the null position', () => {
+    expect(replayState(events, null)).toEqual(fold(events));
+  });
+
+  it('steps one event at a time, stops at the first event, and turns live at the last', () => {
+    expect(stepPosition(16, null, -1)).toBe(15);
+    expect(stepPosition(16, 15, 1)).toBeNull();
+    expect(stepPosition(16, 1, -1)).toBe(1);
+    expect(stepPosition(16, null, 1)).toBeNull();
+    expect(stepPosition(0, null, -1)).toBeNull();
+  });
+
+  it('finds the event that writes a feed line; a block event writes none', () => {
+    // Feed lines: 1 run.start, 2 W0, (3 doc.put has none), 4 W1.
+    expect(positionOfFeedLine(events, 0)).toBe(1);
+    expect(positionOfFeedLine(events, 2)).toBe(4);
+    expect(positionOfFeedLine(events, 99)).toBeNull();
+  });
+});
+
+describe('run list and state chip', () => {
+  it('lists each run with its title and state', () => {
+    const second = new LogBuilder('r2').add('run.start', 'user', {
+      title: 'Variants',
+      size: 'quick',
+      budget_usd: 0,
+      gates: 'autopilot',
+    }).events;
+    expect(runSummaries([...events, ...second])).toEqual([
+      { id: 'r1', title: 'Trail shoe teaser', chip: { label: 'waiting on you', tone: 'decide' } },
+      { id: 'r2', title: 'Variants', chip: { label: 'running', tone: 'info' } },
+    ]);
+  });
+
+  it('says who paused a run', () => {
+    const paused = [...events];
+    const log = new LogBuilder();
+    log.events.push(...paused);
+    log.add('run.pause', 'user', {});
+    expect(stateChip(fold(log.events))).toEqual({ label: 'paused by you', tone: 'warn' });
+  });
+});

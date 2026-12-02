@@ -1,0 +1,123 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "properties": {
+    "v": {
+      "type": "number",
+      "const": 1
+    },
+    "id": {
+      "type": "string",
+      "pattern": "^as_[0-9A-Za-z]+$"
+    },
+    "path": {
+      "type": "string",
+      "minLength": 1
+    },
+    "type": {
+      "type": "string",
+      "enum": [
+        "video",
+        "image",
+        "audio",
+        "text",
+        "model3d",
+        "other"
+      ]
+    },
+    "hash": {
+      "type": "string",
+      "pattern": "^sha256:[0-9a-f]{64}$"
+    },
+    "parents": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "pattern": "^as_[0-9A-Za-z]+$"
+      }
+    },
+    "made": {
+      "type": "object",
+      "properties": {
+        "tool": {
+          "type": "string",
+          "minLength": 1
+        },
+        "provider": {
+          "type": "string"
+        },
+        "model": {
+          "type": "string"
+        },
+        "prompt": {
+          "type": "string"
+        },
+        "settings": {
+          "type": "object",
+          "propertyNames": {
+            "type": "string"
+          },
+          "additionalProperties": {}
+        },
+        "seed": {
+          "type": "integer",
+          "minimum": -9007199254740991,
+          "maximum": 9007199254740991
+        },
+        "deterministic": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "tool",
+        "deterministic"
+      ]
+    },
+    "cost_usd": {
+      "type": "number",
+      "minimum": 0
+    },
+    "rights": {
+      "type": "object",
+      "properties": {
+        "source": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "licence": {
+          "type": "string"
+        },
+        "ai_made": {
+          "type": "boolean"
+        },
+        "people": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        }
+      },
+      "required": [
+        "source",
+        "licence",
+        "ai_made",
+        "people"
+      ]
+    }
+  },
+  "required": [
+    "v",
+    "id",
+    "path",
+    "type",
+    "hash",
+    "parents",
+    "made",
+    "cost_usd",
+    "rights"
+  ],
+  "title": "my-creative-studio asset record",
+  "description": "One line of .my-creative-studio/assets.jsonl (run format v1)."
+}

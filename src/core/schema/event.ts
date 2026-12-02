@@ -1,0 +1,287 @@
+import { z } from 'zod';
+import { assetId, checkId, eventId, noteId } from './ids.js';
+
+/**
+ * The run format version. Every event and asset line carries it as `v`.
+ */
+export const FORMAT_VERSION = 1;
+
+/**
+ * Who wrote an event: the agent, the user, or the studio itself (the CLI or the server, for
+ * example a tool result).
+ */
+export const author = z.enum(['agent', 'user', 'studio']);
+
+/**
+ * The production stages W0 (brief) to W7 (wrap).
+ */
+export const stage = z.enum(['W0', 'W1', 'W2', 'W3', 'W4', 'W5', 'W6', 'W7']);
+
+/**
+ * The job sizes. A size picks the stages a run goes through.
+ */
+export const size = z.enum(['quick', 'standard', 'full']);
+
+/**
+ * The autonomy presets over the gates.
+ */
+export const gatePreset = z.enum(['steer', 'checkpoints', 'autopilot']);
+
+/**
+ * The mode of one gate: the run waits for the user (`ask`) or goes on (`auto`).
+ */
+export const gateMode = z.enum(['ask', 'auto']);
+
+/**
+ * The composed block types that the agent writes with `doc.put`.
+ */
+export const blockType = z.enum([
+  'brief',
+  'concepts',
+  'script',
+  'storyboard',
+  'look',
+  'cast',
+  'sound',
+  'card',
+  'html',
+]);
+
+/**
+ * The status of an asset in a run.
+ */
+export const assetStatus = z.enum(['draft', 'picked', 'rejected']);
+
+/**
+ * The kind of a check: measured by code, looked at by the working agent, reviewed by an
+ * independent reviewer, or judged by the user.
+ */
+export const checkKind = z.enum(['measured', 'looked', 'reviewed', 'human']);
+
+/**
+ * The verdict of a check. A check that did not run is `not_run`, never `pass`.
+ */
+export const checkVerdict = z.enum(['pass', 'fail', 'not_run']);
+
+/**
+ * Who wrote an event.
+ */
+export type Author = z.infer<typeof author>;
+
+/**
+ * A production stage.
+ */
+export type Stage = z.infer<typeof stage>;
+
+/**
+ * A job size.
+ */
+export type Size = z.infer<typeof size>;
+
+/**
+ * An autonomy preset.
+ */
+export type GatePreset = z.infer<typeof gatePreset>;
+
+/**
+ * The mode of one gate.
+ */
+export type GateMode = z.infer<typeof gateMode>;
+
+/**
+ * A composed block type.
+ */
+export type BlockType = z.infer<typeof blockType>;
+
+/**
+ * The status of an asset.
+ */
+export type AssetStatus = z.infer<typeof assetStatus>;
+
+/**
+ * The kind of a check.
+ */
+export type CheckKind = z.infer<typeof checkKind>;
+
+/**
+ * The verdict of a check.
+ */
+export type CheckVerdict = z.infer<typeof checkVerdict>;
+
+const fraction = z.number().min(0).max(1);
+const usd = z.number().nonnegative();
+
+/**
+ * The `data` schema of each known event type, by type.
+ */
+export const eventData = {
+  'run.start': z.object({
+    title: z.string(),
+    size,
+    budget_usd: usd,
+    gates: gatePreset,
+    workflow: z.string().optional(),
+  }),
+  'stage.enter': z.object({ stage }),
+  'run.pause': z.object({ reason: z.string().optional() }),
+  'run.resume': z.object({}),
+  'run.stop': z.object({ reason: z.string().optional() }),
+  'run.end': z.object({}),
+  warn: z.object({ source: z.string(), message: z.string() }),
+  'gate.open': z.object({
+    gate: z.string().min(1),
+    title: z.string(),
+    detail: z.string().optional(),
+    asset: assetId.optional(),
+    options: z.array(z.string()),
+  }),
+  'gate.resolve': z.object({
+    gate: z.string().min(1),
+    answer: z.string(),
+    note: z.string().optional(),
+  }),
+  // One gate's mode, or a preset over all gates; never both in one event.
+  'gates.set': z.union([
+    z.object({ gate: z.string().min(1), mode: gateMode }).strict(),
+    z.object({ preset: gatePreset }).strict(),
+  ]),
+  'doc.put': z.object({
+    block: blockType,
+    id: z.string().min(1),
+    title: z.string().optional(),
+    body: z.unknown(),
+  }),
+  say: z.object({ text: z.string(), why: z.string().optional() }),
+  'asset.add': z.object({ asset: assetId }),
+  'asset.status': z.object({ asset: assetId, status: assetStatus }),
+  'version.add': z.object({
+    deliverable: z.string().min(1),
+    version: z.number().int().positive(),
+    asset: assetId,
+  }),
+  check: z.object({
+    id: checkId,
+    asset: assetId.optional(),
+    kind: checkKind,
+    name: z.string(),
+    metric: z.string().optional(),
+    value: z.union([z.number(), z.string()]).optional(),
+    threshold: z.union([z.number(), z.string()]).optional(),
+    verdict: checkVerdict,
+    evidence: z.string().optional(),
+  }),
+  'spend.reserve': z.object({
+    call: z.string().min(1),
+    provider: z.string(),
+    model: z.string().optional(),
+    usd,
+  }),
+  'spend.settle': z.object({ call: z.string().min(1), usd }),
+  'spend.release': z.object({ call: z.string().min(1) }),
+  'note.add': z.object({
+    note: noteId,
+    asset: assetId.optional(),
+    at_s: z.number().nonnegative().optional(),
+    region: z.object({ x: fraction, y: fraction, w: fraction, h: fraction }).optional(),
+    text: z.string(),
+  }),
+  'note.answer': z.object({ note: noteId, text: z.string() }),
+  'share.push': z.object({ target: z.string(), url: z.string().optional() }),
+} as const;
+
+/**
+ * A known event type.
+ */
+export type EventType = keyof typeof eventData;
+
+/**
+ * Every known event type.
+ */
+export const EVENT_TYPES = Object.keys(eventData) as EventType[];
+
+/**
+ * The envelope fields every event line has, whatever its type.
+ */
+export const envelope = z.object({
+  v: z.literal(FORMAT_VERSION),
+  id: eventId,
+  at: z.iso.datetime(),
+  run: z.string().min(1),
+  by: author,
+  type: z.string().min(1),
+  data: z.unknown(),
+});
+
+/**
+ * The envelope of an event line.
+ */
+export type Envelope = z.infer<typeof envelope>;
+
+function knownEventSchema<T extends EventType>(type: T) {
+  return envelope.extend({ type: z.literal(type), data: eventData[type] });
+}
+
+type KnownEventSchemas = { [T in EventType]: ReturnType<typeof knownEventSchema<T>> };
+
+const knownEventSchemas = Object.fromEntries(
+  EVENT_TYPES.map((type) => [type, knownEventSchema(type)]),
+) as KnownEventSchemas;
+
+/**
+ * One event line of a known type: the envelope and the `data` of that type.
+ */
+export const knownEvent = z.discriminatedUnion(
+  'type',
+  Object.values(knownEventSchemas) as [
+    KnownEventSchemas[EventType],
+    ...KnownEventSchemas[EventType][],
+  ],
+);
+
+/**
+ * An event of a known type.
+ */
+export type KnownEvent = z.infer<typeof knownEvent>;
+
+/**
+ * An event of one known type.
+ */
+export type EventOf<T extends EventType> = Extract<KnownEvent, { type: T }>;
+
+/**
+ * The `data` of one known event type.
+ */
+export type EventDataOf<T extends EventType> = z.infer<(typeof eventData)[T]>;
+
+/**
+ * An event with a valid envelope but a type this version does not know. A newer writer can add
+ * types within format v1; an older reader keeps such events and does not fail on them.
+ */
+export type UnknownEvent = Envelope;
+
+/**
+ * An event read from a log: a known event or an unknown one.
+ */
+export type StudioEvent = KnownEvent | UnknownEvent;
+
+/**
+ * Tells whether an event read from a log has a known type. The readers validate the `data` of
+ * every known type, so a known type here means valid `data`.
+ */
+export function isKnownEvent(event: StudioEvent): event is KnownEvent {
+  return isEventType(event.type);
+}
+
+/**
+ * Tells whether a type string names a known event type.
+ */
+export function isEventType(type: string): type is EventType {
+  return Object.hasOwn(eventData, type);
+}
+
+/**
+ * Returns the schema for one known event type.
+ */
+export function eventSchemaOf<T extends EventType>(type: T): KnownEventSchemas[T] {
+  return knownEventSchemas[type];
+}

@@ -1,0 +1,85 @@
+import { type Command, Option } from 'commander';
+import {
+  type CheckKind,
+  type CheckVerdict,
+  checkKind,
+  checkVerdict,
+} from '../../core/schema/event.js';
+import { newCheckId } from '../../core/schema/ids.js';
+import { append, runContext } from '../context.js';
+import { example } from '../help.js';
+import { printEvent } from '../output.js';
+import { requireAsset } from './asset.js';
+
+interface RecordOptions {
+  asset: string;
+  kind: CheckKind;
+  name: string;
+  verdict: CheckVerdict;
+  value?: string;
+  note?: string;
+}
+
+// A value that reads as a plain number is stored as a number, so the page can compare it.
+const PLAIN_NUMBER = /^-?\d+(\.\d+)?$/;
+
+/**
+ * Registers `mycs check record`: records a check that the agent, a reviewer or the user made.
+ */
+export function register(program: Command): void {
+  const group = program.command('check').description('Record checks');
+  example(
+    group,
+    'mycs check record --asset as_01JD0000000000000000000000 --kind looked --name framing --verdict pass',
+  );
+
+  const record = group
+    .command('record')
+    .description(
+      'Record a check on an asset; a check that did not run is not_run, never pass, and blocks delivery until the user accepts it',
+    )
+    .requiredOption('--asset <id>', 'the checked asset (as_...)')
+    .addOption(
+      new Option(
+        '--kind <kind>',
+        'who checked: measured (code), looked (the working agent), reviewed (an independent reviewer), human (the user)',
+      )
+        .choices(checkKind.options)
+        .makeOptionMandatory(),
+    )
+    .requiredOption('--name <name>', 'the check name, such as framing or reviewer')
+    .addOption(
+      new Option('--verdict <verdict>', 'the result')
+        .choices(checkVerdict.options)
+        .makeOptionMandatory(),
+    )
+    .option('--value <value>', 'what was measured or scored, a number or a short text')
+    .option('--note <text>', 'the evidence: what was looked at and what was found')
+    .action((options: RecordOptions, self: Command) => {
+      const context = runContext(self);
+      requireAsset(context.projectDir, options.asset);
+      const { value, note } = options;
+      const event = append(context, {
+        run: context.run,
+        by: 'agent',
+        type: 'check',
+        data: {
+          id: newCheckId(),
+          asset: options.asset,
+          kind: options.kind,
+          name: options.name,
+          verdict: options.verdict,
+          ...(value === undefined
+            ? {}
+            : { value: PLAIN_NUMBER.test(value) ? Number(value) : value }),
+          ...(note === undefined ? {} : { evidence: note }),
+        },
+      });
+      printEvent(event, { check: event.data.id, verdict: event.data.verdict });
+    });
+  example(
+    record,
+    'mycs check record --asset as_01JD0000000000000000000000 --kind reviewed --name reviewer --verdict fail --value 6 --note "Captions cover the face at 0:12"',
+    'mycs check record --asset as_01JD0000000000000000000000 --kind reviewed --name reviewer --verdict not_run --note "No reviewer is set up"',
+  );
+}

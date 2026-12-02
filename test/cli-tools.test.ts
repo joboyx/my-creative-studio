@@ -1,0 +1,414 @@
+import { createHash } from 'node:crypto';
+import { existsSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { fold, readAssets, readEvents } from '../src/core/index.js';
+import { FAKE_TOOL_BUNDLE, cliRunner } from './cli/bundle.js';
+import { makeTempDir, removeTempDir } from './temp-dir.js';
+
+let project: string;
+let home: string;
+
+beforeEach(() => {
+  project = makeTempDir('mycs-tools-');
+  home = makeTempDir('mycs-home-');
+});
+
+afterEach(() => {
+  removeTempDir(project);
+  removeTempDir(home);
+});
+
+// The CLI users run, and the same CLI with the fake tool test.fake registered.
+const cli = cliRunner({ project: () => project, home: () => home });
+const fake = cliRunner({ project: () => project, home: () => home, bundle: FAKE_TOOL_BUNDLE });
+
+const SOURCE_TEXT = 'A public-domain talk, as text.';
+
+function startRun(size: 'quick' | 'standard' = 'quick'): void {
+  cli.ok('init');
+  const budget = size === 'quick' ? [] : ['--budget', '0', '--by', 'user'];
+  cli.ok('run', 'start', '--title', 'Talk clips', '--size', size, ...budget);
+}
+
+/**
+ * Writes a source file and brings it in with `mycs asset add`; returns its asset id.
+ */
+function addSource(name = 'talk.txt', ...args: string[]): string {
+  // mycs init made sources/.
+  writeFileSync(join(project, 'sources', name), SOURCE_TEXT);
+  const added = cli.ok(
+    'asset',
+    'add',
+    `sources/${name}`,
+    '--licence',
+    'public-domain',
+    '--source',
+    'https://example.org/talk',
+    ...args,
+  );
+  return added['asset_id'] as string;
+}
+
+function sha256(text: string): string {
+  return `sha256:${createHash('sha256').update(text).digest('hex')}`;
+}
+
+describe('mycs run <tool> through the bundle', () => {
+  it('writes one asset record, one asset.add and one check per registry check, and prints the contract', () => {
+    startRun();
+    const source = addSource();
+    const eventsBefore = readEvents(project).length;
+
+    const contract = fake.ok(
+      'run',
+      'test.fake',
+      '--source',
+      source,
+      '--label',
+      'take-1',
+      '--start-s',
+      '2.5',
+      '--slot',
+      'clip-1',
+    );
+
+    const assetId = contract['asset_id'] as string;
+    expect(contract).toEqual({
+      asset_id: expect.stringMatching(/^as_/),
+      path: `assets/test.fake/${assetId}.txt`,
+      type: 'text',
+      cost_usd: 0,
+      parents: [source],
+      checks: [
+        { id: expect.stringMatching(/^ck_/), kind: 'measured', name: 'size', verdict: 'pass' },
+        {
+          id: expect.stringMatching(/^ck_/),
+          kind: 'measured',
+          name: 'spelling',
+          verdict: 'not_run',
+        },
+      ],
+    });
+    const output = `take-1:${SOURCE_TEXT.length}`;
+    expect(readFileSync(join(project, `assets/test.fake/${assetId}.txt`), 'utf8')).toBe(output);
+    expect(readAssets(project).slice(1)).toEqual([
+      {
+        v: 1,
+        id: assetId,
+        path: `assets/test.fake/${assetId}.txt`,
+        type: 'text',
+        hash: sha256(output),
+        parents: [source],
+        made: {
+          tool: 'test.fake',
+          settings: { label: 'take-1', start_s: 2.5 },
+          deterministic: true,
+        },
+        cost_usd: 0,
+        rights: {
+          source: 'https://example.org/talk',
+          licence: 'public-domain',
+          ai_made: false,
+          people: [],
+        },
+      },
+    ]);
+    const written = readEvents(project).slice(eventsBefore);
+    expect(written.map((event) => [event.by, event.type, event.data])).toEqual([
+      ['studio', 'asset.add', { asset: assetId, slot: 'clip-1' }],
+      [
+        'studio',
+        'check',
+        {
+          id: expect.stringMatching(/^ck_/),
+          asset: assetId,
+          kind: 'measured',
+          name: 'size',
+          metric: 'bytes',
+          value: SOURCE_TEXT.length,
+          verdict: 'pass',
+        },
+      ],
+      [
+        'studio',
+        'check',
+        {
+          id: expect.stringMatching(/^ck_/),
+          asset: assetId,
+          kind: 'measured',
+          name: 'spelling',
+          verdict: 'not_run',
+          evidence: 'test.fake did not report this check',
+        },
+      ],
+    ]);
+  });
+
+  it('records nothing when the tool fails', () => {
+    startRun();
+    const source = addSource();
+    const eventsBefore = readEvents(project).length;
+
+    const result = fake.json('run', 'test.fake', '--source', source, '--fail');
+
+    expect(result.status).toBe(1);
+    expect(JSON.parse(result.stderr)).toEqual({
+      error: 'the fake tool failed',
+      hint: 'run it without --fail',
+    });
+    expect(readEvents(project)).toHaveLength(eventsBefore);
+    expect(readAssets(project)).toHaveLength(1);
+    expect(existsSync(join(project, 'assets/test.fake'))).toBe(false);
+  });
+
+  it('fails with a hint for an input asset that is not in the project', () => {
+    startRun();
+
+    const result = fake.json('run', 'test.fake', '--source', 'as_missing');
+
+    expect(result.status).toBe(1);
+    expect(JSON.parse(result.stderr)).toMatchObject({
+      error: expect.stringContaining('no asset "as_missing"'),
+      hint: 'use an asset_id that mycs asset add or mycs run <tool> printed',
+    });
+  });
+
+  it('shows the typed inputs and the registry example in the tool help', () => {
+    const { stdout } = fake.text('run', 'test.fake', '--help');
+
+    expect(stdout).toContain('--source <asset_id>');
+    expect(stdout).toContain('--start-s <number>');
+    expect(stdout).toContain('--label <string>');
+    expect(stdout).toContain('(default: "take")');
+    expect(stdout).toContain('--slot <slot>');
+    expect(stdout).toContain('Example:\n  $ mycs run test.fake --source as_');
+  });
+
+  it('keeps mycs run start next to the tools', () => {
+    cli.ok('init');
+
+    expect(fake.ok('run', 'start', '--title', 'Talk clips', '--size', 'quick')).toEqual({
+      run: 'r1',
+    });
+  });
+});
+
+describe('mycs tools', () => {
+  it('lists no tool in the bundle users run, and the fake tool in the test bundle', () => {
+    const shipped = cli.ok('tools', '--json');
+    const withFake = fake.ok('tools', '--json');
+
+    expect(shipped).toEqual({ tools: [] });
+    expect(withFake['tools']).toEqual([
+      expect.objectContaining({ id: 'test.fake', capability: 'test.fake', output: 'text' }),
+    ]);
+    expect(cli.text('tools').stdout).toBe('No tools in this version.');
+    expect(fake.text('tools').stdout).toMatch(/^test\.fake {2}test\.fake {2}A fake tool/);
+  });
+});
+
+describe('mycs asset', () => {
+  it('copies a source into assets/source/ with its rights and keeps the original', () => {
+    startRun();
+    writeFileSync(join(project, 'sources', 'film.mp4'), 'not really a film');
+
+    const added = cli.ok(
+      'asset',
+      'add',
+      'sources/film.mp4',
+      '--licence',
+      'public-domain',
+      '--source',
+      'An archive film',
+    );
+
+    const id = added['asset_id'] as string;
+    expect(added).toEqual({
+      asset_id: expect.stringMatching(/^as_/),
+      path: `assets/source/${id}.mp4`,
+      type: 'video',
+      cost_usd: 0,
+      parents: [],
+      checks: [],
+    });
+    expect(readFileSync(join(project, `assets/source/${id}.mp4`), 'utf8')).toBe(
+      'not really a film',
+    );
+    expect(readFileSync(join(project, 'sources', 'film.mp4'), 'utf8')).toBe('not really a film');
+    expect(readAssets(project)).toEqual([
+      expect.objectContaining({
+        id,
+        hash: sha256('not really a film'),
+        made: { tool: 'asset.add', deterministic: false },
+        rights: { source: 'An archive film', licence: 'public-domain', ai_made: false, people: [] },
+      }),
+    ]);
+    expect(readEvents(project).at(-1)).toMatchObject({ type: 'asset.add', data: { asset: id } });
+  });
+
+  it('fails with a hint for a file that does not exist', () => {
+    startRun();
+
+    const result = cli.json('asset', 'add', 'nope.mp4', '--licence', 'x', '--source', 'y');
+
+    expect(result.status).toBe(1);
+    expect(JSON.parse(result.stderr)).toEqual({
+      error: `no file ${join(project, 'nope.mp4')}`,
+      hint: 'pass the path of an existing file',
+    });
+  });
+
+  it('picks and rejects takes, and refuses a pick for a slot the take is not in', () => {
+    startRun();
+    const first = addSource('a.txt', '--slot', 'clip-1');
+    const second = addSource('b.txt', '--slot', 'clip-1');
+
+    const picked = cli.ok('asset', 'status', first, 'pick', '--slot', 'clip-1');
+    cli.ok('asset', 'status', second, 'reject');
+    const wrongSlot = cli.json('asset', 'status', second, 'pick', '--slot', 'clip-2');
+
+    expect(picked).toMatchObject({ type: 'asset.status', asset: first, status: 'picked' });
+    const state = fold(readEvents(project), 'r1');
+    expect([state.picked, state.rejected]).toEqual([[first], [second]]);
+    expect(wrongSlot.status).toBe(1);
+    expect(JSON.parse(wrongSlot.stderr)).toEqual({
+      error: `asset "${second}" is not a take of slot "clip-2"`,
+      hint: 'slot "clip-2" has no takes in run r1',
+    });
+  });
+});
+
+describe('mycs check record', () => {
+  it('records a check on an asset with its value and evidence', () => {
+    startRun();
+    const source = addSource();
+
+    const recorded = cli.ok(
+      'check',
+      'record',
+      '--asset',
+      source,
+      '--kind',
+      'looked',
+      '--name',
+      'framing',
+      '--verdict',
+      'fail',
+      '--value',
+      '6.5',
+      '--note',
+      'The speaker is cut off at the top',
+    );
+
+    expect(recorded).toMatchObject({ type: 'check', verdict: 'fail' });
+    expect(readEvents(project).at(-1)).toMatchObject({
+      by: 'agent',
+      data: {
+        id: recorded['check'],
+        asset: source,
+        kind: 'looked',
+        name: 'framing',
+        verdict: 'fail',
+        value: 6.5,
+        evidence: 'The speaker is cut off at the top',
+      },
+    });
+  });
+
+  it('fails with a hint for an asset that is not in the project', () => {
+    startRun();
+
+    const result = cli.json(
+      'check',
+      'record',
+      '--asset',
+      'as_missing',
+      '--kind',
+      'looked',
+      '--name',
+      'framing',
+      '--verdict',
+      'pass',
+    );
+
+    expect(result.status).toBe(1);
+    expect(readEvents(project).some((event) => event.type === 'check')).toBe(false);
+  });
+});
+
+describe('mycs version add', () => {
+  it('numbers the versions of a deliverable and copies each to renders/', () => {
+    startRun();
+    const first = addSource('a.txt');
+    const second = addSource('b.txt');
+
+    const v1 = cli.ok('version', 'add', 'clip-1', '--asset', first);
+    const v2 = cli.ok('version', 'add', 'clip-1', '--asset', second);
+
+    expect([v1, v2]).toMatchObject([
+      { type: 'version.add', deliverable: 'clip-1', version: 1, path: 'renders/clip-1/v1.txt' },
+      { type: 'version.add', deliverable: 'clip-1', version: 2, path: 'renders/clip-1/v2.txt' },
+    ]);
+    expect(readdirSync(join(project, 'renders', 'clip-1')).sort()).toEqual(['v1.txt', 'v2.txt']);
+    expect(fold(readEvents(project), 'r1').versions['clip-1']?.map((v) => v.asset)).toEqual([
+      first,
+      second,
+    ]);
+  });
+
+  it('refuses a deliverable name that is not a folder name', () => {
+    startRun();
+    const source = addSource();
+
+    const result = cli.json('version', 'add', '../up', '--asset', source);
+
+    expect(result.status).toBe(1);
+    expect(existsSync(join(project, 'up'))).toBe(false);
+  });
+});
+
+describe('the final gate of a standard run', () => {
+  it('opens only after a reviewed check exists; a review that did not run then blocks delivery', () => {
+    startRun('standard');
+    const source = addSource();
+
+    const refused = cli.json('gate', 'open', 'final', '--title', 'Ship the clips?');
+    cli.ok(
+      'check',
+      'record',
+      '--asset',
+      source,
+      '--kind',
+      'reviewed',
+      '--name',
+      'reviewer',
+      '--verdict',
+      'not_run',
+    );
+    const opened = cli.ok('gate', 'open', 'final', '--title', 'Ship the clips?');
+    const status = cli.ok('status', '--json');
+
+    expect(refused).toMatchObject({
+      status: 3,
+      json: {
+        refused: true,
+        code: 'review_missing',
+        message: expect.stringContaining('mycs check record --asset <id> --kind reviewed'),
+      },
+    });
+    expect(opened).toMatchObject({ type: 'gate.open', waiting: true });
+    expect(status).toMatchObject({
+      waiting: [{ gate: 'final', options: ['approve', 'notes', 'accept-not-run', 'reject'] }],
+      delivery_blockers: [{ name: 'reviewer', verdict: 'not_run', asset: source }],
+    });
+  });
+
+  it('needs no review on a quick run', () => {
+    startRun('quick');
+
+    expect(cli.ok('gate', 'open', 'final', '--title', 'Ship it?')).toMatchObject({
+      type: 'gate.open',
+    });
+  });
+});

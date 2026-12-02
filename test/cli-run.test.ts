@@ -1,12 +1,9 @@
-import { spawn, spawnSync } from 'node:child_process';
 import { appendFileSync, existsSync, readFileSync, utimesSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { fileURLToPath } from 'node:url';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { appendEvent, fold, readEvents } from '../src/core/index.js';
+import { cliRunner } from './cli/bundle.js';
 import { makeTempDir, removeTempDir } from './temp-dir.js';
-
-const bundle = fileURLToPath(new URL('../dist/mycs.mjs', import.meta.url));
 
 let project: string;
 let home: string;
@@ -21,72 +18,13 @@ afterEach(() => {
   removeTempDir(home);
 });
 
-function env(): NodeJS.ProcessEnv {
-  return { ...process.env, MY_CREATIVE_STUDIO_HOME: home };
-}
-
-/**
- * Runs the built CLI in the folder `cwd`.
- */
-function mycsAt(cwd: string, ...args: string[]) {
-  const result = spawnSync(process.execPath, [bundle, ...args], {
-    cwd,
-    encoding: 'utf8',
-    env: env(),
-  });
-  return { status: result.status, stdout: result.stdout.trim(), stderr: result.stderr };
-}
-
-/**
- * Runs the built CLI in the project folder, as an agent would.
- */
-function mycsText(...args: string[]) {
-  return mycsAt(project, ...args);
-}
-
-/**
- * Runs the built CLI and parses its stdout, one JSON object or nothing.
- */
-function mycs(...args: string[]) {
-  const result = mycsText(...args);
-  return {
-    ...result,
-    json: result.stdout === '' ? undefined : (JSON.parse(result.stdout) as Record<string, unknown>),
-  };
-}
-
-/**
- * Runs the built CLI and expects exit code 0; returns the parsed stdout object.
- */
-function ok(...args: string[]): Record<string, unknown> {
-  const result = mycs(...args);
-  expect(result, `mycs ${args.join(' ')}`).toMatchObject({ status: 0, stderr: '' });
-  return result.json ?? {};
-}
-
-/**
- * Starts the built CLI without waiting, for a command that blocks (wait).
- */
-function mycsAsync(
-  ...args: string[]
-): Promise<{ status: number | null; json: Record<string, unknown> | undefined; stderr: string }> {
-  const child = spawn(process.execPath, [bundle, ...args], { cwd: project, env: env() });
-  let stdout = '';
-  let stderr = '';
-  child.stdout.setEncoding('utf8');
-  child.stderr.setEncoding('utf8');
-  child.stdout.on('data', (chunk: string) => (stdout += chunk));
-  child.stderr.on('data', (chunk: string) => (stderr += chunk));
-  return new Promise((resolve) => {
-    child.on('close', (status) =>
-      resolve({
-        status,
-        json: stdout.trim() === '' ? undefined : (JSON.parse(stdout) as Record<string, unknown>),
-        stderr,
-      }),
-    );
-  });
-}
+const {
+  at: mycsAt,
+  text: mycsText,
+  json: mycs,
+  ok,
+  start: mycsAsync,
+} = cliRunner({ project: () => project, home: () => home });
 
 function delay(ms: number): Promise<void> {
   return new Promise((resolve) => setTimeout(resolve, ms));
@@ -520,7 +458,8 @@ describe('gate answers', () => {
 
 describe('delivery', () => {
   /**
-   * Records a check that did not run, as a check tool would.
+   * Records a check that did not run, as a check tool would, and the passed review that a
+   * standard run needs before its final gate.
    */
   function checkNotRun(): void {
     const run = readEvents(project).findLast((event) => event.type === 'run.start')?.run ?? '';
@@ -529,6 +468,12 @@ describe('delivery', () => {
       by: 'studio',
       type: 'check',
       data: { id: 'ck_loud', kind: 'measured', name: 'loudness', verdict: 'not_run' },
+    });
+    appendEvent(project, {
+      run,
+      by: 'agent',
+      type: 'check',
+      data: { id: 'ck_review', kind: 'reviewed', name: 'reviewer', verdict: 'pass' },
     });
   }
 
@@ -834,6 +779,11 @@ describe('CLI help', () => {
       'spend settle',
       'spend release',
       'budget set',
+      'asset add',
+      'asset status',
+      'check record',
+      'version add',
+      'tools',
       'status',
       'doctor',
       'setup',

@@ -30,10 +30,11 @@ function nextRunId(runs: readonly string[]): string {
 
 /**
  * Registers `mycs run start`: starts a new run in the project. Each `gates.overrides` entry of the
- * settings becomes one `gates.set` event after `run.start`.
+ * settings becomes one `gates.set` event after `run.start`. Returns the `run` group, so the tools
+ * can add their `mycs run <tool-id>` subcommands to it.
  */
-export function register(program: Command): void {
-  const group = program.command('run').description('Start a run');
+export function register(program: Command): Command {
+  const group = program.command('run').description('Start a run, or run a tool (mycs tools)');
   example(group, 'mycs run start --title "Launch cut" --size standard');
 
   const start = group
@@ -106,4 +107,5 @@ export function register(program: Command): void {
     'mycs run start --title "Launch cut" --size standard',
     'mycs run start --title "Launch cut" --size standard --budget 20 --gates steer --by user',
   );
+  return group;
 }

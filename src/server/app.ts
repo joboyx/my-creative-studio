@@ -5,7 +5,9 @@ import { streamSSE } from 'hono/streaming';
 import { z } from 'zod';
 import { controlRun } from '../core/actions/control.js';
 import { resolveGate } from '../core/actions/gate.js';
+import { LogLockError } from '../core/log-lock.js';
 import { readAssets, readEvents } from '../core/log.js';
+import { fold } from '../core/projection.js';
 import { GATES } from '../core/rules/gates.js';
 import type { EventOf, EventType, StudioEvent } from '../core/schema/event.js';
 import type { WriteResult, WriterContext } from '../core/writer.js';
@@ -15,11 +17,53 @@ import type { LogLine, LogTail } from './tail.js';
 /**
  * The Content-Security-Policy of every response: the page loads only its own scripts, styles,
  * fonts and media, and talks only to this server. Inline styles are allowed for the style
- * attributes React and the UI kit set.
+ * attributes React and the UI kit set; frames come only from this server (`/frame/...`).
  */
 export const CSP =
   "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; " +
   "img-src 'self' data: blob:; media-src 'self' blob:; frame-src 'self'; connect-src 'self'";
+
+/**
+ * The Content-Security-Policy of an html block frame (`/frame/:run/:block`): inline scripts and
+ * scripts from the common public CDNs run, images, fonts and styles load, and no request can
+ * send data out (no connect-src, no form-action).
+ */
+export const FRAME_CSP =
+  "default-src 'none'; " +
+  "script-src 'unsafe-inline' https://cdn.jsdelivr.net https://unpkg.com https://cdnjs.cloudflare.com; " +
+  "style-src 'unsafe-inline' https:; img-src 'self' data: blob: https:; media-src 'self' blob:; " +
+  'font-src https: data:';
+
+/*
+ * The block body as one document whose relative paths resolve against /media/: the base goes
+ * into the body's own head, or the body is wrapped in a document that has one.
+ */
+function frameDocument(body: string): string {
+  const base = '<base href="/media/">';
+  const head = /<head(\s[^>]*)?>/i.exec(body);
+  if (head !== null) {
+    const at = head.index + head[0].length;
+    return `${body.slice(0, at)}${base}${body.slice(at)}`;
+  }
+  return `<!doctype html><html><head><meta charset="utf-8">${base}</head><body>${body}</body></html>`;
+}
+
+const LOOPBACK = ['localhost', '127.0.0.1', '[::1]'];
+
+/*
+ * The Host values and origins the guard accepts. A loopback bind answers under every loopback
+ * name with the same port (a browser may open 127.0.0.1 as localhost); any other bind (a private
+ * network address) only under its own address.
+ */
+function servedAddresses(url: string): { hosts: Set<string>; origins: Set<string> } {
+  const served = new URL(url);
+  const names = LOOPBACK.includes(served.hostname) ? LOOPBACK : [served.hostname];
+  const urls = names.map((name) => new URL(`http://${name}:${served.port}`));
+  return {
+    hosts: new Set(urls.map((alias) => alias.host)),
+    origins: new Set(urls.map((alias) => alias.origin)),
+  };
+}
 
 /**
  * How often the event stream sends a comment line to keep the connection open, in milliseconds.
@@ -98,25 +142,29 @@ function toMessage(line: LogLine): { event: string; data: string; id?: string } 
  */
 export function createApp(options: AppOptions): Hono {
   const { projectDir, url, viewerDir, tail } = options;
-  const { host, origin } = new URL(url);
+  const { hosts, origins } = servedAddresses(url);
   const app = new Hono();
 
+  // A route with its own policy (the html block frame) keeps it.
   app.use(async (c, next) => {
     await next();
-    c.res.headers.set('Content-Security-Policy', CSP);
+    if (!c.res.headers.has('Content-Security-Policy')) {
+      c.res.headers.set('Content-Security-Policy', CSP);
+    }
   });
 
   /*
    * The browser guard: another web page open in the user's browser can send requests to this
    * server. A request must name this server's own address as its Host (no DNS rebinding), and a
-   * POST must come from the page itself as JSON (a cross-site form cannot set that type).
+   * POST must come from the page itself as JSON (a cross-site form cannot set that type). A
+   * sandboxed html block frame has an opaque origin, so its POST carries `Origin: null`.
    */
   app.use(async (c, next) => {
-    if (c.req.header('host') !== host) {
+    if (!hosts.has(c.req.header('host') ?? '')) {
       return c.json(problem(`this server answers only at ${url}`, `open ${url}`), 403);
     }
     if (c.req.method === 'POST') {
-      if (c.req.header('origin') !== origin) {
+      if (!origins.has(c.req.header('origin') ?? '')) {
         return c.json(problem('the request is not from the studio page', `open ${url}`), 403);
       }
       if (c.req.header('content-type')?.split(';')[0]?.trim() !== 'application/json') {
@@ -163,8 +211,17 @@ export function createApp(options: AppOptions): Hono {
     });
   });
 
-  const reply = <T extends EventType>(c: Context, result: WriteResult<T>) =>
-    'refused' in result ? c.json(result, 409) : c.json({ event: result.event }, 200);
+  // A refusal is 409; a log lock that stays busy (another mycs command holds it) is 503.
+  const reply = <T extends EventType>(c: Context, action: () => WriteResult<T>) => {
+    let result: WriteResult<T>;
+    try {
+      result = action();
+    } catch (error) {
+      if (!(error instanceof LogLockError)) throw error;
+      return c.json(problem(error.message, 'try again in a few seconds'), 503);
+    }
+    return 'refused' in result ? c.json(result, 409) : c.json({ event: result.event }, 200);
+  };
 
   const unknownRun = (run: string) =>
     readEvents(projectDir).some((event) => isRunStart(event) && event.run === run)
@@ -185,7 +242,7 @@ export function createApp(options: AppOptions): Hono {
     const missing = unknownRun(run);
     if (missing !== undefined) return c.json(missing, 400);
     const { answer, note } = body.value;
-    return reply(c, resolveGate(options, { run, gate: gate.data, answer, note, by: 'user' }));
+    return reply(c, () => resolveGate(options, { run, gate: gate.data, answer, note, by: 'user' }));
   });
 
   app.post('/api/runs/:run/control', async (c) => {
@@ -199,7 +256,21 @@ export function createApp(options: AppOptions): Hono {
     const missing = unknownRun(run);
     if (missing !== undefined) return c.json(missing, 400);
     const { action, reason } = body.value;
-    return reply(c, controlRun(options, { run, action, reason, by: 'user' }));
+    return reply(c, () => controlRun(options, { run, action, reason, by: 'user' }));
+  });
+
+  /*
+   * An html block as its own document, for `<iframe sandbox="allow-scripts" src="/frame/...">`:
+   * the latest `doc.put` body of that block, with relative paths resolved against `/media/`. Its
+   * own policy lets inline and CDN scripts run but gives it no way to send data (no connect-src),
+   * and the sandbox gives it an opaque origin, so the guard refuses its POSTs.
+   */
+  app.get('/frame/:run/:block', (c) => {
+    const doc = fold(readEvents(projectDir), c.req.param('run')).docs[c.req.param('block')];
+    if (doc?.block !== 'html' || typeof doc.body !== 'string') {
+      return c.json(problem('no html block with that id', 'use the id of an html block'), 404);
+    }
+    return c.html(frameDocument(doc.body), 200, { 'Content-Security-Policy': FRAME_CSP });
   });
 
   /*

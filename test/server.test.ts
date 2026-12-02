@@ -2,6 +2,7 @@ import { type ChildProcess, spawn, spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { existsSync, mkdirSync, readFileSync, symlinkSync, writeFileSync } from 'node:fs';
 import { request } from 'node:http';
+import { networkInterfaces } from 'node:os';
 import { basename, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { afterEach, describe, expect, it } from 'vitest';
@@ -17,6 +18,11 @@ import { makeTempDir, removeTempDir } from './temp-dir.js';
 const repoRoot = fileURLToPath(new URL('..', import.meta.url));
 const bundle = join(repoRoot, 'dist', 'mycs.mjs');
 const isWindows = process.platform === 'win32';
+
+// A private network address of this machine, to prove a non-loopback bind; none on some runners.
+const lanAddress = Object.values(networkInterfaces())
+  .flat()
+  .find((address) => address?.family === 'IPv4' && !address.internal)?.address;
 
 const cleanups: (() => void)[] = [];
 
@@ -56,19 +62,27 @@ interface Studio {
  * The server is stopped with SIGTERM after the test.
  */
 async function serve(...events: EventInput[]): Promise<Studio> {
+  return serveWith([], ...events);
+}
+
+/**
+ * Like `serve`, with extra `mycs serve` arguments such as `--host <address>`.
+ */
+async function serveWith(args: string[], ...events: EventInput[]): Promise<Studio> {
   const dir = tempDir('mycs-serve-');
   const home = tempDir('mycs-serve-home-');
   initProject(dir);
   for (const event of events) appendEvent(dir, event);
-  const { url, child } = await startServe(dir, home);
+  const { url, child } = await startServe(dir, home, args);
   return { dir, home, url, child };
 }
 
 async function startServe(
   dir: string,
   home: string,
+  args: string[] = [],
 ): Promise<{ url: string; child: ChildProcess }> {
-  const child = spawn(process.execPath, [bundle, 'serve', '--project', dir], {
+  const child = spawn(process.execPath, [bundle, 'serve', '--project', dir, ...args], {
     env: { ...process.env, MY_CREATIVE_STUDIO_HOME: home },
   });
   cleanups.push(() => stopServe(child));
@@ -349,6 +363,133 @@ describe('browser guard', () => {
     expect(write.status).toBe(403);
     expect(readEvents(studio.dir)).toHaveLength(1);
   });
+
+  it('refuses a POST from a sandboxed frame (Origin: null)', async () => {
+    const studio = await serve(userStart);
+
+    const result = await post(
+      studio.url,
+      '/api/runs/r1/control',
+      { action: 'pause' },
+      {
+        Origin: 'null',
+      },
+    );
+
+    expect(result.status).toBe(403);
+    expect(readEvents(studio.dir)).toHaveLength(1);
+  });
+
+  it.each(['localhost', '[::1]'])(
+    'on a loopback bind, accepts %s with the same port as the same host and origin',
+    async (name) => {
+      const studio = await serve(userStart);
+      const alias = `${name}:${new URL(studio.url).port}`;
+
+      const result = await post(
+        studio.url,
+        '/api/runs/r1/control',
+        { action: 'pause' },
+        { Host: alias, Origin: `http://${alias}` },
+      );
+
+      expect(result.status).toBe(200);
+      expect(lastEvent(studio.dir)).toMatchObject({ type: 'run.pause', by: 'user' });
+    },
+  );
+
+  it.skipIf(lanAddress === undefined)(
+    'on a private network bind, accepts only that address',
+    async () => {
+      const studio = await serveWith(['--host', lanAddress ?? ''], userStart);
+      const port = new URL(studio.url).port;
+
+      const asLocalhost = await post(
+        studio.url,
+        '/api/runs/r1/control',
+        { action: 'pause' },
+        { Host: `localhost:${port}`, Origin: `http://localhost:${port}` },
+      );
+      const asServed = await post(studio.url, '/api/runs/r1/control', { action: 'pause' });
+
+      expect(studio.url).toBe(`http://${lanAddress}:${port}`);
+      expect(asLocalhost.status).toBe(403);
+      expect(asServed.status).toBe(200);
+      expect(readEvents(studio.dir)).toHaveLength(2);
+    },
+  );
+});
+
+describe('html block frame', () => {
+  const htmlBlock = (body: string): EventInput => ({
+    run: 'r1',
+    by: 'agent',
+    type: 'doc.put',
+    data: { block: 'html', id: 'chart', body },
+  });
+
+  it('serves the latest body of an html block with the frame policy and a /media/ base', async () => {
+    const studio = await serve(
+      userStart,
+      htmlBlock('<p>first</p>'),
+      htmlBlock('<html><head><title>Beats</title></head><body><p>second</p></body></html>'),
+    );
+
+    const result = await http(studio.url, '/frame/r1/chart');
+
+    expect(result.status).toBe(200);
+    expect(result.headers['content-type']).toContain('text/html');
+    expect(result.headers['content-security-policy']).toBe(
+      "default-src 'none'; script-src 'unsafe-inline' https://cdn.jsdelivr.net https://unpkg.com " +
+        "https://cdnjs.cloudflare.com; style-src 'unsafe-inline' https:; img-src 'self' data: " +
+        "blob: https:; media-src 'self' blob:; font-src https: data:",
+    );
+    expect(result.body).toBe(
+      '<html><head><base href="/media/"><title>Beats</title></head><body><p>second</p></body></html>',
+    );
+  });
+
+  it('wraps a body with no head in a document with a /media/ base', async () => {
+    const studio = await serve(userStart, htmlBlock('<img src="assets/image/as_still.png">'));
+
+    const result = await http(studio.url, '/frame/r1/chart');
+
+    expect(result.body).toBe(
+      '<!doctype html><html><head><meta charset="utf-8"><base href="/media/"></head>' +
+        '<body><img src="assets/image/as_still.png"></body></html>',
+    );
+  });
+
+  it('returns 404 for a block that is not html and for an unknown block', async () => {
+    const studio = await serve(userStart, {
+      run: 'r1',
+      by: 'agent',
+      type: 'doc.put',
+      data: { block: 'card', id: 'notes', body: '# Notes' },
+    });
+
+    const card = await http(studio.url, '/frame/r1/notes');
+    const unknown = await http(studio.url, '/frame/r1/missing');
+
+    expect(card.status).toBe(404);
+    expect(unknown.status).toBe(404);
+  });
+});
+
+describe('busy log lock', () => {
+  it('answers a POST with 503 and a retry hint while another process holds the lock', async () => {
+    const studio = await serve(userStart, askGate);
+    // A fresh lock file, as a running mycs command leaves it while it writes.
+    writeFileSync(join(studio.dir, '.my-creative-studio', 'log.lock'), '{"pid":1}\n');
+
+    const result = await post(studio.url, '/api/runs/r1/gates/concept-and-budget', {
+      answer: 'city-lights',
+    });
+
+    expect(result.status).toBe(503);
+    expect(JSON.parse(result.body)).toMatchObject({ hint: 'try again in a few seconds' });
+    expect(readEvents(studio.dir)).toHaveLength(2);
+  }, 15_000);
 });
 
 describe('media', () => {

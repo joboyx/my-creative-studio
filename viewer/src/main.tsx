@@ -1,3 +1,5 @@
+// First: the zod config must be set before any schema module loads.
+import './zod-config.js';
 import '@fontsource/ibm-plex-sans/400.css';
 import '@fontsource/ibm-plex-sans/600.css';
 import '@fontsource/jetbrains-mono/400.css';

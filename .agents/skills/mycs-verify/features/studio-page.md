@@ -8,9 +8,10 @@ The studio page lets the user watch a run and steer it in a browser: the feed, t
 - `serve-stop` on SIGINT or SIGTERM removes `serve.json`.
 - `api-bootstrap` `GET /api/bootstrap` → `{project,runs,events,assets,workflows,version}`.
 - `api-stream` `GET /api/stream`: server-sent events, `event` messages (id = event log line index) and `asset` messages (no id; every asset record is sent on connect); `Last-Event-ID` (or `?lastEventId=`) resumes after that line; a heartbeat comment every 15 s.
-- `api-gate-answer` `POST /api/runs/:run/gates/:gate {answer,note?}` and `api-run-control` `POST /api/runs/:run/control {action: pause|resume|stop, reason?}` → 200 `{event}`, 409 refusal JSON, 400 `{error,hint}`.
+- `api-gate-answer` `POST /api/runs/:run/gates/:gate {answer,note?}` and `api-run-control` `POST /api/runs/:run/control {action: pause|resume|stop, reason?}` → 200 `{event}`, 409 refusal JSON, 400 `{error,hint}`, 503 `{error,hint}` while another process holds the log lock (retry).
+- `frame` `GET /frame/:run/:block`: the latest `doc.put` body of an `html` block as one document, with `<base href="/media/">` and its own CSP (inline and CDN scripts, no connect-src); the page embeds it as `<iframe sandbox="allow-scripts" src="/frame/…">`. 404 for a block that is not `html` or does not exist.
 - `media` `GET /media/<path>`: only a path an asset record names, inside the project (no `..` or symlink escape); `Range` gives 206.
-- `guard` Host must be the served address (403); a POST needs `Origin` equal to the served origin (403) and `Content-Type: application/json` (415).
+- `guard` Host must be the served address (403); a POST needs `Origin` equal to the served origin (403; a sandboxed frame's `Origin: null` too) and `Content-Type: application/json` (415). On a loopback bind, `localhost`, `127.0.0.1` and `[::1]` with the same port count as the same address; any other bind (`--host <private address>`) only its own address.
 - `page-static` the built page with the CSP header; a path with no file extension gets `index.html`.
 - Planned (page UI): `page-feed`, `page-blocks`, `page-spend`, `page-gate-answer`, `page-run-controls`.
 
@@ -31,6 +32,10 @@ Preconditions:
 - **Bad body.** `http <dir> POST $G --json '{}'` → 400 `{error,hint}`.
 - **Gate answer.** `http <dir> POST $G --json '{"answer":"night-drive"}'` → 200, `event.by` is `user`. The same again → 409 `{"refused":true,"code":"gate_not_open",…}`.
 - **Run control.** `http <dir> POST /api/runs/r1/control --json '{"action":"pause","reason":"Lunch"}'` → 200 `run.pause` by `user`; `run -- status --json` shows `"paused":true` and no waiting gate.
+- **Frame.** Write `work/t.html` (a document with a `<head>`), then `run -- doc put html timeline --file work/t.html`. `http <dir> GET /frame/r1/timeline` → 200, the body is the file with `<base href="/media/">` after `<head>`, and `content-security-policy` starts `default-src 'none'; script-src 'unsafe-inline' https://cdn.jsdelivr.net`. `GET /frame/r1/nope` → 404.
+- **Frame POST refused.** `http <dir> POST /api/runs/r1/control --json '{"action":"pause"}' --origin null` → 403, no event.
+- **Loopback alias.** `http <dir> POST $G --json '{"answer":"night-drive"}' --host localhost:<port> --origin http://localhost:<port>` → 200 by `user` (use it instead of the plain gate answer below, or reopen the gate).
+- **Busy lock.** Write `{"pid":1}` to `project/.my-creative-studio/log.lock`, then a gate POST: after about 5 s, 503 `{error,hint:"try again in a few seconds"}` and no event. Delete the lock file after.
 - **Page route.** `http <dir> GET /runs/r1` → 200 HTML with `id="root"` and the `content-security-policy` header.
 - **Proof.** `node $D capture <dir>`: `events.jsonl` ends with `say` by `agent`, `gate.resolve` by `user`, `run.pause` by `user`. Requests and responses are in `evidence/http.jsonl`.
 - **Teardown.** `node $D serve-stop <dir>` → `{"stopped":true,"serveJsonRemoved":true}`; `down` also stops a server that is still running.
@@ -39,5 +44,6 @@ Preconditions:
 ## Gotchas
 
 - `media` cannot be driven on the real path until a command writes asset records (`mycs asset add`, a later task); until then `test/server.test.ts` covers Range, `..` and symlink escapes, and the proof reports `media` as not driven.
-- The guard compares the Host header with the bound address: open the page at the exact URL `serve` printed. `localhost:<port>` is refused when the server listens on `127.0.0.1`.
+- On a private network bind the guard compares the Host header with that address exactly: open the page at the URL `serve` printed.
+- A busy log lock blocks the whole server for up to 5 s (the core lock waits synchronously): the stream and other requests stall meanwhile.
 - A stream client without `Last-Event-ID` gets every event from line 0; skip ids you already have from `/api/bootstrap`.

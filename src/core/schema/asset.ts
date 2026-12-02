@@ -8,6 +8,11 @@ import { assetId } from './ids.js';
 export const assetType = z.enum(['video', 'image', 'audio', 'text', 'model3d', 'other']);
 
 /**
+ * The media type of an asset.
+ */
+export type AssetType = z.infer<typeof assetType>;
+
+/**
  * One line of `assets.jsonl`: how one file was made or taken in. The record is written once and
  * never changed; the status and the checks of an asset come from events.
  */

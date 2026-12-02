@@ -47,6 +47,27 @@ export function gateOptions(state: RunState, gate: Gate, options: readonly strin
 }
 
 /**
+ * The answer to a request to open the final gate: go on, or a `review_missing` refusal.
+ */
+export type FinalGateDecision =
+  { ok: true } | { ok: false; code: 'review_missing'; message: string };
+
+/**
+ * Decides whether the final gate may open. A `standard` or `full` run needs an independent
+ * review first: a `reviewed` check of the run, with any verdict. A `not_run` review counts as
+ * there, and then blocks delivery until the user accepts it (see `deliveryBlockers`).
+ */
+export function checkFinalGate(state: RunState): FinalGateDecision {
+  if (state.size !== 'standard' && state.size !== 'full') return { ok: true };
+  if (Object.values(state.checks).some((check) => check.kind === 'reviewed')) return { ok: true };
+  return {
+    ok: false,
+    code: 'review_missing',
+    message: `A ${state.size} run needs an independent review before the final gate. Record it, also when the review could not run: mycs check record --asset <id> --kind reviewed --name <name> --verdict pass|fail|not_run, then open the final gate again.`,
+  };
+}
+
+/**
  * The answer to a request to end the run: go on, or a `delivery_blocked` refusal whose message
  * names the blocking checks and the steps that unblock them.
  */

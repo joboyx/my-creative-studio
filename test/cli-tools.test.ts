@@ -420,7 +420,7 @@ describe('mycs check record', () => {
 
   it('clears a failed check when it runs again and passes, so the run can end', () => {
     startRun();
-    const source = addSource();
+    const source = addSource('talk.txt', '--slot', 'clip-1');
     const failed = recordCheck(source, 'fail');
 
     const refused = cli.json('end');
@@ -442,7 +442,7 @@ describe('mycs check record', () => {
 
   it('records a new result under the id given with --id', () => {
     startRun();
-    const source = addSource();
+    const source = addSource('talk.txt', '--slot', 'clip-1');
     const failed = recordCheck(source, 'fail');
 
     const renamed = cli.ok(
@@ -466,7 +466,7 @@ describe('mycs check record', () => {
 
   it('refuses an --id that is not a check of the run, or that is on another asset', () => {
     startRun();
-    const first = addSource('a.txt');
+    const first = addSource('a.txt', '--slot', 'clip-1');
     const second = addSource('b.txt');
     const failed = recordCheck(first, 'fail');
     cli.ok('asset', 'status', first, 'pick');
@@ -516,12 +516,26 @@ describe('mycs check record', () => {
 
   it('does not block delivery on the checks of a rejected asset', () => {
     startRun();
-    const first = addSource('a.txt');
+    const first = addSource('a.txt', '--slot', 'clip-1');
     recordCheck(first, 'fail');
 
     cli.ok('asset', 'status', first, 'reject');
 
     expect(cli.ok('status', '--json')['delivery_blockers']).toEqual([]);
+    expect(cli.ok('end')).toMatchObject({ type: 'run.end' });
+  });
+
+  it('shows the checks of a source but does not block delivery on them', () => {
+    startRun();
+    const source = addSource();
+    recordCheck(source, 'fail');
+
+    const status = cli.ok('status', '--json');
+
+    expect(status).toMatchObject({
+      delivery_blockers: [],
+      counts: { checks: { pass: 0, fail: 1, not_run: 0 } },
+    });
     expect(cli.ok('end')).toMatchObject({ type: 'run.end' });
   });
 });
@@ -560,7 +574,7 @@ describe('mycs version add', () => {
 describe('the final gate of a standard run', () => {
   it('opens only after a reviewed check exists; a review that did not run then blocks delivery', () => {
     startRun('standard');
-    const source = addSource();
+    const source = addSource('talk.txt', '--slot', 'clip-1');
 
     const refused = cli.json('gate', 'open', 'final', '--title', 'Ship the clips?');
     cli.ok(
@@ -596,21 +610,28 @@ describe('the final gate of a standard run', () => {
   it('refuses to end the run without a review, so skipping the final gate skips no review', () => {
     startRun('standard');
     const source = addSource();
+    const take = addSource('take.txt', '--slot', 'clip-1');
+    const review = (asset: string) =>
+      cli.ok(
+        'check',
+        'record',
+        '--asset',
+        asset,
+        '--kind',
+        'reviewed',
+        '--name',
+        'reviewer',
+        '--verdict',
+        'pass',
+      );
 
     const refused = cli.json('end');
-    cli.ok(
-      'check',
-      'record',
-      '--asset',
-      source,
-      '--kind',
-      'reviewed',
-      '--name',
-      'reviewer',
-      '--verdict',
-      'pass',
-    );
+    review(source);
+    // A review of the source is not a review of what ships.
+    const sourceOnly = cli.json('end');
+    review(take);
 
+    expect(sourceOnly).toMatchObject({ status: 3, json: { code: 'review_missing' } });
     expect(refused).toMatchObject({
       status: 3,
       json: {
@@ -626,8 +647,8 @@ describe('the final gate of a standard run', () => {
 
   it('does not count the review of a rejected asset, so a re-cut take needs its own review', () => {
     startRun('standard');
-    const first = addSource('a.txt');
-    const second = addSource('b.txt');
+    const first = addSource('a.txt', '--slot', 'clip-1');
+    const second = addSource('b.txt', '--slot', 'clip-1');
     cli.ok(
       'check',
       'record',

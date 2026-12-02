@@ -112,6 +112,7 @@ describe('checkDelivery', () => {
     const decision = checkDelivery(
       fold([
         userStart('checkpoints'),
+        ev('asset.add', { asset: 'as_take', slot: 'clip-1' }, { by: 'studio' }),
         check('ck_loud', 'not_run'),
         check('ck_peak', 'fail', 'as_take'),
       ]),
@@ -121,19 +122,36 @@ describe('checkDelivery', () => {
       ok: false,
       code: 'delivery_blocked',
       message:
-        'Checks block delivery, so the run cannot end: loud ck_loud (not_run), peak ck_peak (fail). To unblock: fix what a check found, run it again and record the new result under its id: mycs check record --id ck_loud --asset <id> --kind measured --name loud --verdict pass|fail|not_run; mycs check record --id ck_peak --asset as_take --kind measured --name peak --verdict pass|fail|not_run. Checks on a rejected asset do not block (mycs asset status <asset_id> reject). To deliver without the checks that did not run, open the final gate (mycs gate open final --title <question>) and the user answers accept-not-run (mycs gate resolve final accept-not-run --by user). To quit without delivery, use mycs stop.',
+        'Checks block delivery, so the run cannot end: loud ck_loud (not_run), peak ck_peak (fail). To unblock: fix what a check found, run it again and record the new result under its id: mycs check record --id ck_loud --asset <id> --kind measured --name loud --verdict pass|fail|not_run; mycs check record --id ck_peak --asset as_take --kind measured --name peak --verdict pass|fail|not_run. Checks on a rejected asset do not block (mycs asset status <asset_id> reject); only checks on a take (--slot), a version or the run do. To deliver without the checks that did not run, open the final gate (mycs gate open final --title <question>) and the user answers accept-not-run (mycs gate resolve final accept-not-run --by user). To quit without delivery, use mycs stop.',
     });
   });
 
   it('does not block on the checks of a rejected asset', () => {
     const events = [
       userStart('checkpoints'),
-      ev('asset.add', { asset: 'as_take' }, { by: 'studio' }),
+      ev('asset.add', { asset: 'as_take', slot: 'clip-1' }, { by: 'studio' }),
       check('ck_peak', 'fail', 'as_take'),
       ev('asset.status', { asset: 'as_take', status: 'rejected' }),
     ];
 
     expect(checkDelivery(fold(events))).toEqual({ ok: true });
+  });
+
+  it('blocks on checks of takes and versions, not of sources or reports', () => {
+    const events = [
+      userStart('checkpoints'),
+      ev('asset.add', { asset: 'as_source' }, { by: 'studio' }),
+      ev('asset.add', { asset: 'as_report' }, { by: 'studio' }),
+      ev('asset.add', { asset: 'as_take', slot: 'clip-1' }, { by: 'studio' }),
+      ev('asset.add', { asset: 'as_render' }, { by: 'studio' }),
+      ev('version.add', { deliverable: 'clip-1', version: 1, asset: 'as_render' }),
+      check('ck_source', 'fail', 'as_source'),
+      check('ck_report', 'not_run', 'as_report'),
+      check('ck_take', 'fail', 'as_take'),
+      check('ck_render', 'fail', 'as_render'),
+    ];
+
+    expect(blockerIds(events)).toEqual(['ck_take', 'ck_render']);
   });
 
   it('says to set an auto final gate to ask before the user can accept', () => {

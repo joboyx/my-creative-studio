@@ -241,7 +241,18 @@ describe('mycs run video.cut', () => {
     startRun();
     const source = addSource(flawed());
 
-    const contract = cli.ok('run', 'video.cut', '--source', source, '--in', '3', '--out', '6');
+    const contract = cli.ok(
+      'run',
+      'video.cut',
+      '--source',
+      source,
+      '--in',
+      '3',
+      '--out',
+      '6',
+      '--slot',
+      'clip-1',
+    );
 
     const id = contract['asset_id'] as string;
     expect(checkData(id)['black_frames']).toMatchObject({
@@ -342,6 +353,44 @@ describe('mycs run video.probe', () => {
       readFileSync(join(project, `assets/video.measure/${id}.json`), 'utf8'),
     );
     expect(report).toMatchObject({ profile: 'social-9x16', black: [{ start: 4, end: 5 }] });
+  });
+
+  it('does not block delivery with the failed checks of a source probe, only of a take', () => {
+    startRun();
+    const source = addSource(talk());
+
+    const probe = cli.ok('run', 'video.probe', '--source', source);
+    const status = cli.ok('status', '--json');
+    const ended = cli.json('end');
+
+    expect(probe['checks']).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ name: 'size', verdict: 'fail' }),
+        expect.objectContaining({ name: 'loudness', verdict: 'fail' }),
+      ]),
+    );
+    expect(status).toMatchObject({ delivery_blockers: [] });
+    expect(ended).toMatchObject({ status: 0, json: { type: 'run.end' } });
+  });
+
+  it('blocks delivery with the same failed checks on a take of a slot', () => {
+    startRun();
+    const source = addSource(talk());
+
+    const take = cli.ok('run', 'video.probe', '--source', source, '--slot', 'clip-1');
+    const ended = cli.json('end');
+
+    const failed = (take['checks'] as { name: string; verdict: string }[])
+      .filter((check) => check.verdict === 'fail')
+      .map((check) => check.name);
+    expect(failed).toEqual(['size', 'loudness']);
+    expect(ended).toMatchObject({
+      status: 3,
+      json: {
+        code: 'delivery_blocked',
+        message: expect.stringMatching(/size ck_\w+ \(fail\), loudness ck_\w+ \(fail\)/),
+      },
+    });
   });
 
   it('takes a threshold from the home settings checks key', () => {

@@ -52,6 +52,10 @@ export interface NewAsset {
    * The shot or output the asset is a take for.
    */
   slot?: string;
+  /**
+   * The platform and deliverable the asset is the final file of (`deliver.platform`).
+   */
+  deliver?: { platform: string; deliverable: string };
 }
 
 /**
@@ -99,11 +103,11 @@ export function addAsset(
     cost_usd: asset.cost_usd,
     rights: asset.rights,
   });
-  const data = valid(
-    eventData['asset.add'],
-    'asset.add data',
-    asset.slot === undefined ? { asset: id } : { asset: id, slot: asset.slot },
-  );
+  const data = valid(eventData['asset.add'], 'asset.add data', {
+    asset: id,
+    ...(asset.slot === undefined ? {} : { slot: asset.slot }),
+    ...(asset.deliver === undefined ? {} : { deliver: asset.deliver }),
+  });
   mkdirSync(join(context.projectDir, 'assets', asset.capability), { recursive: true });
   // EXCL: never overwrite. FICLONE: a copy-on-write clone where the file system has it.
   copyFileSync(

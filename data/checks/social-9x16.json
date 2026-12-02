@@ -19,6 +19,8 @@
     "safe_top": 0.14,
     "safe_bottom": 0.2,
     "safe_left": 0.06,
-    "safe_right": 0.12
+    "safe_right": 0.12,
+    "caption_max_chars": 24,
+    "caption_min_s": 0.8
   }
 }

@@ -20,17 +20,27 @@ export interface MediaRunResult {
  * that points at `mycs doctor` when the binary is not installed, and one with the last lines of
  * stderr when it exits with an error.
  */
-export function runMedia(
+export async function runMedia(
   command: 'ffmpeg' | 'ffprobe',
   args: readonly string[],
 ): Promise<MediaRunResult> {
+  const { stdout, stderr } = await runMediaBytes(command, args);
+  return { stdout: stdout.toString('utf8'), stderr };
+}
+
+/**
+ * Runs ffmpeg or ffprobe like `runMedia`, and returns stdout as bytes, for raw frame data.
+ */
+export function runMediaBytes(
+  command: 'ffmpeg' | 'ffprobe',
+  args: readonly string[],
+): Promise<{ stdout: Buffer; stderr: string }> {
   return new Promise((resolve, reject) => {
     const child = spawn(command, args, { stdio: ['ignore', 'pipe', 'pipe'] });
-    let stdout = '';
+    const chunks: Buffer[] = [];
     let stderr = '';
-    child.stdout.setEncoding('utf8');
     child.stderr.setEncoding('utf8');
-    child.stdout.on('data', (chunk: string) => (stdout += chunk));
+    child.stdout.on('data', (chunk: Buffer) => chunks.push(chunk));
     child.stderr.on('data', (chunk: string) => (stderr += chunk));
     child.on('error', (error: NodeJS.ErrnoException) => {
       if (error.code === 'ENOENT') {
@@ -46,7 +56,7 @@ export function runMedia(
     });
     child.on('close', (code) => {
       if (code === 0) {
-        resolve({ stdout, stderr });
+        resolve({ stdout: Buffer.concat(chunks), stderr });
         return;
       }
       const tail = stderr.trim().split('\n').slice(-3).join(' ');
@@ -71,11 +81,11 @@ export interface MediaInfo {
   /**
    * The first video stream, or undefined when the file has none.
    */
-  video?: { codec: string; width: number; height: number; fps: number };
+  video?: { codec: string; width: number; height: number; fps: number; bit_rate?: number };
   /**
    * The first audio stream, or undefined when the file has none.
    */
-  audio?: { codec: string; sample_rate: number };
+  audio?: { codec: string; sample_rate: number; bit_rate?: number };
 }
 
 interface ProbeStream {
@@ -86,6 +96,15 @@ interface ProbeStream {
   avg_frame_rate?: string;
   r_frame_rate?: string;
   sample_rate?: string;
+  bit_rate?: string;
+}
+
+/**
+ * The average bit rate of a stream in bits per second, when the container records one.
+ */
+function bitRate(stream: ProbeStream): { bit_rate?: number } {
+  const value = Number(stream.bit_rate);
+  return Number.isFinite(value) && value > 0 ? { bit_rate: value } : {};
 }
 
 /**
@@ -105,7 +124,7 @@ export async function probeMedia(file: string): Promise<MediaInfo> {
     '-v',
     'error',
     '-show_entries',
-    'format=duration:stream=codec_type,codec_name,width,height,avg_frame_rate,r_frame_rate,sample_rate',
+    'format=duration:stream=codec_type,codec_name,width,height,avg_frame_rate,r_frame_rate,sample_rate,bit_rate',
     '-of',
     'json',
     file,
@@ -123,10 +142,15 @@ export async function probeMedia(file: string): Promise<MediaInfo> {
       width: video.width ?? 0,
       height: video.height ?? 0,
       fps: Number.isFinite(average) ? average : frameRate(video.r_frame_rate),
+      ...bitRate(video),
     };
   }
   if (audio !== undefined) {
-    info.audio = { codec: audio.codec_name ?? 'unknown', sample_rate: Number(audio.sample_rate) };
+    info.audio = {
+      codec: audio.codec_name ?? 'unknown',
+      sample_rate: Number(audio.sample_rate),
+      ...bitRate(audio),
+    };
   }
   return info;
 }
@@ -213,16 +237,26 @@ function loudnessValue(text: string): number | string {
  * Reads the JSON report that `loudnorm=print_format=json` logs at the end of a pass.
  */
 export function parseLoudnorm(log: string): Loudness | undefined {
+  const report = loudnormReport(log);
+  if (report === undefined) return undefined;
+  return {
+    integrated_lufs: loudnessValue(report['input_i'] ?? ''),
+    true_peak_dbtp: loudnessValue(report['input_tp'] ?? ''),
+  };
+}
+
+/**
+ * Reads the whole JSON report (all values as text, such as `input_i`, `input_thresh`,
+ * `target_offset`) that `loudnorm=print_format=json` logs at the end of a pass, or undefined
+ * when the log has none.
+ */
+export function loudnormReport(log: string): Record<string, string> | undefined {
   const at = log.lastIndexOf('Parsed_loudnorm');
   if (at === -1) return undefined;
   const start = log.indexOf('{', at);
   const end = log.indexOf('}', start);
   if (start === -1 || end === -1) return undefined;
-  const report = JSON.parse(log.slice(start, end + 1)) as { input_i: string; input_tp: string };
-  return {
-    integrated_lufs: loudnessValue(report.input_i),
-    true_peak_dbtp: loudnessValue(report.input_tp),
-  };
+  return JSON.parse(log.slice(start, end + 1)) as Record<string, string>;
 }
 
 /**

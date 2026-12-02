@@ -2,6 +2,7 @@ import type { AssetRecord, AssetType } from '../schema/asset.js';
 import type { CheckKind, CheckVerdict, EventDataOf } from '../schema/event.js';
 import type { ToolEntry } from '../schema/registry.js';
 import type { LoadedSettings } from '../settings/schema.js';
+import type { Refused } from '../writer.js';
 
 /**
  * The value of a tool input that is not an asset: what `mycs run <tool> --<name>` gave, or its
@@ -31,6 +32,10 @@ export interface ToolRunInput {
    * The absolute project folder.
    */
   projectDir: string;
+  /**
+   * The run the output is added to, for a tool that reads the run state (delivery rules).
+   */
+  run: string;
   /**
    * The inputs that are not assets, by input name.
    */
@@ -67,12 +72,24 @@ export interface ToolRunOutput {
    * the entry that is not here is recorded as `not_run`.
    */
   checks: ToolCheckResult[];
+  /**
+   * Also record the output as the next version of this deliverable (`renders/<deliverable>/v<N>`
+   * and `version.add`, as `mycs version add` does).
+   */
+  version?: string;
+  /**
+   * Also copy the output to `deliver/<platform>/<deliverable>.<ext>`, the final file for a
+   * platform, and mark it delivered in its `asset.add`, so its checks block delivery. The copy
+   * never replaces a file.
+   */
+  deliver?: { platform: string; deliverable: string };
 }
 
 /**
- * A tool implementation. It throws on failure; the runtime then records nothing.
+ * A tool implementation. It throws on failure, or returns a studio rule refusal (exit 3); the
+ * runtime then records nothing.
  */
-export type ToolRun = (input: ToolRunInput) => Promise<ToolRunOutput>;
+export type ToolRun = (input: ToolRunInput) => Promise<ToolRunOutput | Refused>;
 
 /**
  * A tool: its registry entry and its implementation.
@@ -159,4 +176,12 @@ export interface ToolContract {
    * The checks recorded on the new asset.
    */
   checks: ContractCheck[];
+  /**
+   * The version the output was recorded as, when the tool makes a version of a deliverable.
+   */
+  version?: { deliverable: string; version: number; path: string };
+  /**
+   * The final platform file (`deliver/<platform>/<deliverable>.<ext>`), when the tool delivers.
+   */
+  delivered?: string;
 }

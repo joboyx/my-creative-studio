@@ -174,8 +174,16 @@ export const eventData = {
     format: z.string().min(1),
     motion: z.string().min(1),
   }),
-  // `slot` is the shot or output the take is for; the takes of one slot are compared.
-  'asset.add': z.object({ asset: assetId, slot: z.string().min(1).optional() }),
+  /*
+   * `slot` is the shot or output the take is for; the takes of one slot are compared. `deliver`
+   * marks the final file of a deliverable for a platform (`deliver/<platform>/<deliverable>`),
+   * which ships, so its checks block delivery.
+   */
+  'asset.add': z.object({
+    asset: assetId,
+    slot: z.string().min(1).optional(),
+    deliver: z.object({ platform: z.string().min(1), deliverable: z.string().min(1) }).optional(),
+  }),
   'asset.status': z.object({ asset: assetId, status: assetStatus }),
   'version.add': z.object({
     deliverable: z.string().min(1),

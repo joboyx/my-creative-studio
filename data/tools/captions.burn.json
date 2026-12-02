@@ -1,0 +1,28 @@
+{
+  "$schema": "../../schemas/registry.schema.json",
+  "id": "captions.burn",
+  "capability": "video.captions",
+  "description": "Draw a caption plan onto its clip (the spoken word highlighted) and record the result as the next version of a deliverable, renders/<deliverable>/v<N>.mp4.",
+  "inputs": {
+    "clip": { "type": "asset", "required": true, "help": "the clip the plan was made for" },
+    "plan": { "type": "asset", "required": true, "help": "the caption plan (captions.make)" },
+    "deliverable": {
+      "type": "string",
+      "required": true,
+      "help": "the deliverable this is a version of: lowercase letters, digits and -, such as clip-1"
+    }
+  },
+  "output": "video",
+  "deterministic": true,
+  "checks": [
+    { "name": "duration", "kind": "measured" },
+    { "name": "size", "kind": "measured" },
+    { "name": "captions_visible", "kind": "measured" },
+    { "name": "within_clip", "kind": "measured" },
+    { "name": "min_on_screen", "kind": "measured" },
+    { "name": "chars_per_line", "kind": "measured" },
+    { "name": "safe_zone", "kind": "measured" }
+  ],
+  "cost_usd": 0,
+  "example": "mycs run captions.burn --clip as_01JD0000000000000000000000 --plan as_01JD0000000000000000000002 --deliverable clip-1"
+}

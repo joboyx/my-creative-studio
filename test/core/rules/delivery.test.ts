@@ -1,7 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import { type CheckVerdict, fold } from '../../../src/core/index.js';
 import {
+  assetBlockers,
   checkDelivery,
+  checkSourceDelivery,
   checkIdFor,
   deliveryBlockers,
   gateOptions,
@@ -147,14 +149,20 @@ describe('checkDelivery', () => {
       ev('version.add', { deliverable: 'clip-1', version: 1, asset: 'as_render' }),
       ev('asset.add', { asset: 'as_pick' }, { by: 'studio' }),
       ev('asset.status', { asset: 'as_pick', status: 'picked' }),
+      ev(
+        'asset.add',
+        { asset: 'as_reels', deliver: { platform: 'reels', deliverable: 'clip-1' } },
+        { by: 'studio' },
+      ),
       check('ck_source', 'fail', 'as_source'),
       check('ck_report', 'not_run', 'as_report'),
       check('ck_take', 'fail', 'as_take'),
       check('ck_render', 'fail', 'as_render'),
       check('ck_pick', 'fail', 'as_pick'),
+      check('ck_reels', 'fail', 'as_reels'),
     ];
 
-    expect(blockerIds(events)).toEqual(['ck_take', 'ck_render', 'ck_pick']);
+    expect(blockerIds(events)).toEqual(['ck_take', 'ck_render', 'ck_pick', 'ck_reels']);
   });
 
   it('says to set an auto final gate to ask before the user can accept', () => {
@@ -165,5 +173,56 @@ describe('checkDelivery', () => {
         'the final gate is auto, so the user sets it to ask first (mycs gates set --gate final --mode ask --by user)',
       ),
     });
+  });
+});
+
+describe('assetBlockers and checkSourceDelivery', () => {
+  // A plain cut: no slot, not picked, so its checks do not block the run.
+  const cut = ev('asset.add', { asset: 'as_cut' }, { by: 'studio' });
+
+  it('refuses a rejected source, though its checks no longer block the run', () => {
+    const state = fold([
+      ev('asset.add', { asset: 'as_take', slot: 'clip-1' }, { by: 'studio' }),
+      check('ck_short', 'fail', 'as_take'),
+      ev('asset.status', { asset: 'as_take', status: 'rejected' }),
+    ]);
+
+    expect(checkDelivery(state, 'deliver')).toEqual({ ok: true });
+    expect(checkSourceDelivery(state, 'as_take')).toEqual({
+      ok: false,
+      code: 'delivery_blocked',
+      message:
+        'as_take is rejected, and a rejected asset cannot be delivered. Fix what its checks found and make a new take or version, then deliver that.',
+    });
+  });
+
+  it('refuses a source with a failed check, also one that does not block the run', () => {
+    const state = fold([
+      cut,
+      check('ck_black', 'fail', 'as_cut'),
+      check('ck_size', 'pass', 'as_cut'),
+    ]);
+
+    expect(checkDelivery(state, 'deliver')).toEqual({ ok: true });
+    expect(assetBlockers(state, 'as_cut').map((blocker) => blocker.id)).toEqual(['ck_black']);
+    expect(checkSourceDelivery(state, 'as_cut')).toEqual({
+      ok: false,
+      code: 'delivery_blocked',
+      message:
+        'Checks on as_cut block its delivery: black ck_black (fail). To unblock: fix what a check found, run it again and record the new result under its id (mycs check record --id ck_black --asset as_cut --kind measured --name black --verdict pass|fail|not_run), or make a new take or version and deliver that. A rejected asset cannot be delivered.',
+    });
+  });
+
+  it('lets a source through once the user accepts its not-run check, and only its own checks count', () => {
+    const notRun = [cut, check('ck_loud', 'not_run', 'as_cut'), check('ck_other', 'fail')];
+
+    expect(checkSourceDelivery(fold(notRun), 'as_cut')).toMatchObject({
+      ok: false,
+      message: expect.stringContaining(
+        'the user answers accept-not-run at the final gate (mycs gate resolve final accept-not-run --by user)',
+      ),
+    });
+    expect(assetBlockers(fold([...notRun, acceptNotRun]), 'as_cut')).toEqual([]);
+    expect(checkSourceDelivery(fold([...notRun, acceptNotRun]), 'as_cut')).toEqual({ ok: true });
   });
 });

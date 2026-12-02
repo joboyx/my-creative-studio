@@ -27,7 +27,7 @@ jobs:
         with:
           node-version: 22
           cache: npm
-      # Burned captions need an ffmpeg built with libass; the Ubuntu package has it.
+      # The clip tools run ffmpeg and ffprobe; captions are drawn as images, so no libass is needed.
       - name: Install ffmpeg
         run: |
           sudo apt-get update

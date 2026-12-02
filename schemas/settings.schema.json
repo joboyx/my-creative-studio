@@ -101,6 +101,7 @@
           "gates.set",
           "doc.put",
           "say",
+          "promise.lock",
           "asset.add",
           "asset.status",
           "version.add",

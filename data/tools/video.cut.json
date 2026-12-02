@@ -1,0 +1,26 @@
+{
+  "id": "video.cut",
+  "capability": "video.edit",
+  "description": "Cut a stretch of a video into a 1080x1920 vertical clip (H.264 and AAC, faststart), cropped around crop_x.",
+  "inputs": {
+    "source": { "type": "asset", "required": true, "help": "the video to cut" },
+    "in": { "type": "number", "required": true, "help": "the start of the clip in seconds" },
+    "out": { "type": "number", "required": true, "help": "the end of the clip in seconds" },
+    "aspect": { "type": "string", "default": "9:16", "help": "the aspect of the clip: 9:16" },
+    "crop_x": {
+      "type": "number",
+      "default": 0.5,
+      "help": "the horizontal centre of the crop as a fraction of the source width (0 left, 1 right)"
+    }
+  },
+  "output": "video",
+  "deterministic": true,
+  "checks": [
+    { "name": "duration", "kind": "measured" },
+    { "name": "size", "kind": "measured" },
+    { "name": "black_frames", "kind": "measured" },
+    { "name": "audio", "kind": "measured" }
+  ],
+  "cost_usd": 0,
+  "example": "mycs run video.cut --source as_01JD0000000000000000000000 --in 12.5 --out 41 --crop-x 0.4 --slot clip-1"
+}

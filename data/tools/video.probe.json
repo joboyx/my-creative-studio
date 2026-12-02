@@ -1,0 +1,22 @@
+{
+  "id": "video.probe",
+  "capability": "video.measure",
+  "description": "Measure a video against the social-9x16 profile; writes a JSON report whose checks hold each value and threshold.",
+  "inputs": {
+    "source": { "type": "asset", "required": true, "help": "the video to measure" }
+  },
+  "output": "text",
+  "deterministic": true,
+  "checks": [
+    { "name": "duration", "kind": "measured" },
+    { "name": "size", "kind": "measured" },
+    { "name": "fps", "kind": "measured" },
+    { "name": "black_frames", "kind": "measured" },
+    { "name": "frozen_frames", "kind": "measured" },
+    { "name": "silence", "kind": "measured" },
+    { "name": "loudness", "kind": "measured" },
+    { "name": "true_peak", "kind": "measured" }
+  ],
+  "cost_usd": 0,
+  "example": "mycs run video.probe --source as_01JD0000000000000000000000"
+}

@@ -242,16 +242,31 @@ describe('mycs run <tool> through the bundle', () => {
 });
 
 describe('mycs tools', () => {
-  it('lists no tool in the bundle users run, and the fake tool in the test bundle', () => {
+  it('lists the clip tools in the bundle users run, and the fake tool only in the test bundle', () => {
     const shipped = cli.ok('tools', '--json');
     const withFake = fake.ok('tools', '--json');
 
-    expect(shipped).toEqual({ tools: [] });
+    const clipTools = [
+      expect.objectContaining({
+        id: 'frames.contact',
+        capability: 'frames.contact',
+        output: 'image',
+      }),
+      expect.objectContaining({ id: 'video.cut', capability: 'video.edit', output: 'video' }),
+      expect.objectContaining({ id: 'video.probe', capability: 'video.measure', output: 'text' }),
+    ];
+    expect(shipped['tools']).toEqual(clipTools);
     expect(withFake['tools']).toEqual([
+      ...clipTools,
       expect.objectContaining({ id: 'test.fake', capability: 'test.fake', output: 'text' }),
     ]);
-    expect(cli.text('tools').stdout).toBe('No tools in this version.');
-    expect(fake.text('tools').stdout).toMatch(/^test\.fake {2}test\.fake {2}A fake tool/);
+    expect(
+      cli
+        .text('tools')
+        .stdout.split('\n')
+        .map((line) => line.split('  ')[0]),
+    ).toEqual(['frames.contact', 'video.cut', 'video.probe']);
+    expect(fake.text('tools').stdout).toMatch(/\ntest\.fake {2}test\.fake {2}A fake tool/);
   });
 });
 

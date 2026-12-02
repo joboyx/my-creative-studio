@@ -672,7 +672,7 @@ describe('errors', () => {
     [['stage', 'W0', '--bogus'], "unknown option '--bogus'", 'mycs stage --help'],
     [['stage'], 'missing required argument', 'mycs stage --help'],
     [['stage', 'W9'], "'W9' is invalid", 'mycs stage --help'],
-    [['run'], 'mycs run needs a command', 'mycs run <start>'],
+    [['run'], 'mycs run needs a command', 'mycs run <start|frames.contact|video.cut|video.probe>'],
     [['spend'], 'mycs spend needs a command', 'mycs spend <reserve|settle|release>'],
     [['gate'], 'mycs gate needs a command', 'mycs gate <open|resolve>'],
   ])('reports the usage error of mycs %j as one JSON line', (args, error, hint) => {

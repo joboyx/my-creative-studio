@@ -61,6 +61,7 @@ export async function runTool(
       values: request.values,
       assets,
       outDir,
+      settings: context.settings,
     });
     const parentRecords = [
       ...new Map(Object.values(request.assets).map((r) => [r.id, r])).values(),

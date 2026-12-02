@@ -36,5 +36,5 @@ Each feature file has an H1 title, one paragraph on the user-visible behavior, t
 - [Status and the event log](./status-and-events.md): `status`, `status --json` and `events.jsonl`.
 - [Assets and checks](./assets-and-checks.md): asset add and status, check record, version add, and the `review_missing` rule at the final gate.
 - [Studio page](./studio-page.md): `mycs serve`, the page API, event stream, media and browser guard, and the page shell (gate answers, run controls, replay, since bar, keys); the centre is not built yet.
-- [Clip tools](./clip-tools.md): the tool runtime, `mycs tools` and the `mycs run <tool>` contract; no tool ships yet.
+- [Clip tools](./clip-tools.md): the tool runtime, `mycs tools`, the `mycs run <tool>` contract, and the ffmpeg tools `video.cut`, `video.probe` and `frames.contact` with their measured checks.
 - [Multi-surface journeys](./multi-surface-journeys.md): a full job across the features; a full sweep ends here.

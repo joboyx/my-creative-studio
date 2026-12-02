@@ -1,6 +1,7 @@
 import type { AssetRecord, AssetType } from '../schema/asset.js';
 import type { CheckKind, CheckVerdict, EventDataOf } from '../schema/event.js';
 import type { ToolEntry } from '../schema/registry.js';
+import type { LoadedSettings } from '../settings/schema.js';
 
 /**
  * The value of a tool input that is not an asset: what `mycs run <tool> --<name>` gave, or its
@@ -42,6 +43,10 @@ export interface ToolRunInput {
    * An empty folder for the output file. The runtime removes it after the run.
    */
   outDir: string;
+  /**
+   * The merged settings, for the check thresholds a tool reads (`checks`).
+   */
+  settings: LoadedSettings;
 }
 
 /**

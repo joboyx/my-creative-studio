@@ -1,15 +1,17 @@
 import { existsSync, realpathSync, statSync } from 'node:fs';
-import { basename, extname, join, resolve, sep } from 'node:path';
+import { basename, dirname, extname, join, resolve, sep } from 'node:path';
 import { type Context, Hono } from 'hono';
 import { streamSSE } from 'hono/streaming';
 import { z } from 'zod';
 import { controlRun } from '../core/actions/control.js';
 import { resolveGate } from '../core/actions/gate.js';
+import { findInstalledFile } from '../core/installed-file.js';
 import { LogLockError } from '../core/log-lock.js';
 import { readAssets, readEvents } from '../core/log.js';
 import { fold } from '../core/projection.js';
 import { GATES } from '../core/rules/gates.js';
 import type { EventOf, EventType, StudioEvent } from '../core/schema/event.js';
+import { workflowLayouts } from '../core/workflows.js';
 import type { WriteResult, WriterContext } from '../core/writer.js';
 import { fileResponse } from './files.js';
 import type { LogLine, LogTail } from './tail.js';
@@ -130,6 +132,14 @@ async function readBody<T>(
   return { value: parsed.data };
 }
 
+/*
+ * The folder that ships with the studio: the one that holds `workflows/`, found from the bundle
+ * (dist/mycs.mjs) upward.
+ */
+function shippedRoot(): string {
+  return dirname(findInstalledFile(import.meta.url, 'workflows'));
+}
+
 function isRunStart(event: StudioEvent): event is EventOf<'run.start'> {
   return event.type === 'run.start';
 }
@@ -189,7 +199,7 @@ export function createApp(options: AppOptions): Hono {
         .map((event) => ({ id: event.run, title: event.data.title, started_at: event.at })),
       events,
       assets: readAssets(projectDir),
-      workflows: {},
+      workflows: workflowLayouts({ shippedDir: shippedRoot(), home: options.home }),
       version: options.version,
     });
   });

@@ -1,0 +1,2 @@
+# Downloaded eval media; fetch.sh fills it and checks each file's sha256. Never committed.
+.cache/

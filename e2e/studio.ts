@@ -1,0 +1,232 @@
+import { type ChildProcess, spawn, spawnSync } from 'node:child_process';
+import { once } from 'node:events';
+import {
+  copyFileSync,
+  cpSync,
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+} from 'node:fs';
+import { tmpdir } from 'node:os';
+import { dirname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { test as base, expect } from '@playwright/test';
+
+/*
+ * The page tests replay a recorded clips run (fixtures/clips-run/, made by fixtures/record.mjs)
+ * in a temp project, served by the built CLI as a user starts it: `mycs serve`.
+ */
+
+const repo = fileURLToPath(new URL('..', import.meta.url));
+const recorded = fileURLToPath(new URL('fixtures/clips-run/', import.meta.url));
+const LOGS = ['events.jsonl', 'assets.jsonl'] as const;
+
+/**
+ * One asset record of the recorded run, as far as the tests read it.
+ */
+export interface RecordedAsset {
+  /**
+   * The asset id.
+   */
+  id: string;
+  /**
+   * The file path, relative to the project folder.
+   */
+  path: string;
+  /**
+   * The media type.
+   */
+  type: string;
+}
+
+/**
+ * One event line, as far as the tests read it.
+ */
+export interface LoggedEvent {
+  /**
+   * The event id.
+   */
+  id: string;
+  /**
+   * Who wrote it.
+   */
+  by: string;
+  /**
+   * The event type.
+   */
+  type: string;
+  /**
+   * The event data.
+   */
+  data: Record<string, unknown>;
+}
+
+function readLines<T>(file: string): T[] {
+  return readFileSync(file, 'utf8')
+    .split('\n')
+    .filter((line) => line.trim() !== '')
+    .map((line) => JSON.parse(line) as T);
+}
+
+/**
+ * The asset records of the recorded run.
+ */
+export const recordedAssets = readLines<RecordedAsset>(join(recorded, 'assets.jsonl'));
+
+/**
+ * The events of the recorded run.
+ */
+export const recordedEvents = readLines<LoggedEvent>(join(recorded, 'events.jsonl'));
+
+/**
+ * The served copy of the recorded run, for one test.
+ */
+export interface Studio {
+  /**
+   * The URL `mycs serve` printed.
+   */
+  url: string;
+  /**
+   * The temp project folder.
+   */
+  project: string;
+  /**
+   * Reads the project's event log as it is on disk now.
+   */
+  events(): LoggedEvent[];
+  /**
+   * Runs the built CLI in the project, as the agent would, and expects exit 0.
+   */
+  mycs(...args: string[]): void;
+}
+
+/*
+ * Small stand-ins for the recorded media files, made with ffmpeg at the paths the asset records
+ * name: a test pattern for each video, one frame of it for each image.
+ */
+function makeMedia(dir: string): void {
+  for (const asset of recordedAssets) {
+    const file = join(dir, asset.path);
+    mkdirSync(dirname(file), { recursive: true });
+    const input = ['-f', 'lavfi', '-i', 'testsrc2=size=180x320:rate=15:duration=1'];
+    const output =
+      asset.type === 'video'
+        ? ['-c:v', 'libx264', '-pix_fmt', 'yuv420p', '-movflags', '+faststart', file]
+        : asset.type === 'image'
+          ? ['-frames:v', '1', file]
+          : null;
+    if (output === null) continue;
+    const result = spawnSync('ffmpeg', ['-v', 'error', '-y', ...input, ...output], {
+      encoding: 'utf8',
+    });
+    if (result.status !== 0) throw new Error(`ffmpeg failed for ${asset.path}: ${result.stderr}`);
+  }
+}
+
+function cli(project: string, home: string, args: string[]): ChildProcess {
+  return spawn(join(repo, 'bin', 'mycs'), args, {
+    cwd: project,
+    env: { ...process.env, MY_CREATIVE_STUDIO_HOME: home },
+  });
+}
+
+async function serve(
+  project: string,
+  home: string,
+): Promise<{ url: string; stop: () => Promise<void> }> {
+  const child = cli(project, home, ['serve']);
+  let out = '';
+  let err = '';
+  child.stderr?.on('data', (chunk: Buffer) => (err += chunk.toString()));
+  const url = await new Promise<string>((done, fail) => {
+    child.stdout?.on('data', (chunk: Buffer) => {
+      out += chunk.toString();
+      const line = out.split('\n')[0];
+      if (out.includes('\n') && line !== undefined) done((JSON.parse(line) as { url: string }).url);
+    });
+    child.once('exit', (code) => fail(new Error(`mycs serve exited ${code}: ${err}`)));
+  });
+  return {
+    url,
+    stop: async () => {
+      const exited = once(child, 'exit');
+      child.kill('SIGTERM');
+      await exited;
+    },
+  };
+}
+
+/*
+ * Runs in the page and in each of its frames before their own scripts: a Content Security Policy
+ * violation becomes a console error, which fails the test. Browser code goes in as text, because
+ * the repo type-checks without the DOM library.
+ */
+const WATCH_CSP = `document.addEventListener('securitypolicyviolation', (event) => {
+  console.error('CSP violation: ' + event.violatedDirective + ' blocked ' + event.blockedURI +
+    ' at ' + event.sourceFile + ':' + event.lineNumber + ':' + event.columnNumber);
+});`;
+
+/**
+ * The page test: Playwright's `test` with a served copy of the recorded run (`studio`), the
+ * desktop size 1440 × 900, and a page that fails the test on any page error, console error or
+ * CSP violation.
+ */
+export const test = base.extend<{ studio: Studio }, { media: string }>({
+  viewport: async ({ viewport, isMobile }, use) => {
+    await use(isMobile ? viewport : { width: 1440, height: 900 });
+  },
+  media: [
+    // eslint-disable-next-line no-empty-pattern
+    async ({}, use) => {
+      for (const file of ['dist/mycs.mjs', 'dist/viewer/index.html']) {
+        if (!existsSync(join(repo, file))) throw new Error(`${file} is missing: run npm run build`);
+      }
+      const dir = mkdtempSync(join(tmpdir(), 'mycs-e2e-media-'));
+      makeMedia(dir);
+      await use(dir);
+      rmSync(dir, { recursive: true, force: true });
+    },
+    { scope: 'worker' },
+  ],
+  studio: async ({ media }, use) => {
+    const root = mkdtempSync(join(tmpdir(), 'mycs-e2e-'));
+    const project = join(root, 'project');
+    const home = join(root, 'home');
+    mkdirSync(join(project, '.my-creative-studio'), { recursive: true });
+    mkdirSync(home);
+    for (const file of LOGS) {
+      copyFileSync(join(recorded, file), join(project, '.my-creative-studio', file));
+    }
+    cpSync(media, project, { recursive: true });
+    const server = await serve(project, home);
+    await use({
+      url: server.url,
+      project,
+      events: () => readLines<LoggedEvent>(join(project, '.my-creative-studio', 'events.jsonl')),
+      mycs: (...args) => {
+        const result = spawnSync(join(repo, 'bin', 'mycs'), args, {
+          cwd: project,
+          env: { ...process.env, MY_CREATIVE_STUDIO_HOME: home },
+          encoding: 'utf8',
+        });
+        expect(result.status, `mycs ${args.join(' ')}: ${result.stderr}`).toBe(0);
+      },
+    });
+    await server.stop();
+    rmSync(root, { recursive: true, force: true });
+  },
+  page: async ({ page }, use) => {
+    const problems: string[] = [];
+    await page.addInitScript({ content: WATCH_CSP });
+    page.on('pageerror', (error) => problems.push(`page error: ${error.message}`));
+    page.on('console', (message) => {
+      if (message.type() === 'error') problems.push(`console error: ${message.text()}`);
+    });
+    await use(page);
+    expect(problems, 'page errors, console errors and CSP violations').toEqual([]);
+  },
+});
+
+export { expect };

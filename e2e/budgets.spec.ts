@@ -1,0 +1,86 @@
+import { readFileSync, readdirSync } from 'node:fs';
+import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { gzipSync } from 'node:zlib';
+import { expect, test } from './studio.js';
+
+/*
+ * Performance budgets of the studio page, on the recorded clips run. The size budgets are the
+ * measured value at the time they were set plus about 20% headroom; each test prints what it
+ * measured. The first paint budget is a fixed target, far above what a local run measures.
+ */
+
+/**
+ * The run page shows its content (the first block of the stage document is in the page) this
+ * soon after navigation, in ms, on a desktop from a warm server and a cold browser cache.
+ */
+const FIRST_PAINT_MS = 1500;
+
+/**
+ * The size of `/api/bootstrap` for the recorded run, in bytes.
+ */
+const BOOTSTRAP_BYTES = 24_000;
+
+/**
+ * The page scripts, gzipped, in bytes.
+ */
+const SCRIPTS_GZIP_BYTES = 245_000;
+
+const assets = fileURLToPath(new URL('../dist/viewer/assets/', import.meta.url));
+
+test('the run page shows its content within the first paint budget', async ({
+  page,
+  studio,
+  isMobile,
+}, testInfo) => {
+  test.skip(isMobile, 'The budget is set for a desktop.');
+  // A warm server: it has answered the page, its scripts and the bootstrap once.
+  const html = await (await page.request.get(studio.url)).text();
+  for (const src of html.matchAll(/(?:src|href)="(\/assets\/[^"]+)"/g)) {
+    await page.request.get(`${studio.url}${src[1]}`);
+  }
+  await page.request.get(`${studio.url}/api/bootstrap`);
+  /*
+   * The time from navigation to the first composed block or the delivery table in the centre.
+   * Browser code goes in as text, because the repo type-checks without the DOM library.
+   */
+  await page.addInitScript({
+    content: `new MutationObserver((_, observer) => {
+      const shown = '[data-testid="centre"] [data-testid^="block-"], [data-testid="delivery"]';
+      if (document.querySelector(shown) === null) return;
+      window.shownAt = performance.now();
+      observer.disconnect();
+    }).observe(document, { childList: true, subtree: true });`,
+  });
+  await page.goto(studio.url);
+  await expect(page.getByTestId('delivery')).toBeVisible();
+  const ms = (await page.evaluate('window.shownAt')) as number;
+  console.log(`first meaningful paint: ${ms.toFixed(0)} ms (budget ${FIRST_PAINT_MS} ms)`);
+  testInfo.annotations.push({ type: 'first meaningful paint', description: `${ms.toFixed(0)} ms` });
+  expect(ms).toBeLessThan(FIRST_PAINT_MS);
+});
+
+test('the bootstrap payload of the recorded run stays within its budget', async ({
+  page,
+  studio,
+  isMobile,
+}, testInfo) => {
+  test.skip(isMobile, 'The payload does not depend on the screen size.');
+  const body = await (await page.request.get(`${studio.url}/api/bootstrap`)).body();
+  console.log(`bootstrap payload: ${body.length} bytes (budget ${BOOTSTRAP_BYTES})`);
+  testInfo.annotations.push({ type: 'bootstrap payload', description: `${body.length} bytes` });
+  expect(body.length).toBeLessThan(BOOTSTRAP_BYTES);
+});
+
+test('the page scripts stay within the gzip budget', async ({ isMobile }, testInfo) => {
+  test.skip(isMobile, 'The scripts do not depend on the screen size.');
+  const scripts = readdirSync(assets).filter((name) => name.endsWith('.js'));
+  expect(scripts.length).toBeGreaterThan(0);
+  const bytes = scripts.reduce(
+    (sum, name) => sum + gzipSync(readFileSync(join(assets, name))).length,
+    0,
+  );
+  console.log(`page scripts: ${bytes} bytes gzip (budget ${SCRIPTS_GZIP_BYTES})`);
+  testInfo.annotations.push({ type: 'scripts gzip', description: `${bytes} bytes` });
+  expect(bytes).toBeLessThan(SCRIPTS_GZIP_BYTES);
+});

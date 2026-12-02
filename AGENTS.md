@@ -12,7 +12,7 @@ This repo is the my-creative-studio agent skill and its Node CLI (`my-creative-s
 - `data/`: static data files that the tools and workflows read. `fonts/` holds the OFL caption fonts (source in its README); `tools/` holds one registry entry `<id>.json` per tool, compiled into the CLI by the build; `checks/` holds the check profiles (thresholds such as `social-9x16.json`), which the settings key `checks` can override; `platforms.json` holds the upload presets of `deliver.platform`; more is added by later work.
 - `python/`: Python helpers that the tools start through `uv` (no global installs), such as speech-to-text (`transcribe.py`).
 - `workflows/`: workflow definitions: the steps, gates and page layout of a creative job (added by later work).
-- `e2e/`: Playwright tests of the studio page, at a phone and a desktop size (`npm run test:e2e`; added by later work).
+- `e2e/`: Playwright tests of the studio page, at a phone and a desktop size (`npm run test:e2e`), against a recorded clips run (`e2e/fixtures/clips-run/`, made by `e2e/fixtures/record.mjs`) served by the built CLI; they include the performance budgets.
 - `schemas/`: JSON Schema files generated from the zod schemas. Do not edit them by hand.
 - `bin/`: launchers (`mycs`, `my-creative-studio`, and `.cmd` versions for Windows). They check for Node 22.12 or later and run `dist/mycs.mjs`.
 - `dist/`: build output: the CLI bundle `mycs.mjs` and the studio page in `viewer/`. Not committed.

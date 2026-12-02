@@ -15,7 +15,7 @@ import {
   type ToolRun,
   type ToolRunInput,
 } from '../core/tools/contract.js';
-import { CAPTION_FONT, type Frame, captionBox } from './caption-render.js';
+import { CAPTION_FONT, type Frame, captionBox, captionRows } from './caption-render.js';
 import { probeMedia } from './ffmpeg.js';
 import { round3 } from './measure.js';
 import { socialThresholds } from './profile.js';
@@ -37,12 +37,17 @@ const HIGHLIGHT_TEXT = '#111111';
 const OUTLINE = '#000000';
 
 /**
- * The pixel area a line covers in any of its states: plain, and with the pill on its first or
- * its last word (the pill reaches past the outline at the ends).
+ * The pixel area a caption covers in any of its states: plain, and with the pill on each word
+ * (the pill reaches past the outline at the ends of a row).
  */
-function lineBox(frame: Frame, style: CaptionStyle, words: readonly string[]): PixelBox {
-  const boxes = [undefined, 0, words.length - 1]
-    .map((highlight) => captionBox(frame, style, words, highlight))
+function lineBox(
+  frame: Frame,
+  style: CaptionStyle,
+  words: readonly string[],
+  breaks: readonly number[],
+): PixelBox {
+  const boxes = [undefined, ...words.keys()]
+    .map((highlight) => captionBox(frame, style, words, highlight, breaks))
     .filter((box): box is PixelBox => box !== undefined);
   // Every line has a word with a letter, so it always draws.
   if (boxes.length === 0) throw new Error(`the caption line "${words.join(' ')}" drew nothing`);
@@ -143,13 +148,16 @@ export function clipWords(
 /**
  * Groups words into lines: a new line starts at a new transcript segment, after a pause of
  * `PAUSE_S`; inside such a run, `balanceRun` splits the words into lines of at most `maxChars`
- * characters that stay on screen at least `minS` seconds where the speech allows it.
+ * characters that stay on screen at least `minS` seconds where the speech allows it (a run's
+ * last line can stay up until the next run starts, or to the clip end at `duration`). A line
+ * that still shows for less than `minS` joins the line before it (see `joinShortLines`).
  */
 export function breakLines(
   words: readonly ClipWord[],
   maxChars: number,
   minS: number,
-): ClipWord[][] {
+  duration: number,
+): PlannedLine[] {
   const runs: ClipWord[][] = [];
   for (const word of words) {
     const run = runs.at(-1);
@@ -158,7 +166,83 @@ export function breakLines(
     else if (word.segment !== last.segment || word.start - last.end >= PAUSE_S) runs.push([word]);
     else run.push(word);
   }
-  return runs.flatMap((run) => balanceRun(run, maxChars, minS));
+  const lines = runs.flatMap((run, index) =>
+    balanceRun(run, maxChars, minS, runs[index + 1]?.[0]?.start ?? duration),
+  );
+  return joinShortLines(
+    lines.map((line) => ({ words: line, breaks: [] })),
+    maxChars,
+    minS,
+    duration,
+  );
+}
+
+/**
+ * One caption of the plan: its words, and the indices of the words that start a new row.
+ */
+export interface PlannedLine {
+  /**
+   * The words, in spoken order.
+   */
+  words: ClipWord[];
+  /**
+   * The word indices where a new row starts: empty for one row.
+   */
+  breaks: number[];
+}
+
+function joinText(words: readonly ClipWord[]): string {
+  return words.map((word) => word.word).join(' ');
+}
+
+/**
+ * The rows of `words` as one caption: one row when they fit in `maxChars` characters, else the
+ * most even split into two rows of at most `maxChars`; undefined when two rows cannot hold them.
+ */
+function asRows(words: ClipWord[], maxChars: number): PlannedLine | undefined {
+  if (joinText(words).length <= maxChars) return { words, breaks: [] };
+  let best: { at: number; spread: number } | undefined;
+  for (let at = 1; at < words.length; at++) {
+    const top = joinText(words.slice(0, at)).length;
+    const bottom = joinText(words.slice(at)).length;
+    if (top > maxChars || bottom > maxChars) continue;
+    const spread = Math.abs(top - bottom);
+    if (best === undefined || spread < best.spread) best = { at, spread };
+  }
+  return best === undefined ? undefined : { words, breaks: [best.at] };
+}
+
+/**
+ * Joins each line that shows for less than `minS` seconds (see `timeLines`) to the one-row line
+ * before it: as one row when the words fit in `maxChars` characters, else as a second row of the
+ * same caption. Fast speech can leave no split of a sentence into one-row lines that all show
+ * `minS` (two lines need twice `minS` before the next sentence starts); a two-row caption shows
+ * the whole sentence for that time instead.
+ */
+function joinShortLines(
+  lines: readonly PlannedLine[],
+  maxChars: number,
+  minS: number,
+  duration: number,
+): PlannedLine[] {
+  const joined = [...lines];
+  for (let index = 1; index < joined.length;) {
+    const shown = timeLines(
+      joined.map((line) => line.words),
+      minS,
+      duration,
+    )[index];
+    const line = joined[index];
+    const before = joined[index - 1];
+    const short = shown !== undefined && shown.end - shown.start < minS - 0.001;
+    const merged =
+      short && line !== undefined && before !== undefined && before.breaks.length === 0
+        ? asRows([...before.words, ...line.words], maxChars)
+        : undefined;
+    if (merged === undefined) index++;
+    else joined.splice(index - 1, 2, merged);
+  }
+  return joined;
 }
 
 /*
@@ -170,15 +254,17 @@ const SHORT_WEIGHT = 10_000;
 
 /**
  * Splits a run of words into the fewest lines of at most `maxChars` characters. Among those
- * splits it picks the one whose lines fall least short of `minS` seconds on screen (a line shows
- * from its first word to the next line's first word), then the one with lengths most even (least
- * squared distance from the mean), so a sentence does not end in a one-word line that flashes
- * by. A single word longer than `maxChars` gets a line of its own (the chars check then fails).
+ * splits it picks the one whose lines fall least short of `minS` seconds on screen (a line can
+ * show from its first word to the next line's first word, the last line to `until`), then the one
+ * with lengths most even (least squared distance from the mean), so a sentence does not end in a
+ * one-word line that flashes by. A single word longer than `maxChars` gets a line of its own (the
+ * chars check then fails).
  */
 export function balanceRun(
   words: readonly ClipWord[],
   maxChars: number,
   minS: number,
+  until: number,
 ): ClipWord[][] {
   const length = (from: number, to: number) =>
     words
@@ -186,13 +272,10 @@ export function balanceRun(
       .map((word) => word.word)
       .join(' ').length;
   const fits = (from: number, to: number) => to - from === 1 || length(from, to) <= maxChars;
-  // The last line of the run can stay up after its last word, so only earlier lines fall short.
   const shortfall = (from: number, to: number) => {
-    const next = words[to];
     const first = words[from];
-    return next === undefined || first === undefined
-      ? 0
-      : Math.max(0, minS - (next.start - first.start));
+    const end = words[to]?.start ?? until;
+    return first === undefined ? 0 : Math.max(0, minS - (end - first.start));
   };
   /*
    * Two passes of the same dynamic programme over the word positions: the first finds the fewest
@@ -269,10 +352,18 @@ export function planChecks(plan: CaptionPlan): ToolCheckResult[] {
     (min, line) => (min === undefined || line.end - line.start < min.end - min.start ? line : min),
     undefined,
   );
-  const longest = lines.reduce<CaptionLine | undefined>(
-    (max, line) => (max === undefined || line.text.length > max.text.length ? line : max),
-    undefined,
-  );
+  // A caption of two rows counts each row on its own.
+  const longest = lines
+    .flatMap((line) =>
+      captionRows(
+        line.words.map((word) => word.word),
+        line.breaks,
+      ).map((row) => ({ text: row.join(' ') })),
+    )
+    .reduce<{ text: string } | undefined>(
+      (max, row) => (max === undefined || row.text.length > max.text.length ? row : max),
+      undefined,
+    );
   const unsafe = lines.filter((line) => !inside(line.box, plan.safe_zone));
   const shortestS = shortest === undefined ? 0 : round3(shortest.end - shortest.start);
   return [
@@ -302,7 +393,7 @@ export function planChecks(plan: CaptionPlan): ToolCheckResult[] {
       value: longest?.text.length ?? 0,
       threshold: plan.max_chars,
       verdict: (longest?.text.length ?? 0) <= plan.max_chars ? 'pass' : 'fail',
-      evidence: `longest line "${longest?.text ?? ''}"`,
+      evidence: `longest row "${longest?.text ?? ''}"`,
     },
     {
       name: 'safe_zone',
@@ -368,27 +459,36 @@ export const captionsMake: ToolRun = async (input) => {
     centre_x: round3(safe.x + safe.width / 2),
     baseline_y: Math.round(frame.height * BASELINE_Y),
   });
-  const grouped = breakLines(words, limits.caption_max_chars, limits.caption_min_s);
-  const texts = grouped.map((line) => line.map((word) => word.word));
+  const grouped = breakLines(words, limits.caption_max_chars, limits.caption_min_s, duration);
+  const texts = grouped.map((line) => line.words.map((word) => word.word));
   // Every drawn size scales with the font, so the widest line at 100 px sets the size.
-  const widest = Math.max(...texts.map((line) => lineBox(frame, styleAt(100), line).width));
+  const widest = Math.max(
+    ...grouped.map(
+      (line, index) => lineBox(frame, styleAt(100), texts[index] ?? [], line.breaks).width,
+    ),
+  );
   const fill = Math.floor((FONT_FILL * safe.width * 100) / widest);
   const style = styleAt(
     Math.round(Math.min(Math.max(fill, FONT_MIN_AT_1080 * scale), FONT_MAX_AT_1080 * scale)),
   );
-  const times = timeLines(grouped, limits.caption_min_s, duration);
+  const times = timeLines(
+    grouped.map((line) => line.words),
+    limits.caption_min_s,
+    duration,
+  );
   const lines: CaptionLine[] = grouped.map((line, index) => {
     const { start, end } = times[index] ?? { start: 0, end: 0 };
-    const box = lineBox(frame, style, texts[index] ?? []);
+    const box = lineBox(frame, style, texts[index] ?? [], line.breaks);
     return {
       start,
       end,
       text: (texts[index] ?? []).join(' '),
-      words: line.map((word) => ({
+      words: line.words.map((word) => ({
         start: Math.max(word.start, start),
         end: Math.min(word.end, end),
         word: word.word,
       })),
+      breaks: line.breaks,
       box: {
         x: round3(box.x),
         y: round3(box.y),

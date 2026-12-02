@@ -7,6 +7,7 @@ import {
   type RunState,
   type Stage,
   type StudioEvent,
+  deliveredPath,
   deliveryBlockers,
   isKnownEvent,
 } from '../../../src/core/pure.js';
@@ -188,6 +189,68 @@ export function deliveryRows(state: RunState): DeliveryRow[] {
       },
     ];
   });
+}
+
+/**
+ * One delivered file: the final file of a deliverable for a platform, with its spec checks.
+ */
+export interface DeliveredRow {
+  /**
+   * The deliverable it is the final file of.
+   */
+  deliverable: string;
+  /**
+   * The platform preset, such as `reels`.
+   */
+  platform: string;
+  /**
+   * Its path in the project, `deliver/<platform>/<deliverable>.<ext>`.
+   */
+  path: string;
+  /**
+   * The checks on the file.
+   */
+  checks: CheckResult[];
+  /**
+   * The checks that block delivery (`deliveryBlockers`).
+   */
+  blockers: CheckResult[];
+}
+
+/**
+ * The files of a run delivered to a platform (`deliver.platform`), in the order they were made.
+ */
+export function deliveredRows(state: RunState, assets: readonly AssetRecord[]): DeliveredRow[] {
+  const blockers = deliveryBlockers(state);
+  const checks = Object.values(state.checks);
+  return state.deliveries.map((entry) => {
+    const record = assets.find((asset) => asset.id === entry.asset);
+    const ext = /\.[^./]+$/.exec(record?.path ?? '')?.[0] ?? '';
+    return {
+      deliverable: entry.deliverable,
+      platform: entry.platform,
+      path: deliveredPath(entry, ext),
+      checks: checks.filter((check) => check.asset === entry.asset),
+      blockers: blockers.filter((check) => check.asset === entry.asset),
+    };
+  });
+}
+
+/**
+ * What a check is on, in the words of the delivery table: the run, a delivered file
+ * (`clip-1 for reels`), a version (`clip-2 v1`), a take of a slot, or the asset id.
+ */
+export function checkSubject(state: RunState, check: CheckResult): string {
+  const asset = check.asset;
+  if (asset === undefined) return 'the run';
+  const delivered = state.deliveries.find((entry) => entry.asset === asset);
+  if (delivered !== undefined) return `${delivered.deliverable} for ${delivered.platform}`;
+  for (const [deliverable, versions] of Object.entries(state.versions)) {
+    const version = versions.findLast((entry) => entry.asset === asset);
+    if (version !== undefined) return `${deliverable} v${version.version}`;
+  }
+  const slot = Object.entries(state.slots).find(([, takes]) => takes.includes(asset))?.[0];
+  return slot === undefined ? asset : `a take of ${slot}`;
 }
 
 /**

@@ -3,6 +3,7 @@ import { join } from 'node:path';
 import { readEvents } from '../core/log.js';
 import { fold } from '../core/projection.js';
 import { checkDelivery, checkSourceDelivery } from '../core/rules/delivery.js';
+import { deliveredPath } from '../core/run-state.js';
 import { type ToolCheckResult, ToolFailure, type ToolRun } from '../core/tools/contract.js';
 import type { LoadedSettings } from '../core/settings/schema.js';
 import { DELIVERABLE_NAME } from '../core/versions.js';
@@ -36,11 +37,27 @@ function choosePreset(name: string, settings: LoadedSettings): PlatformPreset {
 }
 
 /**
- * The loudnorm filter of the second pass: linear gain to the preset target, from the values the
- * first pass measured.
+ * The sample rate the true-peak limiter works at: 4 times 48 kHz, so it also catches most of the
+ * peaks between samples that a true-peak meter finds.
  */
-async function loudnessFilter(file: string, preset: PlatformPreset): Promise<string> {
-  const target = `I=${preset.loudness_lufs}:TP=${preset.true_peak_max_dbtp - TRUE_PEAK_MARGIN_DB}:LRA=${LOUDNESS_RANGE_LU}`;
+const LIMITER_RATE = 192_000;
+
+/**
+ * How close to the target, in LU, the limited loudness pass stops correcting its gain, and the
+ * most measuring passes it takes.
+ */
+const LIMITER_TOLERANCE_LU = 0.2;
+const LIMITER_PASSES = 4;
+
+/**
+ * Measures the audio of `file`, after the filters of `chain` when given, with
+ * `loudnorm=print_format=json` and returns its report.
+ */
+async function measureLoudness(
+  file: string,
+  target: string,
+  chain?: string,
+): Promise<Record<string, string> | undefined> {
   const { stderr } = await runMedia('ffmpeg', [
     '-hide_banner',
     '-nostats',
@@ -49,23 +66,64 @@ async function loudnessFilter(file: string, preset: PlatformPreset): Promise<str
     '-map',
     '0:a:0',
     '-af',
-    `loudnorm=${target}:print_format=json`,
+    `${chain === undefined ? '' : `${chain},`}loudnorm=${target}:print_format=json`,
     '-f',
     'null',
     '-',
   ]);
-  const measured = loudnormReport(stderr);
-  if (measured === undefined || !Number.isFinite(Number(measured['input_i']))) {
+  return loudnormReport(stderr);
+}
+
+/**
+ * A gain in dB, then a true-peak limiter at `ceiling` dBTP (an `alimiter` on 4 times oversampled
+ * audio, with its auto level off), then the preset sample rate.
+ */
+function limitedChain(gain: number, ceiling: number, rate: number): string {
+  const limit = (10 ** (ceiling / 20)).toFixed(6);
+  return (
+    `volume=${gain.toFixed(2)}dB,aresample=${LIMITER_RATE},` +
+    `alimiter=limit=${limit}:attack=1:release=50:level=false,aresample=${rate}`
+  );
+}
+
+/**
+ * The audio filters of the encode, from a first pass that measures the source. When the linear
+ * gain to the preset target keeps the true peak under the ceiling, it is loudnorm's linear mode.
+ * Otherwise (short, spiky speech) a linear gain stops at the ceiling, short of the target, and
+ * loudnorm's fallback undershoots too, so the gain goes on and a true-peak limiter holds the
+ * peaks; limiting takes off some loudness, so the gain is measured again and corrected, up to
+ * `LIMITER_PASSES` times, until it is within `LIMITER_TOLERANCE_LU` of the target.
+ */
+async function loudnessFilter(file: string, preset: PlatformPreset): Promise<string> {
+  const ceiling = preset.true_peak_max_dbtp - TRUE_PEAK_MARGIN_DB;
+  const target = `I=${preset.loudness_lufs}:TP=${ceiling}:LRA=${LOUDNESS_RANGE_LU}`;
+  const measured = await measureLoudness(file, target);
+  const input = Number(measured?.['input_i']);
+  if (measured === undefined || !Number.isFinite(input)) {
     throw new ToolFailure(
       'the audio of the source is silent, so its loudness cannot be set',
       'deliver a clip with sound, or remove the audio track first',
     );
   }
-  return (
-    `loudnorm=${target}:measured_I=${measured['input_i']}:measured_TP=${measured['input_tp']}` +
-    `:measured_LRA=${measured['input_lra']}:measured_thresh=${measured['input_thresh']}` +
-    `:offset=${measured['target_offset']}:linear=true,aresample=${preset.audio_sample_rate}`
-  );
+  let gain = preset.loudness_lufs - input;
+  if (Number(measured['input_tp']) + gain <= ceiling) {
+    return (
+      `loudnorm=${target}:measured_I=${measured['input_i']}:measured_TP=${measured['input_tp']}` +
+      `:measured_LRA=${measured['input_lra']}:measured_thresh=${measured['input_thresh']}` +
+      `:offset=${measured['target_offset']}:linear=true,aresample=${preset.audio_sample_rate}`
+    );
+  }
+  for (let pass = 0; pass < LIMITER_PASSES; pass++) {
+    const limited = await measureLoudness(
+      file,
+      target,
+      limitedChain(gain, ceiling, preset.audio_sample_rate),
+    );
+    const miss = preset.loudness_lufs - Number(limited?.['input_i']);
+    if (!Number.isFinite(miss) || Math.abs(miss) <= LIMITER_TOLERANCE_LU) break;
+    gain += miss;
+  }
+  return limitedChain(gain, ceiling, preset.audio_sample_rate);
 }
 
 /**
@@ -162,7 +220,7 @@ export const deliverPlatform: ToolRun = async (input) => {
       'use lowercase letters, digits and -, such as clip-1',
     );
   }
-  const target = `deliver/${platform}/${deliverable}.mp4`;
+  const target = deliveredPath({ platform, deliverable }, '.mp4');
   if (existsSync(join(input.projectDir, target))) {
     throw new ToolFailure(
       `${target} exists: a delivered file is never replaced`,

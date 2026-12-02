@@ -94,7 +94,7 @@ export function drawLayer(plan: CaptionPlan, dir: string): Shown[] {
       const to = Math.max(from, starts[wordIndex + 1] ?? line.end);
       if (to <= from) return;
       const file = join(dir, `l${lineIndex}w${wordIndex}.png`);
-      writeFileSync(file, drawCaption(plan.frame, plan.style, texts, wordIndex));
+      writeFileSync(file, drawCaption(plan.frame, plan.style, texts, wordIndex, line.breaks));
       shown.push({ file, from: Math.max(from, cursor), to });
     });
     cursor = Math.max(cursor, line.end);

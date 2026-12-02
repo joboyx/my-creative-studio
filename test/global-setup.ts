@@ -11,7 +11,13 @@ import { bundleCli } from '../scripts/cli-bundle.mjs';
  */
 export default async function setup(): Promise<void> {
   const repoRoot = fileURLToPath(new URL('..', import.meta.url));
-  execFileSync(process.execPath, ['scripts/build.mjs'], { cwd: repoRoot, stdio: 'inherit' });
+  // Vitest sets NODE_ENV=test, which would make Vite build the page with the React development
+  // build; the page tests (npm run test:e2e, after npm run check in CI) serve this build.
+  execFileSync(process.execPath, ['scripts/build.mjs'], {
+    cwd: repoRoot,
+    stdio: 'inherit',
+    env: { ...process.env, NODE_ENV: 'production' },
+  });
   const at = (path: string) => join(repoRoot, path);
   await bundleCli({
     entry: at('test/fixtures/fake-tool/main.ts'),

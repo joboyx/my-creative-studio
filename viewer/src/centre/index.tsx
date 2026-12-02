@@ -1,4 +1,5 @@
-import { type Stage, deliveryBlockers } from '../../../src/core/pure.js';
+import { Fragment } from 'react';
+import { type CheckResult, type Stage, deliveryBlockers } from '../../../src/core/pure.js';
 import {
   STAGES,
   type StageMark,
@@ -12,7 +13,15 @@ import {
 import type { CentreProps } from '../shell/centre-slot.js';
 import { VerdictChip } from '../shell/parts.js';
 import { Block } from './blocks.js';
-import { type Take, boardColumns, deliveryRows, docItems, mediaUrl } from './model.js';
+import {
+  type Take,
+  boardColumns,
+  checkSubject,
+  deliveredRows,
+  deliveryRows,
+  docItems,
+  mediaUrl,
+} from './model.js';
 
 const NOT_REACHED: Record<Stage, string> = {
   W0: 'The brief shows here when the agent writes it.',
@@ -47,7 +56,7 @@ function emptyTitle(mark: StageMark): string {
  * signed off. Nothing while the stage has not reached its gate.
  */
 function InlineGate({ props, mark }: { props: CentreProps; mark: StageMark }) {
-  const open = props.state.openGates.find((gate) => stageOfGate(props.state, gate) === props.stage);
+  const open = props.state.openGates.find((gate) => stageOfGate(gate) === props.stage);
   if (open !== undefined) {
     return (
       <div className="gate" data-testid="inline-gate">
@@ -83,8 +92,13 @@ function InlineGate({ props, mark }: { props: CentreProps; mark: StageMark }) {
   );
 }
 
+function Blocks({ checks }: { checks: readonly CheckResult[] }) {
+  return <>{checks.length === 0 ? 'none' : checks.map((check) => check.name).join(', ')}</>;
+}
+
 function DeliveryTable({ props }: { props: CentreProps }) {
   const rows = deliveryRows(props.state);
+  const delivered = deliveredRows(props.state, props.assets);
   const blockers = deliveryBlockers(props.state);
   return (
     <section className="block" data-testid="delivery">
@@ -94,7 +108,7 @@ function DeliveryTable({ props }: { props: CentreProps }) {
       {rows.length === 0 ? (
         <p className="meta pad">No deliverable has a version yet.</p>
       ) : (
-        <table className="dtable">
+        <table className="dtable" data-testid="versions">
           <thead>
             <tr>
               <th>Deliverable</th>
@@ -116,7 +130,47 @@ function DeliveryTable({ props }: { props: CentreProps }) {
                   )}
                 </td>
                 <td>
-                  {row.blockers.length === 0 ? 'none' : row.blockers.map((c) => c.name).join(', ')}
+                  <Blocks checks={row.blockers} />
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      )}
+      <div className="bh dsub">Delivered files</div>
+      {delivered.length === 0 ? (
+        <p className="meta pad">Nothing is delivered to a platform yet.</p>
+      ) : (
+        <table className="dtable" data-testid="delivered">
+          <thead>
+            <tr>
+              <th>File</th>
+              <th>Checks</th>
+              <th>Blocks</th>
+            </tr>
+          </thead>
+          <tbody>
+            {delivered.map((row) => (
+              <tr key={row.path}>
+                <td>
+                  {row.deliverable} <span className="meta">for {row.platform}</span>
+                  {/* A narrow column wraps the path after a slash, never inside a name. */}
+                  <span className="path num">
+                    {row.path.split('/').map((part, index, parts) => (
+                      <Fragment key={index}>
+                        <span>{index < parts.length - 1 ? `${part}/` : part}</span>
+                        {index < parts.length - 1 && <wbr />}
+                      </Fragment>
+                    ))}
+                  </span>
+                </td>
+                <td>
+                  {row.checks.map((check) => (
+                    <VerdictChip key={check.id} check={check} named />
+                  ))}
+                </td>
+                <td>
+                  <Blocks checks={row.blockers} />
                 </td>
               </tr>
             ))}
@@ -126,7 +180,12 @@ function DeliveryTable({ props }: { props: CentreProps }) {
       {blockers.length > 0 && (
         <p className="meta pad" data-testid="blockers">
           Blocks delivery:{' '}
-          {blockers.map((check) => `${check.name} (${check.verdict.replace('_', ' ')})`).join(', ')}
+          {blockers
+            .map(
+              (check) =>
+                `${check.name} on ${checkSubject(props.state, check)} (${check.verdict.replace('_', ' ')})`,
+            )
+            .join(', ')}
           . A failed check needs a fix and a new run; a check that did not run can be accepted at
           the final gate.
         </p>

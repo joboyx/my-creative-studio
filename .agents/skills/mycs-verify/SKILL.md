@@ -40,7 +40,8 @@ node $D doctor <dir>    # {"ok","checks":{"ours","built","fresh","project"},"fix
 | drive       | `doctor` is ok (`dist/mycs.mjs` built and newer than `src/` and `viewer/src/`) | every proof             |
 | inspect     | `node $D capture <dir>` copies `events.jsonl`                                  | every proof that writes |
 | serve       | `node $D serve <dir>` prints a `url` (`http`, `stream`, `serve-stop` drive it) | studio page proofs      |
-| screenshot  | `npm run setup:check` shows `✓ chromium`; the page UI exists (not built yet)   | studio page UI proofs   |
+| screenshot  | `npm run setup:check` shows `✓ chromium`                                       | studio page UI proofs   |
+| page tests  | `✓ chromium`, `✓ ffmpeg` and a fresh `npm run build`; `npm run test:e2e`       | studio page changes     |
 | media tools | `npm run setup:check` shows `✓ ffmpeg` and `✓ ffprobe`                         | clip tool proofs        |
 | cleanup     | `node $D down <dir>`                                                           | every proof             |
 

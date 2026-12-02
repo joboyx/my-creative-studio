@@ -1,0 +1,326 @@
+import type { Page, TestInfo } from '@playwright/test';
+import { type Studio, expect, recordedEvents, test } from './studio.js';
+
+/*
+ * The run page against the recorded clips run, at the phone and the desktop size. The run ends
+ * at Delivery (W6) with the final gate open; see fixtures/record.mjs for every step.
+ */
+
+const takes = recordedEvents.filter((event) => event.type === 'asset.add' && 'slot' in event.data);
+const takeOf = (slot: string, n: number) =>
+  takes.filter((event) => event.data.slot === slot)[n - 1]!.data.asset as string;
+
+async function open(page: Page, studio: Studio): Promise<void> {
+  await page.goto(studio.url);
+  await expect(page.getByTestId('gate-banner')).toBeVisible();
+}
+
+async function stage(page: Page, name: RegExp): Promise<void> {
+  await page.getByTestId('stages').getByRole('button', { name }).click();
+}
+
+function modeButton(page: Page, name: 'Document' | 'Media') {
+  return page.getByRole('group', { name: 'Centre mode' }).getByRole('button', { name });
+}
+
+async function shot(page: Page, testInfo: TestInfo, name: string): Promise<void> {
+  const path = testInfo.outputPath(`${name}-${testInfo.project.name}.png`);
+  await page.screenshot({ path });
+  await testInfo.attach(name, { path, contentType: 'image/png' });
+}
+
+test('opens the newest run at its current stage with the waiting gate', async ({
+  page,
+  studio,
+}) => {
+  await open(page, studio);
+  await expect(page.locator('.top .proj')).toHaveText('project / Lecture clips');
+  await expect(page.getByTestId('gate-banner')).toContainText('Ship the clips?');
+  await expect(page.getByTestId('centre').locator('h3')).toHaveText('##Delivery');
+  await expect(page.getByTestId('stages').getByRole('button', { name: /^Concept/ })).toHaveClass(
+    /signed/,
+  );
+});
+
+test('the stage list follows the run: skipped stages, and the final gate where it was asked', async ({
+  page,
+  studio,
+  isMobile,
+}) => {
+  await open(page, studio);
+  const stages = page.getByTestId('stages');
+  // The run went from Production to Delivery: it never entered Post or Review rounds.
+  for (const stage of ['W4', 'W5']) {
+    await expect(stages.locator(`[data-stage="${stage}"]`)).toHaveClass(/\bskipped\b/);
+  }
+  await expect(stages.locator('[data-stage="W6"]')).toHaveClass(/\bwaiting\b/);
+  if (!isMobile) {
+    // The phone list is one row with no gate lines.
+    await expect(stages.locator('[data-stage="W6"] + .sub')).toHaveText('Gate · final');
+    await expect(stages.locator('[data-stage="W5"] + .sub')).toHaveCount(0);
+  }
+});
+
+test('the feed bar never draws its text, scrubber and controls over each other', async ({
+  page,
+  studio,
+}) => {
+  await open(page, studio);
+  const feed = page.getByTestId('feed');
+  const parts = [
+    feed.getByRole('button', { name: /^Feed/ }),
+    feed.getByRole('slider'),
+    feed.locator('.who'),
+    feed.locator('.when'),
+    feed.locator('.controls'),
+  ];
+  const boxes: { x: number; y: number; width: number; height: number }[] = [];
+  for (const part of parts) {
+    if (!(await part.isVisible())) continue;
+    const box = await part.boundingBox();
+    if (box !== null) boxes.push(box);
+  }
+  expect(boxes.length).toBeGreaterThanOrEqual(4);
+  for (const [i, a] of boxes.entries()) {
+    for (const b of boxes.slice(i + 1)) {
+      const overlap =
+        a.x < b.x + b.width && b.x < a.x + a.width && a.y < b.y + b.height && b.y < a.y + a.height;
+      expect(overlap, `${JSON.stringify(a)} overlaps ${JSON.stringify(b)}`).toBe(false);
+    }
+  }
+});
+
+test('document mode draws the composed blocks, the html block in a sandboxed frame', async ({
+  page,
+  studio,
+}, testInfo) => {
+  await open(page, studio);
+  await stage(page, /^Brief/);
+  await expect(page.getByTestId('block-brief')).toContainText(
+    'Three vertical clips from a public lecture on the history of maps.',
+  );
+  await expect(page.getByTestId('block-brief')).toContainText('Burn captions into the clips?');
+
+  await stage(page, /^Pre-production/);
+  const centre = page.getByTestId('centre');
+  await expect(modeButton(page, 'Document')).toHaveAttribute('aria-pressed', 'true');
+  const plan = page.getByTestId('block-plan');
+  await expect(plan).toContainText('3 clips · 19.0 s');
+  await expect(plan).toContainText('0:02.0–0:08.0 · 6.0 s');
+  await expect(plan).toContainText('Why are there dragons here?');
+  const card = page.getByTestId('block-captions');
+  await expect(card.getByRole('table')).toContainText('one line, lower third');
+  // Raw HTML in Markdown stays text: the script line shows and never runs.
+  await expect(card).toContainText('<script>alert("not run")</script>');
+  const frame = page.getByTestId('block-timeline').locator('iframe');
+  await expect(frame).toHaveAttribute('sandbox', 'allow-scripts');
+  await expect(frame).toHaveAttribute('src', '/frame/r1/timeline');
+  // The frame script runs, with an opaque origin: it cannot reach the page or the API.
+  await expect(page.frameLocator('[data-testid="block-timeline"] iframe').locator('#o')).toHaveText(
+    'origin: null',
+  );
+  await expect(centre.getByTestId('inline-gate')).toContainText('Gate · storyboard');
+  await shot(page, testInfo, 'document');
+});
+
+test('media mode shows the batch board: one column per slot, pick and reject states', async ({
+  page,
+  studio,
+}, testInfo) => {
+  await open(page, studio);
+  await stage(page, /^Production/);
+  const centre = page.getByTestId('centre');
+  await expect(modeButton(page, 'Media')).toHaveAttribute('aria-pressed', 'true');
+  // The run follows the clips workflow: the chip names its layout once the server serves the
+  // workflow definitions, else the mode.
+  const { workflows } = (await (await page.request.get(`${studio.url}/api/bootstrap`)).json()) as {
+    workflows: Record<string, { layout?: string }>;
+  };
+  await expect(page.locator('.chead .chip.shape')).toHaveText(workflows.clips?.layout ?? 'media');
+  await expect(centre).toContainText('3 slots · 4 takes');
+  for (const slot of ['c1', 'c2', 'c3']) {
+    await expect(centre.getByRole('region', { name: `Slot ${slot}` })).toBeVisible();
+  }
+  const picked = page.getByTestId(`take-${takeOf('c1', 1)}`);
+  const rejected = page.getByTestId(`take-${takeOf('c1', 2)}`);
+  const review = page.getByTestId(`take-${takeOf('c2', 1)}`);
+  const draft = page.getByTestId(`take-${takeOf('c3', 1)}`);
+  await expect(picked.locator('.cap .chip')).toHaveText('picked');
+  await expect(picked).toContainText('duration · pass');
+  await expect(picked).toContainText('reviewer · pass');
+  await expect(rejected.locator('.cap .chip')).toHaveText('rejected');
+  await expect(rejected).toHaveClass(/rejected/);
+  await expect(rejected).toContainText('framing · fail');
+  await expect(review).toContainText('reviewer · not run');
+  await expect(draft.locator('.cap .chip')).toHaveText('draft');
+  // The take files and their poster frames load through /media/.
+  const video = picked.locator('video');
+  await expect(video).toHaveAttribute('src', /^\/media\/assets\/video\.edit\//);
+  await expect(video).toHaveAttribute('poster', /^\/media\/assets\/frames\.contact\//);
+  // HAVE_METADATA: the browser read the take file through /media/.
+  await expect
+    .poll(() =>
+      video.evaluate((element) => (element as unknown as { readyState: number }).readyState),
+    )
+    .toBeGreaterThanOrEqual(1);
+
+  await centre.getByRole('button', { name: 'Safe zones' }).click();
+  await expect(picked.locator('.safe')).toHaveCount(1);
+  await shot(page, testInfo, 'media');
+
+  await picked.getByRole('button', { name: 'take 1' }).click();
+  await expect(page.getByText('Made from', { exact: true })).toBeVisible();
+});
+
+test('the delivery table lists each deliverable and what blocks it in plain words', async ({
+  page,
+  studio,
+}, testInfo) => {
+  await open(page, studio);
+  const delivery = page.getByTestId('delivery');
+  await expect(delivery.locator('.bh').first()).toHaveText('Delivery blocked');
+  const rows = delivery.getByTestId('versions').locator('tbody tr');
+  await expect(rows).toHaveCount(2);
+  await expect(rows.nth(0)).toContainText('clip-1 v1');
+  await expect(rows.nth(0).locator('td').nth(2)).toHaveText('none');
+  await expect(rows.nth(1)).toContainText('clip-2 v1');
+  await expect(rows.nth(1).locator('td').nth(2)).toHaveText('reviewer, captions');
+  // The file delivered to the platform, with its spec checks.
+  const files = delivery.getByTestId('delivered').locator('tbody tr');
+  await expect(files).toHaveCount(1);
+  await expect(files.nth(0).locator('td').nth(0)).toContainText('clip-1 for reels');
+  await expect(files.nth(0).locator('.path')).toHaveText('deliver/reels/clip-1.mp4');
+  for (const check of ['size', 'duration', 'fps', 'video', 'audio', 'loudness', 'true_peak']) {
+    await expect(files.nth(0).locator('td').nth(1)).toContainText(`${check} · pass`);
+  }
+  await expect(files.nth(0).locator('td').nth(2)).toHaveText('none');
+  await expect(page.getByTestId('blockers')).toHaveText(
+    'Blocks delivery: reviewer on clip-2 v1 (not run), captions on clip-2 v1 (fail). A failed ' +
+      'check needs a fix and a new run; a check that did not run can be accepted at the final gate.',
+  );
+  // On a phone the delivered files sit below the fold.
+  await delivery.getByTestId('delivered').scrollIntoViewIfNeeded();
+  await shot(page, testInfo, 'delivery');
+});
+
+test('a gate answered on the page is written to the log by the user', async ({ page, studio }) => {
+  await open(page, studio);
+  await page
+    .getByTestId('gate-banner')
+    .getByRole('button', { name: /^Accept-not-run/ })
+    .click();
+  await expect(page.getByTestId('gate-banner')).toHaveCount(0);
+  const last = studio.events().at(-1);
+  expect(last).toMatchObject({
+    by: 'user',
+    type: 'gate.resolve',
+    data: { gate: 'final', answer: 'accept-not-run' },
+  });
+  // The accepted check no longer blocks; the failed one still does.
+  await expect(page.getByTestId('blockers')).toContainText(
+    'Blocks delivery: captions on clip-2 v1 (fail).',
+  );
+});
+
+test('pause and resume from the feed drawer are written by the user', async ({ page, studio }) => {
+  await open(page, studio);
+  const feed = page.getByTestId('feed');
+  await feed.getByRole('button', { name: 'Pause' }).click();
+  await expect(feed.getByRole('button', { name: 'Resume' })).toBeVisible();
+  expect(studio.events().at(-1)).toMatchObject({ by: 'user', type: 'run.pause' });
+  await feed.getByRole('button', { name: 'Resume' }).click();
+  await expect(feed.getByRole('button', { name: 'Pause' })).toBeVisible();
+  expect(studio.events().at(-1)).toMatchObject({ by: 'user', type: 'run.resume' });
+});
+
+test('an event the agent writes while the page is open shows without a reload', async ({
+  page,
+  studio,
+}) => {
+  await open(page, studio);
+  // A mark on the window: a reload would drop it.
+  await page.evaluate('window.loaded = "first load"');
+  studio.mycs('say', 'Recutting clip-2 with shorter captions.');
+  await expect(page.getByTestId('latest')).toContainText('Recutting clip-2 with shorter captions.');
+  expect(await page.evaluate('window.loaded')).toBe('first load');
+});
+
+test('replay shows the run at a past event, and Esc goes back to live', async ({
+  page,
+  studio,
+}) => {
+  await open(page, studio);
+  const total = recordedEvents.length;
+  await page.keyboard.press('k');
+  await expect(page.getByTestId('replay')).toContainText(`Replay · event ${total - 1} of ${total}`);
+  // The final gate is the last event, so one event back it was not asked yet.
+  await expect(page.getByTestId('gate-banner')).toHaveCount(0);
+  await page.keyboard.press('Escape');
+  await expect(page.getByTestId('replay')).toHaveCount(0);
+
+  // The scrubber goes to the moment the user paused: the run shows as paused in Pre-production.
+  const pause = recordedEvents.findIndex((event) => event.type === 'run.pause') + 1;
+  await page.getByRole('slider', { name: 'Replay the run at a past event' }).fill(String(pause));
+  await expect(page.getByTestId('replay')).toContainText(`Replay · event ${pause} of ${total}`);
+  await expect(page.getByTestId('run-state')).toHaveText('paused by you');
+  await expect(page.getByTestId('centre').locator('h3')).toHaveText('##Pre-production');
+  await page
+    .getByTestId('replay')
+    .getByRole('button', { name: /Back to live/ })
+    .click();
+  await expect(page.getByTestId('replay')).toHaveCount(0);
+});
+
+test('the since bar counts the events since the last visit, and E marks them read', async ({
+  page,
+  studio,
+  isMobile,
+}) => {
+  test.skip(isMobile, 'The phone layout has no since bar by design.');
+  const bootstrap = (await (await page.request.get(`${studio.url}/api/bootstrap`)).json()) as {
+    project: { dir: string };
+  };
+  const seen = recordedEvents.at(-4)!.id;
+  const key = `mycs:seen:${bootstrap.project.dir}:r1`;
+  await page.addInitScript({
+    content: `localStorage.setItem(${JSON.stringify(key)}, ${JSON.stringify(seen)});`,
+  });
+  await open(page, studio);
+  await expect(page.getByTestId('since')).toContainText('3 events since you last looked');
+  await page.keyboard.press('e');
+  await expect(page.getByTestId('since')).toHaveCount(0);
+});
+
+test('keyboard shortcuts switch the mode, open the feed and the palette', async ({
+  page,
+  studio,
+}) => {
+  await open(page, studio);
+  const centre = page.getByTestId('centre');
+  await page.keyboard.press('m');
+  await expect(modeButton(page, 'Media')).toHaveAttribute('aria-pressed', 'true');
+  await expect(centre).toContainText('This stage has no media.');
+  await page.keyboard.press('d');
+  await expect(modeButton(page, 'Document')).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.getByTestId('delivery')).toBeVisible();
+  const feedToggle = page.getByTestId('feed').getByRole('button', { name: /^Feed/ });
+  await page.keyboard.press('f');
+  await expect(feedToggle).toHaveAttribute('aria-expanded', 'true');
+  await expect(page.getByTestId('feed')).toContainText('clip-1 is delivered');
+  await page.keyboard.press('f');
+  await expect(feedToggle).toHaveAttribute('aria-expanded', 'false');
+
+  await page.keyboard.press('ControlOrMeta+k');
+  const palette = page.getByRole('dialog');
+  await expect(palette).toBeVisible();
+  await expect(palette).toContainText('Pause after this step');
+  await page.keyboard.type('Go to W0');
+  await page.keyboard.press('Enter');
+  await expect(palette).toHaveCount(0);
+  await expect(centre.locator('h3')).toHaveText('##Brief');
+
+  await page.keyboard.press('a');
+  await expect(
+    page.getByTestId('gate-banner').getByRole('button', { name: /^Approve/ }),
+  ).toBeFocused();
+});

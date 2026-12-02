@@ -20,5 +20,7 @@ export default defineConfig({
   build: {
     outDir: '../dist/viewer',
     emptyOutDir: true,
+    // The page CSP allows only same-origin files, so no asset (small font subsets) is inlined as a data: URL.
+    assetsInlineLimit: 0,
   },
 });

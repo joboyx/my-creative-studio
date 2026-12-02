@@ -3,10 +3,11 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { z } from 'zod';
 import type { AssetRecord } from '../schema/asset.js';
-import { newCheckId } from '../schema/ids.js';
+import { eventData } from '../schema/event.js';
+import { newAssetId, newCheckId } from '../schema/ids.js';
 import { toolEntry } from '../schema/registry.js';
 import { type Refused, type WriterContext, writeEvent } from '../writer.js';
-import { addAsset, derivedRights } from './assets.js';
+import { addAsset, derivedRights, valid } from './assets.js';
 import type { ContractCheck, Tool, ToolContract, ToolRun, ToolValue } from './contract.js';
 
 /**
@@ -65,7 +66,26 @@ export async function runTool(
       ...new Map(Object.values(request.assets).map((r) => [r.id, r])).values(),
     ];
     const parents = parentRecords.map((record) => record.id);
+    const assetId = newAssetId();
+    /*
+     * Every check event is built and checked before the asset is written: a malformed result
+     * from the tool throws here and leaves no file, record or event. A check the tool did not
+     * report is not_run. The output is always a new asset, so no earlier check shares its id.
+     */
+    const checkData = entry.checks.map((declared) =>
+      valid(eventData.check, `check "${declared.name}" from tool ${entry.id}`, {
+        ...(output.checks.find((check) => check.name === declared.name) ?? {
+          name: declared.name,
+          verdict: 'not_run',
+          evidence: `${entry.id} did not report this check`,
+        }),
+        id: newCheckId(),
+        asset: assetId,
+        kind: declared.kind,
+      }),
+    );
     const { record, added } = addAsset(context, {
+      id: assetId,
       run: request.run,
       file: output.file,
       capability: entry.capability,
@@ -78,18 +98,8 @@ export async function runTool(
     });
     if ('refused' in added) return added;
     const checks: ContractCheck[] = [];
-    for (const declared of entry.checks) {
-      const result = output.checks.find((check) => check.name === declared.name) ?? {
-        name: declared.name,
-        verdict: 'not_run' as const,
-        evidence: `${entry.id} did not report this check`,
-      };
-      const written = writeEvent(context, {
-        run: request.run,
-        by: 'studio',
-        type: 'check',
-        data: { ...result, id: newCheckId(), asset: record.id, kind: declared.kind },
-      });
+    for (const data of checkData) {
+      const written = writeEvent(context, { run: request.run, by: 'studio', type: 'check', data });
       if ('refused' in written) return written;
       const { id, kind, name, verdict } = written.event.data;
       checks.push({ id, kind, name, verdict });

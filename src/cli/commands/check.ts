@@ -5,8 +5,10 @@ import {
   checkKind,
   checkVerdict,
 } from '../../core/schema/event.js';
+import { withLogLock } from '../../core/log-lock.js';
+import { checkIdFor } from '../../core/rules/delivery.js';
 import { newCheckId } from '../../core/schema/ids.js';
-import { append, runContext } from '../context.js';
+import { append, projectContext, readRun } from '../context.js';
 import { example } from '../help.js';
 import { printEvent } from '../output.js';
 import { requireAsset } from './asset.js';
@@ -18,6 +20,7 @@ interface RecordOptions {
   verdict: CheckVerdict;
   value?: string;
   note?: string;
+  id?: string;
 }
 
 // A value that reads as a plain number is stored as a number, so the page can compare it.
@@ -36,7 +39,7 @@ export function register(program: Command): void {
   const record = group
     .command('record')
     .description(
-      'Record a check on an asset; a check that did not run is not_run, never pass, and blocks delivery until the user accepts it',
+      'Record a check on an asset; a check run again keeps its id, so the new verdict replaces the old one. A check that did not run is not_run, never pass, and blocks delivery until the user accepts it',
     )
     .requiredOption('--asset <id>', 'the checked asset (as_...)')
     .addOption(
@@ -55,30 +58,38 @@ export function register(program: Command): void {
     )
     .option('--value <value>', 'what was measured or scored, a number or a short text')
     .option('--note <text>', 'the evidence: what was looked at and what was found')
+    .option(
+      '--id <ck_id>',
+      'the check to record a new result for (default: the latest check of the run with the same asset, kind and name, else a new id)',
+    )
     .action((options: RecordOptions, self: Command) => {
-      const context = runContext(self);
-      requireAsset(context.projectDir, options.asset);
+      const project = projectContext(self);
+      requireAsset(project.projectDir, options.asset);
       const { value, note } = options;
-      const event = append(context, {
-        run: context.run,
-        by: 'agent',
-        type: 'check',
-        data: {
-          id: newCheckId(),
-          asset: options.asset,
-          kind: options.kind,
-          name: options.name,
-          verdict: options.verdict,
-          ...(value === undefined
-            ? {}
-            : { value: PLAIN_NUMBER.test(value) ? Number(value) : value }),
-          ...(note === undefined ? {} : { evidence: note }),
-        },
+      // The lock keeps two parallel records of one check from taking two ids.
+      const event = withLogLock(project.projectDir, () => {
+        const { context, state } = readRun(self, project);
+        const identity = { asset: options.asset, kind: options.kind, name: options.name };
+        return append(context, {
+          run: context.run,
+          by: 'agent',
+          type: 'check',
+          data: {
+            id: options.id ?? checkIdFor(state, identity) ?? newCheckId(),
+            ...identity,
+            verdict: options.verdict,
+            ...(value === undefined
+              ? {}
+              : { value: PLAIN_NUMBER.test(value) ? Number(value) : value }),
+            ...(note === undefined ? {} : { evidence: note }),
+          },
+        });
       });
       printEvent(event, { check: event.data.id, verdict: event.data.verdict });
     });
   example(
     record,
+    'mycs check record --id ck_01JD0000000000000000000000 --asset as_01JD0000000000000000000000 --kind measured --name loudness --verdict pass   # a new result for a check',
     'mycs check record --asset as_01JD0000000000000000000000 --kind reviewed --name reviewer --verdict fail --value 6 --note "Captions cover the face at 0:12"',
     'mycs check record --asset as_01JD0000000000000000000000 --kind reviewed --name reviewer --verdict not_run --note "No reviewer is set up"',
   );

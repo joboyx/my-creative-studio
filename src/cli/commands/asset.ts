@@ -5,7 +5,7 @@ import { type AssetRecord, type AssetType, assetType } from '../../core/schema/a
 import { addAsset, findAsset } from '../../core/tools/assets.js';
 import { append, runContext, runState, unwrap } from '../context.js';
 import { example } from '../help.js';
-import { CliError, printEvent, printJson } from '../output.js';
+import { CliError, parseNonEmpty, printEvent, printJson } from '../output.js';
 
 /**
  * The capability of a source the agent brings in: its copy goes to `assets/source/`.
@@ -76,7 +76,7 @@ export function register(program: Command): void {
         assetType.options,
       ),
     )
-    .option('--slot <slot>', 'the shot or output the asset is a take for')
+    .option('--slot <slot>', 'the shot or output the asset is a take for', parseNonEmpty)
     .action((file: string, options: AddOptions, self: Command) => {
       const context = runContext(self);
       const path = resolve(file);
@@ -116,7 +116,7 @@ export function register(program: Command): void {
     .description('Pick or reject an asset of the run')
     .argument('<asset_id>', 'the asset (as_...)')
     .addArgument(new Argument('<status>', 'pick or reject').choices(['pick', 'reject']))
-    .option('--slot <slot>', 'the slot the asset must be a take of')
+    .option('--slot <slot>', 'the slot the asset must be a take of', parseNonEmpty)
     .action(
       (asset: string, choice: 'pick' | 'reject', options: { slot?: string }, self: Command) => {
         const context = runContext(self);

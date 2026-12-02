@@ -491,7 +491,7 @@ describe('delivery', () => {
       json: {
         refused: true,
         code: 'delivery_blocked',
-        message: expect.stringContaining('loudness (not_run)'),
+        message: expect.stringContaining('loudness ck_loud (not_run)'),
       },
     });
     expect(waiting[0]?.options).toEqual(['approve', 'notes', 'accept-not-run', 'reject']);

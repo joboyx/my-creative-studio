@@ -109,6 +109,14 @@ export function parseNumber(value: string): number {
   return number;
 }
 
+/**
+ * Parses a text option that must not be empty, such as a slot name.
+ */
+export function parseNonEmpty(value: string): string {
+  if (value.trim() === '') throw new InvalidArgumentError('must not be empty.');
+  return value;
+}
+
 /*
  * The command the arguments name, for example `gate open`, so a usage error can point to its
  * help. Options and their values are skipped: a token counts only when it names a subcommand.

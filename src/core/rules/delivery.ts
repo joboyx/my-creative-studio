@@ -15,7 +15,8 @@ export const ACCEPT_NOT_RUN = 'accept-not-run';
  *   does not count, see `countsAsAnswer`). A check recorded again after the acceptance needs a
  *   new acceptance.
  *
- * A check that did not run never counts as a pass.
+ * A check that did not run never counts as a pass. A check on a rejected asset does not block:
+ * the asset is not delivered (a re-cut clip is a new asset with its own checks).
  */
 export function deliveryBlockers(state: RunState): CheckResult[] {
   const mode = effectiveGateMode(state, 'final');
@@ -30,8 +31,34 @@ export function deliveryBlockers(state: RunState): CheckResult[] {
   const lastAcceptance = acceptances.length === 0 ? -1 : Math.max(...acceptances);
   return Object.values(state.checks).filter(
     (check) =>
-      check.verdict === 'fail' || (check.verdict === 'not_run' && check.index > lastAcceptance),
+      (check.asset === undefined || state.assets[check.asset] !== 'rejected') &&
+      (check.verdict === 'fail' || (check.verdict === 'not_run' && check.index > lastAcceptance)),
   );
+}
+
+/**
+ * Returns the id of the latest check of the run with the same asset, kind and name, or undefined
+ * when there is none. A check run again records its new result under this id, so the new verdict
+ * replaces the old one (a failed check can be cleared).
+ */
+export function checkIdFor(
+  state: RunState,
+  identity: Pick<CheckResult, 'asset' | 'kind' | 'name'>,
+): string | undefined {
+  const same = Object.values(state.checks).filter(
+    (check) =>
+      check.asset === identity.asset &&
+      check.kind === identity.kind &&
+      check.name === identity.name,
+  );
+  return same.sort((a, b) => b.index - a.index)[0]?.id;
+}
+
+/**
+ * The command that records a new result of a check under its id.
+ */
+export function recheckCommand(check: Pick<CheckResult, 'id' | 'asset' | 'kind' | 'name'>): string {
+  return `mycs check record --id ${check.id} --asset ${check.asset ?? '<id>'} --kind ${check.kind} --name ${check.name} --verdict pass|fail|not_run`;
 }
 
 /**
@@ -71,10 +98,13 @@ export function checkReview(state: RunState, step: keyof typeof REVIEWED_STEPS):
   if (state.size !== 'standard' && state.size !== 'full') return { ok: true };
   if (Object.values(state.checks).some((check) => check.kind === 'reviewed')) return { ok: true };
   const { before, retry } = REVIEWED_STEPS[step];
+  // Name the picked assets, the likely subjects of the review, so the command can be run as is.
+  const asset = state.picked.length === 1 ? state.picked[0] : '<id>';
+  const picked = state.picked.length > 1 ? ` (picked assets: ${state.picked.join(', ')})` : '';
   return {
     ok: false,
     code: 'review_missing',
-    message: `A ${state.size} run needs an independent review before ${before}. Record it, also when the review could not run: mycs check record --asset <id> --kind reviewed --name <name> --verdict pass|fail|not_run, then ${retry}.`,
+    message: `A ${state.size} run needs an independent review before ${before}. Record it, also when the review could not run: mycs check record --asset ${asset} --kind reviewed --name reviewer --verdict pass|fail|not_run${picked}, then ${retry}.`,
   };
 }
 
@@ -91,23 +121,21 @@ export type DeliveryDecision =
 export function checkDelivery(state: RunState): DeliveryDecision {
   const blockers = deliveryBlockers(state);
   if (blockers.length === 0) return { ok: true };
-  const names = blockers.map((check) => `${check.name} (${check.verdict})`).join(', ');
-  const steps: string[] = [];
-  if (blockers.some((check) => check.verdict === 'fail')) {
-    steps.push('fix what the failed checks found and run them again');
-  }
+  const names = blockers.map((check) => `${check.name} ${check.id} (${check.verdict})`).join(', ');
+  const sentences = [
+    `Checks block delivery, so the run cannot end: ${names}.`,
+    `To unblock: fix what a check found, run it again and record the new result under its id: ${blockers.map(recheckCommand).join('; ')}.`,
+    'Checks on a rejected asset do not block (mycs asset status <asset_id> reject).',
+  ];
   if (blockers.some((check) => check.verdict === 'not_run')) {
     const askFirst =
       effectiveGateMode(state, 'final') === 'auto'
         ? 'the final gate is auto, so the user sets it to ask first (mycs gates set --gate final --mode ask --by user), then '
         : '';
-    steps.push(
-      `to deliver without the checks that did not run, ${askFirst}open the final gate (mycs gate open final --title <question>) and the user answers ${ACCEPT_NOT_RUN} (mycs gate resolve final ${ACCEPT_NOT_RUN} --by user)`,
+    sentences.push(
+      `To deliver without the checks that did not run, ${askFirst}open the final gate (mycs gate open final --title <question>) and the user answers ${ACCEPT_NOT_RUN} (mycs gate resolve final ${ACCEPT_NOT_RUN} --by user).`,
     );
   }
-  return {
-    ok: false,
-    code: 'delivery_blocked',
-    message: `Checks block delivery, so the run cannot end: ${names}. To unblock: ${steps.join('; ')}. To quit without delivery, use mycs stop.`,
-  };
+  sentences.push('To quit without delivery, use mycs stop.');
+  return { ok: false, code: 'delivery_blocked', message: sentences.join(' ') };
 }

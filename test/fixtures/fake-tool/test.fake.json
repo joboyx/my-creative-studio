@@ -6,7 +6,11 @@
     "source": { "type": "asset", "required": true, "help": "the asset to read" },
     "label": { "type": "string", "default": "take", "help": "the text to write" },
     "start_s": { "type": "number", "help": "a number, stored in the record settings" },
-    "fail": { "type": "boolean", "help": "fail before writing any file" }
+    "fail": { "type": "boolean", "help": "fail before writing any file" },
+    "bad_check": {
+      "type": "boolean",
+      "help": "report the size check with a verdict that is not valid"
+    }
   },
   "output": "text",
   "deterministic": true,

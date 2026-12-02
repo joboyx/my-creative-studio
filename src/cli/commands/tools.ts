@@ -4,7 +4,7 @@ import type { Tool, ToolValue } from '../../core/tools/contract.js';
 import { runTool } from '../../core/tools/runtime.js';
 import { runContext } from '../context.js';
 import { example } from '../help.js';
-import { Refusal, parseNumber, printJson } from '../output.js';
+import { Refusal, parseNonEmpty, parseNumber, printJson } from '../output.js';
 import { requireAsset } from './asset.js';
 
 /**
@@ -34,7 +34,7 @@ export function registerToolRuns(runGroup: Command, tools: readonly Tool[]): voi
       return { name, type: input.type, key: option.attributeName() };
     });
     command
-      .option('--slot <slot>', 'the shot or output the new asset is a take for')
+      .option('--slot <slot>', 'the shot or output the new asset is a take for', parseNonEmpty)
       .action(async (given: Record<string, unknown>, self: Command) => {
         const context = runContext(self);
         const values: Record<string, ToolValue> = {};

@@ -162,6 +162,53 @@ describe('mycs run <tool> through the bundle', () => {
     expect(existsSync(join(project, 'assets/test.fake'))).toBe(false);
   });
 
+  it('records nothing when the tool reports a check that is not valid', () => {
+    startRun();
+    const source = addSource();
+    const eventsBefore = readEvents(project).length;
+
+    const result = fake.json('run', 'test.fake', '--source', source, '--bad-check');
+
+    expect(result.status).toBe(1);
+    expect(JSON.parse(result.stderr)).toMatchObject({
+      error: expect.stringContaining('invalid check "size" from tool test.fake'),
+    });
+    expect(readEvents(project)).toHaveLength(eventsBefore);
+    expect(readAssets(project)).toHaveLength(1);
+    expect(existsSync(join(project, 'assets/test.fake'))).toBe(false);
+  });
+
+  it('refuses an empty --slot and writes no file, record or event', () => {
+    startRun();
+    const source = addSource();
+    const eventsBefore = readEvents(project).length;
+
+    const run = fake.json('run', 'test.fake', '--source', source, '--slot', '');
+    const add = cli.json(
+      'asset',
+      'add',
+      'sources/talk.txt',
+      '--licence',
+      'public-domain',
+      '--source',
+      'test',
+      '--slot',
+      '',
+    );
+
+    for (const result of [run, add]) {
+      expect(result.status).toBe(1);
+      expect(JSON.parse(result.stderr)).toMatchObject({
+        error: expect.stringContaining("'--slot <slot>' argument '' is invalid"),
+        hint: expect.stringContaining('--help'),
+      });
+    }
+    expect(readEvents(project)).toHaveLength(eventsBefore);
+    expect(readAssets(project)).toHaveLength(1);
+    expect(readdirSync(join(project, 'assets'))).toEqual(['source']);
+    expect(readdirSync(join(project, 'assets', 'source'))).toHaveLength(1);
+  });
+
   it('fails with a hint for an input asset that is not in the project', () => {
     startRun();
 
@@ -334,6 +381,83 @@ describe('mycs check record', () => {
 
     expect(result.status).toBe(1);
     expect(readEvents(project).some((event) => event.type === 'check')).toBe(false);
+  });
+
+  /**
+   * Records a check of the given verdict on an asset; returns the printed check id.
+   */
+  function recordCheck(asset: string, verdict: string, ...args: string[]): string {
+    const recorded = cli.ok(
+      'check',
+      'record',
+      '--asset',
+      asset,
+      '--kind',
+      'measured',
+      '--name',
+      'loudness',
+      '--verdict',
+      verdict,
+      ...args,
+    );
+    return recorded['check'] as string;
+  }
+
+  it('clears a failed check when it runs again and passes, so the run can end', () => {
+    startRun();
+    const source = addSource();
+    const failed = recordCheck(source, 'fail');
+
+    const refused = cli.json('end');
+    const passed = recordCheck(source, 'pass');
+
+    expect(refused).toMatchObject({
+      status: 3,
+      json: {
+        code: 'delivery_blocked',
+        message: expect.stringContaining(
+          `loudness ${failed} (fail). To unblock: fix what a check found, run it again and record the new result under its id: mycs check record --id ${failed} --asset ${source} --kind measured --name loudness --verdict pass|fail|not_run`,
+        ),
+      },
+    });
+    expect(passed).toBe(failed);
+    expect(cli.ok('status', '--json')['delivery_blockers']).toEqual([]);
+    expect(cli.ok('end')).toMatchObject({ type: 'run.end' });
+  });
+
+  it('records a new result under the id given with --id', () => {
+    startRun();
+    const source = addSource();
+    const failed = recordCheck(source, 'fail');
+
+    const renamed = cli.ok(
+      'check',
+      'record',
+      '--id',
+      failed,
+      '--asset',
+      source,
+      '--kind',
+      'measured',
+      '--name',
+      'loudness-lufs',
+      '--verdict',
+      'pass',
+    );
+
+    expect(renamed['check']).toBe(failed);
+    expect(cli.ok('end')).toMatchObject({ type: 'run.end' });
+  });
+
+  it('does not block delivery on the checks of a rejected asset', () => {
+    startRun();
+    const first = addSource('a.txt');
+    recordCheck(first, 'fail');
+
+    cli.ok('asset', 'status', first, 'reject');
+
+    expect(cli.ok('status', '--json')['delivery_blockers']).toEqual([]);
+    expect(cli.ok('end')).toMatchObject({ type: 'run.end' });
   });
 });
 

@@ -1,8 +1,10 @@
 import { createHash } from 'node:crypto';
 import { closeSync, constants, copyFileSync, mkdirSync, openSync, readSync } from 'node:fs';
 import { extname, join } from 'node:path';
-import { appendAsset, readAssets } from '../log.js';
-import type { AssetRecord, AssetType } from '../schema/asset.js';
+import { z } from 'zod';
+import { RunFormatError, appendAsset, readAssets } from '../log.js';
+import { type AssetRecord, type AssetType, assetRecord } from '../schema/asset.js';
+import { FORMAT_VERSION, eventData } from '../schema/event.js';
 import { newAssetId } from '../schema/ids.js';
 import { type WriteResult, type WriterContext, writeEvent } from '../writer.js';
 
@@ -10,6 +12,10 @@ import { type WriteResult, type WriterContext, writeEvent } from '../writer.js';
  * A new asset to take into a project: a file and what its record says.
  */
 export interface NewAsset {
+  /**
+   * The asset id; a new one when not given (a tool run makes it first, for its checks).
+   */
+  id?: string;
   /**
    * The run the asset is added to.
    */
@@ -70,37 +76,57 @@ export function hashFile(path: string): string {
 /**
  * Takes a file into the project as a new asset: copies it to
  * `assets/<capability>/<asset_id>.<ext>` (never over an existing file), appends its immutable
- * record to `assets.jsonl`, then writes `asset.add` through the one writer. The record comes
- * before its `asset.add`, so a reader that sees the event finds the record.
+ * record to `assets.jsonl`, then writes `asset.add` through the one writer. The record and the
+ * event data are checked against their schemas before anything is written, so a bad value
+ * (an empty slot) leaves no file, record or event. The record comes before its `asset.add`, so a
+ * reader that sees the event finds the record. Throws a RunFormatError for a bad value.
  */
 export function addAsset(
   context: WriterContext,
   asset: NewAsset,
 ): { record: AssetRecord; added: WriteResult<'asset.add'> } {
-  const id = newAssetId();
+  const id = asset.id ?? newAssetId();
   // The record path uses `/` on every platform, so a log made on one machine reads on another.
   const path = `assets/${asset.capability}/${id}${extname(asset.file).toLowerCase()}`;
-  const target = join(context.projectDir, path);
-  mkdirSync(join(context.projectDir, 'assets', asset.capability), { recursive: true });
-  // EXCL: never overwrite. FICLONE: a copy-on-write clone where the file system has it.
-  copyFileSync(asset.file, target, constants.COPYFILE_EXCL | constants.COPYFILE_FICLONE);
-  const record = appendAsset(context.projectDir, {
+  const record = valid(assetRecord, 'asset record', {
+    v: FORMAT_VERSION,
     id,
     path,
     type: asset.type,
-    hash: hashFile(target),
+    hash: hashFile(asset.file),
     parents: asset.parents,
     made: asset.made,
     cost_usd: asset.cost_usd,
     rights: asset.rights,
   });
-  const added = writeEvent(context, {
-    run: asset.run,
-    by: 'studio',
-    type: 'asset.add',
-    data: asset.slot === undefined ? { asset: id } : { asset: id, slot: asset.slot },
-  });
+  const data = valid(
+    eventData['asset.add'],
+    'asset.add data',
+    asset.slot === undefined ? { asset: id } : { asset: id, slot: asset.slot },
+  );
+  mkdirSync(join(context.projectDir, 'assets', asset.capability), { recursive: true });
+  // EXCL: never overwrite. FICLONE: a copy-on-write clone where the file system has it.
+  copyFileSync(
+    asset.file,
+    join(context.projectDir, path),
+    constants.COPYFILE_EXCL | constants.COPYFILE_FICLONE,
+  );
+  appendAsset(context.projectDir, record);
+  const added = writeEvent(context, { run: asset.run, by: 'studio', type: 'asset.add', data });
   return { record, added };
+}
+
+/**
+ * Parses a value with a schema, or throws a RunFormatError that names what was checked.
+ */
+export function valid<T>(schema: z.ZodType<T>, what: string, value: unknown): T {
+  const parsed = schema.safeParse(value);
+  if (!parsed.success) {
+    throw new RunFormatError(
+      `invalid ${what}: ${z.prettifyError(parsed.error).replaceAll('\n', ' ')}`,
+    );
+  }
+  return parsed.data;
 }
 
 /**

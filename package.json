@@ -18,6 +18,8 @@
     "test": "vitest run",
     "test:e2e": "playwright test --pass-with-no-tests",
     "history": "node scripts/check-history.mjs",
+    "setup": "node scripts/setup.mjs",
+    "setup:check": "node scripts/setup.mjs --check",
     "check": "npm run history && npm run typecheck && npm run lint && npm run format:check && npm run build && npm test"
   },
   "dependencies": {

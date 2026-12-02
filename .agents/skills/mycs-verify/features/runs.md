@@ -1,0 +1,45 @@
+# Projects and runs
+
+A user makes a project folder, starts a run in it, moves the run through the stages (W0 brief to W7 wrap), writes to the run feed and the composed blocks, locks the promise of the job, and pauses, resumes, stops or ends the run.
+
+## Sub-features
+
+- `init` makes the project folders (`.my-creative-studio/`, `assets/`, `deliver/`, `renders/`, `sources/`, `work/`); safe to run again.
+- `run-start` starts a run (`r1`, `r2`, …) with the preset and budget from the home settings.
+- `run-start-user` starts a run with a preset or budget that the user names (`--by user`).
+- `stage` enters a stage.
+- `say` writes a line to the run feed.
+- `doc-put` writes or replaces a composed block from a file.
+- `promise-lock` locks provider, model, length, format and motion.
+- `pause`, `resume`, `stop`, `end` control the run.
+
+## How to get to it (user POV)
+
+- `mycs init [dir]`, `mycs run start --title <t> --size quick|standard|full [--budget <usd> --gates <preset> --by user]`.
+- `mycs stage <W0…W7>`, `mycs say <text> [--why <reason>]`, `mycs doc put <block> <id> --file <path>`.
+- `mycs promise lock --provider … --model … --length … --format … --motion …`.
+- `mycs pause|resume|stop|end [--by user] [--reason <text>]`.
+- Every command takes `--project <dir>` and `--run <id>`; `drive.mjs run` starts in the project folder, so the default project is right.
+
+## Driving it with drive.mjs
+
+Preconditions:
+
+- A fresh `up` folder (already `init`ed).
+
+- **Init again.** Run `init`. Exit 0, stdout `{"project":"<dir>/project"}`.
+- **Start.** Run `run start --title "Launch cut" --size standard`. Stdout `{"run":"r1"}`; `status --json` shows `"budget":10` and the feed line `Run started: Launch cut (standard, budget $10.00, gates checkpoints)`.
+- **Start with a user budget.** Run `run start --title "Second cut" --size standard --budget 20 --by user`. Stdout `{"run":"r2"}`. The same command without `--by user` exits 3 with code `needs_user`.
+- **Stage.** Run `stage W1`. Stdout has `"type":"stage.enter","stage":"W1"`; `status --json` has `"stage":"W1"`.
+- **Feed.** Run `say "Two concepts are ready" --why "The brief is approved"`. Stdout has `"type":"say"`.
+- **Block.** Write `project/work/brief.json` with `{"goal":"A 30 s launch cut"}`, then run `doc put brief brief --file work/brief.json`. Stdout has `"type":"doc.put","block":"brief","block_id":"brief"`.
+- **Promise.** Run `promise lock --provider example --model video-1 --length 30 --format 9:16 --motion "live action"`. Stdout has `"type":"promise.lock"`.
+- **User pause.** Run `pause --by user --reason "Waiting for the logo files"`, then `resume`. The resume exits 3 with code `needs_user`; `resume --by user` exits 0 and `status --json` has `"paused":false`.
+- **End.** Run `end`. Exit 0 with `"type":"run.end"` when no check failed or did not run; exit 3 with code `delivery_blocked` while one did and the user has not accepted it at the `final` gate.
+- **Proof.** `node $D capture <dir>`; `evidence/events.jsonl` has one line per command above, each with `"run"` and `"by"`.
+
+## Gotchas
+
+- `run start` exits 1 with `no budget` when the home settings have no `budget_usd` and no `--budget` is given. A plain scratch home has none: always start from `up`, which writes the starter settings.
+- A command without `--run` acts on the latest run. After a second `run start`, pass `--run r1` to act on the first.
+- `doc put --file` reads the path relative to the project folder (the working folder of `drive.mjs run`).

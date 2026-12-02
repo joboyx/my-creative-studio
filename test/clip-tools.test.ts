@@ -11,6 +11,12 @@ import { makeTempDir, removeTempDir } from './temp-dir.js';
  * sources; no media file is committed.
  */
 
+/*
+ * Each test encodes real video, which takes several seconds on a shared CI runner; the
+ * 5 s default is too short there.
+ */
+const SLOW = { timeout: 30_000 };
+
 let project: string;
 let home: string;
 
@@ -140,7 +146,7 @@ function checkData(asset: string): Record<string, Record<string, unknown>> {
   return Object.fromEntries(checks.map((check) => [check['name'], check]));
 }
 
-describe('mycs run video.cut', () => {
+describe('mycs run video.cut', SLOW, () => {
   it('cuts a 16:9 source into a 1080x1920 H.264 and AAC clip of the exact length, with faststart', () => {
     startRun();
     const source = addSource(talk());
@@ -302,7 +308,7 @@ describe('mycs run video.cut', () => {
   });
 });
 
-describe('mycs run video.probe', () => {
+describe('mycs run video.probe', SLOW, () => {
   it('measures loudness, black, frozen and size against the social-9x16 profile', () => {
     startRun();
     const source = addSource(flawed());
@@ -428,7 +434,7 @@ describe('mycs run video.probe', () => {
   });
 });
 
-describe('mycs run frames.contact', () => {
+describe('mycs run frames.contact', SLOW, () => {
   it('makes a PNG sheet of 3 frames, each fitted in 640 pixels', () => {
     startRun();
     const source = addSource(talk());

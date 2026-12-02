@@ -18,6 +18,9 @@ jobs:
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4
+        with:
+          # npm run history needs the merge base with main.
+          fetch-depth: 0
       - uses: actions/setup-node@v4
         with:
           node-version: 22

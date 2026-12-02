@@ -14,7 +14,7 @@ This repo is the my-creative-studio agent skill and its Node CLI (`my-creative-s
 
 ## Commands
 
-- `npm run check`: the full gate (typecheck, lint, format check, build, tests). Run it before you push.
+- `npm run check`: the full gate (commit history rules, typecheck, lint, format check, build, tests). Run it before you push.
 - `npm test`: the tests. They build the bundle first and run it as a user would.
 - `npm run build`: bundles the CLI to `dist/mycs.mjs`.
 - `npm run schemas`: writes `schemas/` from the zod schemas. Run it after any zod schema change.
@@ -26,5 +26,5 @@ A command that writes, and every `--json` read, prints one JSON line on stdout. 
 ## Rules
 
 - This repo will be public. Do not put private names, hosts, paths or client material in code, tests, fixtures or commits. Use made-up examples.
-- Commit scopes and branch names use the area (`core`, `cli`, `repo`), never a task or ticket id, because the repo will be public.
+- Commit scopes and branch names use the area (`core`, `cli`, `repo`), never a task or ticket id, because the repo will be public. `npm run history` checks it (part of `npm run check` and CI).
 - Do not copy code from AGPL-licensed projects. Write features from behaviour specs.

@@ -22,14 +22,16 @@ export const captionWord = z.object({
 
 /**
  * One caption line: the text shown on screen from `start` to `end` (seconds on the clip
- * timeline), its words, and `box`, the measured pixel area the drawn text covers (outline
- * included).
+ * timeline), its words, the indices of the words that start a new row (`breaks`; empty for one
+ * row, one index for two rows), and `box`, the measured pixel area the drawn text covers
+ * (outline and pill included).
  */
 export const captionLine = z.object({
   start: z.number().nonnegative(),
   end: z.number().nonnegative(),
   text: z.string().min(1),
   words: z.array(captionWord).min(1),
+  breaks: z.array(z.number().int().positive()),
   box: pixelBox,
 });
 

@@ -1,0 +1,24 @@
+{
+  "id": "social-9x16",
+  "description": "Vertical 9:16 social video (short-form feeds). Safe-zone margins are fractions of the frame that platform buttons and text can cover.",
+  "thresholds": {
+    "width": 1080,
+    "height": 1920,
+    "fps_min": 24,
+    "fps_max": 60,
+    "duration_max_s": 180,
+    "loudness_lufs": -14,
+    "loudness_tolerance_lu": 1,
+    "true_peak_max_dbtp": -1,
+    "black_min_s": 0.1,
+    "black_pixel_threshold": 0.1,
+    "freeze_min_s": 2,
+    "freeze_noise_db": -60,
+    "silence_min_s": 2,
+    "silence_noise_db": -50,
+    "safe_top": 0.14,
+    "safe_bottom": 0.2,
+    "safe_left": 0.06,
+    "safe_right": 0.12
+  }
+}

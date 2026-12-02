@@ -673,7 +673,11 @@ describe('errors', () => {
     [['stage'], 'missing required argument', 'mycs stage --help'],
     [['stage', 'W9'], "'W9' is invalid", 'mycs stage --help'],
     // The tool ids follow start, in registry order.
-    [['run'], 'mycs run needs a command', 'mycs run <start|'],
+    [
+      ['run'],
+      'mycs run needs a command',
+      'mycs run <start|frames.contact|speech.transcribe|video.cut|video.probe>',
+    ],
     [['spend'], 'mycs spend needs a command', 'mycs spend <reserve|settle|release>'],
     [['gate'], 'mycs gate needs a command', 'mycs gate <open|resolve>'],
   ])('reports the usage error of mycs %j as one JSON line', (args, error, hint) => {

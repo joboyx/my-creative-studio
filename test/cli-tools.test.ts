@@ -246,17 +246,30 @@ describe('mycs tools', () => {
     const shipped = cli.ok('tools', '--json')['tools'] as { id: string }[];
     const withFake = fake.ok('tools', '--json')['tools'] as { id: string }[];
 
-    expect(shipped).toContainEqual(
-      expect.objectContaining({ id: 'speech.transcribe', capability: 'speech.transcribe' }),
-    );
-    expect(shipped.map((tool) => tool.id)).not.toContain('test.fake');
+    expect(shipped).toEqual([
+      expect.objectContaining({
+        id: 'frames.contact',
+        capability: 'frames.contact',
+        output: 'image',
+      }),
+      expect.objectContaining({
+        id: 'speech.transcribe',
+        capability: 'speech.transcribe',
+        output: 'text',
+      }),
+      expect.objectContaining({ id: 'video.cut', capability: 'video.edit', output: 'video' }),
+      expect.objectContaining({ id: 'video.probe', capability: 'video.measure', output: 'text' }),
+    ]);
     expect(withFake).toEqual([
       ...shipped,
       expect.objectContaining({ id: 'test.fake', capability: 'test.fake', output: 'text' }),
     ]);
-    expect(cli.text('tools').stdout).toMatch(
-      /^speech\.transcribe {2}speech\.transcribe {2}Speech/m,
-    );
+    expect(
+      cli
+        .text('tools')
+        .stdout.split('\n')
+        .map((line) => line.split('  ')[0]),
+    ).toEqual(['frames.contact', 'speech.transcribe', 'video.cut', 'video.probe']);
     expect(fake.text('tools').stdout).toMatch(/^test\.fake {2}test\.fake {2}A fake tool/m);
   });
 });
@@ -411,7 +424,7 @@ describe('mycs check record', () => {
 
   it('clears a failed check when it runs again and passes, so the run can end', () => {
     startRun();
-    const source = addSource();
+    const source = addSource('talk.txt', '--slot', 'clip-1');
     const failed = recordCheck(source, 'fail');
 
     const refused = cli.json('end');
@@ -433,7 +446,7 @@ describe('mycs check record', () => {
 
   it('records a new result under the id given with --id', () => {
     startRun();
-    const source = addSource();
+    const source = addSource('talk.txt', '--slot', 'clip-1');
     const failed = recordCheck(source, 'fail');
 
     const renamed = cli.ok(
@@ -457,7 +470,7 @@ describe('mycs check record', () => {
 
   it('refuses an --id that is not a check of the run, or that is on another asset', () => {
     startRun();
-    const first = addSource('a.txt');
+    const first = addSource('a.txt', '--slot', 'clip-1');
     const second = addSource('b.txt');
     const failed = recordCheck(first, 'fail');
     cli.ok('asset', 'status', first, 'pick');
@@ -507,12 +520,26 @@ describe('mycs check record', () => {
 
   it('does not block delivery on the checks of a rejected asset', () => {
     startRun();
-    const first = addSource('a.txt');
+    const first = addSource('a.txt', '--slot', 'clip-1');
     recordCheck(first, 'fail');
 
     cli.ok('asset', 'status', first, 'reject');
 
     expect(cli.ok('status', '--json')['delivery_blockers']).toEqual([]);
+    expect(cli.ok('end')).toMatchObject({ type: 'run.end' });
+  });
+
+  it('shows the checks of a source but does not block delivery on them', () => {
+    startRun();
+    const source = addSource();
+    recordCheck(source, 'fail');
+
+    const status = cli.ok('status', '--json');
+
+    expect(status).toMatchObject({
+      delivery_blockers: [],
+      counts: { checks: { pass: 0, fail: 1, not_run: 0 } },
+    });
     expect(cli.ok('end')).toMatchObject({ type: 'run.end' });
   });
 });
@@ -551,7 +578,7 @@ describe('mycs version add', () => {
 describe('the final gate of a standard run', () => {
   it('opens only after a reviewed check exists; a review that did not run then blocks delivery', () => {
     startRun('standard');
-    const source = addSource();
+    const source = addSource('talk.txt', '--slot', 'clip-1');
 
     const refused = cli.json('gate', 'open', 'final', '--title', 'Ship the clips?');
     cli.ok(
@@ -587,21 +614,28 @@ describe('the final gate of a standard run', () => {
   it('refuses to end the run without a review, so skipping the final gate skips no review', () => {
     startRun('standard');
     const source = addSource();
+    const take = addSource('take.txt', '--slot', 'clip-1');
+    const review = (asset: string) =>
+      cli.ok(
+        'check',
+        'record',
+        '--asset',
+        asset,
+        '--kind',
+        'reviewed',
+        '--name',
+        'reviewer',
+        '--verdict',
+        'pass',
+      );
 
     const refused = cli.json('end');
-    cli.ok(
-      'check',
-      'record',
-      '--asset',
-      source,
-      '--kind',
-      'reviewed',
-      '--name',
-      'reviewer',
-      '--verdict',
-      'pass',
-    );
+    review(source);
+    // A review of the source is not a review of what ships.
+    const sourceOnly = cli.json('end');
+    review(take);
 
+    expect(sourceOnly).toMatchObject({ status: 3, json: { code: 'review_missing' } });
     expect(refused).toMatchObject({
       status: 3,
       json: {
@@ -617,8 +651,8 @@ describe('the final gate of a standard run', () => {
 
   it('does not count the review of a rejected asset, so a re-cut take needs its own review', () => {
     startRun('standard');
-    const first = addSource('a.txt');
-    const second = addSource('b.txt');
+    const first = addSource('a.txt', '--slot', 'clip-1');
+    const second = addSource('b.txt', '--slot', 'clip-1');
     cli.ok(
       'check',
       'record',
@@ -647,6 +681,51 @@ describe('the final gate of a standard run', () => {
       });
     }
     expect(readEvents(project).at(-1)).toMatchObject({ type: 'asset.status' });
+  });
+
+  it('treats a picked asset with no slot as shipping: its checks block and its review counts', () => {
+    startRun('standard');
+    const picked = addSource();
+    cli.ok('asset', 'status', picked, 'pick');
+    cli.ok(
+      'check',
+      'record',
+      '--asset',
+      picked,
+      '--kind',
+      'measured',
+      '--name',
+      'loudness',
+      '--verdict',
+      'fail',
+    );
+
+    const noReview = cli.json('end');
+    cli.ok(
+      'check',
+      'record',
+      '--asset',
+      picked,
+      '--kind',
+      'reviewed',
+      '--name',
+      'reviewer',
+      '--verdict',
+      'pass',
+    );
+    const blocked = cli.json('end');
+
+    expect(noReview).toMatchObject({
+      status: 3,
+      json: {
+        code: 'review_missing',
+        message: expect.stringContaining(`mycs check record --asset ${picked} --kind reviewed`),
+      },
+    });
+    expect(blocked).toMatchObject({
+      status: 3,
+      json: { code: 'delivery_blocked', message: expect.stringContaining('loudness ck_') },
+    });
   });
 
   it('needs no review on a quick run', () => {

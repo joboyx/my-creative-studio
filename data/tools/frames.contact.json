@@ -1,0 +1,14 @@
+{
+  "id": "frames.contact",
+  "capability": "frames.contact",
+  "description": "Make a PNG contact sheet of frames taken at even steps through a video, to look at before a looked check.",
+  "inputs": {
+    "source": { "type": "asset", "required": true, "help": "the video to sample" },
+    "count": { "type": "number", "default": 3, "help": "how many frames, 1 to 12" }
+  },
+  "output": "image",
+  "deterministic": true,
+  "checks": [],
+  "cost_usd": 0,
+  "example": "mycs run frames.contact --source as_01JD0000000000000000000000 --count 3"
+}

@@ -2,6 +2,7 @@ import { constants, copyFileSync, mkdirSync, mkdtempSync, rmSync } from 'node:fs
 import { tmpdir } from 'node:os';
 import { extname, join } from 'node:path';
 import { z } from 'zod';
+import { deliveredPath } from '../run-state.js';
 import type { AssetRecord } from '../schema/asset.js';
 import { eventData } from '../schema/event.js';
 import { newAssetId, newCheckId } from '../schema/ids.js';
@@ -167,10 +168,10 @@ export async function runTool(
 function deliverCopy(
   projectDir: string,
   file: string,
-  { platform, deliverable }: NonNullable<ToolRunOutput['deliver']>,
+  deliver: NonNullable<ToolRunOutput['deliver']>,
 ): string {
-  const path = `deliver/${platform}/${deliverable}${extname(file).toLowerCase()}`;
-  mkdirSync(join(projectDir, 'deliver', platform), { recursive: true });
+  const path = deliveredPath(deliver, extname(file));
+  mkdirSync(join(projectDir, 'deliver', deliver.platform), { recursive: true });
   copyFileSync(file, join(projectDir, path), constants.COPYFILE_EXCL | constants.COPYFILE_FICLONE);
   return path;
 }
@@ -182,14 +183,15 @@ function deliverCopy(
 function undeliveredRefusal(
   asset: string,
   file: string,
-  { platform, deliverable }: NonNullable<ToolRunOutput['deliver']>,
+  deliver: NonNullable<ToolRunOutput['deliver']>,
   checks: readonly ContractCheck[],
 ): Refused {
+  const { platform } = deliver;
   const failed = checks
     .filter((check) => check.verdict !== 'pass')
     .map((check) => `${check.name} ${check.id} (${check.verdict})`)
     .join(', ');
-  const path = `deliver/${platform}/${deliverable}${extname(file).toLowerCase()}`;
+  const path = deliveredPath(deliver, extname(file));
   return refused(
     'delivery_blocked',
     `The file made for ${platform} failed its checks, so it was not delivered to ${path}: ${failed}. It is recorded as ${asset}, which ships nowhere. Fix what a check found (the source, or a platform.${platform}.<field> override in the checks setting) and run deliver.platform again.`,

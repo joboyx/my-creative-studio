@@ -141,7 +141,7 @@ function applyKnown(draft: RunState, event: KnownEvent): void {
       draft.ended = true;
       return;
     case 'gate.open': {
-      const open: OpenGate = { ...event.data, at: event.at };
+      const open: OpenGate = { ...event.data, at: event.at, stage: draft.stage };
       // Opening a gate that is already open replaces it: one gate name waits for one answer.
       draft.openGates = draft.openGates.filter((g) => g.gate !== open.gate);
       draft.openGates.push(open);
@@ -157,6 +157,7 @@ function applyKnown(draft: RunState, event: KnownEvent): void {
         by: event.by,
         at: event.at,
         index,
+        stage: open?.stage ?? draft.stage,
       };
       if (note !== undefined) resolved.note = note;
       draft.openGates = draft.openGates.filter((g) => g.gate !== gate);

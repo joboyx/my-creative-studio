@@ -226,24 +226,41 @@ function isGate(name: string): name is Gate {
 }
 
 /**
- * The stage an open gate belongs to: the stage its known gate closes, else the current stage (a
- * newer studio can add gates within format v1).
+ * The stage an open gate shows under: the stage the run was in when the gate opened, or null
+ * (the run level) for a gate opened before the first stage.
  */
-export function stageOfGate(state: RunState, open: OpenGate): Stage | null {
-  return isGate(open.gate) ? GATE_STAGE[open.gate] : state.stage;
+export function stageOfGate(open: OpenGate): Stage | null {
+  return open.stage;
+}
+
+/*
+ * The gate of a stage: the latest known gate asked in that stage (open or answered), else the
+ * gate that closes the stage by the rules (`GATE_STAGE`), or null for W6 and W7.
+ */
+function gateOfStage(state: RunState, stage: Stage): Gate | null {
+  const asked = [...state.resolvedGates, ...state.openGates]
+    .filter((entry) => entry.stage === stage && isGate(entry.gate))
+    .at(-1)?.gate;
+  if (asked !== undefined && isGate(asked)) return asked;
+  return GATES.find((candidate) => GATE_STAGE[candidate] === stage) ?? null;
 }
 
 /**
- * Computes the stage list of a run: one mark per stage W0 to W7. A stage is signed off when its
- * gate (`GATE_STAGE`) has passed, by the same rule the CLI uses (`isGatePassed`).
+ * Computes the stage list of a run from its events: one mark per stage W0 to W7. A stage the
+ * run never entered is skipped (the run went past it) or not reached, whatever its gate says. An
+ * open gate waits under the stage it was asked in. An entered stage is signed off when its gate
+ * has passed, by the same rule the CLI uses (`isGatePassed`), and done when the run moved on.
  */
 export function stageMarks(state: RunState): StageMark[] {
   const current = state.stage === null ? -1 : STAGE_ORDER.indexOf(state.stage);
   const furthest = Math.max(-1, ...state.stages.map((stage) => STAGE_ORDER.indexOf(stage)));
   return STAGES.map(({ stage, name }, index) => {
-    const gate = GATES.find((candidate) => GATE_STAGE[candidate] === stage) ?? null;
+    const gate = gateOfStage(state, stage);
     const mark: StageMark = { stage, name, status: 'todo', gate, signedAt: null, signedBy: null };
-    if (state.openGates.some((open) => stageOfGate(state, open) === stage)) {
+    if (!state.stages.includes(stage)) {
+      return index < furthest ? { ...mark, status: 'skipped' } : mark;
+    }
+    if (state.openGates.some((open) => stageOfGate(open) === stage)) {
       return { ...mark, status: 'waiting' };
     }
     if (gate !== null && isGatePassed(state, gate)) {
@@ -262,9 +279,8 @@ export function stageMarks(state: RunState): StageMark[] {
       };
     }
     if (index === current) return { ...mark, status: state.ended ? 'done' : 'now' };
-    if (state.stages.includes(stage) && index < furthest) return { ...mark, status: 'done' };
-    if (index < furthest) return { ...mark, status: 'skipped' };
-    return mark;
+    // Entered before: a stage the run went back from shows as done too.
+    return { ...mark, status: 'done' };
   });
 }
 

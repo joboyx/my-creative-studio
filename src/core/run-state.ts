@@ -11,14 +11,18 @@ import type {
 } from './schema/event.js';
 
 /**
- * A gate that waits for an answer: the `gate.open` data (gate, title, detail, asset, options)
- * and when it opened.
+ * A gate that waits for an answer: the `gate.open` data (gate, title, detail, asset, options),
+ * when it opened and in which stage.
  */
 export type OpenGate = EventDataOf<'gate.open'> & {
   /**
    * When the gate opened.
    */
   at: string;
+  /**
+   * The stage the run was in when the gate opened, or null before the first `stage.enter`.
+   */
+  stage: Stage | null;
 };
 
 /**
@@ -53,6 +57,12 @@ export interface ResolvedGate {
    * The 0-based index of the answer event in the run, to order it against other events.
    */
   index: number;
+  /**
+   * The stage the gate was asked in: the stage at its `gate.open`, or at the answer when no
+   * open gate matched (an auto gate passes with no `gate.open`). Null before the first
+   * `stage.enter`.
+   */
+  stage: Stage | null;
 }
 
 /**
@@ -248,6 +258,18 @@ export interface DeliveryEntry {
    * When it was added.
    */
   at: string;
+}
+
+/**
+ * The project path of the final file of a deliverable for a platform:
+ * `deliver/<platform>/<deliverable><ext>`, where `ext` is the extension of the made file with
+ * its dot (`.mp4`), in lower case.
+ */
+export function deliveredPath(
+  { platform, deliverable }: { platform: string; deliverable: string },
+  ext: string,
+): string {
+  return `deliver/${platform}/${deliverable}${ext.toLowerCase()}`;
 }
 
 /**

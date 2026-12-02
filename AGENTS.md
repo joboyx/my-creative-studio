@@ -13,7 +13,7 @@ This repo is the my-creative-studio agent skill and its Node CLI (`my-creative-s
 - `python/`: Python helpers that the tools start through `uv` (no global installs), such as speech-to-text (`transcribe.py`).
 - `SKILL.md`: the skill that ships to users: the run loop, the CLI contract and the refusal codes, for the agent that runs a job. `test/skill-docs.test.ts` checks every `mycs` command in it, in `workflows/*.md` and in `README.md` against the built CLI's `--help`, so a flag change fails the tests until the docs follow.
 - `workflows/`: workflow definitions, one Markdown file per job (`clips.md`): a header (`name`, `layout`, gates, tools) and the steps with their exact commands. The file name is the `--workflow` name; `mycs serve` sends each header's `layout` to the page (`/api/bootstrap`), and a file with the same name in the studio home's `workflows/` replaces the shipped one.
-- `e2e/`: Playwright tests of the studio page, at a phone and a desktop size (`npm run test:e2e`; added by later work).
+- `e2e/`: Playwright tests of the studio page, at a phone and a desktop size (`npm run test:e2e`), against a recorded clips run (`e2e/fixtures/clips-run/`, made by `e2e/fixtures/record.mjs`) served by the built CLI; they include the performance budgets.
 - `schemas/`: JSON Schema files generated from the zod schemas. Do not edit them by hand.
 - `bin/`: launchers (`mycs`, `my-creative-studio`, and `.cmd` versions for Windows). They check for Node 22.12 or later and run `dist/mycs.mjs`.
 - `dist/`: build output: the CLI bundle `mycs.mjs` and the studio page in `viewer/`. Not committed.

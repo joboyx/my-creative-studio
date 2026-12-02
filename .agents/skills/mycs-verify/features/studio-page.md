@@ -25,9 +25,15 @@ Page shell:
 - `page-since`: "N events since you last looked", per project folder and run in localStorage; E marks them read.
 - `page-keys`: every action is a palette command (⌘K or Ctrl+K); single keys J K D M I F A N E W Esc.
 - `page-states`: loading, failed load (with a retry), no runs, and "server stopped answering".
+- `page-stages`: the stage list comes from the run's events. A stage the run never entered is `skipped` (the run went past it) or not reached, whatever its gate says; an open gate waits under the stage it was asked in (the final gate asked at W6 shows under Delivery); an entered stage is signed off when its gate passed, else done once the run moved on.
+- `page-feed-bar`: the feed toggle, the scrubber with its event dots, the latest line and the run controls never overlap; on a phone the scrubber has its own row.
 - `page-blocks`: document mode. `brief` (a form with the questions and answers), `concepts` (cards; the concept a gate answer names shows `picked`), `storyboard` (one row per clip: in–out time, length, hook, why), `card` (Markdown with tables; raw HTML shows as text), `html` (`<iframe sandbox="allow-scripts" src="/frame/<run>/<block>">`, no `allow-same-origin`). A body that does not fit its schema, or a type with no view (`script`, `look`, `cast`, `sound`), shows as a plain card with the raw JSON folded away. Clicking a block header shows its versions in the details pane. Empty states: `Not reached yet`, `Skipped`, `Nothing here yet`.
-- `page-delivery`: at W6, one row per deliverable (latest version, its checks as chips, what blocks it) and a `Blocks delivery:` line from the same rule as `mycs end`.
+- `page-delivery`: at W6, one row per deliverable (latest version, its checks as chips, what blocks it), then `Delivered files`: one row per file `deliver.platform` delivered (deliverable, platform, `deliver/<platform>/<deliverable>.<ext>`, its spec checks, what blocks it), and a `Blocks delivery:` line from the same rule as `mycs end` that names what each check is on (`reviewer on clip-2 v1 (not run)`, `loudness on clip-1 for reels (fail)`).
 - `page-media`: media mode. One column per slot of the takes added in that stage; each take is a 9:16 tile (`<video preload="metadata">` from `/media/<path>`, an image made from the take as its poster), its status chip (draft, picked, rejected) and one chip per check (pass, fail, not run). A click selects the take: the details pane shows its checks, the tool and settings, and `Made from` (the asset parents). `Safe zones` (also a palette command, kept in localStorage `mycs:safe-zones`) draws the safe-zone frame.
+
+Page tests:
+
+- `e2e`: `npm run test:e2e` runs `e2e/*.spec.ts` in Chromium at 390 × 844 (phone) and 1440 × 900 (desktop), the two projects of `playwright.config.ts`. Each test serves its own copy of the recorded clips run (`e2e/fixtures/clips-run/`) with `bin/mycs serve`; ffmpeg makes small stand-ins for its media files. Any page error, console error or Content Security Policy violation (page or frame) fails the test. `run-page.spec.ts` covers `page-load`, `page-stages`, `page-feed-bar` (bounding boxes at both sizes), `page-blocks`, `page-media`, `page-delivery`, `page-gate-answer`, `page-run-controls`, `page-replay`, `page-since` (desktop only: the phone has no since bar), `page-keys` and the live stream (`mycs say` while the page is open). `budgets.spec.ts` (desktop only) holds the budgets and prints what it measured: first block in the page under 1500 ms after navigation from a warm server, `/api/bootstrap` of the recorded run under 24 000 bytes, the page scripts under 245 000 bytes gzip.
 
 ## How to get to it (user POV)
 
@@ -75,6 +81,13 @@ Centre (blocks and media; a fresh `up` folder, then `serve` it). Take each scree
 4. **Board.** Make 9:16 clips: `ffmpeg -f lavfi -i testsrc2=size=360x640:rate=30:duration=3 -c:v libx264 -pix_fmt yuv420p work/take1.mp4` (2–3 of them). `gate resolve storyboard approve --by user`, `stage W3`, `asset add work/take1.mp4 --licence public-domain --source "test pattern" --slot c1` (two takes in `c1`, one in `c2`), `check record --asset <id> --kind measured --name duration --verdict pass`, one `--verdict fail` and one `--kind reviewed … --verdict not_run`, `asset status <id> pick` and `… reject`. Production opens in media mode: columns `C1`, `C2`, playable tiles (the frames load through `/media/`), status and check chips, the rejected take dimmed; `Safe zones` draws the frame; a tile click fills `Selected take`, `Checks`, `Made from`.
 5. **Delivery.** `stage W6`, `version add <deliverable> --asset <id>` for a take with passing checks and one with the `not_run` check: Delivery lists both, the second blocked by `review`; `end` exits 3 `delivery_blocked` with the same check.
 
+Page tests (`e2e`; no `up` folder, each test makes its own temp project and home):
+
+1. `npm run build` first: the tests serve `dist/`, and a stale build tests old code (they fail at once only when `dist/` is missing).
+2. `npm run test:e2e; echo "exit=$?"`: exit 0. The list reporter prints the budget lines (`first meaningful paint: …`, `bootstrap payload: …`, `page scripts: …`).
+3. Screenshots of document mode (Pre-production), media mode (Production) and the delivery table at each size: `test-results/<test>/{document,media,delivery}-<phone|desktop>.png`.
+4. After a change to the run format or the CLI output: `node e2e/fixtures/record.mjs` records the run again through the built CLI (about 10 s; needs ffmpeg). Do not edit the logs by hand.
+
 Teardown: `node $D serve-stop <dir>` → `{"stopped":true,"serveJsonRemoved":true}`; `down` also stops a server that is still running.
 
 ## Gotchas
@@ -91,4 +104,7 @@ Teardown: `node $D serve-stop <dir>` → `{"stopped":true,"serveJsonRemoved":tru
 - The top bar shows the project folder name, so a drive.mjs scratch reads `project`.
 - The since bar shows nothing on the first visit to a run: that visit records the newest event as the baseline (localStorage `mycs:seen:<project dir>:<run>`). To show it in a proof, set that key to an earlier event id before the load (`addInitScript`).
 - Key caps show only with a fine pointer that can hover, so phone screenshots show none; that is expected.
+- zod probes `new Function` when a schema is made unless it runs jitless, and the browser reports the probe as a CSP violation (`script-src blocked eval`). `viewer/src/zod-config.ts` sets jitless and must stay the first import of `main.tsx`.
+- The repo type-checks without the DOM library, so browser code in `e2e/` (init scripts, `page.evaluate`) goes in as text; do not add `/// <reference lib="dom" />`, which would let `src/` use browser globals too.
+- The recorded asset records keep the hashes of the recorded files; the ffmpeg stand-ins do not match them, and nothing on the page path reads the hash.
 - The user can turn single-character keys off from the palette (localStorage `mycs:single-keys` = `off`); Esc and ⌘K still work.

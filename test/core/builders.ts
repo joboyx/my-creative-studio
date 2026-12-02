@@ -7,6 +7,7 @@ import {
   type EventDataOf,
   type EventOf,
   type EventType,
+  type GatePreset,
   type KnownEvent,
   type UnknownEvent,
   newEventId,
@@ -89,9 +90,40 @@ export function tempProject(): { dir: string; cleanup: () => void } {
 }
 
 /**
+ * A promise as the agent locks it at W1.
+ */
+export const PROMISE: EventDataOf<'promise.lock'> = {
+  provider: 'example',
+  model: 'video-1',
+  length_s: 30,
+  format: '9:16',
+  motion: 'live action',
+};
+
+/**
+ * A run that may spend: started with a budget and a preset, the concept and budget approved by
+ * the user, and the promise locked. Defaults: $20 budget, Checkpoints.
+ */
+export function approvedRun(
+  options: { budgetUsd?: number; gates?: GatePreset } = {},
+): KnownEvent[] {
+  return [
+    ev('run.start', {
+      title: 'Launch cut',
+      size: 'standard',
+      budget_usd: options.budgetUsd ?? 20,
+      gates: options.gates ?? 'checkpoints',
+    }),
+    ev('stage.enter', { stage: 'W1' }),
+    ev('gate.resolve', { gate: 'concept-and-budget', answer: 'approve' }, { by: 'user' }),
+    ev('promise.lock', PROMISE),
+  ];
+}
+
+/**
  * The sample run of the design, up to the pilot take of production: brief approved, concept
  * picked with the promise locked, storyboard approved after $1.20 of style frames, a $3.60 pilot
- * take settled, the pilot-take gate open, and $1.20 reserved for the next shot.
+ * take for shot 2 settled, the pilot-take gate open, and $1.20 reserved for the next shot.
  */
 export function sampleRun(): KnownEvent[] {
   return [
@@ -114,6 +146,7 @@ export function sampleRun(): KnownEvent[] {
       options: ['night-drive', 'notes'],
     }),
     ev('gate.resolve', { gate: 'concept-and-budget', answer: 'night-drive' }, { by: 'user' }),
+    ev('promise.lock', PROMISE),
     ev('say', { text: 'Promise locked: 9:16, 30 s', why: 'The concept gate passed' }),
     ev('stage.enter', { stage: 'W2' }),
     ev('spend.reserve', { call: 'c1', provider: 'example', model: 'frames-1', usd: 1.2 }),
@@ -124,7 +157,7 @@ export function sampleRun(): KnownEvent[] {
     ev('stage.enter', { stage: 'W3' }),
     ev('spend.reserve', { call: 'c2', provider: 'example', usd: 3.6 }),
     ev('spend.settle', { call: 'c2', usd: 3.6 }, { by: 'studio' }),
-    ev('asset.add', { asset: 'as_pilot' }, { by: 'studio' }),
+    ev('asset.add', { asset: 'as_pilot', slot: 'shot2' }, { by: 'studio' }),
     ev(
       'check',
       {

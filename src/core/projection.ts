@@ -1,8 +1,10 @@
+import { sumSpend, usdText } from './money.js';
 import {
   type DocState,
   type FeedItem,
   type NoteState,
   type OpenGate,
+  type PromiseLock,
   type ResolvedGate,
   type RunState,
   type SpendCall,
@@ -101,6 +103,7 @@ function applyKnown(state: RunState, event: KnownEvent): RunState {
         answer,
         by: event.by,
         at: event.at,
+        index: state.lastIndex,
       };
       if (note !== undefined) resolved.note = note;
       return {
@@ -121,8 +124,24 @@ function applyKnown(state: RunState, event: KnownEvent): RunState {
     case 'warn':
     case 'share.push':
       return state;
-    case 'asset.add':
-      return withAssets(state, { ...state.assets, [event.data.asset]: 'draft' });
+    case 'promise.lock': {
+      const terms = promiseTerms(event.data);
+      const lock: PromiseLock = { ...terms, at: event.at, index: state.lastIndex };
+      // The projection only records a swap; the rules decide what a swap stops or re-opens.
+      if (!isSwap(state.promise, terms)) return { ...state, promise: lock };
+      return {
+        ...state,
+        promise: lock,
+        promiseSwaps: state.promiseSwaps + 1,
+        lastSwapIndex: state.lastIndex,
+      };
+    }
+    case 'asset.add': {
+      const { asset, slot } = event.data;
+      const next = withAssets(state, { ...state.assets, [asset]: 'draft' });
+      if (slot === undefined) return next;
+      return { ...next, slots: { ...state.slots, [slot]: [...(state.slots[slot] ?? []), asset] } };
+    }
     case 'asset.status':
       return withAssets(state, { ...state.assets, [event.data.asset]: event.data.status });
     case 'version.add': {
@@ -134,7 +153,8 @@ function applyKnown(state: RunState, event: KnownEvent): RunState {
       };
     }
     case 'check': {
-      const checks = { ...state.checks, [event.data.id]: { ...event.data, at: event.at } };
+      const result = { ...event.data, at: event.at, index: state.lastIndex };
+      const checks = { ...state.checks, [event.data.id]: result };
       const checkCounts = { pass: 0, fail: 0, not_run: 0 };
       for (const check of Object.values(checks)) checkCounts[check.verdict] += 1;
       return { ...state, checks, checkCounts };
@@ -183,6 +203,28 @@ function setGates(gates: RunState['gates'], data: EventDataOf<'gates.set'>): Run
   return { preset: gates.preset, modes: { ...gates.modes, [data.gate]: data.mode } };
 }
 
+type PromiseTerms = Omit<PromiseLock, 'at' | 'index'>;
+
+function promiseTerms(data: EventDataOf<'promise.lock'>): PromiseTerms {
+  const { provider, model, length_s, format, motion } = data;
+  return { provider, model, lengthS: length_s, format, motion };
+}
+
+function isSwap(before: PromiseLock | null, after: PromiseTerms): boolean {
+  if (before === null) return false;
+  return (
+    before.provider !== after.provider ||
+    before.model !== after.model ||
+    before.lengthS !== after.lengthS ||
+    before.format !== after.format ||
+    before.motion !== after.motion
+  );
+}
+
+function promiseText(lock: EventDataOf<'promise.lock'>): string {
+  return `${lock.provider}/${lock.model}, ${lock.length_s} s, ${lock.format}, ${lock.motion}`;
+}
+
 function withAssets(state: RunState, assets: Record<string, AssetStatus>): RunState {
   const ids = Object.keys(assets);
   return {
@@ -193,26 +235,8 @@ function withAssets(state: RunState, assets: Record<string, AssetStatus>): RunSt
   };
 }
 
-// Dollar sums are rounded to a millionth, so 1.2 + 3.6 shows as 4.8 and not 4.800000000000001.
-function roundUsd(value: number): number {
-  return Math.round(value * 1e6) / 1e6;
-}
-
 function withSpend(state: RunState, byCall: Record<string, SpendCall>): RunState {
-  let settled = 0;
-  let reserved = 0;
-  for (const call of Object.values(byCall)) {
-    settled += call.settledUsd ?? 0;
-    if (call.state === 'reserved') reserved += call.reservedUsd;
-  }
-  return {
-    ...state,
-    spend: { settledUsd: roundUsd(settled), reservedUsd: roundUsd(reserved), byCall },
-  };
-}
-
-function usdText(value: number): string {
-  return `$${value.toFixed(2)}`;
+  return { ...state, spend: { ...sumSpend(Object.values(byCall)), byCall } };
 }
 
 function withReason(text: string, reason: string | undefined): string {
@@ -255,8 +279,16 @@ function feedText(event: KnownEvent, before: RunState): string | null {
         : `Gate ${event.data.gate} set to ${event.data.mode}`;
     case 'say':
       return event.data.text;
+    case 'promise.lock': {
+      const head = isSwap(before.promise, promiseTerms(event.data))
+        ? 'Promise changed'
+        : 'Promise locked';
+      return `${head}: ${promiseText(event.data)}`;
+    }
     case 'asset.add':
-      return `Asset ${event.data.asset} added`;
+      return event.data.slot === undefined
+        ? `Asset ${event.data.asset} added`
+        : `Asset ${event.data.asset} added to ${event.data.slot}`;
     case 'asset.status':
       return `Asset ${event.data.asset} ${event.data.status}`;
     case 'version.add':

@@ -1,0 +1,91 @@
+import { z } from 'zod';
+import { assetId } from './ids.js';
+
+/**
+ * A rectangle in pixels of the video frame: its left and top edge, its width and its height.
+ */
+export const pixelBox = z.object({
+  x: z.number(),
+  y: z.number(),
+  width: z.number().nonnegative(),
+  height: z.number().nonnegative(),
+});
+
+/**
+ * One word of a caption line, with its start and end in seconds on the clip timeline.
+ */
+export const captionWord = z.object({
+  start: z.number().nonnegative(),
+  end: z.number().nonnegative(),
+  word: z.string().min(1),
+});
+
+/**
+ * One caption line: the text shown on screen from `start` to `end` (seconds on the clip
+ * timeline), its words, and `box`, the measured pixel area the drawn text covers (outline
+ * included).
+ */
+export const captionLine = z.object({
+  start: z.number().nonnegative(),
+  end: z.number().nonnegative(),
+  text: z.string().min(1),
+  words: z.array(captionWord).min(1),
+  box: pixelBox,
+});
+
+/**
+ * How the caption lines are drawn: the font, its size in pixels, the text colour, the colour of
+ * the word that is spoken, the outline colour and width in pixels, and the baseline of the text
+ * in pixels from the top of the frame. The text is centred on `centre_x`.
+ */
+export const captionStyle = z.object({
+  font_family: z.string().min(1),
+  font_weight: z.number().int(),
+  font_size: z.number().positive(),
+  fill: z.string().min(1),
+  highlight: z.string().min(1),
+  outline: z.string().min(1),
+  outline_width: z.number().nonnegative(),
+  centre_x: z.number(),
+  baseline_y: z.number(),
+});
+
+/**
+ * A caption plan: the file that `mycs run captions.make` makes and `captions.burn` draws. It
+ * names the clip and the transcript it was made from, the clip's stretch of the source
+ * (`source_in_s`–`source_out_s`), the frame size, the safe zone in pixels, the style, the line
+ * limits it was made with, and the lines.
+ */
+export const captionPlan = z.object({
+  clip: assetId,
+  transcript: assetId,
+  source_in_s: z.number().nonnegative(),
+  source_out_s: z.number().positive(),
+  duration_s: z.number().positive(),
+  frame: z.object({ width: z.number().int().positive(), height: z.number().int().positive() }),
+  safe_zone: pixelBox,
+  style: captionStyle,
+  max_chars: z.number().int().positive(),
+  min_on_screen_s: z.number().positive(),
+  lines: z.array(captionLine),
+});
+
+/**
+ * A caption plan.
+ */
+export type CaptionPlan = z.infer<typeof captionPlan>;
+
+/**
+ * One caption line of a plan.
+ */
+export type CaptionLine = z.infer<typeof captionLine>;
+
+/**
+ * How a plan's lines are drawn.
+ */
+export type CaptionStyle = z.infer<typeof captionStyle>;
+
+/**
+ * A rectangle in pixels.
+ */
+export type PixelBox = z.infer<typeof pixelBox>;

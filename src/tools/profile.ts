@@ -6,7 +6,8 @@ import social9x16 from '../../data/checks/social-9x16.json' with { type: 'json' 
 /**
  * The thresholds of a check profile. Sizes are in pixels, times in seconds, levels in dB, LUFS
  * or dBTP, and the safe-zone margins are fractions of the frame height (top, bottom) or width
- * (left, right).
+ * (left, right). A caption line holds at most `caption_max_chars` characters and stays on screen
+ * at least `caption_min_s` seconds.
  */
 const thresholds = z.strictObject({
   width: z.number().int().positive(),
@@ -27,6 +28,8 @@ const thresholds = z.strictObject({
   safe_bottom: z.number().min(0).max(1),
   safe_left: z.number().min(0).max(1),
   safe_right: z.number().min(0).max(1),
+  caption_max_chars: z.number().int().positive(),
+  caption_min_s: z.number().positive(),
 });
 
 /**

@@ -145,14 +145,26 @@ export type DeliveryDecision =
   { ok: true } | { ok: false; code: 'delivery_blocked'; message: string };
 
 /**
- * Decides whether the run may end: not while a check blocks delivery (see `deliveryBlockers`).
+ * What a delivery decision is for, with the words the refusal uses for it.
  */
-export function checkDelivery(state: RunState): DeliveryDecision {
+const DELIVERY_STEPS = {
+  end: 'the run cannot end',
+  deliver: 'no file can be delivered to a platform',
+} as const;
+
+/**
+ * Decides whether the run may end (`end`) or a file may be delivered to a platform
+ * (`deliver`): not while a check blocks delivery (see `deliveryBlockers`).
+ */
+export function checkDelivery(
+  state: RunState,
+  step: keyof typeof DELIVERY_STEPS = 'end',
+): DeliveryDecision {
   const blockers = deliveryBlockers(state);
   if (blockers.length === 0) return { ok: true };
   const names = blockers.map((check) => `${check.name} ${check.id} (${check.verdict})`).join(', ');
   const sentences = [
-    `Checks block delivery, so the run cannot end: ${names}.`,
+    `Checks block delivery, so ${DELIVERY_STEPS[step]}: ${names}.`,
     `To unblock: fix what a check found, run it again and record the new result under its id: ${blockers.map(recheckCommand).join('; ')}.`,
     'Checks on a rejected asset do not block (mycs asset status <asset_id> reject); only checks on a picked asset, a take (--slot), a version or the run do.',
   ];

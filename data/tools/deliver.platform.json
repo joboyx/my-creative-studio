@@ -1,0 +1,36 @@
+{
+  "$schema": "../../schemas/registry.schema.json",
+  "id": "deliver.platform",
+  "capability": "deliver.platform",
+  "description": "Encode a finished video for a platform preset (data/platforms.json: reels, shorts, tiktok) with two-pass loudness normalisation, to deliver/<platform>/<deliverable>.mp4. Refused with delivery_blocked while a check blocks delivery.",
+  "inputs": {
+    "source": {
+      "type": "asset",
+      "required": true,
+      "help": "the finished video, such as a version"
+    },
+    "platform": {
+      "type": "string",
+      "required": true,
+      "help": "the preset: reels, shorts or tiktok"
+    },
+    "deliverable": {
+      "type": "string",
+      "required": true,
+      "help": "the deliverable name of the file: lowercase letters, digits and -, such as clip-1"
+    }
+  },
+  "output": "video",
+  "deterministic": true,
+  "checks": [
+    { "name": "size", "kind": "measured" },
+    { "name": "duration", "kind": "measured" },
+    { "name": "fps", "kind": "measured" },
+    { "name": "video", "kind": "measured" },
+    { "name": "audio", "kind": "measured" },
+    { "name": "loudness", "kind": "measured" },
+    { "name": "true_peak", "kind": "measured" }
+  ],
+  "cost_usd": 0,
+  "example": "mycs run deliver.platform --source as_01JD0000000000000000000003 --platform reels --deliverable clip-1"
+}

@@ -1,4 +1,7 @@
 import type { ToolRun } from '../core/tools/contract.js';
+import { captionsBurn } from './captions-burn.js';
+import { captionsMake } from './captions-make.js';
+import { deliverPlatform } from './deliver-platform.js';
 import { framesContact } from './frames-contact.js';
 import { transcribeTool } from './transcribe.js';
 import { videoCut } from './video-cut.js';
@@ -10,6 +13,9 @@ import { videoProbe } from './video-probe.js';
  * and an implementation do not match. Add one line per tool.
  */
 export const TOOL_RUNS: Record<string, ToolRun> = {
+  'captions.burn': captionsBurn,
+  'captions.make': captionsMake,
+  'deliver.platform': deliverPlatform,
   'frames.contact': framesContact,
   'speech.transcribe': transcribeTool,
   'video.cut': videoCut,

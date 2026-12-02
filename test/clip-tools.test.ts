@@ -4,6 +4,12 @@ import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { readAssets, readEvents } from '../src/core/index.js';
 import { BUNDLE, cliRunner } from './cli/bundle.js';
+import {
+  type Probe,
+  ffprobe as probeFile,
+  makeSource as makeLavfiSource,
+  talk as makeTalk,
+} from './cli/media.js';
 import { makeTempDir, removeTempDir } from './temp-dir.js';
 
 /*
@@ -26,43 +32,12 @@ afterEach(() => {
 
 const cli = cliRunner({ project: () => project, home: () => home });
 
-/**
- * Makes `sources/<name>` with ffmpeg from lavfi inputs and a filter graph that ends in `[v]`,
- * plus a 440 Hz tone of `seconds`; returns its project path.
- */
 function makeSource(name: string, seconds: number, inputs: string[], graph: string): string {
-  const path = `sources/${name}`;
-  const lavfi = inputs.flatMap((source) => ['-f', 'lavfi', '-i', source]);
-  execFileSync('ffmpeg', [
-    '-v',
-    'error',
-    ...lavfi,
-    '-f',
-    'lavfi',
-    '-i',
-    `sine=frequency=440:duration=${seconds}`,
-    '-filter_complex',
-    graph,
-    '-map',
-    '[v]',
-    '-map',
-    `${inputs.length}:a`,
-    '-c:v',
-    'libx264',
-    '-pix_fmt',
-    'yuv420p',
-    '-c:a',
-    'aac',
-    join(project, path),
-  ]);
-  return path;
+  return makeLavfiSource(project, name, seconds, inputs, graph);
 }
 
-/**
- * A 16:9 talk stand-in: 8 s of the moving test pattern at 1280x720, 30 fps, with a tone.
- */
 function talk(): string {
-  return makeSource('talk.mp4', 8, ['testsrc2=duration=8:size=1280x720:rate=30'], '[0:v]null[v]');
+  return makeTalk(project);
 }
 
 /**
@@ -95,19 +70,8 @@ function startRun(): void {
   cli.ok('run', 'start', '--title', 'Talk clips', '--size', 'quick');
 }
 
-interface Probe {
-  format: { duration: string };
-  streams: { codec_type: string; codec_name: string; width?: number; height?: number }[];
-}
-
 function ffprobe(path: string): Probe {
-  return JSON.parse(
-    execFileSync(
-      'ffprobe',
-      ['-v', 'error', '-show_format', '-show_streams', '-of', 'json', join(project, path)],
-      { encoding: 'utf8' },
-    ),
-  ) as Probe;
+  return probeFile(project, path);
 }
 
 /**

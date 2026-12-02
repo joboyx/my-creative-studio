@@ -1,14 +1,22 @@
-import { mkdtempSync, rmSync } from 'node:fs';
+import { constants, copyFileSync, mkdirSync, mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { extname, join } from 'node:path';
 import { z } from 'zod';
 import type { AssetRecord } from '../schema/asset.js';
 import { eventData } from '../schema/event.js';
 import { newAssetId, newCheckId } from '../schema/ids.js';
 import { toolEntry } from '../schema/registry.js';
+import { addVersion } from '../versions.js';
 import { type Refused, type WriterContext, writeEvent } from '../writer.js';
 import { addAsset, derivedRights, valid } from './assets.js';
-import type { ContractCheck, Tool, ToolContract, ToolRun, ToolValue } from './contract.js';
+import type {
+  ContractCheck,
+  Tool,
+  ToolContract,
+  ToolRun,
+  ToolRunOutput,
+  ToolValue,
+} from './contract.js';
 
 /**
  * One run of a tool: the tool, its inputs and the slot of the output.
@@ -40,8 +48,10 @@ export interface ToolRunRequest {
  * Runs a tool and records what it made: the output file goes to
  * `assets/<capability>/<asset_id>.<ext>`, then its asset record, one `asset.add` and one `check`
  * event per check of the registry entry are written. A check the tool did not report is recorded
- * as `not_run`. A tool that throws records nothing; the error goes to the caller. Returns the
- * tool contract, or a refusal of the writer.
+ * as `not_run`. A tool that asks for it also gets its output recorded as the next version of a
+ * deliverable, or copied to `deliver/<platform>/`. A tool that throws or refuses records
+ * nothing; the error goes to the caller. Returns the tool contract, or a refusal of the tool or
+ * the writer.
  */
 export async function runTool(
   context: WriterContext,
@@ -58,11 +68,13 @@ export async function runTool(
     );
     const output = await request.tool.run({
       projectDir: context.projectDir,
+      run: request.run,
       values: request.values,
       assets,
       outDir,
       settings: context.settings,
     });
+    if ('refused' in output) return output;
     const parentRecords = [
       ...new Map(Object.values(request.assets).map((r) => [r.id, r])).values(),
     ];
@@ -85,6 +97,11 @@ export async function runTool(
         kind: declared.kind,
       }),
     );
+    // The platform copy goes first: a name that is taken fails before anything is recorded.
+    const delivered =
+      output.deliver === undefined
+        ? undefined
+        : deliverCopy(context.projectDir, output.file, output.deliver);
     const { record, added } = addAsset(context, {
       id: assetId,
       run: request.run,
@@ -105,6 +122,17 @@ export async function runTool(
       const { id, kind, name, verdict } = written.event.data;
       checks.push({ id, kind, name, verdict });
     }
+    let version: ToolContract['version'];
+    if (output.version !== undefined) {
+      const made = addVersion(context, {
+        run: request.run,
+        deliverable: output.version,
+        asset: record,
+        by: 'studio',
+      });
+      if ('refused' in made.written) return made.written;
+      version = { deliverable: output.version, version: made.version, path: made.path };
+    }
     return {
       asset_id: record.id,
       path: record.path,
@@ -112,10 +140,28 @@ export async function runTool(
       cost_usd: record.cost_usd,
       parents,
       checks,
+      ...(version === undefined ? {} : { version }),
+      ...(delivered === undefined ? {} : { delivered }),
     };
   } finally {
     rmSync(outDir, { recursive: true, force: true });
   }
+}
+
+/**
+ * Copies a tool output to `deliver/<platform>/<deliverable>.<ext>` and returns that path,
+ * relative to the project folder. It never replaces a file (the tool checks for one before its
+ * work, so the user decides what happens to the old file).
+ */
+function deliverCopy(
+  projectDir: string,
+  file: string,
+  { platform, deliverable }: NonNullable<ToolRunOutput['deliver']>,
+): string {
+  const path = `deliver/${platform}/${deliverable}${extname(file).toLowerCase()}`;
+  mkdirSync(join(projectDir, 'deliver', platform), { recursive: true });
+  copyFileSync(file, join(projectDir, path), constants.COPYFILE_EXCL | constants.COPYFILE_FICLONE);
+  return path;
 }
 
 /**

@@ -1,0 +1,50 @@
+{
+  "description": "Upload presets of the vertical short-video platforms that deliver.platform encodes for. The caps are conservative upload targets, under each platform's published limits; loudness follows the common -14 LUFS streaming target with a true peak of at most -1 dBTP.",
+  "platforms": {
+    "reels": {
+      "label": "Instagram Reels",
+      "width": 1080,
+      "height": 1920,
+      "fps_max": 30,
+      "duration_max_s": 180,
+      "video_codec": "h264",
+      "video_bitrate_max_kbps": 8000,
+      "audio_codec": "aac",
+      "audio_sample_rate": 48000,
+      "audio_bitrate_max_kbps": 192,
+      "loudness_lufs": -14,
+      "loudness_tolerance_lu": 1,
+      "true_peak_max_dbtp": -1
+    },
+    "shorts": {
+      "label": "YouTube Shorts",
+      "width": 1080,
+      "height": 1920,
+      "fps_max": 60,
+      "duration_max_s": 180,
+      "video_codec": "h264",
+      "video_bitrate_max_kbps": 12000,
+      "audio_codec": "aac",
+      "audio_sample_rate": 48000,
+      "audio_bitrate_max_kbps": 192,
+      "loudness_lufs": -14,
+      "loudness_tolerance_lu": 1,
+      "true_peak_max_dbtp": -1
+    },
+    "tiktok": {
+      "label": "TikTok",
+      "width": 1080,
+      "height": 1920,
+      "fps_max": 60,
+      "duration_max_s": 600,
+      "video_codec": "h264",
+      "video_bitrate_max_kbps": 10000,
+      "audio_codec": "aac",
+      "audio_sample_rate": 48000,
+      "audio_bitrate_max_kbps": 192,
+      "loudness_lufs": -14,
+      "loudness_tolerance_lu": 1,
+      "true_peak_max_dbtp": -1
+    }
+  }
+}

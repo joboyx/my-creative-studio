@@ -1,0 +1,32 @@
+{
+  "$schema": "../../schemas/registry.schema.json",
+  "id": "captions.make",
+  "capability": "captions.plan",
+  "description": "Make a caption plan for a clip from the transcript of its source: short lines on the clip timeline with word times, measured to fit the safe zone. captions.burn draws it.",
+  "inputs": {
+    "clip": { "type": "asset", "required": true, "help": "the clip to caption" },
+    "transcript": {
+      "type": "asset",
+      "required": true,
+      "help": "the transcript of the clip source (speech.transcribe)"
+    },
+    "in": {
+      "type": "number",
+      "help": "where the clip starts in the source, in seconds; read from a video.cut clip when not given"
+    },
+    "out": {
+      "type": "number",
+      "help": "where the clip ends in the source, in seconds; read from a video.cut clip when not given"
+    }
+  },
+  "output": "text",
+  "deterministic": true,
+  "checks": [
+    { "name": "within_clip", "kind": "measured" },
+    { "name": "min_on_screen", "kind": "measured" },
+    { "name": "chars_per_line", "kind": "measured" },
+    { "name": "safe_zone", "kind": "measured" }
+  ],
+  "cost_usd": 0,
+  "example": "mycs run captions.make --clip as_01JD0000000000000000000000 --transcript as_01JD0000000000000000000001"
+}

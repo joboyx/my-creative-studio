@@ -17,3 +17,5 @@ export * from './hooks/index.js';
 export * from './writer.js';
 export * from './actions/index.js';
 export * from './tools/index.js';
+export * from './versions.js';
+export * from './schema/caption-plan.js';

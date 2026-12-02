@@ -247,6 +247,9 @@ describe('mycs tools', () => {
     const withFake = fake.ok('tools', '--json')['tools'] as { id: string }[];
 
     expect(shipped).toEqual([
+      expect.objectContaining({ id: 'captions.burn', capability: 'video.captions' }),
+      expect.objectContaining({ id: 'captions.make', capability: 'captions.plan' }),
+      expect.objectContaining({ id: 'deliver.platform', capability: 'deliver.platform' }),
       expect.objectContaining({
         id: 'frames.contact',
         capability: 'frames.contact',
@@ -269,7 +272,15 @@ describe('mycs tools', () => {
         .text('tools')
         .stdout.split('\n')
         .map((line) => line.split('  ')[0]),
-    ).toEqual(['frames.contact', 'speech.transcribe', 'video.cut', 'video.probe']);
+    ).toEqual([
+      'captions.burn',
+      'captions.make',
+      'deliver.platform',
+      'frames.contact',
+      'speech.transcribe',
+      'video.cut',
+      'video.probe',
+    ]);
     expect(fake.text('tools').stdout).toMatch(/^test\.fake {2}test\.fake {2}A fake tool/m);
   });
 });

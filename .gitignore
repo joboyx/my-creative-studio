@@ -8,3 +8,9 @@ coverage/
 .env.*
 playwright-report/
 test-results/
+
+# Agent harness files are part of the repo, even where a global gitignore excludes them.
+!AGENTS.md
+!CLAUDE.md
+!.claude/
+!.agents/

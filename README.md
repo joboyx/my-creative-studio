@@ -6,37 +6,33 @@ Status: in development. The first version is not released yet.
 
 ## Install
 
-Needs Node 22.12 or later and ffmpeg.
+Needs Node 22.12 or later and ffmpeg; the clips workflow also needs [uv](https://docs.astral.sh/uv/) for speech to text. Clone the repo into the skills folder of your agent tool (for Claude Code, `~/.claude/skills/`), so the agent finds `SKILL.md`:
 
 ```sh
-git clone https://github.com/joboyx/my-creative-studio.git
-cd my-creative-studio
+git clone https://github.com/joboyx/my-creative-studio.git ~/.claude/skills/my-creative-studio
+cd ~/.claude/skills/my-creative-studio
 npm ci
 npm run build
 ln -s "$PWD/bin/mycs" ~/.local/bin/mycs   # or put bin/ on your PATH
 mycs setup
+mycs doctor
 ```
 
-On Windows, install Node and ffmpeg with `winget install OpenJS.NodeJS.LTS Gyan.FFmpeg`, then run the same steps and call `bin\mycs.cmd` (put `bin\` on your PATH).
+`mycs setup` writes a starter `settings.json` (the gate preset and a default budget) and prints install commands for any missing tool. `mycs doctor` must show `✓` for ffmpeg, ffprobe and uv.
 
-## Quick start
+On Windows, install Node, ffmpeg and uv with `winget install OpenJS.NodeJS.LTS Gyan.FFmpeg astral-sh.uv`, then run the same steps and call `bin\mycs.cmd` (put `bin\` on your PATH).
 
-```sh
-mycs init launch-cut && cd launch-cut
-mycs run start --title "Launch cut" --size standard   # preset and budget from the home settings
-mycs stage W1
-mycs gate open concept-and-budget --title "Pick a concept and approve the $10 budget" --options night-drive,city-lights
-mycs wait                     # returns when the user answers; call again on "waiting"
-mycs status
-```
+## Quick start: clips from a long video
 
-In this version the user answers in chat. The agent relays the user's own answer with `mycs gate resolve concept-and-budget night-drive --by user`, and never answers for the user. The studio page, where the user answers directly, comes in the next milestone.
+Ask your agent, in a new empty folder:
 
-Only the user changes who decides or how much may be spent: the gate preset, a gate's mode, the budget, and resuming a pause the user made. The agent gets exit 3 (`needs_user`) when it tries these without `--by user`. Without `--gates` and `--budget`, `mycs run start` takes them from the home settings.
+> Use my-creative-studio to cut 3 short clips for Reels from `talk.mp4` (public domain, from https://example.org/talk).
 
-When the user names a budget for the run, relay it: `mycs run start --title "Launch cut" --size standard --budget 20 --by user`.
+The agent follows `SKILL.md` and [`workflows/clips.md`](workflows/clips.md): it transcribes the video, proposes a plan of clips, cuts and captions them, has them reviewed, and delivers them to `deliver/<platform>/`. It starts the studio page and gives you its URL (`mycs serve` prints it). Open it to watch the run and to answer the gates: the clip plan and the final delivery. You can also answer in chat; the agent then relays your answer with `--by user`.
 
-`mycs --help` lists every command; each command's `--help` has an example.
+Only you change who decides or how much may be spent: the gate preset, a gate's mode and the budget. The agent gets exit 3 (`needs_user`) when it tries these without your answer.
+
+`mycs --help` lists every command and the run loop; each command's `--help` has an example.
 
 ## License
 

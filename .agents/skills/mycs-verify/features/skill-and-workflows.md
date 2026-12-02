@@ -1,0 +1,33 @@
+# Skill and workflows
+
+The root `SKILL.md` is what ships to users: the agent that runs a job reads it, then the workflow file it names (`workflows/clips.md`), and runs the commands they give, in order. A workflow is Markdown with a header (`name`, `layout`, gates, tools); `mycs serve` sends each header's `layout` to the page in `/api/bootstrap` (`workflows:{<file name>:{layout}}`), and the page draws the W3 to W5 stages of a run started with `--workflow <file name>` in that layout. A workflow file in the studio home's `workflows/` replaces the shipped one with the same name. The top-level `mycs --help` ends with `Flow:`, the run loop in short.
+
+## Sub-features
+
+- `skill-docs`: every `mycs …` command in a code block or an inline code span of `SKILL.md`, `workflows/*.md` and `README.md` exists in the built CLI, and its flags, flag values and argument values match its `--help` (`test/skill-docs.test.ts`).
+- `workflow-layout`: `GET /api/bootstrap` has `"workflows":{"clips":{"layout":"batch"}}`; a home `workflows/<name>.md` adds or replaces one; a file with no header gives `{}`.
+- `flow-help`: `mycs --help` ends with `Flow:`, the run loop as numbered steps from `mycs doctor` to `mycs end`.
+- `clips-run`: the clips workflow followed as written, by an agent with no other context, from `mycs doctor` to `mycs end`.
+
+## How to get to it (user POV)
+
+- The user asks an agent to cut clips from a video; the agent reads `SKILL.md` and `workflows/clips.md`.
+- `mycs --help`; `mycs serve` and the page.
+
+## Driving it with drive.mjs
+
+Preconditions:
+
+- A fresh `up` folder, the `media tools` capability, uv, and macOS `say` (no downloaded or private media).
+
+- **Source.** `say -o <evidence>/speech.aiff "<about 120 words in 15 or so sentences, with two moments that stand alone>"`, then `ffmpeg -v error -f lavfi -i testsrc2=size=1280x720:rate=25 -i <evidence>/speech.aiff -shortest -c:v libx264 -pix_fmt yuv420p -c:a aac <project>/sources/talk.mp4`.
+- **Cold run.** Read only `SKILL.md` and `workflows/clips.md`, then run each command they give with `node $D run <dir> -- …`, in order, as the agent would. Answer the `storyboard` and `final` gates with `gate resolve … --by user`, as the relay of a pretend user. Start the page with `node $D serve <dir>`. Write down every place where the docs left you to guess, and fix the doc.
+- **Expected.** `run start … --workflow clips` → `{"run":"r1"}`; `gate open brief` → `"waiting":false` (auto under `checkpoints`); `gate open storyboard` → `"waiting":true`, and `gate resolve storyboard approve --by agent` is exit 3 `needs_user`; `pilot-take` and `version` pass at once; `gate open final` before any review is exit 3 `review_missing`; with a `not_run` review the final gate offers `accept-not-run`; after the user's `accept-not-run`, `deliver.platform` writes `deliver/<platform>/<clip id>.mp4`; `end` is exit 0.
+- **Layout.** With the server up, `node $D http <dir> GET /api/bootstrap`: `"workflows":{"clips":{"layout":"batch"}}`.
+- **Proof.** `node $D capture <dir>`; keep `evidence/transcript.jsonl` and `evidence/events.jsonl`, and list the guesses and the doc fixes in the report.
+
+## Gotchas
+
+- `say` speaks fast, so a short sentence inside a clip can make a caption line under 0.8 s (`min_on_screen` fail on the plan); the workflow says to move a bound to leave that sentence out.
+- `deliver.platform` can miss `loudness` (about −15.2 LUFS against −14 ±1) on a short `say` clip with sharp peaks: the linear gain stops at the −1.5 dBTP ceiling. The failed file ships nowhere and does not block `end`.
+- The scratch home from `up` has a $10 budget, so `run start --size standard` needs no `--budget`. With no `budget_usd` in the home settings it is exit 1 `no budget`, and the agent asks the user.

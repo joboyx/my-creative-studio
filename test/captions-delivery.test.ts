@@ -218,6 +218,68 @@ describe('mycs run captions.make', MEDIA, () => {
     });
   });
 
+  it('shows a fast sentence that no one-row split can hold as one caption of two rows', () => {
+    /*
+     * Word times of a fast spoken sentence: the next sentence starts 1.57 s after "They", so two
+     * one-row lines cannot both show 0.8 s, and the 25 characters do not fit one row of 24.
+     */
+    const { clip, transcript } = prepare({
+      language: 'en',
+      duration_s: 8,
+      segments: [
+        {
+          start: 2.9,
+          end: 4.06,
+          text: 'They are caused by water.',
+          words: [
+            word('They', 2.9, 3.08),
+            word('are', 3.08, 3.22),
+            word('caused', 3.22, 3.52),
+            word('by', 3.52, 3.76),
+            word('water.', 3.76, 4.06),
+          ],
+        },
+        {
+          start: 4.47,
+          end: 5.6,
+          text: 'Rivers scour the ground.',
+          words: [
+            word('Rivers', 4.47, 4.8),
+            word('scour', 4.8, 5.1),
+            word('the', 5.1, 5.25),
+            word('ground.', 5.25, 5.6),
+          ],
+        },
+      ],
+    });
+
+    const contract = cli.ok('run', 'captions.make', '--clip', clip, '--transcript', transcript);
+
+    expect(verdicts(contract)).toEqual({
+      within_clip: 'pass',
+      min_on_screen: 'pass',
+      chars_per_line: 'pass',
+      safe_zone: 'pass',
+    });
+    const plan = captionPlan.parse(
+      JSON.parse(readFileSync(join(project, contract['path'] as string), 'utf8')),
+    );
+    expect(
+      plan.lines.map(({ start, end, text, breaks }) => ({ start, end, text, breaks })),
+    ).toEqual([
+      // Rows "They are caused" and "by water."; on screen from "They" to the end of "water.".
+      { start: 1.9, end: 3.06, text: 'They are caused by water.', breaks: [3] },
+      { start: 3.47, end: 4.6, text: 'Rivers scour the ground.', breaks: [] },
+    ]);
+    // The two rows stack: the caption is about twice as tall as a one-row line.
+    const [rows, row] = plan.lines.map((line) => line.box.height);
+    expect(rows! / row!).toBeGreaterThan(1.8);
+    expect(checkData(contract['asset_id'] as string)['chars_per_line']).toMatchObject({
+      value: 24,
+      evidence: 'longest row "Rivers scour the ground."',
+    });
+  });
+
   it('fails the line checks for a word too long for a line, cut short by the clip end', () => {
     const { clip, transcript } = prepare({
       language: 'en',
@@ -656,6 +718,45 @@ describe('mycs run deliver.platform', MEDIA, () => {
     expect(retry).toMatchObject({ status: 0, json: { delivered: 'deliver/reels/clip-1.mp4' } });
     expect(existsSync(join(project, 'deliver', 'reels', 'clip-1.mp4'))).toBe(true);
     expect(cli.json('end')).toMatchObject({ status: 0, json: { type: 'run.end' } });
+  });
+
+  it('reaches the loudness target of spiky, quiet audio under the true-peak ceiling', () => {
+    cli.ok('init');
+    cli.ok('run', 'start', '--title', 'Spiky audio', '--size', 'quick');
+    /*
+     * A quiet tone with a sharp burst every 0.5 s: about -24 LUFS with a true peak near -0.6
+     * dBTP, so a linear gain to -14 LUFS would push the peaks about 10 dB over the ceiling.
+     */
+    const spiky = makeSource(
+      project,
+      'spiky.mp4',
+      6,
+      ['testsrc2=duration=6:size=1280x720:rate=30'],
+      '[0:v]null[v]',
+      "aevalsrc='0.04*sin(2*PI*220*t)+if(lt(mod(t,0.5),0.003),0.9*sin(2*PI*1500*t),0)':s=48000:d=6",
+    );
+    const before = meter(spiky);
+    expect(before.lufs).toBeLessThan(-20);
+    expect(before.peak).toBeGreaterThan(-2);
+    const source = cli.ok('asset', 'add', spiky, '--licence', 'public-domain', '--source', 'lavfi')[
+      'asset_id'
+    ] as string;
+
+    const delivered = cli.ok(
+      'run',
+      'deliver.platform',
+      '--source',
+      source,
+      '--platform',
+      'reels',
+      '--deliverable',
+      'spiky',
+    );
+
+    expect(verdicts(delivered)).toMatchObject({ loudness: 'pass', true_peak: 'pass' });
+    const { lufs, peak } = meter('deliver/reels/spiky.mp4');
+    expect(Math.abs(lufs + 14)).toBeLessThanOrEqual(1);
+    expect(peak).toBeLessThanOrEqual(-1);
   });
 
   it('never replaces a delivered file and names the presets for an unknown platform', () => {

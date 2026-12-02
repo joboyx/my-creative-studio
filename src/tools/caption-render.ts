@@ -14,6 +14,8 @@ export const CAPTION_FONT = { family: 'IBM Plex Sans', weight: 700 } as const;
  * the baseline, and its corner radius).
  */
 const WORD_GAP_EM = 0.32;
+// The distance between the baselines of two rows of one caption, in em.
+const ROW_HEIGHT_EM = 1.25;
 const PILL = { padX: 0.16, top: 0.86, bottom: 0.28, radius: 0.22 } as const;
 
 /**
@@ -128,25 +130,42 @@ export function layoutLine(style: CaptionStyle, words: readonly string[]): Place
 }
 
 /**
- * The SVG of one caption state: the words of one line at `style.baseline_y`, filled with
- * `style.fill` and outlined with `style.outline`; the word at `highlight` (an index into
- * `words`) sits on a rounded pill of `style.highlight` in `style.highlight_text`, edged with a
- * thin outline, so it reads on any background (a yellow one too). No words gives an empty frame.
+ * Splits the words of a caption into its rows at the word indices of `breaks`.
+ */
+export function captionRows<T>(words: readonly T[], breaks: readonly number[]): T[][] {
+  const starts = [0, ...breaks, words.length];
+  return starts.slice(0, -1).map((from, index) => words.slice(from, starts[index + 1]));
+}
+
+/**
+ * The SVG of one caption state: the words of one caption in rows (split at `breaks`), the last
+ * row at `style.baseline_y` and earlier rows above it, filled with `style.fill` and outlined with
+ * `style.outline`; the word at `highlight` (an index into `words`) sits on a rounded pill of
+ * `style.highlight` in `style.highlight_text`, edged with a thin outline, so it reads on any
+ * background (a yellow one too). No words gives an empty frame.
  */
 export function captionSvg(
   frame: Frame,
   style: CaptionStyle,
   words: readonly string[],
   highlight?: number,
+  breaks: readonly number[] = [],
 ): string {
   const size = style.font_size;
-  const parts = layoutLine(style, words).map((placed, index) => {
-    const text = escapeXml(placed.word);
-    if (index !== highlight) {
-      return `<text x="${placed.x}" y="${style.baseline_y}" ${textAttributes(style)} fill="${style.fill}" stroke="${style.outline}" stroke-width="${style.outline_width}" stroke-linejoin="round" paint-order="stroke">${text}</text>`;
-    }
-    const pill = `<rect x="${placed.inkX - PILL.padX * size}" y="${style.baseline_y - PILL.top * size}" width="${placed.inkWidth + 2 * PILL.padX * size}" height="${(PILL.top + PILL.bottom) * size}" rx="${PILL.radius * size}" fill="${style.highlight}" stroke="${style.outline}" stroke-width="${style.outline_width / 2}"/>`;
-    return `${pill}<text x="${placed.x}" y="${style.baseline_y}" ${textAttributes(style)} fill="${style.highlight_text}">${text}</text>`;
+  const rows = captionRows(words, breaks);
+  let first = 0;
+  const parts = rows.flatMap((row, rowIndex) => {
+    const baseline = style.baseline_y - (rows.length - 1 - rowIndex) * ROW_HEIGHT_EM * size;
+    const offset = first;
+    first += row.length;
+    return layoutLine(style, row).map((placed, index) => {
+      const text = escapeXml(placed.word);
+      if (offset + index !== highlight) {
+        return `<text x="${placed.x}" y="${baseline}" ${textAttributes(style)} fill="${style.fill}" stroke="${style.outline}" stroke-width="${style.outline_width}" stroke-linejoin="round" paint-order="stroke">${text}</text>`;
+      }
+      const pill = `<rect x="${placed.inkX - PILL.padX * size}" y="${baseline - PILL.top * size}" width="${placed.inkWidth + 2 * PILL.padX * size}" height="${(PILL.top + PILL.bottom) * size}" rx="${PILL.radius * size}" fill="${style.highlight}" stroke="${style.outline}" stroke-width="${style.outline_width / 2}"/>`;
+      return `${pill}<text x="${placed.x}" y="${baseline}" ${textAttributes(style)} fill="${style.highlight_text}">${text}</text>`;
+    });
   });
   return `<svg xmlns="http://www.w3.org/2000/svg" width="${frame.width}" height="${frame.height}">${parts.join('')}</svg>`;
 }
@@ -160,9 +179,10 @@ export function captionBox(
   style: CaptionStyle,
   words: readonly string[],
   highlight?: number,
+  breaks: readonly number[] = [],
 ): PixelBox | undefined {
   const bbox = new Resvg(
-    captionSvg(frame, style, words, highlight),
+    captionSvg(frame, style, words, highlight, breaks),
     renderOptions(style),
   ).getBBox();
   return bbox === undefined
@@ -178,8 +198,9 @@ export function drawCaption(
   style: CaptionStyle,
   words: readonly string[],
   highlight?: number,
+  breaks: readonly number[] = [],
 ): Buffer {
-  return new Resvg(captionSvg(frame, style, words, highlight), renderOptions(style))
+  return new Resvg(captionSvg(frame, style, words, highlight, breaks), renderOptions(style))
     .render()
     .asPng();
 }

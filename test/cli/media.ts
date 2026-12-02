@@ -8,7 +8,8 @@ import { join } from 'node:path';
 
 /**
  * Makes `sources/<name>` in the project with ffmpeg from lavfi inputs and a filter graph that
- * ends in `[v]`, plus a 440 Hz tone of `seconds`; returns its project path.
+ * ends in `[v]`, plus the lavfi `audio` source (a 440 Hz tone of `seconds` by default); returns
+ * its project path.
  */
 export function makeSource(
   project: string,
@@ -16,6 +17,7 @@ export function makeSource(
   seconds: number,
   inputs: string[],
   graph: string,
+  audio = `sine=frequency=440:duration=${seconds}`,
 ): string {
   const path = `sources/${name}`;
   const lavfi = inputs.flatMap((source) => ['-f', 'lavfi', '-i', source]);
@@ -26,7 +28,7 @@ export function makeSource(
     '-f',
     'lavfi',
     '-i',
-    `sine=frequency=440:duration=${seconds}`,
+    audio,
     '-filter_complex',
     graph,
     '-map',

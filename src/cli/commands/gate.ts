@@ -1,16 +1,11 @@
 import { Argument, type Command } from 'commander';
-import { withLogLock } from '../../core/log-lock.js';
-import {
-  AUTO,
-  type Gate,
-  GATES,
-  allowedAnswers,
-  effectiveGateMode,
-} from '../../core/rules/gates.js';
+import { resolveGate } from '../../core/actions/gate.js';
+import { gateOptions } from '../../core/rules/delivery.js';
+import { AUTO, type Gate, GATES, effectiveGateMode } from '../../core/rules/gates.js';
 import type { Author } from '../../core/schema/event.js';
-import { append, projectContext, readRun, runContext, runState } from '../context.js';
+import { append, runContext, runState, unwrap } from '../context.js';
 import { byOption, example } from '../help.js';
-import { Refusal, printEvent } from '../output.js';
+import { printEvent } from '../output.js';
 
 interface OpenOptions {
   title: string;
@@ -51,7 +46,8 @@ export function register(program: Command): void {
     )
     .action((gate: Gate, options: OpenOptions, self: Command) => {
       const context = runContext(self);
-      const mode = effectiveGateMode(runState(context), gate);
+      const state = runState(context);
+      const mode = effectiveGateMode(state, gate);
       if (mode === 'auto') {
         const event = append(context, {
           run: context.run,
@@ -69,10 +65,14 @@ export function register(program: Command): void {
         data: {
           gate,
           title: options.title,
-          options: options.options
-            .split(',')
-            .map((answer) => answer.trim())
-            .filter(Boolean),
+          options: gateOptions(
+            state,
+            gate,
+            options.options
+              .split(',')
+              .map((answer) => answer.trim())
+              .filter(Boolean),
+          ),
           ...(options.detail === undefined ? {} : { detail: options.detail }),
           ...(options.asset === undefined ? {} : { asset: options.asset }),
         },
@@ -92,29 +92,16 @@ export function register(program: Command): void {
     .option('--note <note>', 'a note with the answer')
     .addOption(byOption(true))
     .action((gate: Gate, answer: string, options: ResolveOptions, self: Command) => {
-      const project = projectContext(self);
-      const data =
-        options.note === undefined ? { gate, answer } : { gate, answer, note: options.note };
-      // The check and the answer are one step: two answers to one gate must not both pass.
-      const event = withLogLock(project.projectDir, () => {
-        const { context, state } = readRun(self, project);
-        const waiting = state.openGates.find((g) => g.gate === gate);
-        if (waiting === undefined) {
-          const others = state.openGates.map((g) => g.gate);
-          throw new Refusal(
-            'gate_not_open',
-            `No ${gate} gate is open${others.length === 0 ? '' : ` (open: ${others.join(', ')})`}; open it first: mycs gate open ${gate} --title <question>, then mycs wait.`,
-          );
-        }
-        const allowed = allowedAnswers(waiting);
-        if (!allowed.includes(answer)) {
-          throw new Refusal(
-            'answer_not_allowed',
-            `"${answer}" is not an answer of the ${gate} gate; answer with one of: ${allowed.join(', ')}.`,
-          );
-        }
-        return append(context, { run: context.run, by: options.by, type: 'gate.resolve', data });
-      });
+      const context = runContext(self);
+      const event = unwrap(
+        resolveGate(context, {
+          run: context.run,
+          gate,
+          answer,
+          note: options.note,
+          by: options.by,
+        }),
+      );
       printEvent(event, { gate, answer });
     });
   example(resolve, 'mycs gate resolve concept-and-budget night-drive --by user');

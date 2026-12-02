@@ -1,0 +1,163 @@
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import {
+  type EventInput,
+  type WriterContext,
+  appendEvent,
+  controlRun,
+  fold,
+  loadSettings,
+  readEvents,
+  resolveGate,
+} from '../../src/core/index.js';
+import { makeTempDir, removeTempDir } from '../temp-dir.js';
+
+let context: WriterContext;
+
+beforeEach(() => {
+  const projectDir = makeTempDir('mycs-actions-');
+  const home = makeTempDir('mycs-actions-home-');
+  context = { projectDir, home, settings: loadSettings({ projectDir, home }).settings };
+});
+
+afterEach(() => {
+  removeTempDir(context.projectDir);
+  removeTempDir(context.home);
+});
+
+/**
+ * Writes events straight to the log, as earlier commands would have.
+ */
+function given(...inputs: EventInput[]): void {
+  for (const input of inputs) appendEvent(context.projectDir, input);
+}
+
+const userStart: EventInput = {
+  run: 'r1',
+  by: 'user',
+  type: 'run.start',
+  data: { title: 'Launch cut', size: 'standard', budget_usd: 20, gates: 'checkpoints' },
+};
+
+function eventCount(): number {
+  return readEvents(context.projectDir).length;
+}
+
+describe('resolveGate', () => {
+  it('refuses a gate that is not open and writes nothing', () => {
+    given(userStart);
+
+    const result = resolveGate(context, {
+      run: 'r1',
+      gate: 'final',
+      answer: 'approve',
+      by: 'user',
+    });
+
+    expect(result).toMatchObject({ refused: true, code: 'gate_not_open' });
+    expect(eventCount()).toBe(1);
+  });
+
+  it('refuses an answer that is not an option of the gate', () => {
+    given(userStart, {
+      run: 'r1',
+      by: 'agent',
+      type: 'gate.open',
+      data: { gate: 'final', title: 'Ship it?', options: ['approve'] },
+    });
+
+    const result = resolveGate(context, { run: 'r1', gate: 'final', answer: 'ship', by: 'user' });
+
+    expect(result).toEqual({
+      refused: true,
+      code: 'answer_not_allowed',
+      message:
+        '"ship" is not an answer of the final gate; answer with one of: approve, notes, reject.',
+    });
+    expect(eventCount()).toBe(2);
+  });
+
+  it('refuses an agent answer at an ask gate with needs_user, and records the user answer', () => {
+    given(userStart, {
+      run: 'r1',
+      by: 'agent',
+      type: 'gate.open',
+      data: { gate: 'final', title: 'Ship it?', options: ['approve'] },
+    });
+
+    const agent = resolveGate(context, {
+      run: 'r1',
+      gate: 'final',
+      answer: 'approve',
+      by: 'agent',
+    });
+    const user = resolveGate(context, {
+      run: 'r1',
+      gate: 'final',
+      answer: 'approve',
+      note: 'Looks good',
+      by: 'user',
+    });
+
+    expect(agent).toMatchObject({ refused: true, code: 'needs_user' });
+    expect(user).toMatchObject({
+      ok: true,
+      event: { by: 'user', type: 'gate.resolve', data: { gate: 'final', answer: 'approve' } },
+    });
+    expect(fold(readEvents(context.projectDir)).openGates).toEqual([]);
+  });
+});
+
+describe('controlRun', () => {
+  const notRunCheck: EventInput = {
+    run: 'r1',
+    by: 'studio',
+    type: 'check',
+    data: { id: 'ck_loud', kind: 'measured', name: 'loudness', verdict: 'not_run' },
+  };
+
+  it('refuses to end the run while a check blocks delivery and writes nothing', () => {
+    given(userStart, notRunCheck);
+
+    const result = controlRun(context, { run: 'r1', action: 'end', by: 'user' });
+
+    expect(result).toMatchObject({ refused: true, code: 'delivery_blocked' });
+    expect(eventCount()).toBe(2);
+  });
+
+  it('ends the run once the user accepts the check that did not run', () => {
+    given(userStart, notRunCheck, {
+      run: 'r1',
+      by: 'agent',
+      type: 'gate.open',
+      data: { gate: 'final', title: 'Ship it?', options: ['approve', 'accept-not-run'] },
+    });
+    resolveGate(context, { run: 'r1', gate: 'final', answer: 'accept-not-run', by: 'user' });
+
+    const result = controlRun(context, { run: 'r1', action: 'end', by: 'agent' });
+
+    expect(result).toMatchObject({ ok: true, event: { type: 'run.end' } });
+  });
+
+  it('refuses the agent resuming the user pause, and lets the user resume it', () => {
+    given(userStart);
+    controlRun(context, { run: 'r1', action: 'pause', by: 'user', reason: 'Lunch' });
+
+    const agent = controlRun(context, { run: 'r1', action: 'resume', by: 'agent' });
+    const user = controlRun(context, { run: 'r1', action: 'resume', by: 'user' });
+
+    expect(agent).toMatchObject({ refused: true, code: 'needs_user' });
+    expect(user).toMatchObject({ ok: true, event: { type: 'run.resume', by: 'user' } });
+    expect(fold(readEvents(context.projectDir)).paused).toBe(false);
+  });
+
+  it('writes the reason of a stop', () => {
+    given(userStart);
+
+    const result = controlRun(context, { run: 'r1', action: 'stop', by: 'user', reason: 'Done' });
+
+    expect(result).toMatchObject({
+      ok: true,
+      event: { type: 'run.stop', data: { reason: 'Done' } },
+    });
+  });
+});

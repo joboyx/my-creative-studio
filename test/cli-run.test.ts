@@ -3,7 +3,7 @@ import { appendFileSync, existsSync, readFileSync, utimesSync, writeFileSync } f
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { fold, readEvents } from '../src/core/index.js';
+import { appendEvent, fold, readEvents } from '../src/core/index.js';
 import { makeTempDir, removeTempDir } from './temp-dir.js';
 
 const bundle = fileURLToPath(new URL('../dist/mycs.mjs', import.meta.url));
@@ -515,6 +515,42 @@ describe('gate answers', () => {
       },
     });
     ok('gate', 'resolve', 'concept-and-budget', 'notes', '--by', 'user');
+  });
+});
+
+describe('delivery', () => {
+  /**
+   * Records a check that did not run, as a check tool would.
+   */
+  function checkNotRun(): void {
+    const run = readEvents(project).findLast((event) => event.type === 'run.start')?.run ?? '';
+    appendEvent(project, {
+      run,
+      by: 'studio',
+      type: 'check',
+      data: { id: 'ck_loud', kind: 'measured', name: 'loudness', verdict: 'not_run' },
+    });
+  }
+
+  it('refuses to end the run while a check did not run, until the user accepts it', () => {
+    startRun('checkpoints');
+    checkNotRun();
+
+    const refused = mycs('end');
+    ok('gate', 'open', 'final', '--title', 'Ship the cut?');
+    const waiting = ok('status', '--json')['waiting'] as { options: string[] }[];
+    ok('gate', 'resolve', 'final', 'accept-not-run', '--by', 'user');
+
+    expect(refused).toMatchObject({
+      status: 3,
+      json: {
+        refused: true,
+        code: 'delivery_blocked',
+        message: expect.stringContaining('loudness (not_run)'),
+      },
+    });
+    expect(waiting[0]?.options).toEqual(['approve', 'notes', 'accept-not-run', 'reject']);
+    expect(ok('end')).toMatchObject({ type: 'run.end' });
   });
 });
 

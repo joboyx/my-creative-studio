@@ -5,7 +5,7 @@ This repo is the my-creative-studio agent skill and its Node CLI (`my-creative-s
 ## Layout
 
 - `src/cli/`: the CLI (commander): `main.ts` registers the commands; one module per command in `src/cli/commands/` (each exports a `register…(program)` function); `context.ts` owns the global `--project` and `--run` options and resolves the project, settings, run and hooks (a command never declares its own); `output.ts` holds the JSON output and exit-code contract.
-- `src/core/`: the run format and its rules, with no CLI code: zod schemas (`schema/`), the event log and its lock, the projection of events into a run state, the gate, spend, stop and delivery rules (`rules/`), settings, hooks and the doctor checks.
+- `src/core/`: the run format and its rules, with no CLI code: zod schemas (`schema/`), the event log and its lock, the projection of events into a run state, the gate, spend, stop and delivery rules (`rules/`), settings, hooks and the doctor checks. `writer.ts` is the one writer of user and agent events (authority rule, hook start); `actions/` holds the user actions the CLI and the page share (gate answers, run controls); `pure.ts` is the browser-safe part, the only core entry the page may import.
 - `src/server/`: the studio page server (added by later work).
 - `viewer/`: the studio page front end (added later).
 - `schemas/`: JSON Schema files generated from the zod schemas. Do not edit them by hand.
@@ -27,7 +27,7 @@ A change is done when `npm run check` passes locally, CI is green on its pull re
 
 A command that writes, and every `--json` read, prints one JSON line on stdout. Exit 0 is done; exit 1 is an error with `{"error","hint"}` on stderr; exit 3 is a studio rule refusal with `{"refused":true,"code","message"}` on stdout, and the message names the step that unblocks it.
 
-`--by user` means the agent relays the user's own answer; the CLI cannot prove who a person is. An agent-authored change of who decides or how much may be spent (run preset and budget, `gates set`, `budget set`, resuming the user's pause, an answer at an `ask` gate) is refused with code `needs_user`, in one place: `src/core/rules/authority.ts`, called from `append` in `src/cli/context.ts`. The settings keys `gates`, `spend_caps` and `budget_usd` are read from the home settings only.
+`--by user` means the agent relays the user's own answer; the CLI cannot prove who a person is. An agent-authored change of who decides or how much may be spent (run preset and budget, `gates set`, `budget set`, resuming the user's pause, an answer at an `ask` gate) is refused with code `needs_user`, in one place: `src/core/rules/authority.ts`, called from `writeEvent` in `src/core/writer.ts`. `mycs end` is refused with code `delivery_blocked` while a check fails or did not run and the user has not accepted it at the final gate (`accept-not-run`). The settings keys `gates`, `spend_caps` and `budget_usd` are read from the home settings only.
 
 ## Rules
 

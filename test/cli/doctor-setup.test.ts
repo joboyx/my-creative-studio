@@ -1,0 +1,183 @@
+import { existsSync, readFileSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import type { Command } from 'commander';
+import { afterEach, describe, expect, it } from 'vitest';
+import { registerDoctor } from '../../src/cli/commands/doctor.js';
+import { registerSetup } from '../../src/cli/commands/setup.js';
+import { loadSettings } from '../../src/core/index.js';
+import { tempProject } from '../core/builders.js';
+import { type FakeMachine, encoderListing, fakeProbe } from '../core/fake-probe.js';
+import { runCommand } from './harness.js';
+
+const repoRoot = fileURLToPath(new URL('../..', import.meta.url));
+const cleanups: (() => void)[] = [];
+
+function tempDir(): string {
+  const { dir, cleanup } = tempProject();
+  cleanups.push(cleanup);
+  return dir;
+}
+
+afterEach(() => {
+  for (const cleanup of cleanups.splice(0)) cleanup();
+});
+
+const READY_MAC: FakeMachine = {
+  platform: 'darwin',
+  tools: { ffmpeg: 'ffmpeg version 7.1', ffprobe: 'ffprobe version 7.1', uv: 'uv 0.5.1' },
+  encoders: encoderListing(['h264_videotoolbox']),
+};
+
+function machine(base: FakeMachine, home: string) {
+  const probe = fakeProbe({ ...base, env: { ...base.env, MY_CREATIVE_STUDIO_HOME: home } });
+  return {
+    doctor: (program: Command) => registerDoctor(program, { probe }),
+    setup: (program: Command) => registerSetup(program, { probe }),
+  };
+}
+
+describe('mycs doctor', () => {
+  it('exits 1 on Windows without ffmpeg and prints the winget fix under the failing line', async () => {
+    const { doctor } = machine({ platform: 'win32' }, tempDir());
+
+    const result = await runCommand(doctor, ['doctor', '--project', tempDir()]);
+
+    expect(result.exitCode).toBe(1);
+    const lines = result.stdout.split('\n');
+    const ffmpeg = lines.findIndex((line) => line.startsWith('✗ ffmpeg: not found on PATH'));
+    expect(lines[ffmpeg + 1]).toBe('    fix: winget install --id Gyan.FFmpeg -e');
+    expect(JSON.parse(result.stderr)).toEqual({
+      error: 'missing: ffmpeg, ffprobe',
+      hint: 'run mycs setup for install commands',
+    });
+  });
+
+  it('exits 0 on a ready Mac and prints the checks as JSON', async () => {
+    const { doctor } = machine(READY_MAC, tempDir());
+
+    const result = await runCommand(doctor, ['doctor', '--json', '--project', tempDir()]);
+
+    expect(result.exitCode).toBe(0);
+    const checks = JSON.parse(result.stdout) as { id: string; status: string }[];
+    expect(checks.find((check) => check.id === 'ffmpeg')?.status).toBe('ok');
+  });
+
+  it('never prints a provider key value', async () => {
+    const values = { FAL_KEY: 'fal-example-1234', GEMINI_API_KEY: 'gm-example-5678' };
+    const { doctor } = machine({ ...READY_MAC, env: values }, tempDir());
+
+    const text = await runCommand(doctor, ['doctor', '--project', tempDir()]);
+    const json = await runCommand(doctor, ['doctor', '--json', '--project', tempDir()]);
+
+    expect(text.stdout).toContain('Provider keys: set: FAL_KEY, GEMINI_API_KEY');
+    for (const output of [text.stdout, json.stdout]) {
+      for (const value of Object.values(values)) {
+        expect(output).not.toContain(value);
+        expect(output).not.toContain(value.slice(-4));
+      }
+    }
+  });
+});
+
+describe('mycs setup', () => {
+  it('writes a starter settings file that loads and points at the installed schema', async () => {
+    const home = join(tempDir(), 'studio-home');
+    const { setup } = machine(READY_MAC, home);
+
+    const result = await runCommand(setup, ['setup', '--yes']);
+
+    const file = join(home, 'settings.json');
+    expect(result.exitCode).toBe(0);
+    expect(result.stdout).toContain(`Settings: wrote a starter ${file}`);
+    expect(result.stdout).toContain(`Studio home: ${home}`);
+    const loaded = loadSettings({ projectDir: tempDir(), home });
+    expect(loaded.sources).toContainEqual({ layer: 'home', path: file });
+    expect(loaded.settings).toMatchObject({
+      gates: { preset: 'checkpoints' },
+      budget_usd: 10,
+      spend_caps: {},
+      hooks: {},
+    });
+    expect(loaded.settings.$schema).toBe('./settings.schema.json');
+    expect(readFileSync(join(home, 'settings.schema.json'), 'utf8')).toBe(
+      readFileSync(join(repoRoot, 'schemas', 'settings.schema.json'), 'utf8'),
+    );
+  });
+
+  it('refreshes the schema copy in the studio home on each run', async () => {
+    const home = tempDir();
+    const { setup } = machine(READY_MAC, home);
+    await runCommand(setup, ['setup', '--yes']);
+    writeFileSync(join(home, 'settings.schema.json'), '{}');
+
+    await runCommand(setup, ['setup', '--yes']);
+
+    expect(readFileSync(join(home, 'settings.schema.json'), 'utf8')).toBe(
+      readFileSync(join(repoRoot, 'schemas', 'settings.schema.json'), 'utf8'),
+    );
+  });
+
+  it('writes the settings with --json only when --yes is given', async () => {
+    const home = tempDir();
+    const { setup } = machine(READY_MAC, home);
+    const file = join(home, 'settings.json');
+
+    const dry = await runCommand(setup, ['setup', '--json']);
+    expect(JSON.parse(dry.stdout)).toMatchObject({
+      settings_path: file,
+      written: false,
+      budget_usd: null,
+    });
+    expect(existsSync(file)).toBe(false);
+
+    const wet = await runCommand(setup, ['setup', '--json', '--yes']);
+    expect(JSON.parse(wet.stdout)).toMatchObject({
+      settings_path: file,
+      written: true,
+      budget_usd: 10,
+    });
+    expect(existsSync(file)).toBe(true);
+  });
+
+  it('names the starter budget it wrote', async () => {
+    const home = tempDir();
+    const { setup } = machine(READY_MAC, home);
+
+    const result = await runCommand(setup, ['setup', '--yes']);
+
+    expect(result.stdout).toContain(
+      `Settings: wrote a starter ${join(home, 'settings.json')} with a $10.00 budget per run`,
+    );
+  });
+
+  it('leaves an existing settings file as it is', async () => {
+    const home = tempDir();
+    const file = join(home, 'settings.json');
+    const { setup } = machine(READY_MAC, home);
+    await runCommand(setup, ['setup', '--yes']);
+    writeFileSync(file, '{ "budget_usd": 99 }\n');
+
+    const result = await runCommand(setup, ['setup', '--yes']);
+
+    expect(readFileSync(file, 'utf8')).toBe('{ "budget_usd": 99 }\n');
+    expect(result.stdout).toContain(`Settings: ${file} exists; setup leaves it as it is.`);
+  });
+
+  it('prints each install command once for a Windows machine without ffmpeg and exits 1', async () => {
+    const home = tempDir();
+    const { setup } = machine({ platform: 'win32' }, home);
+
+    const result = await runCommand(setup, ['setup', '--yes']);
+
+    expect(result.exitCode).toBe(1);
+    const block = result.stdout.split('To add what is missing, run:\n')[1]?.split('\n\n')[0];
+    expect(block?.split('\n')).toEqual([
+      '  winget install --id Gyan.FFmpeg -e',
+      '  winget install --id astral-sh.uv -e',
+      '  Set a provider key in the environment, or set keys_command in ' +
+        join(home, 'settings.json'),
+    ]);
+    expect(existsSync(join(home, 'settings.json'))).toBe(true);
+  });
+});

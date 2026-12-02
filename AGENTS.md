@@ -1,0 +1,32 @@
+# Repository guide
+
+This repo is the my-creative-studio agent skill and its Node CLI (`my-creative-studio`, short name `mycs`).
+
+## Layout
+
+- `src/cli/`: the CLI (commander): `main.ts` registers the commands; one module per command in `src/cli/commands/` (each exports a `register…(program)` function); `context.ts` owns the global `--project` and `--run` options and resolves the project, settings, run and hooks (a command never declares its own); `output.ts` holds the JSON output and exit-code contract.
+- `src/core/`: the run format and its rules, with no CLI code: zod schemas (`schema/`), the event log and its lock, the projection of events into a run state, the gate, spend, stop and delivery rules (`rules/`), settings, hooks and the doctor checks.
+- `src/server/`: the studio page server (added by later work).
+- `viewer/`: the studio page front end (added later).
+- `schemas/`: JSON Schema files generated from the zod schemas. Do not edit them by hand.
+- `bin/`: launchers (`mycs`, `my-creative-studio`, and `.cmd` versions for Windows). They check for Node 22.12 or later and run `dist/mycs.mjs`.
+- `dist/`: build output, one bundled file. Not committed.
+
+## Commands
+
+- `npm run check`: the full gate (commit history rules, typecheck, lint, format check, build, tests). Run it before you push.
+- `npm test`: the tests. They build the bundle first and run it as a user would.
+- `npm run build`: bundles the CLI to `dist/mycs.mjs`.
+- `npm run schemas`: writes `schemas/` from the zod schemas. Run it after any zod schema change.
+
+## CLI contract
+
+A command that writes, and every `--json` read, prints one JSON line on stdout. Exit 0 is done; exit 1 is an error with `{"error","hint"}` on stderr; exit 3 is a studio rule refusal with `{"refused":true,"code","message"}` on stdout, and the message names the step that unblocks it.
+
+`--by user` means the agent relays the user's own answer; the CLI cannot prove who a person is. An agent-authored change of who decides or how much may be spent (run preset and budget, `gates set`, `budget set`, resuming the user's pause, an answer at an `ask` gate) is refused with code `needs_user`, in one place: `src/core/rules/authority.ts`, called from `append` in `src/cli/context.ts`. The settings keys `gates`, `spend_caps` and `budget_usd` are read from the home settings only.
+
+## Rules
+
+- This repo will be public. Do not put private names, hosts, paths or client material in code, tests, fixtures or commits. Use made-up examples.
+- Commit scopes and branch names use the area (`core`, `cli`, `repo`), never a task or ticket id, because the repo will be public. `npm run history` checks it (part of `npm run check` and CI).
+- Do not copy code from AGPL-licensed projects. Write features from behaviour specs.

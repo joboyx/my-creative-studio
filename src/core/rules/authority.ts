@@ -1,0 +1,117 @@
+import type { EventInput } from '../log.js';
+import type { RunState } from '../run-state.js';
+import type { EventDataOf } from '../schema/event.js';
+import { type Gate, effectiveGateMode } from './gates.js';
+
+/**
+ * Who may decide.
+ *
+ * The agent runs the CLI in the user's own shell, so the CLI cannot prove who a person is.
+ * `--by user` means "the agent relays the user's own words". The rules make the safe path the
+ * default and every bypass explicit: no agent-authored event can change who decides or how much
+ * may be spent. The changes below need `by: user`; the studio's own events (`by: studio`: an
+ * `auto` answer at an auto gate, the gate settings of the home settings file, the pause at a
+ * production stop) stay valid, because the studio writes them only on its own rules.
+ *
+ * The CLI refuses an agent-authored change before it writes it (exit 3, `needs_user`), and the
+ * projection ignores one that is in the log anyway (defense in depth).
+ *
+ * @module
+ */
+
+/**
+ * The run terms an agent-authored `run.start` gets: the strictest preset and no budget. The
+ * agent cannot pick who decides or how much may be spent; the projection uses these terms
+ * instead of the ones in the event.
+ */
+export const AGENT_RUN_TERMS: Pick<EventDataOf<'run.start'>, 'gates' | 'budget_usd'> = {
+  gates: 'steer',
+  budget_usd: 0,
+};
+
+/**
+ * The event types that can need the user (see `needsUser`). A writer checks the run state only
+ * for these, so other appends stay cheap.
+ */
+export const AUTHORITY_TYPES: ReadonlySet<EventInput['type']> = new Set([
+  'run.start',
+  'gates.set',
+  'budget.set',
+  'run.resume',
+  'gate.resolve',
+]);
+
+/**
+ * Tells whether an event changes who decides or how much may be spent, so that only the user
+ * (or the studio on its own rules) may write it. `state` is the run state before the event.
+ *
+ * - `run.start`: it sets the gate preset and the budget.
+ * - `gates.set`: a preset or the mode of one gate.
+ * - `budget.set`: a new budget.
+ * - `run.resume` of a pause that the user or the studio (a production stop) made. A pause the
+ *   agent made, the agent may resume.
+ * - `gate.resolve` at a gate whose mode is `ask`. This also covers the approval again of the
+ *   concept and budget after a promise swap, which is a `concept-and-budget` answer.
+ */
+export function needsUser(state: RunState, event: EventInput): boolean {
+  switch (event.type) {
+    case 'run.start':
+    case 'gates.set':
+    case 'budget.set':
+      return true;
+    case 'run.resume':
+      return state.paused && state.pausedBy !== 'agent';
+    case 'gate.resolve':
+      // The gate name is an open string in the log; an unknown name gets the preset's mode.
+      return effectiveGateMode(state, event.data.gate as Gate) === 'ask';
+    default:
+      return false;
+  }
+}
+
+/**
+ * Tells whether the author of an event may write it: anyone may write an event that does not
+ * need the user (`needsUser`); else only the user or the studio.
+ */
+export function hasAuthority(state: RunState, event: EventInput): boolean {
+  return event.by !== 'agent' || !needsUser(state, event);
+}
+
+/**
+ * The answer to an event the CLI is asked to write: go on, or a `needs_user` refusal whose
+ * message names the step that unblocks it.
+ */
+export type AuthorityDecision = { ok: true } | { ok: false; code: 'needs_user'; message: string };
+
+/**
+ * Decides whether the CLI may write an event (see `hasAuthority`). `state` is the run state
+ * before the event.
+ */
+export function checkAuthority(state: RunState, event: EventInput): AuthorityDecision {
+  if (hasAuthority(state, event)) return { ok: true };
+  return { ok: false, code: 'needs_user', message: refusalMessage(state, event) };
+}
+
+const RELAY = "ask the user, then run it again with --by user and the user's own answer";
+
+function refusalMessage(state: RunState, event: EventInput): string {
+  switch (event.type) {
+    case 'run.start':
+      return `Only the user picks the gate preset and the budget of a run: leave out --gates and --budget to use the home settings, or ${RELAY}: mycs run start ... --by user.`;
+    case 'gates.set':
+      return `Only the user changes which gates ask: ${RELAY}: mycs gates set ... --by user.`;
+    case 'budget.set':
+      return `Only the user changes the budget: ${RELAY}: mycs budget set <usd> --by user.`;
+    case 'run.resume': {
+      const who =
+        state.pausedBy === 'studio'
+          ? 'Production stopped and paused the run'
+          : 'The user paused the run';
+      return `${who}, so only the user can resume it: ${RELAY}: mycs resume --by user.`;
+    }
+    case 'gate.resolve':
+      return `The ${event.data.gate} gate asks the user and stays open; never answer for the user: ${RELAY}: mycs gate resolve ${event.data.gate} <answer> --by user.`;
+    default:
+      return `Only the user can do this: ${RELAY}.`;
+  }
+}

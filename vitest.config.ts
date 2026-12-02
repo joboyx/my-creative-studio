@@ -1,0 +1,9 @@
+import { defineConfig } from 'vitest/config';
+
+export default defineConfig({
+  test: {
+    include: ['test/**/*.test.ts'],
+    // The CLI tests run the built bundle, so build it first; a stale bundle would test old code.
+    globalSetup: ['test/global-setup.ts'],
+  },
+});

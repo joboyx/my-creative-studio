@@ -1,0 +1,139 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "properties": {
+    "$schema": {
+      "type": "string"
+    },
+    "gates": {
+      "type": "object",
+      "properties": {
+        "preset": {
+          "type": "string",
+          "enum": [
+            "steer",
+            "checkpoints",
+            "autopilot"
+          ]
+        },
+        "overrides": {
+          "type": "object",
+          "propertyNames": {
+            "type": "string",
+            "enum": [
+              "brief",
+              "concept-and-budget",
+              "storyboard",
+              "pilot-take",
+              "version",
+              "final"
+            ]
+          },
+          "additionalProperties": {
+            "type": "string",
+            "enum": [
+              "ask",
+              "auto"
+            ]
+          }
+        }
+      },
+      "additionalProperties": false
+    },
+    "budget_usd": {
+      "type": "number",
+      "minimum": 0
+    },
+    "spend_caps": {
+      "type": "object",
+      "propertyNames": {
+        "type": "string",
+        "minLength": 1
+      },
+      "additionalProperties": {
+        "type": "number",
+        "minimum": 0
+      }
+    },
+    "keys_command": {
+      "type": "string",
+      "minLength": 1
+    },
+    "reviewer_command": {
+      "type": "string",
+      "minLength": 1
+    },
+    "checks": {
+      "type": "object",
+      "propertyNames": {
+        "type": "string",
+        "minLength": 1
+      },
+      "additionalProperties": {
+        "type": [
+          "number",
+          "string"
+        ]
+      }
+    },
+    "share": {
+      "type": "object",
+      "properties": {
+        "target": {
+          "type": "string",
+          "enum": [
+            "s3",
+            "dir",
+            "command",
+            "tunnel"
+          ]
+        }
+      },
+      "additionalProperties": {}
+    },
+    "hooks": {
+      "type": "object",
+      "propertyNames": {
+        "type": "string",
+        "enum": [
+          "run.start",
+          "stage.enter",
+          "run.pause",
+          "run.resume",
+          "run.stop",
+          "run.end",
+          "budget.set",
+          "warn",
+          "gate.open",
+          "gate.resolve",
+          "gates.set",
+          "doc.put",
+          "say",
+          "promise.lock",
+          "asset.add",
+          "asset.status",
+          "version.add",
+          "check",
+          "spend.reserve",
+          "spend.settle",
+          "spend.release",
+          "note.add",
+          "note.answer",
+          "share.push",
+          "*"
+        ]
+      },
+      "additionalProperties": {
+        "type": "string",
+        "minLength": 1
+      }
+    },
+    "hook_timeout_s": {
+      "type": "number",
+      "exclusiveMinimum": 0
+    }
+  },
+  "additionalProperties": false,
+  "title": "my-creative-studio settings",
+  "description": "settings.json in the studio home folder or in a project's .my-creative-studio folder. hooks, keys_command, reviewer_command and share are read only from the home folder."
+}

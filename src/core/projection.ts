@@ -1,0 +1,353 @@
+import { sumSpend, usdText } from './money.js';
+import { AGENT_RUN_TERMS, hasAuthority } from './rules/authority.js';
+import { AUTO } from './rules/gates.js';
+import {
+  type DocState,
+  type FeedItem,
+  type NoteState,
+  type OpenGate,
+  type PromiseLock,
+  type ResolvedGate,
+  type RunState,
+  type SpendCall,
+  emptyRunState,
+} from './run-state.js';
+import {
+  type CheckVerdict,
+  type EventDataOf,
+  type KnownEvent,
+  type Stage,
+  type StudioEvent,
+  isKnownEvent,
+} from './schema/event.js';
+
+const STAGE_NAMES: Record<Stage, string> = {
+  W0: 'Brief',
+  W1: 'Concept',
+  W2: 'Pre-production',
+  W3: 'Production',
+  W4: 'Post',
+  W5: 'Review rounds',
+  W6: 'Delivery',
+  W7: 'Wrap',
+};
+
+/**
+ * Applies one event to a run state and returns the new state. The input state is not changed.
+ * An unknown event type only counts in `unknownEvents`.
+ */
+export function apply(state: RunState, event: StudioEvent): RunState {
+  const draft = structuredClone(state);
+  step(draft, event);
+  derive(draft);
+  return draft;
+}
+
+/**
+ * Folds events into a run state. With `runId`, only the events of that run count. The result is
+ * the same as `apply` event by event, but it takes time linear in the number of events: one
+ * draft state is changed in place and the derived totals are computed once at the end.
+ */
+export function fold(events: readonly StudioEvent[], runId?: string): RunState {
+  const draft = emptyRunState();
+  for (const event of events) {
+    if (runId === undefined || event.run === runId) step(draft, event);
+  }
+  derive(draft);
+  return draft;
+}
+
+/**
+ * The run state after the first `n` events of the log: the scrubber shows the run at a past event.
+ */
+export function stateAt(events: readonly StudioEvent[], n: number, runId?: string): RunState {
+  return fold(events.slice(0, n), runId);
+}
+
+/*
+ * Changes the draft for one event, in place. The totals that depend on many entries (picked and
+ * rejected assets, check counts, spend sums) are left to `derive`.
+ */
+function step(draft: RunState, event: StudioEvent): void {
+  draft.run ??= event.run;
+  draft.lastIndex += 1;
+  draft.lastEventId = event.id;
+  if (!isKnownEvent(event)) {
+    draft.unknownEvents += 1;
+    return;
+  }
+  const known = withAuthority(draft, event);
+  if (known === null) return;
+  // The feed text reads the state before the event (an open gate's title, the promise before).
+  const text = feedText(known, draft);
+  applyKnown(draft, known);
+  if (text === null) return;
+  const item: FeedItem = { at: event.at, by: event.by, kind: event.type, text };
+  if (event.type === 'say' && event.data.why !== undefined) item.why = event.data.why;
+  draft.feed.push(item);
+}
+
+/*
+ * An agent-authored event that needs the user (see rules/authority.ts) does not count: it is
+ * skipped, and a `run.start` gets the strict terms instead of its own preset and budget. The CLI
+ * refuses such events; this catches one that reached the log another way.
+ */
+function withAuthority(draft: RunState, event: KnownEvent): KnownEvent | null {
+  if (hasAuthority(draft, event)) return event;
+  if (event.type === 'run.start') return { ...event, data: { ...event.data, ...AGENT_RUN_TERMS } };
+  return null;
+}
+
+function derive(draft: RunState): void {
+  const ids = Object.keys(draft.assets);
+  draft.picked = ids.filter((id) => draft.assets[id] === 'picked');
+  draft.rejected = ids.filter((id) => draft.assets[id] === 'rejected');
+  const counts: Record<CheckVerdict, number> = { pass: 0, fail: 0, not_run: 0 };
+  for (const check of Object.values(draft.checks)) counts[check.verdict] += 1;
+  draft.checkCounts = counts;
+  draft.spend = { ...sumSpend(Object.values(draft.spend.byCall)), byCall: draft.spend.byCall };
+}
+
+function applyKnown(draft: RunState, event: KnownEvent): void {
+  // The 0-based index of this event in the run; `step` has already counted it.
+  const index = draft.lastIndex;
+  switch (event.type) {
+    case 'run.start':
+      draft.title = event.data.title;
+      draft.size = event.data.size;
+      draft.budgetUsd = event.data.budget_usd;
+      draft.workflow = event.data.workflow ?? null;
+      draft.gates = { preset: event.data.gates, modes: {} };
+      return;
+    case 'budget.set':
+      draft.budgetUsd = event.data.usd;
+      return;
+    case 'stage.enter':
+      draft.stage = event.data.stage;
+      draft.stages.push(event.data.stage);
+      return;
+    case 'run.pause':
+      if (!draft.paused || draft.pausedBy === 'agent') draft.pausedBy = event.by;
+      draft.paused = true;
+      return;
+    case 'run.resume':
+      draft.paused = false;
+      draft.pausedBy = null;
+      return;
+    case 'run.stop':
+      draft.stopped = true;
+      return;
+    case 'run.end':
+      draft.ended = true;
+      return;
+    case 'gate.open': {
+      const open: OpenGate = { ...event.data, at: event.at };
+      // Opening a gate that is already open replaces it: one gate name waits for one answer.
+      draft.openGates = draft.openGates.filter((g) => g.gate !== open.gate);
+      draft.openGates.push(open);
+      return;
+    }
+    case 'gate.resolve': {
+      const { gate, answer, note } = event.data;
+      const open = draft.openGates.find((g) => g.gate === gate);
+      const resolved: ResolvedGate = {
+        gate,
+        title: open?.title ?? null,
+        answer,
+        by: event.by,
+        at: event.at,
+        index,
+      };
+      if (note !== undefined) resolved.note = note;
+      draft.openGates = draft.openGates.filter((g) => g.gate !== gate);
+      draft.resolvedGates.push(resolved);
+      return;
+    }
+    case 'gates.set':
+      // A preset sets every gate, so it replaces the gates the user set one by one.
+      if ('preset' in event.data) draft.gates = { preset: event.data.preset, modes: {} };
+      else draft.gates.modes[event.data.gate] = event.data.mode;
+      return;
+    case 'doc.put': {
+      const doc: DocState = { ...event.data, by: event.by, at: event.at };
+      draft.docs[event.data.id] = doc;
+      return;
+    }
+    case 'say':
+    case 'warn':
+    case 'share.push':
+      return;
+    case 'promise.lock': {
+      const terms = promiseTerms(event.data);
+      // The projection only records a swap; the rules decide what a swap stops or re-opens.
+      if (isSwap(draft.promise, terms)) {
+        draft.promiseSwaps += 1;
+        draft.lastSwapIndex = index;
+      }
+      draft.promise = { ...terms, at: event.at, index };
+      return;
+    }
+    case 'asset.add': {
+      const { asset, slot } = event.data;
+      draft.assets[asset] = 'draft';
+      if (slot !== undefined) (draft.slots[slot] ??= []).push(asset);
+      return;
+    }
+    case 'asset.status':
+      draft.assets[event.data.asset] = event.data.status;
+      return;
+    case 'version.add': {
+      const { deliverable, version, asset } = event.data;
+      (draft.versions[deliverable] ??= []).push({ version, asset, at: event.at });
+      return;
+    }
+    case 'check':
+      draft.checks[event.data.id] = { ...event.data, at: event.at, index };
+      return;
+    case 'spend.reserve': {
+      const { call, provider, model, usd } = event.data;
+      const entry: SpendCall = { provider, reservedUsd: usd, settledUsd: null, state: 'reserved' };
+      if (model !== undefined) entry.model = model;
+      draft.spend.byCall[call] = entry;
+      return;
+    }
+    case 'spend.settle': {
+      const { call, usd } = event.data;
+      const before = draft.spend.byCall[call] ?? { provider: null, reservedUsd: 0 };
+      draft.spend.byCall[call] = { ...before, settledUsd: usd, state: 'settled' };
+      return;
+    }
+    case 'spend.release': {
+      const before = draft.spend.byCall[event.data.call];
+      // The log does not check references, so a release can name a call with no reservation.
+      if (before === undefined) return;
+      draft.spend.byCall[event.data.call] = { ...before, state: 'released' };
+      return;
+    }
+    case 'note.add': {
+      const { note, asset, at_s, region, text } = event.data;
+      const entry: NoteState = { note, text, by: event.by, at: event.at, answers: [] };
+      if (asset !== undefined) entry.asset = asset;
+      if (at_s !== undefined) entry.atS = at_s;
+      if (region !== undefined) entry.region = region;
+      draft.notes[note] = entry;
+      return;
+    }
+    case 'note.answer': {
+      // The log does not check references: an answer to a missing note shows only in the feed.
+      draft.notes[event.data.note]?.answers.push({
+        text: event.data.text,
+        by: event.by,
+        at: event.at,
+      });
+      return;
+    }
+  }
+}
+
+type PromiseTerms = Omit<PromiseLock, 'at' | 'index'>;
+
+function promiseTerms(data: EventDataOf<'promise.lock'>): PromiseTerms {
+  const { provider, model, length_s, format, motion } = data;
+  return { provider, model, lengthS: length_s, format, motion };
+}
+
+function isSwap(before: PromiseLock | null, after: PromiseTerms): boolean {
+  if (before === null) return false;
+  return (
+    before.provider !== after.provider ||
+    before.model !== after.model ||
+    before.lengthS !== after.lengthS ||
+    before.format !== after.format ||
+    before.motion !== after.motion
+  );
+}
+
+function promiseText(lock: EventDataOf<'promise.lock'>): string {
+  return `${lock.provider}/${lock.model}, ${lock.length_s} s, ${lock.format}, ${lock.motion}`;
+}
+
+function withReason(text: string, reason: string | undefined): string {
+  return reason === undefined ? text : `${text}: ${reason}`;
+}
+
+/*
+ * The feed shows what a person follows: what the agent says, gates, user actions, stage changes,
+ * warnings, spend, shares, and asset and check summaries. Composed blocks have their own views.
+ */
+function feedText(event: KnownEvent, before: RunState): string | null {
+  switch (event.type) {
+    case 'run.start': {
+      const { title, size, budget_usd, gates } = event.data;
+      return `Run started: ${title} (${size}, budget ${usdText(budget_usd)}, gates ${gates})`;
+    }
+    case 'budget.set':
+      return `Budget set to ${usdText(event.data.usd)}`;
+    case 'stage.enter':
+      return `Entered ${event.data.stage} ${STAGE_NAMES[event.data.stage]}`;
+    case 'run.pause':
+      return withReason('Paused', event.data.reason);
+    case 'run.resume':
+      return 'Resumed';
+    case 'run.stop':
+      return withReason('Stopped', event.data.reason);
+    case 'run.end':
+      return 'Run ended';
+    case 'warn':
+      return `Warning from ${event.data.source}: ${event.data.message}`;
+    case 'gate.open':
+      return `Waiting at ${event.data.gate}: ${event.data.title}`;
+    case 'gate.resolve': {
+      if (event.data.answer === AUTO) return `Auto-approved ${event.data.gate}`;
+      const title = before.openGates.find((g) => g.gate === event.data.gate)?.title;
+      const head = `${event.data.gate}: ${event.data.answer}`;
+      const text = title === undefined ? head : `${head} (${title})`;
+      return withReason(text, event.data.note);
+    }
+    case 'gates.set':
+      return 'preset' in event.data
+        ? `Gates set to ${event.data.preset}`
+        : `Gate ${event.data.gate} set to ${event.data.mode}`;
+    case 'say':
+      return event.data.text;
+    case 'promise.lock': {
+      const head = isSwap(before.promise, promiseTerms(event.data))
+        ? 'Promise changed'
+        : 'Promise locked';
+      return `${head}: ${promiseText(event.data)}`;
+    }
+    case 'asset.add':
+      return event.data.slot === undefined
+        ? `Asset ${event.data.asset} added`
+        : `Asset ${event.data.asset} added to ${event.data.slot}`;
+    case 'asset.status':
+      return `Asset ${event.data.asset} ${event.data.status}`;
+    case 'version.add':
+      return `${event.data.deliverable} v${event.data.version}: ${event.data.asset}`;
+    case 'check': {
+      const { name, verdict, metric, value, threshold } = event.data;
+      const measure =
+        metric === undefined || value === undefined
+          ? ''
+          : ` (${metric} ${value}${threshold === undefined ? '' : `, threshold ${threshold}`})`;
+      return `Check ${name}: ${verdict}${measure}`;
+    }
+    case 'note.add':
+      return `Note ${event.data.note}: ${event.data.text}`;
+    case 'note.answer':
+      return `Answer to ${event.data.note}: ${event.data.text}`;
+    case 'spend.reserve': {
+      const { usd, provider, model } = event.data;
+      const target = model === undefined ? provider : `${provider}/${model}`;
+      return `Reserved ${usdText(usd)} for ${target}`;
+    }
+    case 'spend.settle':
+      return `Spent ${usdText(event.data.usd)}`;
+    case 'spend.release':
+      return 'Released reservation';
+    case 'share.push':
+      return `Shared to ${event.data.target}`;
+    case 'doc.put':
+      return null;
+  }
+}

@@ -1,0 +1,66 @@
+import { resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { type Command, InvalidArgumentError } from 'commander';
+import { runningServer, startServer } from '../../server/start.js';
+import { projectContext } from '../context.js';
+import { example } from '../help.js';
+import { printJson } from '../output.js';
+
+/**
+ * The package.json version. scripts/build.mjs replaces it with a string literal at build time.
+ */
+declare const __MYCS_VERSION__: string;
+
+interface ServeOptions {
+  host: string;
+  port: number;
+}
+
+function parsePort(value: string): number {
+  const port = Number(value);
+  if (!/^\d+$/.test(value) || port > 65535) {
+    throw new InvalidArgumentError('must be a port from 0 to 65535 (0 picks a free port).');
+  }
+  return port;
+}
+
+/**
+ * Registers `mycs serve`: the studio page of the project, on a local web address.
+ */
+export function register(program: Command): void {
+  const command = program
+    .command('serve')
+    .description(
+      'Serve the studio page of the project; prints {"url"}, or the URL of the server already running',
+    )
+    .option(
+      '--host <address>',
+      'the address to listen on; who can reach another address (a private network) is up to you',
+      '127.0.0.1',
+    )
+    .option('--port <port>', 'the port; 0 picks a free one', parsePort, 0)
+    .action(async (options: ServeOptions, self: Command) => {
+      const context = projectContext(self);
+      const running = await runningServer(context.projectDir);
+      if (running !== undefined) {
+        printJson({ url: running, reused: true });
+        return;
+      }
+      const { url, stop } = await startServer({
+        ...context,
+        host: options.host,
+        port: options.port,
+        // The page build sits beside the CLI bundle: dist/mycs.mjs and dist/viewer/.
+        viewerDir: resolve(fileURLToPath(new URL('viewer/', import.meta.url))),
+        version: __MYCS_VERSION__,
+      });
+      for (const signal of ['SIGINT', 'SIGTERM'] as const) {
+        process.once(signal, () => {
+          stop();
+          process.exit(0);
+        });
+      }
+      printJson({ url });
+    });
+  example(command, 'mycs serve', 'mycs serve --host 100.64.0.10 --port 4321');
+}

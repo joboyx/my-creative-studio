@@ -1,0 +1,606 @@
+import { type ChildProcess, spawn, spawnSync } from 'node:child_process';
+import { createHash } from 'node:crypto';
+import { existsSync, mkdirSync, readFileSync, symlinkSync, writeFileSync } from 'node:fs';
+import { request } from 'node:http';
+import { networkInterfaces } from 'node:os';
+import { basename, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { afterEach, describe, expect, it } from 'vitest';
+import {
+  type EventInput,
+  appendAsset,
+  appendEvent,
+  initProject,
+  readEvents,
+} from '../src/core/index.js';
+import { makeTempDir, removeTempDir } from './temp-dir.js';
+
+const repoRoot = fileURLToPath(new URL('..', import.meta.url));
+const bundle = join(repoRoot, 'dist', 'mycs.mjs');
+const isWindows = process.platform === 'win32';
+
+// A private network address of this machine, to prove a non-loopback bind; none on some runners.
+const lanAddress = Object.values(networkInterfaces())
+  .flat()
+  .find((address) => address?.family === 'IPv4' && !address.internal)?.address;
+
+const cleanups: (() => void)[] = [];
+
+afterEach(async () => {
+  for (const cleanup of cleanups.splice(0).reverse()) await cleanup();
+});
+
+function tempDir(prefix: string): string {
+  const dir = makeTempDir(prefix);
+  cleanups.push(() => removeTempDir(dir));
+  return dir;
+}
+
+const userStart: EventInput = {
+  run: 'r1',
+  by: 'user',
+  type: 'run.start',
+  data: { title: 'Night drive', size: 'standard', budget_usd: 20, gates: 'checkpoints' },
+};
+
+const askGate: EventInput = {
+  run: 'r1',
+  by: 'agent',
+  type: 'gate.open',
+  data: { gate: 'concept-and-budget', title: 'Pick a concept', options: ['city-lights', 'notes'] },
+};
+
+interface Studio {
+  dir: string;
+  home: string;
+  url: string;
+  child: ChildProcess;
+}
+
+/**
+ * Makes a project with the given events and starts `mycs serve` on it from the built bundle.
+ * The server is stopped with SIGTERM after the test.
+ */
+async function serve(...events: EventInput[]): Promise<Studio> {
+  return serveWith([], ...events);
+}
+
+/**
+ * Like `serve`, with extra `mycs serve` arguments such as `--host <address>`.
+ */
+async function serveWith(args: string[], ...events: EventInput[]): Promise<Studio> {
+  const dir = tempDir('mycs-serve-');
+  const home = tempDir('mycs-serve-home-');
+  initProject(dir);
+  for (const event of events) appendEvent(dir, event);
+  const { url, child } = await startServe(dir, home, args);
+  return { dir, home, url, child };
+}
+
+async function startServe(
+  dir: string,
+  home: string,
+  args: string[] = [],
+): Promise<{ url: string; child: ChildProcess }> {
+  const child = spawn(process.execPath, [bundle, 'serve', '--project', dir, ...args], {
+    env: { ...process.env, MY_CREATIVE_STUDIO_HOME: home },
+  });
+  cleanups.push(() => stopServe(child));
+  const line = await new Promise<string>((done, fail) => {
+    let out = '';
+    child.stdout?.on('data', (chunk: Buffer) => {
+      out += chunk.toString();
+      if (out.includes('\n')) done(out.split('\n')[0] ?? '');
+    });
+    child.on('exit', (code) => fail(new Error(`mycs serve exited with ${code}: ${out}`)));
+  });
+  return { url: (JSON.parse(line) as { url: string }).url, child };
+}
+
+function stopServe(child: ChildProcess): Promise<void> {
+  if (child.exitCode !== null) return Promise.resolve();
+  return new Promise((done) => {
+    child.once('exit', () => done());
+    child.kill('SIGTERM');
+  });
+}
+
+interface HttpResult {
+  status: number;
+  headers: Record<string, string | string[] | undefined>;
+  body: string;
+}
+
+/*
+ * One HTTP request with full control of the headers (Host and Origin included), as a browser or
+ * another web page would send it.
+ */
+function http(
+  url: string,
+  path: string,
+  options: { method?: string; headers?: Record<string, string>; body?: string } = {},
+): Promise<HttpResult> {
+  return new Promise((done, fail) => {
+    const req = request(
+      new URL(path, url),
+      { method: options.method ?? 'GET', headers: options.headers },
+      (res) => {
+        let body = '';
+        res.setEncoding('latin1');
+        res.on('data', (chunk: string) => (body += chunk));
+        res.on('end', () => done({ status: res.statusCode ?? 0, headers: res.headers, body }));
+      },
+    );
+    req.on('error', fail);
+    req.end(options.body);
+  });
+}
+
+function post(url: string, path: string, body: unknown, headers: Record<string, string> = {}) {
+  return http(url, path, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', Origin: url, ...headers },
+    body: JSON.stringify(body),
+  });
+}
+
+interface SseMessage {
+  event: string;
+  id?: string;
+  data: string;
+  receivedAt: number;
+}
+
+/*
+ * Opens /api/stream and collects its messages until `close` is called.
+ */
+function openStream(url: string, headers: Record<string, string> = {}) {
+  const messages: SseMessage[] = [];
+  let buffer = '';
+  const req = request(new URL('/api/stream', url), { headers }, (res) => {
+    res.setEncoding('utf8');
+    res.on('data', (chunk: string) => {
+      buffer += chunk;
+      const blocks = buffer.split('\n\n');
+      buffer = blocks.pop() ?? '';
+      for (const block of blocks) {
+        const message: SseMessage = { event: 'message', data: '', receivedAt: Date.now() };
+        for (const line of block.split('\n')) {
+          const [field, ...rest] = line.split(': ');
+          const value = rest.join(': ');
+          if (field === 'event') message.event = value;
+          if (field === 'id') message.id = value;
+          if (field === 'data') message.data = value;
+        }
+        if (block.startsWith('event:')) messages.push(message);
+      }
+    });
+  });
+  req.on('error', () => {});
+  req.end();
+  cleanups.push(() => req.destroy());
+  return {
+    messages,
+    async waitFor(test: (messages: SseMessage[]) => boolean, timeoutMs = 3000): Promise<void> {
+      const deadline = Date.now() + timeoutMs;
+      while (!test(messages)) {
+        if (Date.now() > deadline) throw new Error(`stream timeout: ${JSON.stringify(messages)}`);
+        await new Promise((done) => setTimeout(done, 10));
+      }
+    },
+  };
+}
+
+function lastEvent(dir: string) {
+  return readEvents(dir).at(-1);
+}
+
+function addAsset(dir: string, path: string, id: string): void {
+  const bytes = existsSync(join(dir, path)) ? readFileSync(join(dir, path)) : Buffer.alloc(0);
+  appendAsset(dir, {
+    id,
+    path,
+    type: 'video',
+    hash: `sha256:${createHash('sha256').update(bytes).digest('hex')}`,
+    parents: [],
+    made: { tool: 'test', deterministic: true },
+    cost_usd: 0,
+    rights: { source: null, licence: 'CC0-1.0', ai_made: false, people: [] },
+  });
+}
+
+describe('mycs serve', () => {
+  it('prints its URL, writes serve.json, and removes it on SIGTERM', async () => {
+    const studio = await serve(userStart);
+
+    expect(studio.url).toMatch(/^http:\/\/127\.0\.0\.1:\d+$/);
+    const recordFile = join(studio.dir, '.my-creative-studio', 'serve.json');
+    expect(JSON.parse(readFileSync(recordFile, 'utf8'))).toMatchObject({
+      url: studio.url,
+      pid: studio.child.pid,
+    });
+
+    await stopServe(studio.child);
+    expect(existsSync(recordFile)).toBe(false);
+  });
+
+  it('reuses the server already running for the project', async () => {
+    const studio = await serve(userStart);
+
+    const second = spawnSync(process.execPath, [bundle, 'serve', '--project', studio.dir], {
+      encoding: 'utf8',
+      env: { ...process.env, MY_CREATIVE_STUDIO_HOME: studio.home },
+    });
+
+    expect(second.status).toBe(0);
+    expect(JSON.parse(second.stdout)).toEqual({ url: studio.url, reused: true });
+  });
+
+  it('sends the project, runs, events and assets in /api/bootstrap', async () => {
+    const studio = await serve(userStart, askGate);
+    const packageVersion = (
+      JSON.parse(readFileSync(join(repoRoot, 'package.json'), 'utf8')) as { version: string }
+    ).version;
+
+    const result = await http(studio.url, '/api/bootstrap');
+
+    expect(result.status).toBe(200);
+    const body = JSON.parse(result.body) as Record<string, unknown>;
+    expect(body).toMatchObject({
+      project: { dir: studio.dir },
+      runs: [{ id: 'r1', title: 'Night drive' }],
+      assets: [],
+      workflows: {},
+      version: packageVersion,
+    });
+    expect(body.events).toMatchObject([{ type: 'run.start' }, { type: 'gate.open' }]);
+  });
+
+  it('serves the page for a client route with the content security policy', async () => {
+    const studio = await serve(userStart);
+
+    const result = await http(studio.url, '/runs/r1');
+
+    expect(result.status).toBe(200);
+    expect(result.body).toContain('<div id="root">');
+    expect(result.headers['content-security-policy']).toContain("script-src 'self'");
+    expect(result.headers['content-security-policy']).toContain("frame-ancestors 'self'");
+  });
+});
+
+describe('page actions', () => {
+  it('records the answer at an open ask gate as the user', async () => {
+    const studio = await serve(userStart, askGate);
+
+    const result = await post(studio.url, '/api/runs/r1/gates/concept-and-budget', {
+      answer: 'city-lights',
+      note: 'The city one',
+    });
+
+    expect(result.status).toBe(200);
+    expect(JSON.parse(result.body)).toMatchObject({
+      event: { type: 'gate.resolve', by: 'user' },
+    });
+    expect(lastEvent(studio.dir)).toMatchObject({
+      type: 'gate.resolve',
+      by: 'user',
+      data: { gate: 'concept-and-budget', answer: 'city-lights', note: 'The city one' },
+    });
+  });
+
+  it('pauses the run as the user', async () => {
+    const studio = await serve(userStart);
+
+    const result = await post(studio.url, '/api/runs/r1/control', { action: 'pause' });
+
+    expect(result.status).toBe(200);
+    expect(lastEvent(studio.dir)).toMatchObject({ type: 'run.pause', by: 'user' });
+  });
+
+  it('returns a studio refusal as 409 with the refusal JSON', async () => {
+    const studio = await serve(userStart);
+
+    const result = await post(studio.url, '/api/runs/r1/gates/final', { answer: 'approve' });
+
+    expect(result.status).toBe(409);
+    expect(JSON.parse(result.body)).toMatchObject({ refused: true, code: 'gate_not_open' });
+    expect(readEvents(studio.dir)).toHaveLength(1);
+  });
+
+  it('returns 400 with a hint for a body that misses the answer', async () => {
+    const studio = await serve(userStart, askGate);
+
+    const result = await post(studio.url, '/api/runs/r1/gates/concept-and-budget', {});
+
+    expect(result.status).toBe(400);
+    expect(Object.keys(JSON.parse(result.body) as object).sort()).toEqual(['error', 'hint']);
+    expect(readEvents(studio.dir)).toHaveLength(2);
+  });
+});
+
+describe('browser guard', () => {
+  it('refuses a POST from another origin', async () => {
+    const studio = await serve(userStart);
+
+    const result = await post(
+      studio.url,
+      '/api/runs/r1/control',
+      { action: 'pause' },
+      { Origin: 'http://attacker.example' },
+    );
+
+    expect(result.status).toBe(403);
+    expect(readEvents(studio.dir)).toHaveLength(1);
+  });
+
+  it('refuses a POST that is not JSON', async () => {
+    const studio = await serve(userStart);
+
+    const result = await http(studio.url, '/api/runs/r1/control', {
+      method: 'POST',
+      headers: { 'Content-Type': 'text/plain', Origin: studio.url },
+      body: '{"action":"pause"}',
+    });
+
+    expect(result.status).toBe(415);
+    expect(readEvents(studio.dir)).toHaveLength(1);
+  });
+
+  it('refuses a request with a Host that is not the bound address', async () => {
+    const studio = await serve(userStart);
+    const port = new URL(studio.url).port;
+
+    const read = await http(studio.url, '/api/bootstrap', {
+      headers: { Host: `attacker.example:${port}` },
+    });
+    const write = await post(
+      studio.url,
+      '/api/runs/r1/control',
+      { action: 'pause' },
+      { Host: `attacker.example:${port}`, Origin: `http://attacker.example:${port}` },
+    );
+
+    expect(read.status).toBe(403);
+    expect(write.status).toBe(403);
+    expect(readEvents(studio.dir)).toHaveLength(1);
+  });
+
+  it('refuses a POST from a sandboxed frame (Origin: null)', async () => {
+    const studio = await serve(userStart);
+
+    const result = await post(
+      studio.url,
+      '/api/runs/r1/control',
+      { action: 'pause' },
+      {
+        Origin: 'null',
+      },
+    );
+
+    expect(result.status).toBe(403);
+    expect(readEvents(studio.dir)).toHaveLength(1);
+  });
+
+  it.each(['localhost', '[::1]'])(
+    'on a loopback bind, accepts %s with the same port as the same host and origin',
+    async (name) => {
+      const studio = await serve(userStart);
+      const alias = `${name}:${new URL(studio.url).port}`;
+
+      const result = await post(
+        studio.url,
+        '/api/runs/r1/control',
+        { action: 'pause' },
+        { Host: alias, Origin: `http://${alias}` },
+      );
+
+      expect(result.status).toBe(200);
+      expect(lastEvent(studio.dir)).toMatchObject({ type: 'run.pause', by: 'user' });
+    },
+  );
+
+  it.skipIf(lanAddress === undefined)(
+    'on a private network bind, accepts only that address',
+    async () => {
+      const studio = await serveWith(['--host', lanAddress ?? ''], userStart);
+      const port = new URL(studio.url).port;
+
+      const asLocalhost = await post(
+        studio.url,
+        '/api/runs/r1/control',
+        { action: 'pause' },
+        { Host: `localhost:${port}`, Origin: `http://localhost:${port}` },
+      );
+      const asServed = await post(studio.url, '/api/runs/r1/control', { action: 'pause' });
+
+      expect(studio.url).toBe(`http://${lanAddress}:${port}`);
+      expect(asLocalhost.status).toBe(403);
+      expect(asServed.status).toBe(200);
+      expect(readEvents(studio.dir)).toHaveLength(2);
+    },
+  );
+});
+
+describe('html block frame', () => {
+  const htmlBlock = (body: string): EventInput => ({
+    run: 'r1',
+    by: 'agent',
+    type: 'doc.put',
+    data: { block: 'html', id: 'chart', body },
+  });
+
+  it('serves the latest body of an html block with the frame policy and a /media/ base', async () => {
+    const studio = await serve(
+      userStart,
+      htmlBlock('<p>first</p>'),
+      htmlBlock('<html><head><title>Beats</title></head><body><p>second</p></body></html>'),
+    );
+
+    const result = await http(studio.url, '/frame/r1/chart');
+
+    expect(result.status).toBe(200);
+    expect(result.headers['content-type']).toContain('text/html');
+    // The sandbox directive keeps the block HTML in an opaque origin even outside the page iframe.
+    expect(result.headers['content-security-policy']).toBe(
+      "sandbox allow-scripts; frame-ancestors 'self'; " +
+        "default-src 'none'; script-src 'unsafe-inline' https://cdn.jsdelivr.net https://unpkg.com " +
+        "https://cdnjs.cloudflare.com; style-src 'unsafe-inline' https:; img-src 'self' data: " +
+        "blob: https:; media-src 'self' blob:; font-src https: data:",
+    );
+    expect(result.body).toBe(
+      '<html><head><base href="/media/"><title>Beats</title></head><body><p>second</p></body></html>',
+    );
+  });
+
+  it('wraps a body with no head in a document with a /media/ base', async () => {
+    const studio = await serve(userStart, htmlBlock('<img src="assets/image/as_still.png">'));
+
+    const result = await http(studio.url, '/frame/r1/chart');
+
+    expect(result.body).toBe(
+      '<!doctype html><html><head><meta charset="utf-8"><base href="/media/"></head>' +
+        '<body><img src="assets/image/as_still.png"></body></html>',
+    );
+  });
+
+  it('returns 404 for a block that is not html and for an unknown block', async () => {
+    const studio = await serve(userStart, {
+      run: 'r1',
+      by: 'agent',
+      type: 'doc.put',
+      data: { block: 'card', id: 'notes', body: '# Notes' },
+    });
+
+    const card = await http(studio.url, '/frame/r1/notes');
+    const unknown = await http(studio.url, '/frame/r1/missing');
+
+    expect(card.status).toBe(404);
+    expect(unknown.status).toBe(404);
+  });
+});
+
+describe('busy log lock', () => {
+  it('answers a POST with 503 and a retry hint while another process holds the lock', async () => {
+    const studio = await serve(userStart, askGate);
+    // A fresh lock file, as a running mycs command leaves it while it writes.
+    writeFileSync(join(studio.dir, '.my-creative-studio', 'log.lock'), '{"pid":1}\n');
+
+    const result = await post(studio.url, '/api/runs/r1/gates/concept-and-budget', {
+      answer: 'city-lights',
+    });
+
+    expect(result.status).toBe(503);
+    expect(JSON.parse(result.body)).toMatchObject({ hint: 'try again in a few seconds' });
+    expect(readEvents(studio.dir)).toHaveLength(2);
+  }, 15_000);
+});
+
+describe('media', () => {
+  it('sends a byte range of an asset file with 206', async () => {
+    const studio = await serve(userStart);
+    mkdirSync(join(studio.dir, 'assets', 'video'), { recursive: true });
+    writeFileSync(join(studio.dir, 'assets', 'video', 'as_take1.mp4'), '0123456789');
+    addAsset(studio.dir, 'assets/video/as_take1.mp4', 'as_take1');
+
+    const result = await http(studio.url, '/media/assets/video/as_take1.mp4', {
+      headers: { Range: 'bytes=2-5' },
+    });
+
+    expect(result.status).toBe(206);
+    expect(result.body).toBe('2345');
+    expect(result.headers['content-range']).toBe('bytes 2-5/10');
+    expect(result.headers['content-type']).toBe('video/mp4');
+  });
+
+  it('refuses a recorded path with .. that leaves the project', async () => {
+    const studio = await serve(userStart);
+    const outside = join(studio.dir, '..', `outside-${Date.now()}.txt`);
+    writeFileSync(outside, 'secret');
+    cleanups.push(() => removeTempDir(outside));
+    const name = basename(outside);
+    addAsset(studio.dir, `../${name}`, 'as_escape');
+
+    const result = await http(studio.url, `/media/..%2F${name}`);
+
+    expect(result.status).toBe(404);
+    expect(result.body).not.toContain('secret');
+  });
+
+  it('refuses a file no asset record names', async () => {
+    const studio = await serve(userStart);
+
+    const result = await http(studio.url, '/media/.my-creative-studio/events.jsonl');
+
+    expect(result.status).toBe(404);
+  });
+
+  it.skipIf(isWindows)('refuses a recorded symlink that points out of the project', async () => {
+    const studio = await serve(userStart);
+    const outside = tempDir('mycs-outside-');
+    writeFileSync(join(outside, 'secret.mp4'), 'secret');
+    mkdirSync(join(studio.dir, 'assets'), { recursive: true });
+    symlinkSync(join(outside, 'secret.mp4'), join(studio.dir, 'assets', 'link.mp4'));
+    addAsset(studio.dir, 'assets/link.mp4', 'as_link');
+
+    const result = await http(studio.url, '/media/assets/link.mp4');
+
+    expect(result.status).toBe(404);
+    expect(result.body).not.toContain('secret');
+  });
+});
+
+describe('/api/stream', () => {
+  it('delivers a mycs say line to a connected client in under 300 ms', async () => {
+    const studio = await serve(userStart);
+    const stream = openStream(studio.url);
+    await stream.waitFor((messages) => messages.length === 1);
+
+    const said = spawnSync(process.execPath, [bundle, 'say', 'hi', '--project', studio.dir], {
+      encoding: 'utf8',
+      env: { ...process.env, MY_CREATIVE_STUDIO_HOME: studio.home },
+    });
+    expect(said.status).toBe(0);
+    await stream.waitFor((messages) => messages.length === 2);
+
+    const message = stream.messages[1];
+    const event = JSON.parse(message?.data ?? '') as { type: string; at: string };
+    expect(message).toMatchObject({ event: 'event', id: '1' });
+    expect(event.type).toBe('say');
+    expect((message?.receivedAt ?? Infinity) - Date.parse(event.at)).toBeLessThan(300);
+  });
+
+  it('resumes after Last-Event-ID', async () => {
+    const studio = await serve(userStart, askGate, {
+      run: 'r1',
+      by: 'agent',
+      type: 'say',
+      data: { text: 'Two concepts are ready' },
+    });
+
+    const stream = openStream(studio.url, { 'Last-Event-ID': '0' });
+    await stream.waitFor((messages) => messages.length === 2);
+
+    expect(stream.messages.map((m) => [m.event, m.id])).toEqual([
+      ['event', '1'],
+      ['event', '2'],
+    ]);
+  });
+
+  it('sends an asset record before its asset.add event', async () => {
+    const studio = await serve(userStart);
+    const stream = openStream(studio.url);
+    await stream.waitFor((messages) => messages.length === 1);
+
+    addAsset(studio.dir, 'assets/video/as_take2.mp4', 'as_take2');
+    appendEvent(studio.dir, {
+      run: 'r1',
+      by: 'agent',
+      type: 'asset.add',
+      data: { asset: 'as_take2' },
+    });
+    await stream.waitFor((messages) => messages.length === 3);
+
+    expect(stream.messages.slice(1).map((m) => m.event)).toEqual(['asset', 'event']);
+    expect(JSON.parse(stream.messages[1]?.data ?? '')).toMatchObject({ id: 'as_take2' });
+  });
+});

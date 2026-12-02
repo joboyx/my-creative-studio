@@ -4,7 +4,7 @@ import type { CentreMode } from '../model/run-view.js';
 /**
  * What the centre can select for the details pane.
  */
-export type Selection = { kind: 'asset'; asset: string };
+export type Selection = { kind: 'asset'; asset: string } | { kind: 'block'; block: string };
 
 /**
  * What the shell gives the centre. The centre draws the selected stage of the run, as it was at
@@ -47,4 +47,12 @@ export interface CentreProps {
    * Selects an item for the details pane, or clears the selection with null.
    */
   select: (selection: Selection | null) => void;
+  /**
+   * True when media tiles show the safe-zone overlay (a palette command toggles it).
+   */
+  safeZones: boolean;
+  /**
+   * Shows or hides the safe-zone overlay.
+   */
+  toggleSafeZones: () => void;
 }

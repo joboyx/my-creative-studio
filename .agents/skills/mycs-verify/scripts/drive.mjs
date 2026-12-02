@@ -1,14 +1,17 @@
-import { spawnSync } from 'node:child_process';
+import { spawn, spawnSync } from 'node:child_process';
 import {
   appendFileSync,
   copyFileSync,
   existsSync,
   mkdirSync,
+  openSync,
+  readFileSync,
   readdirSync,
   rmSync,
   statSync,
   writeFileSync,
 } from 'node:fs';
+import { request } from 'node:http';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -23,7 +26,17 @@ Usage: node .agents/skills/mycs-verify/scripts/drive.mjs <command>
   run <dir> -- <args...>    run mycs <args> in project/ with the scratch home; prints its stdout and
                             stderr, exits with its exit code, and appends it to evidence/transcript.jsonl
   capture <dir>             copy the project event log to evidence/events.jsonl and print it
-  down <dir>                remove home/ and project/; evidence/ stays
+  serve <dir>               start mycs serve in project/ in the background; prints {url,pid}
+  http <dir> <METHOD> <path> [--json <body>] [--origin <o>] [--host <h>] [--type <t>]
+       [--range <r>]        send one request to the served page (JSON POSTs get the served Origin
+                            unless --origin is given); prints {status,headers,body}, appends it to
+                            evidence/http.jsonl
+  stream <dir> [--for <s>] [--last <id>]
+                            read /api/stream for <s> seconds (default 3) into evidence/stream.jsonl
+                            ({receivedAt,event,id,data} per message); prints the count
+  serve-stop <dir>          stop the server this scratch started (SIGINT); prints whether
+                            serve.json is gone
+  down <dir>                stop its server, remove home/ and project/; evidence/ stays
 
 <tmp> is the system temp folder (TMPDIR on macOS and Linux, TEMP on Windows).
 It never reads or writes your real studio home.`;
@@ -47,7 +60,20 @@ switch (command) {
   case 'capture':
     capture(scratch(rest[0]));
     break;
+  case 'serve':
+    await serve(scratch(rest[0]));
+    break;
+  case 'http':
+    await http(scratch(rest[0]), rest[1], rest[2], rest.slice(3));
+    break;
+  case 'stream':
+    await stream(scratch(rest[0]), Number(optionValue(rest, '--for') ?? 3), rest);
+    break;
+  case 'serve-stop':
+    await serveStop(scratch(rest[0]));
+    break;
   case 'down':
+    await serveStop(scratch(rest[0]), true);
     down(scratch(rest[0]));
     break;
   default:
@@ -109,6 +135,134 @@ function capture(dir) {
   const copy = join(dir, 'evidence', 'events.jsonl');
   copyFileSync(log, copy);
   print({ events: copy });
+}
+
+/*
+ * Starts `mycs serve` the way a user does (bin/mycs in the project folder, scratch home), in the
+ * background, with its output in evidence/serve.out, and waits up to 10 s for its {"url"} line.
+ */
+async function serve(dir) {
+  const { home, project, evidence } = paths(dir);
+  const out = openSync(join(evidence, 'serve.out'), 'a');
+  const [file, fileArgs] =
+    process.platform === 'win32'
+      ? [process.execPath, [join(repo, 'dist', 'mycs.mjs'), 'serve']]
+      : [join(repo, 'bin', 'mycs'), ['serve']];
+  const child = spawn(file, fileArgs, {
+    cwd: project,
+    env: { ...process.env, MY_CREATIVE_STUDIO_HOME: home },
+    detached: true,
+    stdio: ['ignore', out, out],
+  });
+  child.unref();
+  const deadline = Date.now() + 10_000;
+  while (Date.now() < deadline) {
+    const record = serveRecord(dir);
+    if (record !== undefined) {
+      print({ url: record.url, pid: record.pid });
+      return;
+    }
+    await new Promise((done) => setTimeout(done, 100));
+  }
+  fail('mycs serve printed no URL in 10 s', `read ${join(evidence, 'serve.out')}`);
+}
+
+function serveRecord(dir) {
+  const file = join(dir, 'project', '.my-creative-studio', 'serve.json');
+  return existsSync(file) ? JSON.parse(readFileSync(file, 'utf8')) : undefined;
+}
+
+function servedUrl(dir) {
+  const record = serveRecord(dir);
+  if (record === undefined) fail('no server is running for this scratch', 'drive.mjs serve <dir>');
+  return record.url;
+}
+
+/*
+ * One request with full control of the headers, as the page or another web page sends it.
+ */
+async function http(dir, method, path, args) {
+  const url = servedUrl(dir);
+  const body = optionValue(args, '--json');
+  const headers = {};
+  if (body !== undefined)
+    headers['Content-Type'] = optionValue(args, '--type') ?? 'application/json';
+  if (method === 'POST') headers.Origin = optionValue(args, '--origin') ?? url;
+  if (optionValue(args, '--host') !== undefined) headers.Host = optionValue(args, '--host');
+  if (optionValue(args, '--range') !== undefined) headers.Range = optionValue(args, '--range');
+  const result = await new Promise((done, failed) => {
+    const req = request(new URL(path, url), { method, headers }, (res) => {
+      let text = '';
+      res.setEncoding('utf8');
+      res.on('data', (chunk) => (text += chunk));
+      res.on('end', () => done({ status: res.statusCode, headers: res.headers, body: text }));
+    });
+    req.on('error', failed);
+    req.end(body);
+  });
+  const entry = { at: new Date().toISOString(), method, path, request: headers, body, ...result };
+  appendFileSync(join(dir, 'evidence', 'http.jsonl'), `${JSON.stringify(entry)}\n`);
+  print(result);
+}
+
+/*
+ * Reads the event stream for a while, the way the page's EventSource does, and keeps each message
+ * with the time it arrived, so a proof can compare it with the event's `at`.
+ */
+async function stream(dir, seconds, args) {
+  const url = servedUrl(dir);
+  const last = optionValue(args, '--last');
+  const file = join(dir, 'evidence', 'stream.jsonl');
+  let count = 0;
+  await new Promise((done) => {
+    const req = request(
+      new URL('/api/stream', url),
+      { headers: last === undefined ? {} : { 'Last-Event-ID': last } },
+      (res) => {
+        let buffer = '';
+        res.setEncoding('utf8');
+        res.on('data', (chunk) => {
+          buffer += chunk;
+          const blocks = buffer.split('\n\n');
+          buffer = blocks.pop() ?? '';
+          for (const block of blocks) {
+            const message = { receivedAt: new Date().toISOString() };
+            for (const line of block.split('\n')) {
+              const at = line.indexOf(': ');
+              if (at > 0) message[line.slice(0, at)] = line.slice(at + 2);
+            }
+            appendFileSync(file, `${JSON.stringify(message)}\n`);
+            count += 1;
+          }
+        });
+      },
+    );
+    req.on('error', done);
+    req.end();
+    setTimeout(() => {
+      req.destroy();
+      done();
+    }, seconds * 1000);
+  });
+  print({ messages: count, stream: file });
+}
+
+/*
+ * Stops the server that serve started for this scratch (SIGINT, as Ctrl+C does) and waits for it
+ * to remove serve.json.
+ */
+async function serveStop(dir, quiet = false) {
+  const record = serveRecord(dir);
+  if (record === undefined) {
+    if (!quiet) print({ stopped: false, reason: 'no serve.json' });
+    return;
+  }
+  process.kill(record.pid, 'SIGINT');
+  const deadline = Date.now() + 5000;
+  while (serveRecord(dir) !== undefined && Date.now() < deadline) {
+    await new Promise((done) => setTimeout(done, 100));
+  }
+  if (!quiet) print({ stopped: true, pid: record.pid, serveJsonRemoved: !serveRecord(dir) });
 }
 
 function down(dir) {

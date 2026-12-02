@@ -37,12 +37,18 @@ export class RunFormatError extends Error {
   readonly line: number | undefined;
 
   /**
+   * The full path of the file with the bad line, or undefined for a value that is not from a file.
+   */
+  readonly file: string | undefined;
+
+  /**
    * Makes the error; the message names the line when there is one.
    */
-  constructor(message: string, line?: number) {
+  constructor(message: string, line?: number, file?: string) {
     super(line === undefined ? message : `line ${line}: ${message}`);
     this.name = 'RunFormatError';
     this.line = line;
+    this.file = file;
   }
 }
 
@@ -68,14 +74,20 @@ function describe(error: z.ZodError): string {
   return z.prettifyError(error).replaceAll('\n', ' ');
 }
 
-function validateEvent(value: unknown, line?: number): StudioEvent {
+function validateEvent(value: unknown, line?: number, file?: string): StudioEvent {
   const head = envelope.safeParse(value);
-  if (!head.success) throw new RunFormatError(`invalid event: ${describe(head.error)}`, line);
+  if (!head.success) {
+    throw new RunFormatError(`invalid event: ${describe(head.error)}`, line, file);
+  }
   // A valid envelope with a type this version does not know is kept as it is (forward compatible).
   if (!isEventType(head.data.type)) return head.data;
   const full = eventSchemaOf(head.data.type).safeParse(value);
   if (!full.success) {
-    throw new RunFormatError(`invalid "${head.data.type}" event: ${describe(full.error)}`, line);
+    throw new RunFormatError(
+      `invalid "${head.data.type}" event: ${describe(full.error)}`,
+      line,
+      file,
+    );
   }
   return full.data;
 }
@@ -155,40 +167,40 @@ function appendLine(projectDir: string, file: string, value: unknown): void {
 }
 
 /**
- * Parses one event line. `line` is its 1-based line number, for the error message.
+ * Parses one event line. `line` is its 1-based line number and `file` its file, for the error.
  */
-export function parseEventLine(text: string, line: number): StudioEvent {
-  return validateEvent(parseJson(text, line), line);
+export function parseEventLine(text: string, line: number, file?: string): StudioEvent {
+  return validateEvent(parseJson(text, line, file), line, file);
 }
 
 /**
  * Reads every event of a project in log order. A missing log reads as no events. A bad line
- * throws a RunFormatError that names its line number; an unknown event type is kept.
+ * throws a RunFormatError that names its file and line number; an unknown event type is kept.
  */
 export function readEvents(projectDir: string): StudioEvent[] {
-  return readLines(join(projectDir, EVENTS_FILE)).map(({ text, line }) =>
-    parseEventLine(text, line),
-  );
+  const file = join(projectDir, EVENTS_FILE);
+  return readLines(file).map(({ text, line }) => parseEventLine(text, line, file));
 }
 
 /**
  * Reads every asset record of a project in file order. A missing file reads as no records.
  */
 export function readAssets(projectDir: string): AssetRecord[] {
-  return readLines(join(projectDir, ASSETS_FILE)).map(({ text, line }) => {
-    const parsed = assetRecord.safeParse(parseJson(text, line));
+  const file = join(projectDir, ASSETS_FILE);
+  return readLines(file).map(({ text, line }) => {
+    const parsed = assetRecord.safeParse(parseJson(text, line, file));
     if (!parsed.success) {
-      throw new RunFormatError(`invalid asset record: ${describe(parsed.error)}`, line);
+      throw new RunFormatError(`invalid asset record: ${describe(parsed.error)}`, line, file);
     }
     return parsed.data;
   });
 }
 
-function parseJson(text: string, line: number): unknown {
+function parseJson(text: string, line: number, file?: string): unknown {
   try {
     return JSON.parse(text);
   } catch {
-    throw new RunFormatError('not valid JSON', line);
+    throw new RunFormatError('not valid JSON', line, file);
   }
 }
 

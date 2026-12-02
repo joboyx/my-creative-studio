@@ -43,10 +43,14 @@ export function example(command: Command, ...lines: string[]): Command {
 }
 
 /**
- * The `--by agent|user` option, for commands where the user may act through the agent.
+ * The `--by agent|user` option, for commands where the user may act through the agent. It
+ * defaults to `agent`; with `required`, it has no default and must be given (a gate answer must
+ * say who decided).
  */
-export function byOption(): Option {
-  return new Option('--by <who>', 'who acts: the agent, or the user through the agent')
-    .choices(['agent', 'user'])
-    .default('agent');
+export function byOption(required = false): Option {
+  const option = new Option(
+    '--by <who>',
+    'who acts: the agent, or the user through the agent',
+  ).choices(['agent', 'user']);
+  return required ? option.makeOptionMandatory() : option.default('agent');
 }

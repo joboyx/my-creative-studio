@@ -85,10 +85,17 @@ export interface StatusSummary {
    */
   waiting: WaitingGate[];
   /**
-   * Spend in US dollars. `left` is the budget minus settled and reserved spend (negative when
-   * over budget); `budget` and `left` are null when the run has no budget.
+   * Spend in US dollars. `left` is the budget minus settled and reserved spend, never below 0;
+   * `over_by` is how far settled and reserved spend is over the budget, 0 when within it.
+   * `budget`, `left` and `over_by` are null when the run has no budget.
    */
-  spend: { settled: number; reserved: number; budget: number | null; left: number | null };
+  spend: {
+    settled: number;
+    reserved: number;
+    budget: number | null;
+    left: number | null;
+    over_by: number | null;
+  };
   /**
    * Why production must stop, or null when it can go on.
    */
@@ -113,6 +120,7 @@ export interface StatusSummary {
 export function summarize(state: RunState): StatusSummary | { run: null } {
   if (state.run === null) return { run: null };
   const budget = state.budgetUsd;
+  const margin = budget === null ? null : roundUsd(budget - committedUsd(state));
   return {
     run: state.run,
     title: state.title,
@@ -126,7 +134,8 @@ export function summarize(state: RunState): StatusSummary | { run: null } {
       settled: state.spend.settledUsd,
       reserved: state.spend.reservedUsd,
       budget,
-      left: budget === null ? null : roundUsd(budget - committedUsd(state)),
+      left: margin === null ? null : Math.max(0, margin),
+      over_by: margin === null ? null : Math.max(0, -margin),
     },
     stop: productionStop(state),
     delivery_blockers: deliveryBlockers(state).map(({ id, name, verdict, asset }) =>
@@ -171,12 +180,13 @@ export function statusLines(summary: StatusSummary): string[] {
   ].filter((part) => part !== null);
   lines.push(head.join(' · '));
 
-  const { settled, reserved, budget, left } = summary.spend;
+  const { settled, reserved, budget, left, over_by } = summary.spend;
   const spend = `Spend: ${usdText(settled)} settled, ${usdText(reserved)} reserved`;
+  const over = over_by === null || over_by === 0 ? '' : `, over by ${usdText(over_by)}`;
   lines.push(
     budget === null || left === null
       ? `${spend}, no budget`
-      : `${spend}, ${usdText(left)} left of ${usdText(budget)}`,
+      : `${spend}, ${usdText(left)} left of ${usdText(budget)}${over}`,
   );
 
   if (summary.stop !== null) lines.push(`Stop: ${summary.stop.message}`);

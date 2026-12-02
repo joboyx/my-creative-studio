@@ -375,6 +375,61 @@
             },
             "type": {
               "type": "string",
+              "const": "budget.set"
+            },
+            "data": {
+              "type": "object",
+              "properties": {
+                "usd": {
+                  "type": "number",
+                  "minimum": 0
+                }
+              },
+              "required": [
+                "usd"
+              ]
+            }
+          },
+          "required": [
+            "v",
+            "id",
+            "at",
+            "run",
+            "by",
+            "type",
+            "data"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "v": {
+              "type": "number",
+              "const": 1
+            },
+            "id": {
+              "type": "string",
+              "pattern": "^ev_[0-9A-HJKMNP-TV-Z]{26}$"
+            },
+            "at": {
+              "type": "string",
+              "format": "date-time",
+              "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+            },
+            "run": {
+              "type": "string",
+              "minLength": 1
+            },
+            "by": {
+              "type": "string",
+              "enum": [
+                "agent",
+                "user",
+                "studio"
+              ]
+            },
+            "type": {
+              "type": "string",
               "const": "warn"
             },
             "data": {
@@ -440,7 +495,8 @@
               "properties": {
                 "gate": {
                   "type": "string",
-                  "minLength": 1
+                  "minLength": 1,
+                  "description": "A gate name. Today: brief, concept-and-budget, storyboard, pilot-take, version, final. An open string, so a newer version can add gates within format v1."
                 },
                 "title": {
                   "type": "string"
@@ -513,7 +569,8 @@
               "properties": {
                 "gate": {
                   "type": "string",
-                  "minLength": 1
+                  "minLength": 1,
+                  "description": "A gate name. Today: brief, concept-and-budget, storyboard, pilot-take, version, final. An open string, so a newer version can add gates within format v1."
                 },
                 "answer": {
                   "type": "string"
@@ -577,7 +634,8 @@
                   "properties": {
                     "gate": {
                       "type": "string",
-                      "minLength": 1
+                      "minLength": 1,
+                      "description": "A gate name. Today: brief, concept-and-budget, storyboard, pilot-take, version, final. An open string, so a newer version can add gates within format v1."
                     },
                     "mode": {
                       "type": "string",
@@ -1556,6 +1614,7 @@
               "run.resume",
               "run.stop",
               "run.end",
+              "budget.set",
               "warn",
               "gate.open",
               "gate.resolve",

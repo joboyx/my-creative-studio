@@ -1,16 +1,24 @@
 import { Argument, type Command } from 'commander';
-import { AUTO, type Gate, GATES, effectiveGateMode } from '../../core/rules/gates.js';
+import { withLogLock } from '../../core/log-lock.js';
+import {
+  AUTO,
+  type Gate,
+  GATES,
+  NOTES,
+  REJECT,
+  effectiveGateMode,
+} from '../../core/rules/gates.js';
+import type { OpenGate } from '../../core/run-state.js';
 import type { Author } from '../../core/schema/event.js';
 import { append, runContext, runState } from '../context.js';
 import { byOption, example } from '../help.js';
-import { printEvent } from '../output.js';
+import { Refusal, printEvent } from '../output.js';
 
 interface OpenOptions {
   title: string;
   detail?: string;
   asset?: string;
   options: string;
-  paid?: boolean;
 }
 
 interface ResolveOptions {
@@ -18,8 +26,22 @@ interface ResolveOptions {
   by: Author;
 }
 
+/**
+ * The answer of a gate opened with no options.
+ */
+const APPROVE = 'approve';
+
 function gateArgument(): Argument {
   return new Argument('<gate>', 'the gate').choices(GATES);
+}
+
+/**
+ * Returns the answers a gate accepts: its options, plus `notes` and `reject`. A gate opened with
+ * no options accepts `approve`, `notes` and `reject`.
+ */
+export function allowedAnswers(open: OpenGate): string[] {
+  const options = open.options.length === 0 ? [APPROVE] : open.options;
+  return [...new Set([...options, NOTES, REJECT])];
 }
 
 /**
@@ -40,15 +62,12 @@ export function register(program: Command): void {
     .option('--asset <id>', 'the asset the gate is about (as_...)')
     .option(
       '--options <answers>',
-      'the answers the user can pick, comma-separated',
+      'the answers the user can pick, comma-separated; notes and reject are always allowed',
       'approve,notes',
     )
-    .option('--paid', 'the run makes paid generation calls (Checkpoints then asks at storyboard)')
     .action((gate: Gate, options: OpenOptions, self: Command) => {
       const context = runContext(self);
-      const mode = effectiveGateMode(runState(context), gate, {
-        paidGeneration: options.paid === true,
-      });
+      const mode = effectiveGateMode(runState(context), gate);
       if (mode === 'auto') {
         const event = append(context, {
           run: context.run,
@@ -83,20 +102,34 @@ export function register(program: Command): void {
 
   const resolve = group
     .command('resolve')
-    .description('Record the answer at a gate')
+    .description('Record the answer at an open gate; --by says who decided')
     .addArgument(gateArgument())
-    .argument('<answer>', 'approve, notes, reject, or the picked option')
+    .argument('<answer>', 'one of the gate options, notes or reject')
     .option('--note <note>', 'a note with the answer')
-    .addOption(byOption())
+    .addOption(byOption(true))
     .action((gate: Gate, answer: string, options: ResolveOptions, self: Command) => {
       const context = runContext(self);
       const data =
         options.note === undefined ? { gate, answer } : { gate, answer, note: options.note };
-      const event = append(context, {
-        run: context.run,
-        by: options.by,
-        type: 'gate.resolve',
-        data,
+      // The check and the answer are one step: two answers to one gate must not both pass.
+      const event = withLogLock(context.projectDir, () => {
+        const state = runState(context);
+        const waiting = state.openGates.find((g) => g.gate === gate);
+        if (waiting === undefined) {
+          const others = state.openGates.map((g) => g.gate);
+          throw new Refusal(
+            'gate_not_open',
+            `No ${gate} gate is open${others.length === 0 ? '' : ` (open: ${others.join(', ')})`}; open it first: mycs gate open ${gate} --title <question>, then mycs wait.`,
+          );
+        }
+        const allowed = allowedAnswers(waiting);
+        if (!allowed.includes(answer)) {
+          throw new Refusal(
+            'answer_not_allowed',
+            `"${answer}" is not an answer of the ${gate} gate; answer with one of: ${allowed.join(', ')}.`,
+          );
+        }
+        return append(context, { run: context.run, by: options.by, type: 'gate.resolve', data });
       });
       printEvent(event, { gate, answer });
     });

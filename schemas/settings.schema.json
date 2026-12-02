@@ -20,7 +20,14 @@
           "type": "object",
           "propertyNames": {
             "type": "string",
-            "minLength": 1
+            "enum": [
+              "brief",
+              "concept-and-budget",
+              "storyboard",
+              "pilot-take",
+              "version",
+              "final"
+            ]
           },
           "additionalProperties": {
             "type": "string",
@@ -95,6 +102,7 @@
           "run.resume",
           "run.stop",
           "run.end",
+          "budget.set",
           "warn",
           "gate.open",
           "gate.resolve",

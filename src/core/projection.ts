@@ -12,7 +12,7 @@ import {
   emptyRunState,
 } from './run-state.js';
 import {
-  type AssetStatus,
+  type CheckVerdict,
   type EventDataOf,
   type KnownEvent,
   type Stage,
@@ -36,27 +36,24 @@ const STAGE_NAMES: Record<Stage, string> = {
  * An unknown event type only counts in `unknownEvents`.
  */
 export function apply(state: RunState, event: StudioEvent): RunState {
-  const base: RunState = {
-    ...state,
-    run: state.run ?? event.run,
-    lastIndex: state.lastIndex + 1,
-    lastEventId: event.id,
-  };
-  if (!isKnownEvent(event)) return { ...base, unknownEvents: state.unknownEvents + 1 };
-  const next = applyKnown(base, event);
-  const text = feedText(event, state);
-  if (text === null) return next;
-  const item: FeedItem = { at: event.at, by: event.by, kind: event.type, text };
-  if (event.type === 'say' && event.data.why !== undefined) item.why = event.data.why;
-  return { ...next, feed: [...next.feed, item] };
+  const draft = structuredClone(state);
+  step(draft, event);
+  derive(draft);
+  return draft;
 }
 
 /**
- * Folds events into a run state. With `runId`, only the events of that run count.
+ * Folds events into a run state. With `runId`, only the events of that run count. The result is
+ * the same as `apply` event by event, but it takes time linear in the number of events: one
+ * draft state is changed in place and the derived totals are computed once at the end.
  */
 export function fold(events: readonly StudioEvent[], runId?: string): RunState {
-  const selected = runId === undefined ? events : events.filter((event) => event.run === runId);
-  return selected.reduce(apply, emptyRunState());
+  const draft = emptyRunState();
+  for (const event of events) {
+    if (runId === undefined || event.run === runId) step(draft, event);
+  }
+  derive(draft);
+  return draft;
 }
 
 /**
@@ -66,118 +63,150 @@ export function stateAt(events: readonly StudioEvent[], n: number, runId?: strin
   return fold(events.slice(0, n), runId);
 }
 
-function applyKnown(state: RunState, event: KnownEvent): RunState {
+/*
+ * Changes the draft for one event, in place. The totals that depend on many entries (picked and
+ * rejected assets, check counts, spend sums) are left to `derive`.
+ */
+function step(draft: RunState, event: StudioEvent): void {
+  draft.run ??= event.run;
+  draft.lastIndex += 1;
+  draft.lastEventId = event.id;
+  if (!isKnownEvent(event)) {
+    draft.unknownEvents += 1;
+    return;
+  }
+  // The feed text reads the state before the event (an open gate's title, the promise before).
+  const text = feedText(event, draft);
+  applyKnown(draft, event);
+  if (text === null) return;
+  const item: FeedItem = { at: event.at, by: event.by, kind: event.type, text };
+  if (event.type === 'say' && event.data.why !== undefined) item.why = event.data.why;
+  draft.feed.push(item);
+}
+
+function derive(draft: RunState): void {
+  const ids = Object.keys(draft.assets);
+  draft.picked = ids.filter((id) => draft.assets[id] === 'picked');
+  draft.rejected = ids.filter((id) => draft.assets[id] === 'rejected');
+  const counts: Record<CheckVerdict, number> = { pass: 0, fail: 0, not_run: 0 };
+  for (const check of Object.values(draft.checks)) counts[check.verdict] += 1;
+  draft.checkCounts = counts;
+  draft.spend = { ...sumSpend(Object.values(draft.spend.byCall)), byCall: draft.spend.byCall };
+}
+
+function applyKnown(draft: RunState, event: KnownEvent): void {
+  // The 0-based index of this event in the run; `step` has already counted it.
+  const index = draft.lastIndex;
   switch (event.type) {
     case 'run.start':
-      return {
-        ...state,
-        title: event.data.title,
-        size: event.data.size,
-        budgetUsd: event.data.budget_usd,
-        workflow: event.data.workflow ?? null,
-        gates: { preset: event.data.gates, modes: {} },
-      };
+      draft.title = event.data.title;
+      draft.size = event.data.size;
+      draft.budgetUsd = event.data.budget_usd;
+      draft.workflow = event.data.workflow ?? null;
+      draft.gates = { preset: event.data.gates, modes: {} };
+      return;
+    case 'budget.set':
+      draft.budgetUsd = event.data.usd;
+      return;
     case 'stage.enter':
-      return { ...state, stage: event.data.stage, stages: [...state.stages, event.data.stage] };
+      draft.stage = event.data.stage;
+      draft.stages.push(event.data.stage);
+      return;
     case 'run.pause':
-      return { ...state, paused: true };
+      draft.paused = true;
+      return;
     case 'run.resume':
-      return { ...state, paused: false };
+      draft.paused = false;
+      return;
     case 'run.stop':
-      return { ...state, stopped: true };
+      draft.stopped = true;
+      return;
     case 'run.end':
-      return { ...state, ended: true };
+      draft.ended = true;
+      return;
     case 'gate.open': {
-      const { gate, title, detail, asset, options } = event.data;
-      const open: OpenGate = { gate, title, options, at: event.at };
-      if (detail !== undefined) open.detail = detail;
-      if (asset !== undefined) open.asset = asset;
+      const open: OpenGate = { ...event.data, at: event.at };
       // Opening a gate that is already open replaces it: one gate name waits for one answer.
-      return { ...state, openGates: [...state.openGates.filter((g) => g.gate !== gate), open] };
+      draft.openGates = draft.openGates.filter((g) => g.gate !== open.gate);
+      draft.openGates.push(open);
+      return;
     }
     case 'gate.resolve': {
       const { gate, answer, note } = event.data;
-      const open = state.openGates.find((g) => g.gate === gate);
+      const open = draft.openGates.find((g) => g.gate === gate);
       const resolved: ResolvedGate = {
         gate,
         title: open?.title ?? null,
         answer,
         by: event.by,
         at: event.at,
-        index: state.lastIndex,
+        index,
       };
       if (note !== undefined) resolved.note = note;
-      return {
-        ...state,
-        openGates: state.openGates.filter((g) => g.gate !== gate),
-        resolvedGates: [...state.resolvedGates, resolved],
-      };
+      draft.openGates = draft.openGates.filter((g) => g.gate !== gate);
+      draft.resolvedGates.push(resolved);
+      return;
     }
     case 'gates.set':
-      return { ...state, gates: setGates(state.gates, event.data) };
+      // A preset sets every gate, so it replaces the gates the user set one by one.
+      if ('preset' in event.data) draft.gates = { preset: event.data.preset, modes: {} };
+      else draft.gates.modes[event.data.gate] = event.data.mode;
+      return;
     case 'doc.put': {
-      const { block, id, title, body } = event.data;
-      const doc: DocState = { block, id, body, by: event.by, at: event.at };
-      if (title !== undefined) doc.title = title;
-      return { ...state, docs: { ...state.docs, [id]: doc } };
+      const doc: DocState = { ...event.data, by: event.by, at: event.at };
+      draft.docs[event.data.id] = doc;
+      return;
     }
     case 'say':
     case 'warn':
     case 'share.push':
-      return state;
+      return;
     case 'promise.lock': {
       const terms = promiseTerms(event.data);
-      const lock: PromiseLock = { ...terms, at: event.at, index: state.lastIndex };
       // The projection only records a swap; the rules decide what a swap stops or re-opens.
-      if (!isSwap(state.promise, terms)) return { ...state, promise: lock };
-      return {
-        ...state,
-        promise: lock,
-        promiseSwaps: state.promiseSwaps + 1,
-        lastSwapIndex: state.lastIndex,
-      };
+      if (isSwap(draft.promise, terms)) {
+        draft.promiseSwaps += 1;
+        draft.lastSwapIndex = index;
+      }
+      draft.promise = { ...terms, at: event.at, index };
+      return;
     }
     case 'asset.add': {
       const { asset, slot } = event.data;
-      const next = withAssets(state, { ...state.assets, [asset]: 'draft' });
-      if (slot === undefined) return next;
-      return { ...next, slots: { ...state.slots, [slot]: [...(state.slots[slot] ?? []), asset] } };
+      draft.assets[asset] = 'draft';
+      if (slot !== undefined) (draft.slots[slot] ??= []).push(asset);
+      return;
     }
     case 'asset.status':
-      return withAssets(state, { ...state.assets, [event.data.asset]: event.data.status });
+      draft.assets[event.data.asset] = event.data.status;
+      return;
     case 'version.add': {
       const { deliverable, version, asset } = event.data;
-      const list = state.versions[deliverable] ?? [];
-      return {
-        ...state,
-        versions: { ...state.versions, [deliverable]: [...list, { version, asset, at: event.at }] },
-      };
+      (draft.versions[deliverable] ??= []).push({ version, asset, at: event.at });
+      return;
     }
-    case 'check': {
-      const result = { ...event.data, at: event.at, index: state.lastIndex };
-      const checks = { ...state.checks, [event.data.id]: result };
-      const checkCounts = { pass: 0, fail: 0, not_run: 0 };
-      for (const check of Object.values(checks)) checkCounts[check.verdict] += 1;
-      return { ...state, checks, checkCounts };
-    }
+    case 'check':
+      draft.checks[event.data.id] = { ...event.data, at: event.at, index };
+      return;
     case 'spend.reserve': {
       const { call, provider, model, usd } = event.data;
       const entry: SpendCall = { provider, reservedUsd: usd, settledUsd: null, state: 'reserved' };
       if (model !== undefined) entry.model = model;
-      return withSpend(state, { ...state.spend.byCall, [call]: entry });
+      draft.spend.byCall[call] = entry;
+      return;
     }
     case 'spend.settle': {
       const { call, usd } = event.data;
-      const before = state.spend.byCall[call] ?? { provider: null, reservedUsd: 0 };
-      const entry: SpendCall = { ...before, settledUsd: usd, state: 'settled' };
-      return withSpend(state, { ...state.spend.byCall, [call]: entry });
+      const before = draft.spend.byCall[call] ?? { provider: null, reservedUsd: 0 };
+      draft.spend.byCall[call] = { ...before, settledUsd: usd, state: 'settled' };
+      return;
     }
     case 'spend.release': {
-      const before = state.spend.byCall[event.data.call];
+      const before = draft.spend.byCall[event.data.call];
       // The log does not check references, so a release can name a call with no reservation.
-      if (before === undefined) return state;
-      const entry: SpendCall = { ...before, state: 'released' };
-      return withSpend(state, { ...state.spend.byCall, [event.data.call]: entry });
+      if (before === undefined) return;
+      draft.spend.byCall[event.data.call] = { ...before, state: 'released' };
+      return;
     }
     case 'note.add': {
       const { note, asset, at_s, region, text } = event.data;
@@ -185,23 +214,19 @@ function applyKnown(state: RunState, event: KnownEvent): RunState {
       if (asset !== undefined) entry.asset = asset;
       if (at_s !== undefined) entry.atS = at_s;
       if (region !== undefined) entry.region = region;
-      return { ...state, notes: { ...state.notes, [note]: entry } };
+      draft.notes[note] = entry;
+      return;
     }
     case 'note.answer': {
-      const before = state.notes[event.data.note];
       // The log does not check references: an answer to a missing note shows only in the feed.
-      if (before === undefined) return state;
-      const answer = { text: event.data.text, by: event.by, at: event.at };
-      const entry: NoteState = { ...before, answers: [...before.answers, answer] };
-      return { ...state, notes: { ...state.notes, [event.data.note]: entry } };
+      draft.notes[event.data.note]?.answers.push({
+        text: event.data.text,
+        by: event.by,
+        at: event.at,
+      });
+      return;
     }
   }
-}
-
-function setGates(gates: RunState['gates'], data: EventDataOf<'gates.set'>): RunState['gates'] {
-  // A preset sets every gate, so it replaces the gates the user set one by one.
-  if ('preset' in data) return { preset: data.preset, modes: {} };
-  return { preset: gates.preset, modes: { ...gates.modes, [data.gate]: data.mode } };
 }
 
 type PromiseTerms = Omit<PromiseLock, 'at' | 'index'>;
@@ -226,20 +251,6 @@ function promiseText(lock: EventDataOf<'promise.lock'>): string {
   return `${lock.provider}/${lock.model}, ${lock.length_s} s, ${lock.format}, ${lock.motion}`;
 }
 
-function withAssets(state: RunState, assets: Record<string, AssetStatus>): RunState {
-  const ids = Object.keys(assets);
-  return {
-    ...state,
-    assets,
-    picked: ids.filter((id) => assets[id] === 'picked'),
-    rejected: ids.filter((id) => assets[id] === 'rejected'),
-  };
-}
-
-function withSpend(state: RunState, byCall: Record<string, SpendCall>): RunState {
-  return { ...state, spend: { ...sumSpend(Object.values(byCall)), byCall } };
-}
-
 function withReason(text: string, reason: string | undefined): string {
   return reason === undefined ? text : `${text}: ${reason}`;
 }
@@ -254,6 +265,8 @@ function feedText(event: KnownEvent, before: RunState): string | null {
       const { title, size, budget_usd, gates } = event.data;
       return `Run started: ${title} (${size}, budget ${usdText(budget_usd)}, gates ${gates})`;
     }
+    case 'budget.set':
+      return `Budget set to ${usdText(event.data.usd)}`;
     case 'stage.enter':
       return `Entered ${event.data.stage} ${STAGE_NAMES[event.data.stage]}`;
     case 'run.pause':

@@ -1,9 +1,8 @@
 import type {
   AssetStatus,
   Author,
-  BlockType,
-  CheckKind,
   CheckVerdict,
+  EventDataOf,
   GateMode,
   GatePreset,
   KnownEvent,
@@ -12,34 +11,15 @@ import type {
 } from './schema/event.js';
 
 /**
- * A gate that waits for an answer.
+ * A gate that waits for an answer: the `gate.open` data (gate, title, detail, asset, options)
+ * and when it opened.
  */
-export interface OpenGate {
-  /**
-   * The gate name, for example `pilot-take`.
-   */
-  gate: string;
-  /**
-   * The question the user sees.
-   */
-  title: string;
-  /**
-   * More text under the title, when there is some.
-   */
-  detail?: string;
-  /**
-   * The asset the gate is about, when there is one.
-   */
-  asset?: string;
-  /**
-   * The answers the user can pick.
-   */
-  options: string[];
+export type OpenGate = EventDataOf<'gate.open'> & {
   /**
    * When the gate opened.
    */
   at: string;
-}
+};
 
 /**
  * A gate the user or an auto mode answered.
@@ -77,6 +57,7 @@ export interface ResolvedGate {
 
 /**
  * The promise fixed at W1: what the run will make and with which provider and model.
+ * Hand-written: it renames `length_s` to `lengthS`.
  */
 export interface PromiseLock {
   /**
@@ -136,45 +117,10 @@ export interface SpendCall {
 }
 
 /**
- * The latest result of one check.
+ * The latest result of one check: the `check` event data (id, asset, kind, name, metric, value,
+ * threshold, verdict, evidence), when it was recorded, and its place in the run.
  */
-export interface CheckResult {
-  /**
-   * The check id.
-   */
-  id: string;
-  /**
-   * The checked asset, when there is one.
-   */
-  asset?: string;
-  /**
-   * Who or what made the check.
-   */
-  kind: CheckKind;
-  /**
-   * The check name.
-   */
-  name: string;
-  /**
-   * The measured metric, when there is one.
-   */
-  metric?: string;
-  /**
-   * The measured value.
-   */
-  value?: number | string;
-  /**
-   * The threshold the value was held against.
-   */
-  threshold?: number | string;
-  /**
-   * The verdict.
-   */
-  verdict: CheckVerdict;
-  /**
-   * A path to the evidence.
-   */
-  evidence?: string;
+export type CheckResult = EventDataOf<'check'> & {
   /**
    * When the result was recorded.
    */
@@ -183,10 +129,10 @@ export interface CheckResult {
    * The 0-based index of the check event in the run, to order it against other events.
    */
   index: number;
-}
+};
 
 /**
- * A review note with the answers to it.
+ * A review note with the answers to it. Hand-written: it renames `at_s` to `atS`.
  */
 export interface NoteState {
   /**
@@ -224,25 +170,10 @@ export interface NoteState {
 }
 
 /**
- * The latest version of one composed block.
+ * The latest version of one composed block: the `doc.put` data (block, id, title, body), who
+ * wrote it and when.
  */
-export interface DocState {
-  /**
-   * The block type.
-   */
-  block: BlockType;
-  /**
-   * The block id.
-   */
-  id: string;
-  /**
-   * The block title.
-   */
-  title?: string;
-  /**
-   * The block body, as the agent wrote it.
-   */
-  body: unknown;
+export type DocState = EventDataOf<'doc.put'> & {
   /**
    * Who wrote it.
    */
@@ -251,7 +182,7 @@ export interface DocState {
    * When it was written.
    */
   at: string;
-}
+};
 
 /**
  * One line of the run feed.

@@ -16,7 +16,7 @@ describe('summarize', () => {
       stopped: false,
       ended: false,
       waiting: [{ gate: 'pilot-take', title: 'Pilot take for shot 2 is ready' }],
-      spend: { settled: 4.8, reserved: 1.2, budget: 20, left: 14 },
+      spend: { settled: 4.8, reserved: 1.2, budget: 20, left: 14, over_by: 0 },
       stop: null,
       delivery_blockers: [],
       counts: { events: 24, assets: 1, checks: { pass: 1, fail: 0, not_run: 0 } },
@@ -45,14 +45,19 @@ describe('summarize', () => {
       ev('run.pause', { reason: 'Over budget' }, { by: 'user' }),
     ]);
 
-    expect(summarize(state)).toMatchObject({
+    const summary = summarize(state);
+    expect(summary).toMatchObject({
       paused: true,
       waiting: [],
-      spend: { settled: 8, reserved: 2.5, budget: 10, left: -0.5 },
+      spend: { settled: 8, reserved: 2.5, budget: 10, left: 0, over_by: 0.5 },
       stop: { code: 'over_budget', message: 'Spend is $10.50, over the $10.00 budget.' },
       delivery_blockers: [{ id: 'ck_1', name: 'duration', verdict: 'fail', asset: 'as_1' }],
       counts: { checks: { pass: 0, fail: 1, not_run: 0 } },
     });
+    if (summary.run === null) throw new Error('expected a run');
+    expect(statusLines(summary)).toContain(
+      'Spend: $8.00 settled, $2.50 reserved, $0.00 left of $10.00, over by $0.50',
+    );
   });
 
   it('returns only a null run before any event', () => {

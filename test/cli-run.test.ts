@@ -197,6 +197,7 @@ describe('a run driven through the CLI', () => {
       status: 'waiting',
       gate: 'pilot-take',
       title: 'Pilot take for shot 2 is ready',
+      options: ['approve', 'notes', 'reject'],
     });
 
     const waiting = mycsAsync('wait', '--timeout', '15');
@@ -259,16 +260,58 @@ describe('a run driven through the CLI', () => {
     });
   });
 
-  it('pauses the run when a settled cost goes over the budget', () => {
+  it('refuses a budget change that is not the user’s, with exit code 3', () => {
+    startRun('checkpoints', '5');
+
+    expect(mycs('budget', 'set', '50', '--by', 'agent')).toMatchObject({
+      status: 3,
+      json: { refused: true, code: 'needs_user' },
+    });
+    expect(fold(readEvents(project)).budgetUsd).toBe(5);
+  });
+
+  it('pauses the run when a settled cost goes over the budget, until the user raises it', () => {
     startRun('checkpoints', '5');
     approveConcept();
     const { call } = ok('spend', 'reserve', '--provider', 'example', '--usd', '4');
+    const reserve = () => mycs('spend', 'reserve', '--provider', 'example', '--usd', '1');
 
     expect(ok('spend', 'settle', String(call), '--usd', '6')).toMatchObject({
       paused: { code: 'over_budget' },
     });
     expect(ok('wait', '--timeout', '1')).toMatchObject({ status: 'paused' });
-    expect(fold(readEvents(project)).paused).toBe(true);
+    expect(reserve()).toMatchObject({ status: 3, json: { code: 'run_paused' } });
+
+    ok('resume', '--by', 'user');
+    const stopped = reserve();
+    expect(stopped).toMatchObject({ status: 3, json: { code: 'production_stopped' } });
+    expect(stopped.json?.['message']).toContain('mycs budget set <usd> --by user');
+
+    ok('budget', 'set', '20', '--by', 'user');
+    expect(reserve()).toMatchObject({ status: 0 });
+    expect(fold(readEvents(project)).budgetUsd).toBe(20);
+  });
+
+  it('refuses paid calls in a quick job', () => {
+    ok('init');
+    ok(
+      'run',
+      'start',
+      '--title',
+      'Teaser',
+      '--size',
+      'quick',
+      '--budget',
+      '5',
+      '--gates',
+      'autopilot',
+    );
+    ok('stage', 'W3');
+
+    expect(mycs('spend', 'reserve', '--provider', 'example', '--usd', '1')).toMatchObject({
+      status: 3,
+      json: { code: 'size_quick', message: expect.stringContaining('--size standard') },
+    });
   });
 
   it('passes a gate in auto mode at once and does not wait', () => {
@@ -303,10 +346,14 @@ describe('a run driven through the CLI', () => {
 
   it('runs the gate.open hook of the home settings', async () => {
     const marker = join(home, 'gate-open.json');
+    // A node script, so the hook runs the same through /bin/sh and cmd.exe.
+    const script = join(home, 'capture.mjs');
     writeFileSync(
-      join(home, 'settings.json'),
-      JSON.stringify({ hooks: { 'gate.open': `cat > '${marker}'` } }),
+      script,
+      "import { readFileSync, writeFileSync } from 'node:fs';\nwriteFileSync(process.argv[2], readFileSync(0, 'utf8'));\n",
     );
+    const command = [process.execPath, script, marker].map((part) => `"${part}"`).join(' ');
+    writeFileSync(join(home, 'settings.json'), JSON.stringify({ hooks: { 'gate.open': command } }));
     startRun('steer');
 
     ok('gate', 'open', 'brief', '--title', 'Approve the brief?');
@@ -318,6 +365,97 @@ describe('a run driven through the CLI', () => {
       type: 'gate.open',
       data: { gate: 'brief' },
     });
+  });
+});
+
+describe('gate answers', () => {
+  it('does not take an agent answer at an ask gate as approval', () => {
+    startRun('checkpoints');
+    ok('stage', 'W1');
+    ok('gate', 'open', 'concept-and-budget', '--title', 'Approve $20?', '--options', 'approve');
+
+    ok('gate', 'resolve', 'concept-and-budget', 'approve', '--by', 'agent');
+
+    expect(mycs('spend', 'reserve', '--provider', 'example', '--usd', '1')).toMatchObject({
+      status: 3,
+      json: { code: 'concept_gate_not_passed' },
+    });
+  });
+
+  it('needs --by on gate resolve', () => {
+    startRun('steer');
+    ok('gate', 'open', 'brief', '--title', 'Approve the brief?');
+
+    const result = mycsText('gate', 'resolve', 'brief', 'approve');
+
+    expect(result.status).toBe(1);
+    expect(JSON.parse(result.stderr)).toMatchObject({ error: expect.stringContaining('--by') });
+  });
+
+  it('refuses an answer to a gate that is not open, also a second answer', () => {
+    startRun('steer');
+
+    expect(mycs('gate', 'resolve', 'brief', 'approve', '--by', 'user')).toMatchObject({
+      status: 3,
+      json: { refused: true, code: 'gate_not_open' },
+    });
+    ok('gate', 'open', 'brief', '--title', 'Approve the brief?');
+    ok('gate', 'resolve', 'brief', 'approve', '--by', 'user');
+    expect(mycs('gate', 'resolve', 'brief', 'reject', '--by', 'user')).toMatchObject({
+      status: 3,
+      json: { code: 'gate_not_open' },
+    });
+  });
+
+  it('refuses an answer that is not an option of the gate', () => {
+    startRun('steer');
+    ok('gate', 'open', 'concept-and-budget', '--title', 'Pick one', '--options', 'night-drive');
+
+    expect(
+      mycs('gate', 'resolve', 'concept-and-budget', 'city-lights', '--by', 'user'),
+    ).toMatchObject({
+      status: 3,
+      json: {
+        code: 'answer_not_allowed',
+        message: expect.stringContaining('night-drive, notes, reject'),
+      },
+    });
+    ok('gate', 'resolve', 'concept-and-budget', 'notes', '--by', 'user');
+  });
+});
+
+describe('wait on a paused run', () => {
+  it('blocks until a gate gets an answer instead of returning paused at once', async () => {
+    startRun('steer');
+    ok('gate', 'open', 'brief', '--title', 'Approve the brief?');
+    ok('pause', '--by', 'user');
+
+    const started = Date.now();
+    const waiting = mycsAsync('wait', '--timeout', '10');
+    await delay(700);
+    ok('gate', 'resolve', 'brief', 'approve', '--by', 'user');
+    const result = await waiting;
+
+    expect(Date.now() - started).toBeGreaterThanOrEqual(700);
+    expect(result.json).toEqual({
+      status: 'resolved',
+      gate: 'brief',
+      answer: 'approve',
+      note: null,
+    });
+  });
+});
+
+describe('project folder', () => {
+  it('refuses to write to a folder that is not a studio project', () => {
+    const result = mycsText('run', 'start', '--title', 'T', '--size', 'quick', '--budget', '1');
+
+    expect(result.status).toBe(1);
+    expect(JSON.parse(result.stderr)).toEqual({
+      error: `${project} is not a studio project (no .my-creative-studio folder)`,
+      hint: `run mycs init ${project} first`,
+    });
+    expect(existsSync(join(project, '.my-creative-studio'))).toBe(false);
   });
 });
 
@@ -374,9 +512,10 @@ describe('read-only commands through the bundle', () => {
     const file = join(home, 'settings.json');
     expect(result.json).toMatchObject({ home, settings_path: file, written: true });
     expect(Array.isArray(result.json?.['missing'])).toBe(true);
-    // The bundle in dist/ must find the schema the file links to, not only the source tree.
+    // The bundle in dist/ must find the installed schema and copy it next to the settings.
     const settings = JSON.parse(readFileSync(file, 'utf8')) as { $schema: string };
-    expect(existsSync(fileURLToPath(settings.$schema))).toBe(true);
+    expect(settings.$schema).toBe('./settings.schema.json');
+    expect(existsSync(join(home, settings.$schema))).toBe(true);
     const checks = mycs('doctor', '--json').json as unknown as { id: string; status: string }[];
     expect(checks.find((check) => check.id === 'settings')?.status).toBe('ok');
   });
@@ -436,10 +575,12 @@ describe('errors', () => {
     appendFileSync(join(project, '.my-creative-studio', 'events.jsonl'), 'not json\n');
     const result = await waiting;
 
+    // run.start and gate.open are lines 1 and 2; the bad line is line 3.
+    const log = join(project, '.my-creative-studio', 'events.jsonl');
     expect(result).toMatchObject({ status: 1, json: undefined });
     expect(JSON.parse(result.stderr)).toEqual({
-      error: expect.stringContaining('not valid JSON'),
-      hint: expect.any(String),
+      error: 'line 3: not valid JSON',
+      hint: `fix or remove line 3 of ${log}`,
     });
   });
 
@@ -485,6 +626,7 @@ describe('CLI help', () => {
       'spend reserve',
       'spend settle',
       'spend release',
+      'budget set',
       'status',
       'doctor',
       'setup',

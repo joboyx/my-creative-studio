@@ -1,6 +1,6 @@
-import { existsSync, mkdirSync, writeFileSync } from 'node:fs';
+import { copyFileSync, existsSync, mkdirSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
-import { fileURLToPath, pathToFileURL } from 'node:url';
+import { fileURLToPath } from 'node:url';
 import { SETTINGS_FILE } from './settings/load.js';
 import type { Settings } from './settings/schema.js';
 
@@ -8,6 +8,11 @@ import type { Settings } from './settings/schema.js';
  * The settings schema, relative to the repo root (the folder that holds `dist/` and `schemas/`).
  */
 export const SETTINGS_SCHEMA_PATH = join('schemas', 'settings.schema.json');
+
+/**
+ * The name of the schema copy in the studio home, next to `settings.json`.
+ */
+export const HOME_SCHEMA_FILE = 'settings.schema.json';
 
 /**
  * Finds the installed settings schema: the first `schemas/settings.schema.json` in the folder of
@@ -31,12 +36,24 @@ export function findSettingsSchema(moduleUrl: string): string {
 }
 
 /**
- * The starter home settings: the schema for editor autocomplete, the Checkpoints preset, a $10
- * budget, and empty spend caps and hooks to fill in.
+ * Copies the installed settings schema into the studio home as `settings.schema.json`,
+ * replacing an older copy, and returns the copy's path. The home settings link the copy by a
+ * relative path, so they keep working when the install moves; each `mycs setup` refreshes it.
  */
-export function starterSettings(schemaFile: string): Settings {
+export function copySettingsSchema(home: string, schemaFile: string): string {
+  mkdirSync(home, { recursive: true });
+  const copy = join(home, HOME_SCHEMA_FILE);
+  copyFileSync(schemaFile, copy);
+  return copy;
+}
+
+/**
+ * The starter home settings: the schema copy next to the file for editor autocomplete, the
+ * Checkpoints preset, a $10 budget, and empty spend caps and hooks to fill in.
+ */
+export function starterSettings(): Settings {
   return {
-    $schema: pathToFileURL(schemaFile).href,
+    $schema: `./${HOME_SCHEMA_FILE}`,
     gates: { preset: 'checkpoints' },
     budget_usd: 10,
     spend_caps: {},
@@ -48,14 +65,11 @@ export function starterSettings(schemaFile: string): Settings {
  * Writes the starter settings to `<home>/settings.json` unless that file exists; an existing file
  * is never changed. Returns the path and whether this call wrote it.
  */
-export function writeStarterSettings(
-  home: string,
-  schemaFile: string,
-): { path: string; written: boolean } {
+export function writeStarterSettings(home: string): { path: string; written: boolean } {
   const path = join(home, SETTINGS_FILE);
   if (existsSync(path)) return { path, written: false };
   mkdirSync(home, { recursive: true });
   // `wx` refuses to replace a file that appeared since the check above.
-  writeFileSync(path, `${JSON.stringify(starterSettings(schemaFile), null, 2)}\n`, { flag: 'wx' });
+  writeFileSync(path, `${JSON.stringify(starterSettings(), null, 2)}\n`, { flag: 'wx' });
   return { path, written: true };
 }

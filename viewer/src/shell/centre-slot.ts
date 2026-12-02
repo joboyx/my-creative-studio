@@ -55,4 +55,27 @@ export interface CentreProps {
    * Shows or hides the safe-zone overlay.
    */
   toggleSafeZones: () => void;
+  /**
+   * True when media mode shows only the takes made in the selected stage; else it shows the
+   * takes of the whole run (a palette command toggles it).
+   */
+  stageOnly: boolean;
+  /**
+   * Shows the takes of the selected stage only, or of the whole run.
+   */
+  toggleStageOnly: () => void;
+  /**
+   * Opens a stage in document mode, for a link to what changed there.
+   */
+  openStage: (stage: Stage) => void;
+  /**
+   * Answers an open gate as the user: the same page action as the gate bar. Resolves true when
+   * the answer was written.
+   */
+  answer: (gate: string, answer: string, note?: string) => Promise<boolean>;
+  /**
+   * The last gate answer: in flight, its refusal or failure text, and a retry when it is worth
+   * one.
+   */
+  answering: { pending: boolean; message: string | null; retry: (() => void) | null };
 }

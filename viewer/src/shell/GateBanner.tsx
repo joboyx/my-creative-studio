@@ -1,5 +1,6 @@
-import { type RefObject, useState } from 'react';
+import type { RefObject } from 'react';
 import { type GateView, clockText } from '../model/run-view.js';
+import { GateAnswers } from './GateAnswers.js';
 
 /**
  * The gate banner: the question of the oldest open gate and one button per answer it accepts.
@@ -17,19 +18,7 @@ export function GateBanner(props: {
   onNotes: (open: boolean) => void;
   onAnswer: (answer: string, note?: string) => Promise<boolean>;
 }) {
-  const { gate, replaying, pending, message, onRetry, notesOpen, primaryRef, notesRef } = props;
-  const { onNotes, onAnswer } = props;
-  const [note, setNote] = useState('');
-  const off = replaying || pending;
-
-  const sendNote = async () => {
-    if (note.trim() === '') return;
-    if (await onAnswer('notes', note.trim())) {
-      setNote('');
-      onNotes(false);
-    }
-  };
-
+  const { gate, primaryRef, notesRef } = props;
   return (
     <section className="banner" aria-label="Gate" data-testid="gate-banner">
       <b>Gate</b>
@@ -42,74 +31,17 @@ export function GateBanner(props: {
           {gate.more > 0 && ` · ${gate.more} more waiting`}
         </span>
       </span>
-      {gate.answers.map((answer) =>
-        answer.needsNote ? (
-          <button
-            key={answer.answer}
-            type="button"
-            className="btn"
-            disabled={off}
-            aria-keyshortcuts="N"
-            aria-expanded={notesOpen}
-            onClick={() => onNotes(!notesOpen)}
-          >
-            {answer.label} <span className="kbd">N</span>
-          </button>
-        ) : (
-          <button
-            key={answer.answer}
-            ref={answer.primary ? primaryRef : undefined}
-            type="button"
-            className={answer.primary ? 'btn primary' : 'btn'}
-            disabled={off}
-            aria-keyshortcuts={answer.primary ? 'A' : undefined}
-            onClick={() => void onAnswer(answer.answer)}
-          >
-            {answer.label}
-            {answer.primary && <span className="kbd">A</span>}
-          </button>
-        ),
-      )}
-      {notesOpen && !replaying && (
-        <form
-          className="notes"
-          onSubmit={(event) => {
-            event.preventDefault();
-            void sendNote();
-          }}
-        >
-          <textarea
-            ref={notesRef}
-            aria-label="Notes for the agent"
-            placeholder="What should change? Ctrl+Enter sends."
-            value={note}
-            onChange={(event) => setNote(event.target.value)}
-            onKeyDown={(event) => {
-              if (event.key === 'Escape') {
-                event.preventDefault();
-                onNotes(false);
-              } else if (event.key === 'Enter' && (event.metaKey || event.ctrlKey)) {
-                event.preventDefault();
-                void sendNote();
-              }
-            }}
-          />
-          <button type="submit" className="btn primary" disabled={pending || note.trim() === ''}>
-            Send notes
-          </button>
-        </form>
-      )}
-      {replaying && <span className="said meta">Answers are off while you replay the run.</span>}
-      {message !== null && (
-        <span className="said" role="alert">
-          {message}{' '}
-          {onRetry !== null && (
-            <button type="button" className="btn sm" onClick={onRetry}>
-              Try again
-            </button>
-          )}
-        </span>
-      )}
+      <GateAnswers
+        answers={gate.answers}
+        replaying={props.replaying}
+        pending={props.pending}
+        message={props.message}
+        onRetry={props.onRetry}
+        notesOpen={props.notesOpen}
+        onNotes={props.onNotes}
+        onAnswer={props.onAnswer}
+        keys={{ primaryRef, notesRef }}
+      />
     </section>
   );
 }

@@ -365,6 +365,19 @@ function answerLabel(answer: string): string {
 }
 
 /**
+ * One button per answer an open gate accepts (`allowedAnswers`), in order: the gate bar and the
+ * gate in the centre show the same answers.
+ */
+export function gateAnswers(open: OpenGate): GateAnswer[] {
+  return allowedAnswers(open).map((answer, index) => ({
+    answer,
+    label: answerLabel(answer),
+    primary: index === 0,
+    needsNote: answer === NOTES,
+  }));
+}
+
+/**
  * The gate the banner shows: the oldest open gate, with one button per answer it accepts. Null
  * when no gate is open.
  */
@@ -376,12 +389,7 @@ export function gateView(state: RunState): GateView | null {
     title: open.title,
     detail: open.detail ?? null,
     at: open.at,
-    answers: allowedAnswers(open).map((answer, index) => ({
-      answer,
-      label: answerLabel(answer),
-      primary: index === 0,
-      needsNote: answer === NOTES,
-    })),
+    answers: gateAnswers(open),
     more: rest.length,
   };
 }

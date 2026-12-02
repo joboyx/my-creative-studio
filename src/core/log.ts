@@ -7,6 +7,7 @@ import {
   type EventDataOf,
   type EventOf,
   type EventType,
+  type KnownEvent,
   type StudioEvent,
   envelope,
   eventSchemaOf,
@@ -99,7 +100,35 @@ export function appendEvent<T extends EventType>(
     data: input.data,
   }) as EventOf<T>;
   appendLine(projectDir, EVENTS_FILE, event);
+  for (const listener of [...listeners]) {
+    try {
+      listener(projectDir, event);
+    } catch (error) {
+      // The line is written; a listener that fails must not turn the append into a failure.
+      process.emitWarning(error instanceof Error ? error : String(error), 'EventListenerError');
+    }
+  }
   return event;
+}
+
+/**
+ * A function `appendEvent` calls after it writes an event line, with the project folder it wrote
+ * to and the full event.
+ */
+export type EventAppendedListener = (projectDir: string, event: KnownEvent) => void;
+
+const listeners = new Set<EventAppendedListener>();
+
+/**
+ * Registers a listener that `appendEvent` calls after each event line is written, in this
+ * process. A listener that throws does not fail the append; its error becomes a process warning.
+ * Returns a function that removes the listener.
+ */
+export function onEventAppended(listener: EventAppendedListener): () => void {
+  listeners.add(listener);
+  return () => {
+    listeners.delete(listener);
+  };
 }
 
 /**

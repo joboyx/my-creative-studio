@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { fold, stateAt } from '../../src/core/index.js';
-import { ev, sampleRun, unknownEv } from './builders.js';
+import { PROMISE, ev, sampleRun, unknownEv } from './builders.js';
 
 describe('fold over the sample run', () => {
   const state = fold(sampleRun());
@@ -51,6 +51,15 @@ describe('fold over the sample run', () => {
   it('holds the composed blocks, assets and checks', () => {
     expect(Object.keys(state.docs)).toEqual(['brief', 'concepts', 'storyboard']);
     expect(state.assets).toEqual({ as_pilot: 'draft' });
+    expect(state.slots).toEqual({ shot2: ['as_pilot'] });
+    expect(state.promise).toMatchObject({
+      provider: 'example',
+      model: 'video-1',
+      lengthS: 30,
+      format: '9:16',
+      motion: 'live action',
+    });
+    expect(state.promiseSwaps).toBe(0);
     expect(state.checks['ck_19']).toMatchObject({ verdict: 'pass', asset: 'as_pilot' });
     expect(state.checkCounts).toEqual({ pass: 1, fail: 0, not_run: 0 });
     expect(state.lastIndex).toBe(sampleRun().length - 1);
@@ -65,6 +74,7 @@ describe('fold over the sample run', () => {
       'stage.enter',
       'gate.open',
       'gate.resolve',
+      'promise.lock',
       'say',
       'stage.enter',
       'spend.reserve',
@@ -140,6 +150,36 @@ describe('apply rules', () => {
     expect(state.assets).toEqual({ as_a: 'picked', as_b: 'draft', as_c: 'picked' });
     expect(state.picked).toEqual(['as_a', 'as_c']);
     expect(state.rejected).toEqual([]);
+  });
+
+  it('keeps the latest promise and counts a lock that changes any field as a swap', () => {
+    const relock = ev('promise.lock', PROMISE);
+    const swap = ev('promise.lock', { ...PROMISE, model: 'video-2' });
+    const events = [ev('promise.lock', PROMISE), relock, swap];
+
+    const state = fold(events);
+
+    expect(fold(events.slice(0, 2))).toMatchObject({ promiseSwaps: 0, lastSwapIndex: null });
+    expect(state.promise).toMatchObject({ model: 'video-2', index: 2 });
+    expect(state).toMatchObject({ promiseSwaps: 1, lastSwapIndex: 2 });
+    expect(state.feed.map((item) => item.text)).toEqual([
+      'Promise locked: example/video-1, 30 s, 9:16, live action',
+      'Promise locked: example/video-1, 30 s, 9:16, live action',
+      'Promise changed: example/video-2, 30 s, 9:16, live action',
+    ]);
+  });
+
+  it('collects the takes of each slot in the order they were added', () => {
+    const state = fold([
+      ev('asset.add', { asset: 'as_a', slot: 'shot1' }),
+      ev('asset.add', { asset: 'as_b', slot: 'shot2' }),
+      ev('asset.add', { asset: 'as_c' }),
+      ev('asset.add', { asset: 'as_d', slot: 'shot1' }),
+    ]);
+
+    expect(state.slots).toEqual({ shot1: ['as_a', 'as_d'], shot2: ['as_b'] });
+    expect(Object.keys(state.assets)).toEqual(['as_a', 'as_b', 'as_c', 'as_d']);
+    expect(state.feed[0]?.text).toBe('Asset as_a added to shot1');
   });
 
   it('sets one gate mode, and a preset replaces the single gate modes', () => {

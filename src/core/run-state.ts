@@ -69,6 +69,44 @@ export interface ResolvedGate {
    * When the gate was answered.
    */
   at: string;
+  /**
+   * The 0-based index of the answer event in the run, to order it against other events.
+   */
+  index: number;
+}
+
+/**
+ * The promise fixed at W1: what the run will make and with which provider and model.
+ */
+export interface PromiseLock {
+  /**
+   * The provider.
+   */
+  provider: string;
+  /**
+   * The model.
+   */
+  model: string;
+  /**
+   * The length in seconds.
+   */
+  lengthS: number;
+  /**
+   * The format, for example `9:16`.
+   */
+  format: string;
+  /**
+   * The motion, for example `live action`.
+   */
+  motion: string;
+  /**
+   * When the promise was locked.
+   */
+  at: string;
+  /**
+   * The 0-based index of the lock event in the run.
+   */
+  index: number;
 }
 
 /**
@@ -141,6 +179,10 @@ export interface CheckResult {
    * When the result was recorded.
    */
   at: string;
+  /**
+   * The 0-based index of the check event in the run, to order it against other events.
+   */
+  index: number;
 }
 
 /**
@@ -304,9 +346,25 @@ export interface RunState {
    */
   spend: { settledUsd: number; reservedUsd: number; byCall: Record<string, SpendCall> };
   /**
+   * The latest locked promise, or null before the first `promise.lock`.
+   */
+  promise: PromiseLock | null;
+  /**
+   * The number of swaps: locks that changed any field of the promise before them.
+   */
+  promiseSwaps: number;
+  /**
+   * The 0-based index of the latest swap event in the run, or null when there was no swap.
+   */
+  lastSwapIndex: number | null;
+  /**
    * Each asset added in the run and its status.
    */
   assets: Record<string, AssetStatus>;
+  /**
+   * The takes of each slot (a shot or an output): asset ids in the order they were added.
+   */
+  slots: Record<string, string[]>;
   /**
    * Picked asset ids, in the order they were added.
    */
@@ -381,7 +439,11 @@ export function emptyRunState(): RunState {
     openGates: [],
     resolvedGates: [],
     spend: { settledUsd: 0, reservedUsd: 0, byCall: {} },
+    promise: null,
+    promiseSwaps: 0,
+    lastSwapIndex: null,
     assets: {},
+    slots: {},
     picked: [],
     rejected: [],
     versions: {},

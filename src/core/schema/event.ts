@@ -152,7 +152,16 @@ export const eventData = {
     body: z.unknown(),
   }),
   say: z.object({ text: z.string(), why: z.string().optional() }),
-  'asset.add': z.object({ asset: assetId }),
+  // The promise fixed at W1. A later lock with any different field is a swap.
+  'promise.lock': z.object({
+    provider: z.string().min(1),
+    model: z.string().min(1),
+    length_s: z.number().positive(),
+    format: z.string().min(1),
+    motion: z.string().min(1),
+  }),
+  // `slot` is the shot or output the take is for; the takes of one slot are compared.
+  'asset.add': z.object({ asset: assetId, slot: z.string().min(1).optional() }),
   'asset.status': z.object({ asset: assetId, status: assetStatus }),
   'version.add': z.object({
     deliverable: z.string().min(1),

@@ -7,14 +7,14 @@ import {
 import { authorName, clockText } from '../model/run-view.js';
 import type { Selection } from '../shell/centre-slot.js';
 import { Rows, VerdictChip } from '../shell/parts.js';
-import { blockHistory, madeFrom } from './model.js';
+import { blockHistory, framesOf, madeFrom, mediaUrl } from './model.js';
 
 const settingText = (value: unknown): string =>
   typeof value === 'string' ? value : JSON.stringify(value);
 
 /**
  * The details pane part for the centre's selection: a take (its checks, what it was made from,
- * the tool and its settings) or a block (its versions).
+ * the tool and its settings, and its contact sheet when one was made) or a block (its versions).
  */
 export function SelectionDetails(props: {
   selection: Selection | null;
@@ -51,6 +51,7 @@ export function SelectionDetails(props: {
   const record = props.assets.find((asset) => asset.id === selection.asset);
   const checks = Object.values(state.checks).filter((check) => check.asset === selection.asset);
   const slot = Object.entries(state.slots).find(([, ids]) => ids.includes(selection.asset))?.[0];
+  const sheet = framesOf(selection.asset, props.assets);
   return (
     <>
       <div className="isec" data-testid="selected-take">
@@ -99,6 +100,12 @@ export function SelectionDetails(props: {
           ))}
         </div>
       </div>
+      {sheet !== undefined && (
+        <div className="isec" data-testid="contact-sheet">
+          <span className="lbl">Contact sheet</span>
+          <img className="sheet" src={mediaUrl(sheet)} alt={`Frames of ${selection.asset}`} />
+        </div>
+      )}
     </>
   );
 }

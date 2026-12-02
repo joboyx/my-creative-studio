@@ -23,6 +23,7 @@ import {
   deliveryRows,
   docItems,
   mediaUrl,
+  videoUrl,
 } from './model.js';
 
 const NOT_REACHED: Record<Stage, string> = {
@@ -299,8 +300,7 @@ function Tile(props: { take: Take; n: number; on: boolean; safe: boolean; onSele
   if (record?.type === 'video') {
     media = (
       <video
-        src={mediaUrl(record)}
-        poster={take.poster === undefined ? undefined : mediaUrl(take.poster)}
+        src={videoUrl(record, take.durationS)}
         preload="metadata"
         muted
         playsInline

@@ -14,11 +14,11 @@ import {
   gateSubject,
   mediaFacts,
 } from './decisions.js';
-import { mediaUrl } from './model.js';
+import { mediaUrl, videoUrl } from './model.js';
 
 /*
- * One file the gate decides on: the video playing in place (with its poster frame), its length,
- * its checks as chips and what blocks it in plain words.
+ * One file the gate decides on: the video playing in place (it opens on a frame from the middle
+ * of the clip), its length, its checks as chips and what blocks it in plain words.
  */
 function MediaCard(props: {
   testId: string;
@@ -34,13 +34,7 @@ function MediaCard(props: {
   let media = <span className="meta">{record?.type ?? 'loading'}</span>;
   if (record?.type === 'video') {
     media = (
-      <video
-        src={mediaUrl(record)}
-        poster={facts.poster === undefined ? undefined : mediaUrl(facts.poster)}
-        preload="metadata"
-        controls
-        playsInline
-      />
+      <video src={videoUrl(record, facts.durationS)} preload="metadata" controls playsInline />
     );
   } else if (record?.type === 'image') {
     media = <img src={mediaUrl(record)} alt={props.title} />;

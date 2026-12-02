@@ -10,7 +10,7 @@ import {
   isPassingAnswer,
   storyboardBody,
 } from '../../../src/core/pure.js';
-import { type DeliveryRow, deliveryRows, posterOf, timeText } from './model.js';
+import { type DeliveryRow, deliveryRows, durationOf, timeText } from './model.js';
 
 /*
  * What a gate decides, and what changed after the user decided: the facts the centre shows while
@@ -50,8 +50,7 @@ export function gateSubject(open: Pick<OpenGate, 'gate' | 'asset'>): GateSubject
 }
 
 /**
- * The facts of one media asset that a gate decides on: the file, a poster frame and its
- * measured length.
+ * The facts of one media asset that a gate decides on: the file and its measured length.
  */
 export interface MediaFacts {
   /**
@@ -62,10 +61,6 @@ export interface MediaFacts {
    * The asset record, or undefined while the stream has not sent it yet.
    */
   record: AssetRecord | undefined;
-  /**
-   * An image made from the asset, when one exists.
-   */
-  poster: AssetRecord | undefined;
   /**
    * The length in seconds from its `duration` check, or null when none was measured.
    */
@@ -80,14 +75,10 @@ export function mediaFacts(
   assets: readonly AssetRecord[],
   asset: string,
 ): MediaFacts {
-  const duration = Object.values(state.checks).findLast(
-    (check) => check.asset === asset && check.name === 'duration',
-  )?.value;
   return {
     asset,
     record: assets.find((record) => record.id === asset),
-    poster: posterOf(asset, assets),
-    durationS: typeof duration === 'number' ? duration : null,
+    durationS: durationOf(state, asset),
   };
 }
 

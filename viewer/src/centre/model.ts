@@ -35,11 +35,32 @@ function* inStage(events: readonly StudioEvent[], stage: Stage | null): Generato
 }
 
 /**
- * An image made from an asset (a poster frame, such as a contact sheet of a take), when one
- * exists.
+ * An image made from an asset (such as the contact sheet of a take), when one exists.
  */
-export function posterOf(id: string, assets: readonly AssetRecord[]): AssetRecord | undefined {
+export function framesOf(id: string, assets: readonly AssetRecord[]): AssetRecord | undefined {
   return assets.find((asset) => asset.type === 'image' && asset.parents.includes(id));
+}
+
+/**
+ * The length of an asset in seconds from its latest `duration` check, or null when none was
+ * measured.
+ */
+export function durationOf(state: RunState, asset: string): number | null {
+  const value = Object.values(state.checks).findLast(
+    (check) => check.asset === asset && check.name === 'duration',
+  )?.value;
+  return typeof value === 'number' ? value : null;
+}
+
+/**
+ * The page URL of a video that opens on a frame from the middle of the clip (a media fragment,
+ * `#t=<s>`), so the player shows the clip itself, at its own size, before it plays. With no
+ * measured length the browser shows the first frame.
+ */
+export function videoUrl(record: AssetRecord, durationS: number | null): string {
+  return durationS === null || durationS <= 0
+    ? mediaUrl(record)
+    : `${mediaUrl(record)}#t=${Number((durationS / 2).toFixed(2))}`;
 }
 
 /**
@@ -82,9 +103,9 @@ export interface Take {
    */
   checks: CheckResult[];
   /**
-   * An image made from the take (a poster frame), when one exists.
+   * The length in seconds from its `duration` check, or null when none was measured.
    */
-  poster: AssetRecord | undefined;
+  durationS: number | null;
 }
 
 /**
@@ -122,7 +143,7 @@ export function boardColumns(
       record: assets.find((asset) => asset.id === id),
       status: state.assets[id] ?? 'draft',
       checks: checks.filter((check) => check.asset === id),
-      poster: posterOf(id, assets),
+      durationS: durationOf(state, id),
     });
     columns.set(event.data.slot, takes);
   }

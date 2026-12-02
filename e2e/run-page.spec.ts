@@ -1,4 +1,4 @@
-import type { Page, TestInfo } from '@playwright/test';
+import type { Locator, Page, TestInfo } from '@playwright/test';
 import { type Studio, expect, recordedEvents, test } from './studio.js';
 
 /*
@@ -22,6 +22,26 @@ async function stage(page: Page, name: RegExp): Promise<void> {
 
 function modeButton(page: Page, name: 'Document' | 'Media') {
   return page.getByRole('group', { name: 'Centre mode' }).getByRole('button', { name });
+}
+
+/*
+ * A video that shows a frame of its own clip before it plays: no poster image (such as a
+ * contact sheet, letterboxed in the player), and the browser read a 9:16 frame from the file
+ * through /media/. Browser code goes in as text, because the repo type-checks without the DOM
+ * library.
+ */
+async function expectClipFrame(video: Locator): Promise<void> {
+  await expect(video).not.toHaveAttribute('poster');
+  const size = () =>
+    video.evaluate((element) => {
+      const v = element as unknown as {
+        readyState: number;
+        videoWidth: number;
+        videoHeight: number;
+      };
+      return v.readyState >= 1 ? v.videoHeight / v.videoWidth : 0;
+    });
+  await expect.poll(size).toBeCloseTo(16 / 9, 2);
 }
 
 async function shot(page: Page, testInfo: TestInfo, name: string): Promise<void> {
@@ -84,18 +104,19 @@ test('the final gate shows each deliverable playing in place, its checks and blo
     'reviewer did not run (No reviewer is set up): accept-not-run ships it without this check.',
     'captions failed (A caption line runs past the safe zone): it needs a fix and a new version.',
   ]);
-  // The latest version plays in place, with a poster frame, and fits the screen.
+  // The latest version plays in place, opens on a frame of the clip itself, and fits the screen.
   const viewport = page.viewportSize()!;
-  for (const card of [clip1, clip2]) {
+  for (const [card, mid] of [
+    [clip1, '3'],
+    [clip2, '2.75'],
+  ] as const) {
     const video = card.locator('video');
-    await expect(video).toHaveAttribute('src', /^\/media\/assets\/video\.edit\//);
-    await expect(video).toHaveAttribute('poster', /^\/media\/assets\/frames\.contact\//);
+    await expect(video).toHaveAttribute(
+      'src',
+      new RegExp(`^/media/assets/video\\.edit/.*#t=${mid}$`),
+    );
     await expect(video).toHaveAttribute('controls', '');
-    await expect
-      .poll(() =>
-        video.evaluate((element) => (element as unknown as { readyState: number }).readyState),
-      )
-      .toBeGreaterThanOrEqual(1);
+    await expectClipFrame(video);
     const box = (await video.boundingBox())!;
     expect(box.x).toBeGreaterThanOrEqual(0);
     expect(box.x + box.width).toBeLessThanOrEqual(viewport.width);
@@ -252,16 +273,10 @@ test('media mode shows the batch board: one column per slot, pick and reject sta
   await expect(rejected).toContainText('framing · fail');
   await expect(review).toContainText('reviewer · not run');
   await expect(draft.locator('.cap .chip')).toHaveText('draft');
-  // The take files and their poster frames load through /media/.
+  // The take file loads through /media/ and opens on the middle of the 6 s take.
   const video = picked.locator('video');
-  await expect(video).toHaveAttribute('src', /^\/media\/assets\/video\.edit\//);
-  await expect(video).toHaveAttribute('poster', /^\/media\/assets\/frames\.contact\//);
-  // HAVE_METADATA: the browser read the take file through /media/.
-  await expect
-    .poll(() =>
-      video.evaluate((element) => (element as unknown as { readyState: number }).readyState),
-    )
-    .toBeGreaterThanOrEqual(1);
+  await expect(video).toHaveAttribute('src', /^\/media\/assets\/video\.edit\/.*#t=3$/);
+  await expectClipFrame(video);
 
   await centre.getByRole('button', { name: 'Safe zones' }).click();
   await expect(picked.locator('.safe')).toHaveCount(1);
@@ -269,6 +284,14 @@ test('media mode shows the batch board: one column per slot, pick and reject sta
 
   await picked.getByRole('button', { name: 'take 1' }).click();
   await expect(page.getByText('Made from', { exact: true })).toBeVisible();
+  // The contact sheet of the take shows in the details, loaded through /media/.
+  const sheet = page.getByTestId('contact-sheet').locator('img');
+  await expect(sheet).toHaveAttribute('src', /^\/media\/assets\/frames\.contact\//);
+  await expect
+    .poll(() =>
+      sheet.evaluate((element) => (element as unknown as { naturalWidth: number }).naturalWidth),
+    )
+    .toBeGreaterThan(0);
 });
 
 test('the delivery table lists each deliverable and what blocks it in plain words', async ({

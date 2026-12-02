@@ -248,10 +248,15 @@ describe('media mode', () => {
     expect([...page.querySelectorAll('.col > .lbl')].map((n) => n.textContent)).toEqual(['c1']);
     const a = page.querySelector('[data-testid="take-as_a"]')!;
     const video = a.querySelector('video')!;
-    expect(video.getAttribute('src')).toBe('/media/assets/video/as_a.mp4');
+    // The tile opens on the middle of the 29.5 s take; the contact sheet is no poster.
+    expect(video.getAttribute('src')).toBe('/media/assets/video/as_a.mp4#t=14.75');
     expect(video.getAttribute('preload')).toBe('metadata');
-    expect(video.getAttribute('poster')).toBe('/media/assets/image/as_p.png');
+    expect(video.hasAttribute('poster')).toBe(false);
     expect(a.querySelector('.safe')).not.toBeNull();
+    // A take with no measured length opens on its first frame.
+    expect(page.querySelector('[data-testid="take-as_b"] video')?.getAttribute('src')).toBe(
+      '/media/assets/video/as_b.mp4',
+    );
     expect([...a.querySelectorAll('.cks .chip')].map((chip) => chip.textContent)).toEqual([
       'duration · pass',
       'review · not run',
@@ -315,6 +320,11 @@ describe('selection details', () => {
       'duration 29.5pass',
       'reviewnot run',
     ]);
+    // The contact sheet made from the take shows here, not as the tile poster.
+    expect(page.querySelector('[data-testid="contact-sheet"] img')?.getAttribute('src')).toBe(
+      '/media/assets/image/as_p.png',
+    );
+    expect(details({ kind: 'asset', asset: 'as_b' }).querySelector('.sheet')).toBeNull();
   });
 
   it('shows the versions of a block', () => {
@@ -392,8 +402,9 @@ describe('a gate that waits in the centre', () => {
     expect(decision.querySelector('.q')?.textContent).toContain('Deliver these clips?');
     const card = decision.querySelector('[data-testid="deliverable-clip-1"]')!;
     const video = card.querySelector('video')!;
-    expect(video.getAttribute('src')).toBe('/media/assets/video/as_a.mp4');
-    expect(video.getAttribute('poster')).toBe('/media/assets/image/as_p.png');
+    // It opens on a frame from the middle of the version, not on a contact sheet poster.
+    expect(video.getAttribute('src')).toBe('/media/assets/video/as_a.mp4#t=14.75');
+    expect(video.hasAttribute('poster')).toBe(false);
     expect(card.querySelector('.row')?.textContent).toBe('clip-1v1 · 29.5 s');
     expect([...card.querySelectorAll('.chip')].map((chip) => chip.textContent)).toEqual([
       'duration · pass',

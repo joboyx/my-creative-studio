@@ -979,6 +979,11 @@
       grid-column: 2;
     }
   }
+  .isec .sheet {
+    width: 100%;
+    border-radius: var(--r-xs);
+    border: 1px solid var(--line);
+  }
   .mdecide {
     padding: 12px 16px 0;
     max-width: 980px;

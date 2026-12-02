@@ -1,3 +1,4 @@
-// The CLI entry of the test bundle: the fake tool registers first, then the real CLI runs.
+// The CLI entry of the test bundle: the fake tools register first, then the real CLI runs.
 import './register.js';
+import './fake-transcribe.js';
 import '../../../src/cli/main.js';

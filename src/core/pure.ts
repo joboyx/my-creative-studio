@@ -10,6 +10,7 @@ export * from './schema/ids.js';
 export * from './schema/event.js';
 export * from './schema/asset.js';
 export * from './schema/blocks.js';
+export * from './schema/transcript.js';
 export * from './run-state.js';
 export * from './projection.js';
 export * from './money.js';

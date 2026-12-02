@@ -1,6 +1,6 @@
 import { copyFileSync, existsSync, mkdirSync, writeFileSync } from 'node:fs';
-import { dirname, join } from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { join } from 'node:path';
+import { findInstalledFile } from './installed-file.js';
 import { SETTINGS_FILE } from './settings/load.js';
 import type { Settings } from './settings/schema.js';
 
@@ -21,18 +21,7 @@ export const HOME_SCHEMA_FILE = 'settings.schema.json';
  * when there is none, which means a broken install.
  */
 export function findSettingsSchema(moduleUrl: string): string {
-  let dir = dirname(fileURLToPath(moduleUrl));
-  for (;;) {
-    const candidate = join(dir, SETTINGS_SCHEMA_PATH);
-    if (existsSync(candidate)) return candidate;
-    const parent = dirname(dir);
-    if (parent === dir) {
-      throw new Error(
-        `${SETTINGS_SCHEMA_PATH} was not found above ${dirname(fileURLToPath(moduleUrl))}: reinstall my-creative-studio`,
-      );
-    }
-    dir = parent;
-  }
+  return findInstalledFile(moduleUrl, SETTINGS_SCHEMA_PATH);
 }
 
 /**

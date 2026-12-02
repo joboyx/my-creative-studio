@@ -10,7 +10,7 @@ This repo is the my-creative-studio agent skill and its Node CLI (`my-creative-s
 - `src/tools/`: the local tools that `mycs run <tool>` starts, such as ffmpeg cuts and captions; `index.ts` maps each tool id to its implementation. Tests register a fake tool only in the test bundle `dist/test/mycs.mjs` (`test/fixtures/fake-tool/`).
 - `viewer/`: the studio page front end (React, Vite, Tailwind, shadcn/ui, TanStack Router). `npm run build` writes it to `dist/viewer/`. It imports core code only through `src/core/pure.ts`.
 - `data/`: static data files that the tools and workflows read. `fonts/` holds the OFL caption fonts (source in its README); `tools/` holds one registry entry `<id>.json` per tool, compiled into the CLI by the build; more is added by later work.
-- `python/`: Python helpers that the tools start, such as speech-to-text (added by later work).
+- `python/`: Python helpers that the tools start through `uv` (no global installs), such as speech-to-text (`transcribe.py`).
 - `workflows/`: workflow definitions: the steps, gates and page layout of a creative job (added by later work).
 - `e2e/`: Playwright tests of the studio page, at a phone and a desktop size (`npm run test:e2e`; added by later work).
 - `schemas/`: JSON Schema files generated from the zod schemas. Do not edit them by hand.

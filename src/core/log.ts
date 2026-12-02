@@ -4,7 +4,7 @@ import { z } from 'zod';
 import { STUDIO_DIR } from './project-folder.js';
 import { type AssetRecord, assetRecord } from './schema/asset.js';
 import {
-  type EventDataOf,
+  type EventInputOf,
   type EventOf,
   type EventType,
   type KnownEvent,
@@ -52,18 +52,8 @@ export class RunFormatError extends Error {
   }
 }
 
-/**
- * What a writer gives to `appendEvent` for one event type: the writer adds `v`, `id` and `at`.
- */
-export type EventInputOf<T extends EventType> = Pick<EventOf<T>, 'run' | 'by'> & {
-  type: T;
-  data: EventDataOf<T>;
-};
-
-/**
- * What a writer gives to `appendEvent`.
- */
-export type EventInput = { [T in EventType]: EventInputOf<T> }[EventType];
+// The writer input types live with the event schema, so the browser-safe core can use them.
+export type { EventInput, EventInputOf } from './schema/event.js';
 
 /**
  * What a writer gives to `appendAsset`: the record without `v`, and `id` when the writer has one.

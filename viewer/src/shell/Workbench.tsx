@@ -1,0 +1,577 @@
+import { PanelRight } from 'lucide-react';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import type { Stage } from '../../../src/core/pure.js';
+import { Centre } from '../centre/index.js';
+import { type Bootstrap, type ControlAction, postControl, postGateAnswer } from '../data/api.js';
+import { type Connection, type LiveStore, useLive } from '../data/live.js';
+import {
+  type CentreMode,
+  type RunSummary,
+  STAGES,
+  authorName,
+  clockText,
+  defaultMode,
+  defaultRun,
+  gateView,
+  latestLine,
+  positionOfFeedLine,
+  replayState,
+  runEvents,
+  runSummaries,
+  seenKey,
+  sinceView,
+  spendRing,
+  stageMarks,
+  stateChip,
+  stepPosition,
+} from '../model/run-view.js';
+import type { Selection } from './centre-slot.js';
+import { type Command, keyLabel } from './commands.js';
+import { FeedDrawer } from './FeedDrawer.js';
+import { GateBanner } from './GateBanner.js';
+import { useAction, useCommandKeys, useMedia, useStored } from './hooks.js';
+import { Inspector } from './Inspector.js';
+import { Palette, StopConfirm } from './Palette.js';
+import { StageList } from './StageList.js';
+import { TopBar } from './TopBar.js';
+
+const MAC = /Mac|iPhone|iPad/.test(navigator.userAgent);
+const PALETTE_KEY = keyLabel('mod+k', MAC);
+const SINGLE_KEYS = 'mycs:single-keys';
+
+/**
+ * The studio page: loads the project, then shows the run named in the address (or the newest
+ * run) in the workbench. Switching runs starts the run view fresh.
+ */
+export function Workbench(props: {
+  store: LiveStore;
+  run: string | undefined;
+  onRun: (run: string) => void;
+}) {
+  const { connection, data } = useLive(props.store);
+  const runs = useMemo(() => (data === null ? [] : runSummaries(data.events)), [data]);
+  if (data === null) {
+    return (
+      <div className="wb">
+        <header className="top">
+          <span className="proj">Studio</span>
+        </header>
+        {connection.kind === 'failed' ? (
+          <div className="empty failed" role="alert">
+            <span className="ico" aria-hidden="true" />
+            <b>Could not load the project</b>
+            <span>{connection.message}</span>
+            {connection.hint !== undefined && <span>{connection.hint}</span>}
+            <button type="button" className="btn" onClick={() => void props.store.start()}>
+              Try again
+            </button>
+          </div>
+        ) : (
+          <div className="empty loading" role="status">
+            <span className="ico" aria-hidden="true" />
+            <b>Loading the project…</b>
+          </div>
+        )}
+      </div>
+    );
+  }
+  const named = runs.some((entry) => entry.id === props.run) ? props.run : undefined;
+  const run = named ?? defaultRun(runs);
+  if (run === null) return <NoRuns project={data.project.name} connection={connection} />;
+  return (
+    <RunView
+      key={run}
+      data={data}
+      connection={connection}
+      runs={runs}
+      run={run}
+      onRun={props.onRun}
+    />
+  );
+}
+
+function GoneStrip({ connection }: { connection: Connection }) {
+  if (connection.kind !== 'gone') return null;
+  return (
+    <div className="strip gone" role="alert" data-testid="server-gone">
+      <strong>The studio server stopped answering.</strong>
+      <span>
+        The page tries again on its own. If the server stopped, start it with{' '}
+        <code>mycs serve</code>.
+      </span>
+    </div>
+  );
+}
+
+function NoRuns({ project, connection }: { project: string; connection: Connection }) {
+  return (
+    <div className="wb">
+      <header className="top">
+        <span className="proj">{project}</span>
+      </header>
+      <GoneStrip connection={connection} />
+      <div className="empty" data-testid="no-runs">
+        <span className="ico" aria-hidden="true" />
+        <b>No runs yet</b>
+        <span>
+          This project has no runs. When an agent starts one (<code>mycs run start</code>), it shows
+          here as it happens.
+        </span>
+      </div>
+    </div>
+  );
+}
+
+function RunView(props: {
+  data: Bootstrap;
+  connection: Connection;
+  runs: readonly RunSummary[];
+  run: string;
+  onRun: (run: string) => void;
+}) {
+  const { data, connection, runs, run } = props;
+  const events = useMemo(() => runEvents(data.events, run), [data.events, run]);
+  const [position, setPosition] = useState<number | null>(null);
+  const live = useMemo(() => replayState(events, null), [events]);
+  const state = useMemo(
+    () => (position === null ? live : replayState(events, position)),
+    [events, live, position],
+  );
+  const replaying = position !== null;
+
+  const [stagePick, setStagePick] = useState<Stage | null>(null);
+  const [modePick, setModePick] = useState<{ stage: Stage; mode: CentreMode } | null>(null);
+  const [inspectorOn, setInspectorOn] = useState(true);
+  const [sheetOpen, setSheetOpen] = useState(false);
+  const [feedOpen, setFeedOpen] = useState(false);
+  const [paletteOpen, setPaletteOpen] = useState(false);
+  const [stopOpen, setStopOpen] = useState(false);
+  const [notesOpen, setNotesOpen] = useState(false);
+  const [selection, setSelection] = useState<Selection | null>(null);
+  const [singleKeys, setSingleKeys] = useStored(SINGLE_KEYS);
+  const narrow = useMedia('(max-width: 820px)');
+
+  // "Since you last looked": with no record yet, the newest event at first sight is the baseline.
+  const key = seenKey(data.project.dir, run);
+  const [seen, setSeen] = useStored(key);
+  const [baseline] = useState(() => seen ?? events.at(-1)?.id ?? null);
+  useEffect(() => {
+    if (window.localStorage.getItem(key) === null && baseline !== null) {
+      window.localStorage.setItem(key, baseline);
+    }
+  }, [key, baseline]);
+  const since = sinceView(events, seen ?? baseline);
+
+  const marks = stageMarks(state);
+  const gate = gateView(state);
+  const chip = stateChip(state);
+  const spend = spendRing(state);
+  const stage = stagePick ?? state.stage ?? 'W0';
+  const mark = marks.find((entry) => entry.stage === stage) ?? marks[0]!;
+  const mode = modePick?.stage === stage ? modePick.mode : defaultMode(stage);
+  const layout = state.workflow === null ? null : (data.workflows[state.workflow]?.layout ?? null);
+  const latest = latestLine(state);
+  const at = position === null ? null : events[position - 1];
+  const when =
+    latest === null
+      ? 'No feed lines yet.'
+      : `${at === null || at === undefined ? 'now' : `${clockText(at.at)} · replay`} · ${latest.text}`;
+
+  const primaryRef = useRef<HTMLButtonElement>(null);
+  const notesRef = useRef<HTMLTextAreaElement>(null);
+  const stagesRef = useRef<HTMLElement>(null);
+  const gateAction = useAction();
+  const controlAction = useAction();
+
+  useEffect(() => {
+    if (notesOpen) notesRef.current?.focus();
+  }, [notesOpen]);
+  useEffect(() => {
+    document.title = `${state.title ?? run} · ${data.project.name}`;
+  }, [state.title, run, data.project.name]);
+
+  const answer = (value: string, note?: string) =>
+    gateAction.send(() => postGateAnswer(run, gate?.gate ?? '', value, note));
+  const control = (action: ControlAction) =>
+    void controlAction.send(() => postControl(run, action));
+  const step = (delta: number) => setPosition(stepPosition(events.length, position, delta));
+  const toggleDetails = () =>
+    narrow ? setSheetOpen((open) => !open) : setInspectorOn((on) => !on);
+  const noGate =
+    gate === null ? 'No gate is open' : replaying ? 'Replaying a past event' : undefined;
+  const over = live.ended ? 'The run has ended' : live.stopped ? 'The run is stopped' : undefined;
+
+  const commands: Command[] = [
+    {
+      id: 'gate.answer',
+      group: 'Gate',
+      title: 'Answer the gate',
+      key: 'a',
+      unavailable: noGate,
+      run: () => primaryRef.current?.focus(),
+    },
+    {
+      id: 'gate.notes',
+      group: 'Gate',
+      title: 'Send notes to the gate',
+      key: 'n',
+      unavailable: noGate,
+      run: () => setNotesOpen(true),
+    },
+    ...(gate?.answers ?? [])
+      .filter((entry) => !entry.needsNote)
+      .map((entry): Command => ({
+        id: `gate.answer.${entry.answer}`,
+        group: 'Gate',
+        title: `${entry.label} (${gate?.gate ?? ''})`,
+        unavailable: noGate,
+        run: () => void answer(entry.answer),
+      })),
+    {
+      id: 'palette',
+      group: 'Commands',
+      title: 'Open the command palette',
+      key: 'mod+k',
+      run: () => setPaletteOpen((open) => !open),
+    },
+    {
+      id: 'feed.next',
+      group: 'Commands',
+      title: 'Next event',
+      key: 'j',
+      repeats: true,
+      run: () => step(1),
+    },
+    {
+      id: 'feed.previous',
+      group: 'Commands',
+      title: 'Previous event',
+      key: 'k',
+      repeats: true,
+      run: () => step(-1),
+    },
+    {
+      id: 'feed.live',
+      group: 'Commands',
+      title: 'Back to the live run',
+      unavailable: replaying ? undefined : 'The page shows the live run',
+      run: () => setPosition(null),
+    },
+    {
+      id: 'feed.toggle',
+      group: 'Commands',
+      title: 'Open or close the feed',
+      key: 'f',
+      run: () => setFeedOpen((open) => !open),
+    },
+    {
+      id: 'mode.document',
+      group: 'Commands',
+      title: 'Show as document',
+      key: 'd',
+      run: () => setModePick({ stage, mode: 'document' }),
+    },
+    {
+      id: 'mode.media',
+      group: 'Commands',
+      title: 'Show as media',
+      key: 'm',
+      run: () => setModePick({ stage, mode: 'media' }),
+    },
+    {
+      id: 'details.toggle',
+      group: 'Commands',
+      title: 'Show or hide details',
+      key: 'i',
+      run: toggleDetails,
+    },
+    {
+      id: 'since.read',
+      group: 'Commands',
+      title: 'Mark events read',
+      key: 'e',
+      unavailable: since.count === 0 ? 'No new events' : undefined,
+      run: () => {
+        const last = events.at(-1);
+        if (last !== undefined) setSeen(last.id);
+      },
+    },
+    {
+      id: 'stages.focus',
+      group: 'Commands',
+      title: 'Go to the stage list',
+      key: 'w',
+      run: () => stagesRef.current?.querySelector<HTMLElement>('.sg.sel')?.focus(),
+    },
+    {
+      id: 'close',
+      group: 'Commands',
+      title: 'Close, or go back to the live run',
+      key: 'Escape',
+      run: () => {
+        if (sheetOpen) setSheetOpen(false);
+        else if (notesOpen) setNotesOpen(false);
+        else if (replaying) setPosition(null);
+        else setSelection(null);
+      },
+    },
+    live.paused
+      ? {
+          id: 'run.resume',
+          group: 'Commands',
+          title: 'Resume the run',
+          unavailable: over,
+          run: () => control('resume'),
+        }
+      : {
+          id: 'run.pause',
+          group: 'Commands',
+          title: 'Pause after this step',
+          unavailable: over,
+          run: () => control('pause'),
+        },
+    {
+      id: 'run.stop',
+      group: 'Commands',
+      title: 'Stop the run…',
+      unavailable: over,
+      run: () => setStopOpen(true),
+    },
+    {
+      id: 'keys.toggle',
+      group: 'Commands',
+      title:
+        singleKeys === 'off' ? 'Turn single-key shortcuts on' : 'Turn single-key shortcuts off',
+      run: () => setSingleKeys(singleKeys === 'off' ? 'on' : 'off'),
+    },
+    ...STAGES.map(({ stage: entry, name }): Command => ({
+      id: `stage.${entry}`,
+      group: 'Stages',
+      title: `Go to ${entry} ${name}`,
+      run: () => setStagePick(entry),
+    })),
+    ...(runs.length > 1
+      ? runs.map((entry): Command => ({
+          id: `run.open.${entry.id}`,
+          group: 'Runs',
+          title: `Open ${entry.title ?? entry.id} (${entry.chip.label})`,
+          unavailable: entry.id === run ? 'This run is open' : undefined,
+          run: () => props.onRun(entry.id),
+        }))
+      : []),
+  ];
+  useCommandKeys(commands, singleKeys !== 'off');
+
+  const controls = (
+    <span className="controls">
+      {live.paused ? (
+        <button
+          type="button"
+          className="btn sm"
+          disabled={over !== undefined || controlAction.pending}
+          onClick={() => control('resume')}
+        >
+          Resume
+        </button>
+      ) : (
+        <button
+          type="button"
+          className="btn sm"
+          disabled={over !== undefined || controlAction.pending}
+          onClick={() => control('pause')}
+        >
+          Pause
+        </button>
+      )}
+      <button
+        type="button"
+        className="btn sm danger"
+        disabled={over !== undefined || controlAction.pending}
+        onClick={() => setStopOpen(true)}
+      >
+        Stop
+      </button>
+    </span>
+  );
+
+  const classes = ['wb', inspectorOn ? '' : 'noinsp', sheetOpen ? 'sheet' : '']
+    .filter(Boolean)
+    .join(' ');
+  return (
+    <div className={classes}>
+      <TopBar
+        project={data.project.name}
+        runs={runs}
+        run={run}
+        title={state.title}
+        chip={chip}
+        replaying={replaying}
+        spend={spend}
+        paletteKey={PALETTE_KEY}
+        onRun={props.onRun}
+        onPalette={() => setPaletteOpen(true)}
+      />
+      <GoneStrip connection={connection} />
+      {controlAction.message !== null && (
+        <div className="strip refusal" role="alert">
+          <span className="grow">{controlAction.message}</span>
+          {controlAction.retry !== null && (
+            <button type="button" className="btn sm" onClick={controlAction.retry}>
+              Try again
+            </button>
+          )}
+          <button type="button" className="btn sm" onClick={controlAction.clear}>
+            Dismiss
+          </button>
+        </div>
+      )}
+      {gate !== null && (
+        <GateBanner
+          gate={gate}
+          replaying={replaying}
+          pending={gateAction.pending}
+          message={gateAction.message}
+          onRetry={gateAction.retry}
+          notesOpen={notesOpen}
+          primaryRef={primaryRef}
+          notesRef={notesRef}
+          onNotes={setNotesOpen}
+          onAnswer={answer}
+        />
+      )}
+      {replaying && (
+        <div className="strip replay" data-testid="replay">
+          <strong>
+            Replay · event {position} of {events.length}
+          </strong>
+          <span className="grow">The page shows the run as it was then.</span>
+          <button type="button" className="btn sm" onClick={() => setPosition(null)}>
+            Back to live <span className="kbd">Esc</span>
+          </button>
+        </div>
+      )}
+      {since.count > 0 && (
+        <div className="strip since" data-testid="since">
+          <span>
+            <strong>
+              {since.count} {since.count === 1 ? 'event' : 'events'} since you last looked
+            </strong>
+            {since.lastBy !== null && since.lastAt !== null && (
+              <>
+                {' '}
+                · last by {since.lastBy === 'user'
+                  ? 'you'
+                  : `the ${authorName(since.lastBy)}`} at {clockText(since.lastAt)}
+              </>
+            )}
+          </span>
+          <button
+            type="button"
+            className="btn sm"
+            aria-keyshortcuts="E"
+            onClick={() => setSeen(events.at(-1)!.id)}
+          >
+            Mark read <span className="kbd">E</span>
+          </button>
+        </div>
+      )}
+      <div className="latest" data-testid="latest">
+        <span className="lbl">Latest</span>
+        <span>{when}</span>
+      </div>
+      <div className="panes">
+        <StageList
+          marks={marks}
+          selected={stage}
+          waitingGate={gate?.gate ?? null}
+          paletteKey={PALETTE_KEY}
+          listRef={stagesRef}
+          onSelect={(entry) => setStagePick(entry)}
+        />
+        <main className="centre">
+          <div className="chead">
+            <h2>
+              {mark.stage} {mark.name}
+            </h2>
+            <span className="chip shape">
+              {mode === 'media' && layout !== null ? layout : mode}
+            </span>
+            <span className="grow" />
+            <div className="seg" role="group" aria-label="Centre mode">
+              <button
+                type="button"
+                className={mode === 'document' ? 'on' : ''}
+                aria-pressed={mode === 'document'}
+                aria-keyshortcuts="D"
+                onClick={() => setModePick({ stage, mode: 'document' })}
+              >
+                Document <span className="kbd">D</span>
+              </button>
+              <button
+                type="button"
+                className={mode === 'media' ? 'on' : ''}
+                aria-pressed={mode === 'media'}
+                aria-keyshortcuts="M"
+                onClick={() => setModePick({ stage, mode: 'media' })}
+              >
+                Media <span className="kbd">M</span>
+              </button>
+            </div>
+            <button
+              type="button"
+              className="btn ghost sm"
+              title="Show or hide details"
+              aria-label="Show or hide details"
+              aria-keyshortcuts="I"
+              onClick={toggleDetails}
+            >
+              <PanelRight size={14} aria-hidden="true" />
+              <span className="wd">Details</span> <span className="kbd">I</span>
+            </button>
+          </div>
+          <div className="cbody" data-testid="centre">
+            <Centre
+              state={state}
+              events={position === null ? events : events.slice(0, position)}
+              assets={data.assets}
+              stage={stage}
+              mode={mode}
+              layout={layout}
+              replaying={replaying}
+              selection={selection}
+              select={(next) => {
+                setSelection(next);
+                if (next !== null && narrow) setSheetOpen(true);
+              }}
+            />
+          </div>
+        </main>
+        <Inspector
+          state={state}
+          mark={mark}
+          layout={layout}
+          selection={selection}
+          assets={data.assets}
+          onClose={() => setSheetOpen(false)}
+        />
+      </div>
+      <FeedDrawer
+        feed={live.feed}
+        shownLines={state.feed.length}
+        events={events}
+        position={position}
+        open={feedOpen}
+        when={when}
+        controls={controls}
+        onToggle={() => setFeedOpen((open) => !open)}
+        onScrub={setPosition}
+        onLine={(line) => {
+          const next = positionOfFeedLine(events, line);
+          setPosition(next === null || next >= events.length ? null : next);
+        }}
+      />
+      <Palette open={paletteOpen} commands={commands} mac={MAC} onOpenChange={setPaletteOpen} />
+      <StopConfirm open={stopOpen} onOpenChange={setStopOpen} onStop={() => control('stop')} />
+    </div>
+  );
+}

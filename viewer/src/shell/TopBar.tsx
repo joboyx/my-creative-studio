@@ -1,0 +1,87 @@
+import type { CSSProperties } from 'react';
+import type { RunSummary, SpendRing, StateChip } from '../model/run-view.js';
+
+/**
+ * The top bar: project and run, the run picker, the run state, the palette button and the spend
+ * ring.
+ */
+export function TopBar(props: {
+  project: string;
+  runs: readonly RunSummary[];
+  run: string | null;
+  title: string | null;
+  chip: StateChip | null;
+  replaying: boolean;
+  spend: SpendRing | null;
+  paletteKey: string;
+  onRun: (run: string) => void;
+  onPalette: () => void;
+}) {
+  const { project, runs, run, title, chip, replaying, spend, paletteKey } = props;
+  return (
+    <header className="top">
+      <span className="proj">
+        {project}
+        {run !== null && runs.length <= 1 && <span> / {title ?? run}</span>}
+      </span>
+      {run !== null && runs.length > 1 && (
+        <select
+          className="runpick"
+          aria-label="Run"
+          value={run}
+          onChange={(event) => props.onRun(event.target.value)}
+        >
+          {runs.map((entry) => (
+            <option key={entry.id} value={entry.id}>
+              {entry.title ?? entry.id} · {entry.chip.label}
+            </option>
+          ))}
+        </select>
+      )}
+      {chip !== null && (
+        <span className="chip hide-s" data-tone={chip.tone} data-testid="run-state">
+          <i className="dot" />
+          {chip.label}
+        </span>
+      )}
+      {replaying && (
+        <span className="chip hide-s" data-tone="warn">
+          replay
+        </span>
+      )}
+      <span className="grow" />
+      <button
+        type="button"
+        className="cmdk-btn"
+        aria-label="Open the command palette"
+        aria-keyshortcuts="Meta+K Control+K"
+        onClick={props.onPalette}
+      >
+        <svg
+          width="13"
+          height="13"
+          viewBox="0 0 24 24"
+          fill="none"
+          stroke="currentColor"
+          strokeWidth="2"
+          aria-hidden="true"
+        >
+          <circle cx="11" cy="11" r="7" />
+          <path d="m20 20-3.5-3.5" />
+        </svg>
+        <span className="ph">Jump to a stage, run or command</span>
+        <span className="kbd">{paletteKey}</span>
+      </button>
+      {spend !== null && (
+        <span className="meter" title={spend.label} aria-label={`Spend: ${spend.label}`} role="img">
+          <i
+            className={`ring${spend.budgetUsd === null ? ' none' : ''}${spend.over ? ' over' : ''}`}
+            style={{ '--p': spend.settledPct, '--q': spend.committedPct } as CSSProperties}
+          />
+          <b className="num">{spend.amount}</b>
+          <span className="hide-s">{spend.ofBudget}</span>
+        </span>
+      )}
+    </header>
+  );
+}

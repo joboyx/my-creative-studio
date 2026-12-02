@@ -277,6 +277,19 @@ export type EventOf<T extends EventType> = Extract<KnownEvent, { type: T }>;
 export type EventDataOf<T extends EventType> = z.infer<(typeof eventData)[T]>;
 
 /**
+ * What a writer gives to `appendEvent` for one event type: the writer adds `v`, `id` and `at`.
+ */
+export type EventInputOf<T extends EventType> = Pick<EventOf<T>, 'run' | 'by'> & {
+  type: T;
+  data: EventDataOf<T>;
+};
+
+/**
+ * What a writer gives to `appendEvent`.
+ */
+export type EventInput = { [T in EventType]: EventInputOf<T> }[EventType];
+
+/**
  * An event with a valid envelope but a type this version does not know. A newer writer can add
  * types within format v1; an older reader keeps such events and does not fail on them.
  */

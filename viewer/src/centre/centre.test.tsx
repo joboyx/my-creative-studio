@@ -224,8 +224,9 @@ describe('document mode', () => {
     ]);
     expect(table.querySelector('tbody td:last-child')?.textContent).toBe('review');
     expect(table.querySelector('[data-testid="blockers"]')?.textContent).toContain(
-      'Blocks delivery: review (not run).',
+      'Blocks delivery: review on shorts-c1 v1 (not run).',
     );
+    expect(table.textContent).toContain('Nothing is delivered to a platform yet.');
   });
 
   it('says a stage is not reached yet', () => {

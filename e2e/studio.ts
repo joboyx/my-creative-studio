@@ -169,14 +169,10 @@ const WATCH_CSP = `document.addEventListener('securitypolicyviolation', (event) 
 });`;
 
 /**
- * The page test: Playwright's `test` with a served copy of the recorded run (`studio`), the
- * desktop size 1440 × 900, and a page that fails the test on any page error, console error or
- * CSP violation.
+ * The page test: Playwright's `test` with a served copy of the recorded run (`studio`) and a
+ * page that fails the test on any page error, console error or CSP violation.
  */
 export const test = base.extend<{ studio: Studio }, { media: string }>({
-  viewport: async ({ viewport, isMobile }, use) => {
-    await use(isMobile ? viewport : { width: 1440, height: 900 });
-  },
   media: [
     // eslint-disable-next-line no-empty-pattern
     async ({}, use) => {

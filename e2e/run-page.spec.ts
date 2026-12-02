@@ -42,6 +42,54 @@ test('opens the newest run at its current stage with the waiting gate', async ({
   );
 });
 
+test('the stage list follows the run: skipped stages, and the final gate where it was asked', async ({
+  page,
+  studio,
+  isMobile,
+}) => {
+  await open(page, studio);
+  const stages = page.getByTestId('stages');
+  // The run went from Production to Delivery: it never entered Post or Review rounds.
+  for (const stage of ['W4', 'W5']) {
+    await expect(stages.locator(`[data-stage="${stage}"]`)).toHaveClass(/\bskipped\b/);
+  }
+  await expect(stages.locator('[data-stage="W6"]')).toHaveClass(/\bwaiting\b/);
+  if (!isMobile) {
+    // The phone list is one row with no gate lines.
+    await expect(stages.locator('[data-stage="W6"] + .sub')).toHaveText('Gate · final');
+    await expect(stages.locator('[data-stage="W5"] + .sub')).toHaveCount(0);
+  }
+});
+
+test('the feed bar never draws its text, scrubber and controls over each other', async ({
+  page,
+  studio,
+}) => {
+  await open(page, studio);
+  const feed = page.getByTestId('feed');
+  const parts = [
+    feed.getByRole('button', { name: /^Feed/ }),
+    feed.getByRole('slider'),
+    feed.locator('.who'),
+    feed.locator('.when'),
+    feed.locator('.controls'),
+  ];
+  const boxes: { x: number; y: number; width: number; height: number }[] = [];
+  for (const part of parts) {
+    if (!(await part.isVisible())) continue;
+    const box = await part.boundingBox();
+    if (box !== null) boxes.push(box);
+  }
+  expect(boxes.length).toBeGreaterThanOrEqual(4);
+  for (const [i, a] of boxes.entries()) {
+    for (const b of boxes.slice(i + 1)) {
+      const overlap =
+        a.x < b.x + b.width && b.x < a.x + a.width && a.y < b.y + b.height && b.y < a.y + a.height;
+      expect(overlap, `${JSON.stringify(a)} overlaps ${JSON.stringify(b)}`).toBe(false);
+    }
+  }
+});
+
 test('document mode draws the composed blocks, the html block in a sandboxed frame', async ({
   page,
   studio,
@@ -130,17 +178,28 @@ test('the delivery table lists each deliverable and what blocks it in plain word
 }, testInfo) => {
   await open(page, studio);
   const delivery = page.getByTestId('delivery');
-  await expect(delivery.locator('.bh')).toContainText('blocked');
-  const rows = delivery.locator('tbody tr');
+  await expect(delivery.locator('.bh').first()).toHaveText('Delivery blocked');
+  const rows = delivery.getByTestId('versions').locator('tbody tr');
   await expect(rows).toHaveCount(2);
   await expect(rows.nth(0)).toContainText('clip-1 v1');
   await expect(rows.nth(0).locator('td').nth(2)).toHaveText('none');
   await expect(rows.nth(1)).toContainText('clip-2 v1');
   await expect(rows.nth(1).locator('td').nth(2)).toHaveText('reviewer, captions');
+  // The file delivered to the platform, with its spec checks.
+  const files = delivery.getByTestId('delivered').locator('tbody tr');
+  await expect(files).toHaveCount(1);
+  await expect(files.nth(0).locator('td').nth(0)).toContainText('clip-1 for reels');
+  await expect(files.nth(0).locator('.path')).toHaveText('deliver/reels/clip-1.mp4');
+  for (const check of ['size', 'duration', 'fps', 'video', 'audio', 'loudness', 'true_peak']) {
+    await expect(files.nth(0).locator('td').nth(1)).toContainText(`${check} · pass`);
+  }
+  await expect(files.nth(0).locator('td').nth(2)).toHaveText('none');
   await expect(page.getByTestId('blockers')).toHaveText(
-    'Blocks delivery: reviewer (not run), captions (fail). A failed check needs a fix and a new ' +
-      'run; a check that did not run can be accepted at the final gate.',
+    'Blocks delivery: reviewer on clip-2 v1 (not run), captions on clip-2 v1 (fail). A failed ' +
+      'check needs a fix and a new run; a check that did not run can be accepted at the final gate.',
   );
+  // On a phone the delivered files sit below the fold.
+  await delivery.getByTestId('delivered').scrollIntoViewIfNeeded();
   await shot(page, testInfo, 'delivery');
 });
 
@@ -158,7 +217,9 @@ test('a gate answered on the page is written to the log by the user', async ({ p
     data: { gate: 'final', answer: 'accept-not-run' },
   });
   // The accepted check no longer blocks; the failed one still does.
-  await expect(page.getByTestId('blockers')).toContainText('Blocks delivery: captions (fail).');
+  await expect(page.getByTestId('blockers')).toContainText(
+    'Blocks delivery: captions on clip-2 v1 (fail).',
+  );
 });
 
 test('pause and resume from the feed drawer are written by the user', async ({ page, studio }) => {

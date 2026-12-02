@@ -3,6 +3,7 @@ import { join } from 'node:path';
 import { readEvents } from '../core/log.js';
 import { fold } from '../core/projection.js';
 import { checkDelivery, checkSourceDelivery } from '../core/rules/delivery.js';
+import { deliveredPath } from '../core/run-state.js';
 import { type ToolCheckResult, ToolFailure, type ToolRun } from '../core/tools/contract.js';
 import type { LoadedSettings } from '../core/settings/schema.js';
 import { DELIVERABLE_NAME } from '../core/versions.js';
@@ -162,7 +163,7 @@ export const deliverPlatform: ToolRun = async (input) => {
       'use lowercase letters, digits and -, such as clip-1',
     );
   }
-  const target = `deliver/${platform}/${deliverable}.mp4`;
+  const target = deliveredPath({ platform, deliverable }, '.mp4');
   if (existsSync(join(input.projectDir, target))) {
     throw new ToolFailure(
       `${target} exists: a delivered file is never replaced`,

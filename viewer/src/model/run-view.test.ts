@@ -64,6 +64,36 @@ describe('stage marks', () => {
   });
 });
 
+describe('stage marks of a run that skips post and review', () => {
+  const builder = new LogBuilder();
+  builder.events.push(...waitingAtPilotGate());
+  builder
+    .add('gate.resolve', 'user', { gate: 'pilot-take', answer: 'approve' })
+    .add('stage.enter', 'agent', { stage: 'W6' })
+    .add('gate.open', 'agent', { gate: 'final', title: 'Ship it?', options: [] });
+  const statuses = (log = builder.events) => marks(fold(log)).map((mark) => mark.status);
+
+  it('marks the stages the run never entered as skipped, and waits at the final gate where it was asked', () => {
+    expect(statuses()).toEqual([
+      'signed',
+      'signed',
+      'signed',
+      'signed',
+      'skipped', // W4: the version gate passes in auto, but the run never entered post
+      'skipped', // W5: the final gate closes review by the rules, but it was asked in W6
+      'waiting',
+      'todo',
+    ]);
+  });
+
+  it('signs off the stage the final gate was asked in when the user approves', () => {
+    const answered = new LogBuilder();
+    answered.events.push(...builder.events);
+    answered.add('gate.resolve', 'user', { gate: 'final', answer: 'approve' });
+    expect(statuses(answered.events).slice(4)).toEqual(['skipped', 'skipped', 'signed', 'todo']);
+  });
+});
+
 describe('spend ring', () => {
   it('shows settled and reserved spend against the budget', () => {
     expect(spendRing(fold(events))).toMatchObject({

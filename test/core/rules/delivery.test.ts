@@ -64,6 +64,12 @@ describe('gateOptions', () => {
     expect(gateOptions(state, 'version', ['approve'])).toEqual(['approve']);
   });
 
+  it('keeps approve when the final gate is opened with no options and a check did not run', () => {
+    const state = fold([check('ck_loud', 'not_run')]);
+
+    expect(gateOptions(state, 'final', [])).toEqual(['approve', 'accept-not-run']);
+  });
+
   it('keeps the final gate options when only failed checks block', () => {
     const state = fold([check('ck_peak', 'fail'), check('ck_loud', 'not_run'), acceptNotRun]);
 

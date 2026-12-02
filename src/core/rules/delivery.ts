@@ -1,5 +1,5 @@
 import type { CheckResult, RunState } from '../run-state.js';
-import { type Gate, countsAsAnswer, effectiveGateMode } from './gates.js';
+import { APPROVE, type Gate, countsAsAnswer, effectiveGateMode } from './gates.js';
 
 /**
  * The answer on the `final` gate by which the user accepts the checks that did not run.
@@ -41,7 +41,9 @@ export function deliveryBlockers(state: RunState): CheckResult[] {
 export function gateOptions(state: RunState, gate: Gate, options: readonly string[]): string[] {
   const notRun = deliveryBlockers(state).some((check) => check.verdict === 'not_run');
   if (gate !== 'final' || !notRun || options.includes(ACCEPT_NOT_RUN)) return [...options];
-  return [...options, ACCEPT_NOT_RUN];
+  // An empty list means "approve only"; keep approve when accept-not-run is added.
+  const base = options.length === 0 ? [APPROVE] : options;
+  return [...base, ACCEPT_NOT_RUN];
 }
 
 /**

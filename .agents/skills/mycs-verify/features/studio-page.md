@@ -1,23 +1,43 @@
 # Studio page
 
-**Not built yet.** The studio page lets the user watch a run and steer it in a browser: the feed, the composed blocks, the spend, and the open gate, which the user answers on the page instead of in chat. The task that builds it fills in this file and moves the page proof from "planned" to a recipe.
+The studio page lets the user watch a run and steer it in a browser: the feed, the composed blocks, the spend, and the open gate, which the user answers on the page instead of in chat. `mycs serve` serves one project: the page API, a live event stream, the media files of its assets and the built page. Page actions go through the same core actions as the CLI, written `by: user`. **The server is built; the page UI is not built yet.**
 
 ## Sub-features
 
-- Planned: `page-feed`, `page-blocks`, `page-spend`, `page-gate-answer`, `page-run-controls`. The page shares the user actions in `src/core/actions/` with the CLI.
+- `serve-start` prints `{"url"}` and writes `.my-creative-studio/serve.json` `{url,pid,started_at}`; a second `mycs serve` for the same project prints `{"url","reused":true}` and exits 0.
+- `serve-stop` on SIGINT or SIGTERM removes `serve.json`.
+- `api-bootstrap` `GET /api/bootstrap` → `{project,runs,events,assets,workflows,version}`.
+- `api-stream` `GET /api/stream`: server-sent events, `event` messages (id = event log line index) and `asset` messages (no id; every asset record is sent on connect); `Last-Event-ID` (or `?lastEventId=`) resumes after that line; a heartbeat comment every 15 s.
+- `api-gate-answer` `POST /api/runs/:run/gates/:gate {answer,note?}` and `api-run-control` `POST /api/runs/:run/control {action: pause|resume|stop, reason?}` → 200 `{event}`, 409 refusal JSON, 400 `{error,hint}`.
+- `media` `GET /media/<path>`: only a path an asset record names, inside the project (no `..` or symlink escape); `Range` gives 206.
+- `guard` Host must be the served address (403); a POST needs `Origin` equal to the served origin (403) and `Content-Type: application/json` (415).
+- `page-static` the built page with the CSP header; a path with no file extension gets `index.html`.
+- Planned (page UI): `page-feed`, `page-blocks`, `page-spend`, `page-gate-answer`, `page-run-controls`.
 
 ## How to get to it (user POV)
 
-- Planned: `mycs serve` in the project folder; the user opens the URL it prints.
+- `mycs serve [--host <address>] [--port <n>]` in the project folder (default `127.0.0.1`, port 0 = a free port); the user opens the URL it prints. Ctrl+C stops it.
 
 ## Driving it with drive.mjs
 
 Preconditions:
 
-- Planned: the `screenshot` capability is available (`npm run setup:check` shows `✓ chromium`) and `mycs serve` exists.
+- A fresh `up` folder with `run start --title "Page proof" --size standard`, `stage W1` and `gate open concept-and-budget --title "Pick a concept" --options night-drive,city-lights` done.
 
-- **Planned proof.** Start `mycs serve` on a free port in the scratch project with the scratch home, wait for its ready line, and drive the page with Playwright (the repo's `e2e/` setup) at 390 px wide (the `phone` project) and at desktop size. Answer an open gate on the page, then prove the answer in `events.jsonl` (`gate.resolve` by `user`) and in `mycs status --json`. Keep an ARIA snapshot and a screenshot per size in `evidence/`. Stop only the server this run started.
+- **Start.** `node $D serve <dir>` prints `{"url","pid"}` (output in `evidence/serve.out`). Then `run -- serve`: stdout `{"url":<same>,"reused":true}`, exit 0.
+- **Bootstrap.** `node $D http <dir> GET /api/bootstrap`: status 200; the body has `runs:[{"id":"r1","title":"Page proof",…}]`, three events, `workflows:{}`.
+- **Stream.** Start `node $D stream <dir> --for 3 &`, wait about 0.5 s, then `run -- say hi`. `evidence/stream.jsonl` has the backlog (`id` 0–2) and the `say` event with `id` 3; its `receivedAt` is under 300 ms after the event's `at`.
+- **Guard.** With `G=/api/runs/r1/gates/concept-and-budget`: `http <dir> POST $G --json '{"answer":"night-drive"}' --origin http://attacker.example` → 403; the same with `--type text/plain` → 415; `http <dir> GET /api/bootstrap --host attacker.example:<port>` → 403. None writes an event.
+- **Bad body.** `http <dir> POST $G --json '{}'` → 400 `{error,hint}`.
+- **Gate answer.** `http <dir> POST $G --json '{"answer":"night-drive"}'` → 200, `event.by` is `user`. The same again → 409 `{"refused":true,"code":"gate_not_open",…}`.
+- **Run control.** `http <dir> POST /api/runs/r1/control --json '{"action":"pause","reason":"Lunch"}'` → 200 `run.pause` by `user`; `run -- status --json` shows `"paused":true` and no waiting gate.
+- **Page route.** `http <dir> GET /runs/r1` → 200 HTML with `id="root"` and the `content-security-policy` header.
+- **Proof.** `node $D capture <dir>`: `events.jsonl` ends with `say` by `agent`, `gate.resolve` by `user`, `run.pause` by `user`. Requests and responses are in `evidence/http.jsonl`.
+- **Teardown.** `node $D serve-stop <dir>` → `{"stopped":true,"serveJsonRemoved":true}`; `down` also stops a server that is still running.
+- **Planned (page UI).** Drive the page with Playwright (the repo's `e2e/` setup) at 390 px wide and at desktop size; answer the open gate on the page; prove it as above. Keep an ARIA snapshot and a screenshot per size in `evidence/`.
 
 ## Gotchas
 
-- Until `mycs serve` exists, report every page path as not verified: there is no page to drive.
+- `media` cannot be driven on the real path until a command writes asset records (`mycs asset add`, a later task); until then `test/server.test.ts` covers Range, `..` and symlink escapes, and the proof reports `media` as not driven.
+- The guard compares the Host header with the bound address: open the page at the exact URL `serve` printed. `localhost:<port>` is refused when the server listens on `127.0.0.1`.
+- A stream client without `Last-Event-ID` gets every event from line 0; skip ids you already have from `/api/bootstrap`.

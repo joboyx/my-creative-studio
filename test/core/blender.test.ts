@@ -17,9 +17,9 @@ describe('finding Blender', () => {
       blenderCandidates('darwin', { MYCS_BLENDER: '/opt/b/blender' }, '/home/example'),
     ).toEqual(['/opt/b/blender']);
     expect(blenderCandidates('darwin', {}, '/Users/example')).toEqual([
-      'blender',
       '/Applications/Blender.app/Contents/MacOS/Blender',
       '/Users/example/Applications/Blender.app/Contents/MacOS/Blender',
+      'blender',
     ]);
     expect(blenderCandidates('linux', {}, '/home/example')).toEqual([
       'blender',

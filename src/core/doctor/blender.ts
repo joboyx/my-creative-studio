@@ -60,9 +60,9 @@ export interface FoundBlender {
 }
 
 /**
- * The places Blender is looked for, in order: only `MYCS_BLENDER` when it is set; else `blender`
- * on PATH, then the usual install folders of the platform (the app bundle on macOS, snap and
- * /opt on Linux, Program Files on Windows).
+ * The places Blender is looked for, in order: only `MYCS_BLENDER` when it is set; on macOS the
+ * app bundle in /Applications and ~/Applications, then `blender` on PATH; elsewhere `blender` on
+ * PATH, then the usual install folders (snap and /opt on Linux, Program Files on Windows).
  */
 export function blenderCandidates(
   platform: NodeJS.Platform,
@@ -72,8 +72,11 @@ export function blenderCandidates(
   const explicit = env[BLENDER_ENV];
   if (explicit !== undefined && explicit !== '') return [explicit];
   const app = 'Blender.app/Contents/MacOS/Blender';
+  // On macOS the app bundle comes first: a `blender` on PATH there is usually a wrapper of it.
+  if (platform === 'darwin') {
+    return [join('/Applications', app), join(homedir, 'Applications', app), 'blender'];
+  }
   const byPlatform: Partial<Record<NodeJS.Platform, string[]>> = {
-    darwin: [join('/Applications', app), join(homedir, 'Applications', app)],
     linux: ['/snap/bin/blender', '/opt/blender/blender', join(homedir, 'blender', 'blender')],
     win32: ['C:\\Program Files\\Blender Foundation\\Blender\\blender.exe'],
   };

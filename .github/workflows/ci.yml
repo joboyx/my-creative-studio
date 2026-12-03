@@ -35,5 +35,5 @@ jobs:
           ffmpeg -version
       - run: npm ci
       - run: npx playwright install --with-deps chromium
-      - run: npm run check
-      - run: npm run test:e2e
+      # The same gate as `npm run check:all` locally: npm run check, then the page tests.
+      - run: npm run check:all

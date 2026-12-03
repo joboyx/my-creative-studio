@@ -20,7 +20,8 @@
     "history": "node scripts/check-history.mjs",
     "setup": "node scripts/setup.mjs",
     "setup:check": "node scripts/setup.mjs --check",
-    "check": "npm run history && npm run typecheck && npm run lint && npm run format:check && npm run build && npm test"
+    "check": "npm run history && npm run typecheck && npm run lint && npm run format:check && npm run build && npm test",
+    "check:all": "npm run check && npm run test:e2e"
   },
   "dependencies": {
     "@fontsource/ibm-plex-sans": "^5.3.0",

@@ -270,11 +270,15 @@ describe('mycs serve', () => {
 
     const result = await http(url, '/api/bootstrap');
 
-    expect((JSON.parse(result.body) as { workflows: unknown }).workflows).toEqual({
+    const { workflows } = JSON.parse(result.body) as { workflows: Record<string, unknown> };
+    expect(workflows).toMatchObject({
       clips: { layout: 'batch' },
+      'still-image': { layout: 'rounds' },
       'talk-recap': { layout: 'rounds' },
       notes: {},
     });
+    // The 15 shipped workflows and the 2 home files; the README and sub-workflows are none.
+    expect(Object.keys(workflows)).toHaveLength(17);
   });
 
   it('serves the page for a client route with the content security policy', async () => {

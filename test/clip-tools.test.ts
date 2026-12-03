@@ -179,6 +179,35 @@ describe('mycs run video.cut', SLOW, () => {
     );
   });
 
+  it('writes a ProRes and PCM clip with an H.264 preview with the setting intermediates: prores, and mycs end removes it', () => {
+    startRun();
+    writeFileSync(
+      join(project, '.my-creative-studio', 'settings.json'),
+      JSON.stringify({ intermediates: 'prores' }),
+    );
+    const source = addSource(talk());
+
+    const cut = cli.ok('run', 'video.cut', '--source', source, '--in', '0', '--out', '1');
+
+    const path = cut['path'] as string;
+    const preview = path.replace('.mov', '.preview.mp4');
+    expect(path).toMatch(/^assets\/video\.edit\/as_\w+\.mov$/);
+    expect(ffprobe(path).streams.map((s) => s.codec_name)).toEqual(['prores', 'pcm_s16le']);
+    // The page plays a light H.264 preview: browsers other than Safari do not play ProRes.
+    expect(ffprobe(preview).streams.map((s) => [s.codec_name, s.width, s.height])).toEqual([
+      ['h264', 540, 960],
+      ['aac', undefined, undefined],
+    ]);
+    const bytes = readFileSync(join(project, path)).length;
+
+    approveFinal(cli);
+    const ended = cli.ok('end');
+
+    expect(ended['intermediates']).toEqual({ kept: false, files: 1, bytes });
+    expect(existsSync(join(project, path))).toBe(false);
+    expect(existsSync(join(project, preview))).toBe(true);
+  });
+
   it('moves the crop window with --crop-x, as a fraction of the source width', () => {
     startRun();
     // Left half red, right half blue.

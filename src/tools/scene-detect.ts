@@ -5,6 +5,7 @@ import { writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { z } from 'zod';
 import { ToolFailure, type ToolRun } from '../core/tools/contract.js';
+import { analysisDecode } from './encode.js';
 import { probeMedia, runMedia } from './ffmpeg.js';
 import { numberValue } from './inputs.js';
 import { round3 } from './measure.js';
@@ -63,12 +64,14 @@ export async function detectCuts(
   file: string,
   threshold: number,
   minShot: number,
+  decode: readonly string[] = [],
 ): Promise<{ at: number; score: number }[]> {
   const { stdout } = await runMedia('ffmpeg', [
     '-hide_banner',
     '-nostats',
     '-v',
     'error',
+    ...decode,
     '-i',
     file,
     '-map',
@@ -123,7 +126,12 @@ export const sceneDetect: ToolRun = async (input) => {
   if (info.video === undefined) {
     throw new ToolFailure('the source has no video stream', 'pass a video asset as --source');
   }
-  const cuts = await detectCuts(source.file, threshold, minShot);
+  const cuts = await detectCuts(
+    source.file,
+    threshold,
+    minShot,
+    analysisDecode(input, info.video.codec),
+  );
   const list: ShotList = {
     source: source.record.id,
     duration_s: round3(info.duration_s),

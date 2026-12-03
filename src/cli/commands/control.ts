@@ -1,10 +1,22 @@
 import type { Command } from 'commander';
 import { type RunAction, controlRun } from '../../core/actions/control.js';
+import {
+  type IntermediateFile,
+  removeIntermediates,
+  runIntermediates,
+} from '../../core/intermediates.js';
 import type { Author } from '../../core/schema/event.js';
 import { readWrap, wrapPaths } from '../../core/wrap-files.js';
 import { runContext, unwrap } from '../context.js';
 import { byOption, example } from '../help.js';
 import { printEvent } from '../output.js';
+
+/**
+ * The file count and bytes of a list of intermediate files.
+ */
+function sizeOf(files: readonly IntermediateFile[]): { files: number; bytes: number } {
+  return { files: files.length, bytes: files.reduce((sum, file) => sum + file.bytes, 0) };
+}
 
 interface ControlOptions {
   by: Author;
@@ -26,7 +38,7 @@ export function register(program: Command): void {
     {
       action: 'end',
       description:
-        'End the run when its work is done and write its wrap report (wrap/<run>.md); refused while a gate waits for the user, checks block delivery, or the final gate has not passed',
+        "End the run when its work is done and write its wrap report (wrap/<run>.md); refused while a gate waits for the user, checks block delivery, or the final gate has not passed. Removes the run's ProRes intermediate files (their previews stay) unless the setting keep_intermediates is true",
       reason: false,
     },
   ];
@@ -47,9 +59,15 @@ export function register(program: Command): void {
         printEvent(event);
         return;
       }
-      // The end prints where the wrap report is and how many lessons it proposes.
+      // An ended run needs its ProRes intermediates no more: the page plays their previews.
+      const kept = context.settings.keep_intermediates === true;
+      const intermediates = kept
+        ? { kept: true, ...sizeOf(runIntermediates(context.projectDir, context.run)) }
+        : { kept: false, ...removeIntermediates(context.projectDir, context.run) };
+      // The end also prints where the wrap report is and how many lessons it proposes.
       const report = readWrap(context.projectDir, context.run);
       printEvent(event, {
+        intermediates,
         wrap: wrapPaths(context.run),
         proposed_lessons: report.lessons.proposed.length,
       });

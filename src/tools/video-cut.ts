@@ -1,7 +1,6 @@
-import { join } from 'node:path';
-import { withEncodeFilter } from '../core/accel.js';
 import { ToolFailure, type ToolRun } from '../core/tools/contract.js';
-import { encodeVideo, encoderSettings } from './encode.js';
+import { analysisDecode, encodeVideo, encoderSettings, stepAudio, stepOutput } from './encode.js';
+import { makePreview } from './preview.js';
 import { type MediaInfo, analyzeMedia, probeMedia, runMedia } from './ffmpeg.js';
 import { numberValue, sourceFile } from './inputs.js';
 import { barsCheck, notRun, round3, sizeCheck, stretchCheck } from './measure.js';
@@ -95,7 +94,9 @@ function checkRange(info: MediaInfo, start: number, end: number, cropX: number):
  * `social-9x16` profile (1080x1920): a crop of the largest 9:16 window of the source's picture
  * area (inside any black bands of a letterboxed, pillarboxed or windowboxed source, found over
  * `in`–`out` and recorded as `picture` in the record settings), centred at `crop_x`, scaled to
- * size; H.264 and AAC, with the index at the start of the file (faststart). The cut seeks
+ * size. The clip is an intermediate: H.264 and AAC in an `.mp4` (ProRes 422 and PCM audio in a
+ * `.mov` with an H.264 preview for the page with the setting `intermediates: prores`), decoded on
+ * the GPU when the machine can (see `encodeVideo`). The cut seeks
  * frame-accurately (input seek with a re-encode). Checks the clip: duration within one frame of
  * `out - in`, frame size, no black stretch, no black band at an edge, audio present.
  */
@@ -119,7 +120,12 @@ export const videoCut: ToolRun = async (input) => {
   checkRange(info, start, end, cropX);
 
   const picture = pictureArea(
-    await detectPicture(file, { start, end }, limits.black_pixel_threshold),
+    await detectPicture(
+      file,
+      { start, end },
+      limits.black_pixel_threshold,
+      analysisDecode(input, info.video.codec),
+    ),
     info.video,
   );
   const crop = cropWindow(
@@ -128,55 +134,52 @@ export const videoCut: ToolRun = async (input) => {
     { width: limits.width, height: limits.height },
     cropX,
   );
-  const out = join(input.outDir, 'clip.mp4');
+  // The clip only feeds the captions and the delivery: an intermediate (see proresIntermediates).
+  const out = stepOutput(input, input.outDir, 'clip', true);
+  const scale = `${limits.width}:${limits.height}`;
   // -ss before -i seeks the input; with a re-encode the first frame is the one at --in.
-  const used = await encodeVideo(input, 'auto', { crf: 18 }, (args) =>
-    runMedia('ffmpeg', [
-      '-v',
-      'error',
-      '-y',
-      ...args.input,
-      '-ss',
-      String(start),
-      '-i',
-      file,
-      '-t',
-      String(end - start),
-      '-map',
-      '0:v:0',
-      '-map',
-      '0:a:0?',
-      '-vf',
-      withEncodeFilter(
-        `crop=${crop.w}:${crop.h}:${crop.x}:${crop.y},scale=${limits.width}:${limits.height}:flags=lanczos,setsar=1`,
-        args,
-      ),
-      ...args.output,
-      '-c:a',
-      'aac',
-      '-b:a',
-      '192k',
-      '-ar',
-      '48000',
-      // No source metadata (titles, dates) in the clip, so the same cut makes the same file.
-      '-map_metadata',
-      '-1',
-      '-movflags',
-      '+faststart',
-      out,
-    ]),
+  const used = await encodeVideo(
+    input,
+    'auto',
+    { crf: 18 },
+    (args) =>
+      runMedia('ffmpeg', [
+        ...['-v', 'error', '-y', ...args.input, ...args.decode],
+        ...['-ss', String(start), '-i', file, '-t', String(end - start)],
+        ...['-map', '0:v:0', '-map', '0:a:0?', '-vf', args.chain, ...args.output],
+        ...stepAudio(input, true, ['-c:a', 'aac', '-b:a', '192k', '-ar', '48000']),
+        // No source metadata (titles, dates) in the clip, so the same cut makes the same file.
+        ...['-map_metadata', '-1', '-movflags', '+faststart', out],
+      ]),
+    {
+      codec: info.video.codec,
+      rotated: info.video.rotation !== undefined,
+      intermediate: true,
+      steps: [
+        // crop on GPU frames only moves the frame's crop window; scale_vt applies it.
+        {
+          cpu: `crop=${crop.w}:${crop.h}:${crop.x}:${crop.y}`,
+          gpu: `crop=${crop.w}:${crop.h}:${crop.x}:${crop.y}`,
+        },
+        { cpu: `scale=${scale}:flags=lanczos`, gpu: `scale_vt=${scale}` },
+        { cpu: 'setsar=1', gpu: 'setsar=1' },
+      ],
+    },
   );
 
   const clip = await probeMedia(out);
-  const [analysis, clipPicture] = await Promise.all([
-    analyzeMedia(out, clip, limits),
-    detectPicture(out, { start: 0, end: clip.duration_s }, limits.black_pixel_threshold),
+  const decode = analysisDecode(input, clip.video?.codec);
+  const [analysis, clipPicture, preview] = await Promise.all([
+    analyzeMedia(out, clip, limits, decode),
+    detectPicture(out, { start: 0, end: clip.duration_s }, limits.black_pixel_threshold, decode),
+    makePreview(input, out, clip, input.outDir),
   ]);
   const expected = round3(end - start);
   const frame = 1 / info.video.fps;
   const measured = round3(clip.duration_s);
   return {
     file: out,
+    ...(preview === undefined ? {} : { preview }),
     settings: { picture, ...encoderSettings(used) },
     checks: [
       {

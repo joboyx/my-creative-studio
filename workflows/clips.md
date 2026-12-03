@@ -157,7 +157,42 @@ A source with no speech has no transcript words: skip the captions, and make the
 
 ### 4. The other clips (W3 and W4)
 
-For each other row, run the same commands as the pilot: `video.cut`, `frames.contact`, the `framing` check, then the sub-workflow **captions**. Use the crop and caption position that passed the pilot; give a clip its own position only when its framing differs, and say why in the feed. Then:
+For each other row, run the same commands as the pilot: `video.cut`, `frames.contact`, the `framing` check, then the sub-workflow **captions**. Use the crop and caption position that passed the pilot; give a clip its own position only when its framing differs, and say why in the feed. The rows do not depend on each other: run them side by side with one `mycs batch` file, one job per row (`{N}` is the `asset_id` of step N of the same job):
+
+```sh
+mycs batch work/clips-2-to-5.json
+```
+
+```json
+{
+  "jobs": [
+    {
+      "id": "clip-2",
+      "steps": [
+        [
+          "run",
+          "video.cut",
+          "--source",
+          "<source_id>",
+          "--in",
+          "<in_s>",
+          "--out",
+          "<out_s>",
+          "--crop-x",
+          "<crop_x>",
+          "--slot",
+          "clip-2"
+        ],
+        ["run", "frames.contact", "--source", "{1}"],
+        ["run", "captions.make", "--clip", "{1}", "--transcript", "<transcript_id>"],
+        ["run", "captions.burn", "--clip", "{1}", "--plan", "{3}", "--deliverable", "clip-2"]
+      ]
+    }
+  ]
+}
+```
+
+It prints the jobs in file order with each step's result; look at each contact sheet and record the `framing` checks after it. Then:
 
 ```sh
 mycs stage W4

@@ -193,12 +193,30 @@
       "exclusiveMinimum": 0
     },
     "video_encoder": {
-      "description": "auto (the default): every video encode uses the hardware H.264 encoder of this machine when its test encode works, else libx264; software: always libx264.",
+      "description": "auto (the default): every video encode uses the hardware H.264 encoder of this machine when its test encode works, else libx264, and decodes with the hardware decoder when its test decode works; software: always libx264 and software decode.",
       "type": "string",
       "enum": [
         "auto",
         "software"
       ]
+    },
+    "intermediates": {
+      "description": "h264 (the default, fastest): a step whose output only feeds a later step (cut, captions, reframe, zoom, assemble) writes H.264 at CRF 18 quality on the hardware encoder; prores: those steps write ProRes 422 with an H.264 preview for the page, so a clip is lossy-encoded once, at delivery (slower, about 20 times the disk).",
+      "type": "string",
+      "enum": [
+        "prores",
+        "h264"
+      ]
+    },
+    "keep_intermediates": {
+      "description": "false (the default): mycs end removes the ProRes intermediate files of the run and keeps their H.264 previews; true: keep them.",
+      "type": "boolean"
+    },
+    "jobs": {
+      "description": "The most encodes and renders mycs batch runs side by side; the machine limit (measured by mycs bench) applies when it is lower.",
+      "type": "integer",
+      "exclusiveMinimum": 0,
+      "maximum": 9007199254740991
     }
   },
   "additionalProperties": false,

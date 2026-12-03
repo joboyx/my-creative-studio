@@ -101,19 +101,25 @@ describe('stage summary of an ended run', () => {
    * A run that never opens a pilot-take gate in production, answers the final gate in review,
    * ends in delivery and never enters the wrap.
    */
-  const ended = new LogBuilder()
-    .add('run.start', 'user', {
-      title: 'Cut',
-      size: 'standard',
-      budget_usd: 5,
-      gates: 'checkpoints',
-    })
-    .add('stage.enter', 'agent', { stage: 'W3' })
-    .add('stage.enter', 'agent', { stage: 'W5' })
-    .add('gate.open', 'agent', { gate: 'final', title: 'Ship it?', options: [] })
-    .add('gate.resolve', 'user', { gate: 'final', answer: 'approve' })
-    .add('stage.enter', 'agent', { stage: 'W6' })
-    .add('run.end', 'agent', {}).events;
+  const endedLog = (via?: 'page' | 'cli') =>
+    new LogBuilder()
+      .add('run.start', 'user', {
+        title: 'Cut',
+        size: 'standard',
+        budget_usd: 5,
+        gates: 'checkpoints',
+      })
+      .add('stage.enter', 'agent', { stage: 'W3' })
+      .add('stage.enter', 'agent', { stage: 'W5' })
+      .add('gate.open', 'agent', { gate: 'final', title: 'Ship it?', options: [] })
+      .add('gate.resolve', 'user', {
+        gate: 'final',
+        answer: 'approve',
+        ...(via === undefined ? {} : { via }),
+      })
+      .add('stage.enter', 'agent', { stage: 'W6' })
+      .add('run.end', 'agent', {}).events;
+  const ended = endedLog();
   const summary = (stage: string) =>
     stageSummary(stageMarks(fold(ended)).find((mark) => mark.stage === stage)!);
 
@@ -130,6 +136,14 @@ describe('stage summary of an ended run', () => {
     // Production closes with pilot-take by the rules, but no pilot-take gate was ever opened.
     expect(stageMarks(fold(ended)).find((mark) => mark.stage === 'W3')?.gate).toBe('pilot-take');
     expect(summary('W3').gates).toBe('none');
+  });
+
+  it('says where the signing answer was given, when the log records it', () => {
+    const w5 = (log: typeof ended) =>
+      stageSummary(stageMarks(fold(log)).find((mark) => mark.stage === 'W5')!).state;
+    expect(w5(endedLog('cli'))).toMatch(/^signed off \d\d:\d\d by you, answered from the CLI$/);
+    expect(w5(endedLog('page'))).toMatch(/^signed off \d\d:\d\d by you, answered on the page$/);
+    expect(w5(ended)).toMatch(/^signed off \d\d:\d\d by you$/);
   });
 });
 

@@ -759,8 +759,26 @@ test('a gate answered on the page is written to the log by the user', async ({ p
   expect(last).toMatchObject({
     by: 'user',
     type: 'gate.resolve',
-    data: { gate: 'final', answer: 'accept-not-run' },
+    data: { gate: 'final', answer: 'accept-not-run', via: 'page' },
   });
+  // The feed says where each answer was given: this one on the page, a relayed one from the CLI.
+  studio.mycs('gate', 'open', 'final', '--title', 'Ship the last cut?');
+  studio.mycs('gate', 'resolve', 'final', 'approve', '--by', 'user');
+  expect(studio.events().at(-1)).toMatchObject({ by: 'user', data: { via: 'cli' } });
+  await page.keyboard.press('f');
+  const feed = page.getByTestId('feed');
+  await expect(feed).toContainText(
+    'final: accept-not-run (Ship the clips?) · answered on the page',
+  );
+  await expect(feed).toContainText('final: approve (Ship the last cut?) · answered from the CLI');
+  await page.keyboard.press('f');
+  // The stage the answer signed off says it too.
+  await expect(
+    page.getByTestId('stages').getByRole('button', { name: /^Review rounds/ }),
+  ).toHaveAttribute(
+    'title',
+    /^W5 Review rounds: signed off \d\d:\d\d by you, answered from the CLI$/,
+  );
   // The accepted check no longer blocks, and v2 passed the caption check that failed on v1.
   await stage(page, /^Delivery/);
   await expect(page.getByTestId('delivery').locator('.bh').first()).toHaveText(

@@ -51,6 +51,7 @@ describe('resolveGate', () => {
       gate: 'final',
       answer: 'approve',
       by: 'user',
+      via: 'cli',
     });
 
     expect(result).toMatchObject({ refused: true, code: 'gate_not_open' });
@@ -65,7 +66,13 @@ describe('resolveGate', () => {
       data: { gate: 'final', title: 'Ship it?', options: ['approve'] },
     });
 
-    const result = resolveGate(context, { run: 'r1', gate: 'final', answer: 'ship', by: 'user' });
+    const result = resolveGate(context, {
+      run: 'r1',
+      gate: 'final',
+      answer: 'ship',
+      by: 'user',
+      via: 'page',
+    });
 
     expect(result).toEqual({
       refused: true,
@@ -76,7 +83,7 @@ describe('resolveGate', () => {
     expect(eventCount()).toBe(2);
   });
 
-  it('refuses an agent answer at an ask gate with needs_user, and records the user answer', () => {
+  it('refuses an agent answer at an ask gate with needs_user, and records the user answer and where it was given', () => {
     given(userStart, {
       run: 'r1',
       by: 'agent',
@@ -89,6 +96,7 @@ describe('resolveGate', () => {
       gate: 'final',
       answer: 'approve',
       by: 'agent',
+      via: 'cli',
     });
     const user = resolveGate(context, {
       run: 'r1',
@@ -96,12 +104,17 @@ describe('resolveGate', () => {
       answer: 'approve',
       note: 'Looks good',
       by: 'user',
+      via: 'page',
     });
 
     expect(agent).toMatchObject({ refused: true, code: 'needs_user' });
     expect(user).toMatchObject({
       ok: true,
-      event: { by: 'user', type: 'gate.resolve', data: { gate: 'final', answer: 'approve' } },
+      event: {
+        by: 'user',
+        type: 'gate.resolve',
+        data: { gate: 'final', answer: 'approve', note: 'Looks good', via: 'page' },
+      },
     });
     expect(fold(readEvents(context.projectDir)).openGates).toEqual([]);
   });
@@ -147,7 +160,13 @@ describe('controlRun', () => {
       type: 'gate.open',
       data: { gate: 'final', title: 'Ship it?', options: ['approve', 'accept-not-run'] },
     });
-    resolveGate(context, { run: 'r1', gate: 'final', answer: 'accept-not-run', by: 'user' });
+    resolveGate(context, {
+      run: 'r1',
+      gate: 'final',
+      answer: 'accept-not-run',
+      by: 'user',
+      via: 'cli',
+    });
 
     const result = controlRun(context, { run: 'r1', action: 'end', by: 'agent' });
 

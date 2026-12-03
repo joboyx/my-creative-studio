@@ -1,5 +1,6 @@
 import {
   ACCEPT_NOT_RUN,
+  type AnswerChannel,
   type Author,
   type FeedItem,
   GATES,
@@ -12,6 +13,7 @@ import {
   type Stage,
   type StudioEvent,
   allowedAnswers,
+  answerChannelText,
   countsAsAnswer,
   deliveryBlockers,
   effectiveGateMode,
@@ -226,6 +228,10 @@ export interface StageMark {
    */
   signedBy: Author | null;
   /**
+   * Where the passing answer was given (the page or the CLI), or null when the log does not say.
+   */
+  signedVia: AnswerChannel | null;
+  /**
    * The gates the agent opened in this stage (open now or answered), oldest first. A gate that
    * passed on its own (`auto`) with no `gate.open` is not in it.
    */
@@ -288,6 +294,7 @@ export function stageMarks(state: RunState): StageMark[] {
       gate,
       signedAt: null,
       signedBy: null,
+      signedVia: null,
       asked: askedGates(state, stage),
     };
     // `mycs end` is the wrap: an ended run shows W7 done even when no W7 entry was written.
@@ -313,12 +320,21 @@ export function stageMarks(state: RunState): StageMark[] {
         status: 'signed',
         signedAt: answer?.at ?? null,
         signedBy: answer?.by ?? null,
+        signedVia: answer?.via ?? null,
       };
     }
     if (index === current) return { ...mark, status: state.ended ? 'done' : 'now' };
     // Entered before: a stage the run went back from shows as done too.
     return { ...mark, status: 'done' };
   });
+}
+
+/**
+ * Who signed a stage off and, when the log says, where: "you, answered on the page".
+ */
+export function signerText(mark: Pick<StageMark, 'signedBy' | 'signedVia'>): string {
+  const who = mark.signedBy === null ? 'nobody' : authorName(mark.signedBy);
+  return mark.signedVia === null ? who : `${who}, ${answerChannelText(mark.signedVia)}`;
 }
 
 /**
@@ -329,7 +345,7 @@ export function statusText(mark: StageMark): string {
     case 'signed':
       return mark.signedAt === null || mark.signedBy === null
         ? 'passed without asking'
-        : `signed off ${clockText(mark.signedAt)} by ${authorName(mark.signedBy)}`;
+        : `signed off ${clockText(mark.signedAt)} by ${signerText(mark)}`;
     case 'waiting':
       return 'waits on you';
     case 'now':

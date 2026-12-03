@@ -262,7 +262,9 @@ export function createApp(options: AppOptions): Hono {
     const missing = unknownRun(run);
     if (missing !== undefined) return c.json(missing, 400);
     const { answer, note } = body.value;
-    return reply(c, () => resolveGate(options, { run, gate: gate.data, answer, note, by: 'user' }));
+    return reply(c, () =>
+      resolveGate(options, { run, gate: gate.data, answer, note, by: 'user', via: 'page' }),
+    );
   });
 
   // A review note the user pins on the page; its rules are the CLI's (`addNote`).

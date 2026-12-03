@@ -32,6 +32,8 @@ import { projectDirOf } from '../context.js';
 import { example } from '../help.js';
 import { CliError, printJson } from '../output.js';
 import { availableModels } from './models.js';
+import { machineRequirements } from './tools.js';
+import { unmet } from '../../core/doctor/requirements.js';
 
 function library(command: Command): WorkflowLibrary {
   return loadWorkflows({
@@ -84,20 +86,27 @@ function summary(workflow: Workflow) {
 }
 
 /*
- * The state of each capability on this machine: the registry tools, and for a paid tool the
+ * The state of each capability on this machine: the registry tools with the requirements this
+ * machine misses (the same checks as mycs doctor and mycs tools), and for a paid tool the
  * providers with a key. A paid capability with no key names the variables that would add it.
  */
 function machineStates(command: Command, tools: readonly Tool[], capabilities: string[]) {
-  const known = new Set(tools.map((tool) => tool.entry.capability));
-  const ready = new Set(tools.filter((tool) => !tool.entry.paid).map((t) => t.entry.capability));
-  const paid = tools.filter(
-    (tool) => tool.entry.paid && capabilities.includes(tool.entry.capability),
+  const used = tools.filter((tool) => capabilities.includes(tool.entry.capability));
+  const paid = used.filter((tool) => tool.entry.paid);
+  const keyed = new Set<string>(
+    paid.length > 0 ? availableModels(command).models.map((model) => model.capability) : [],
   );
-  if (paid.length > 0) {
-    for (const model of availableModels(command).models) ready.add(model.capability);
-  }
+  const results = machineRequirements(used);
+  const states = capabilityStates(
+    capabilities,
+    used.map((tool) => ({
+      capability: tool.entry.capability,
+      keyed: !tool.entry.paid || keyed.has(tool.entry.capability),
+      missing: unmet(tool.entry, results),
+    })),
+  );
   const models = paid.length > 0 ? loadModels(studioHome()) : [];
-  return capabilityStates(capabilities, known, ready).map((item) => {
+  return states.map((item) => {
     const ids = tools
       .filter((tool) => tool.entry.capability === item.capability)
       .map((tool) => tool.entry.id);
@@ -327,7 +336,9 @@ export function register(program: Command, tools: readonly Tool[]): void {
               .map((item) =>
                 item.state === 'no_tool'
                   ? `${item.capability} (no tool yet)`
-                  : `${item.capability} (no provider key: ${('keys' in item ? item.keys : []).join(' or ')})`,
+                  : item.state === 'not_installed'
+                    ? `${item.capability} (not installed: ${(item.requirements ?? []).join(', ')}; mycs doctor shows how)`
+                    : `${item.capability} (no provider key: ${('keys' in item ? item.keys : []).join(' or ')})`,
               )
               .join('; ')}`,
       ];

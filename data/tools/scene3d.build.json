@@ -23,6 +23,7 @@
     { "name": "textures", "kind": "measured" }
   ],
   "cost_usd": 0,
+  "requires": ["blender"],
   "example": "mycs run scene3d.build --script work/scene3d/product/scene.py",
   "craft": ["techniques/blender-scenes"]
 }

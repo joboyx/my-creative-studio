@@ -29,6 +29,8 @@
     { "name": "av_sync", "kind": "measured" }
   ],
   "cost_usd": 0,
+  "requires": ["ffmpeg", "ffprobe"],
+  "optional": ["uv"],
   "paid": true,
   "generative": true,
   "example": "mycs run video.lipsync --model fal-sync-lipsync-2 --video as_01JD0000000000000000000000 --audio as_01JD0000000000000000000001 --slot line-3",

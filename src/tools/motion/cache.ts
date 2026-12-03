@@ -3,7 +3,6 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
-import type { DoctorCheck } from '../../core/doctor/checks.js';
 import { studioHome } from '../../core/settings/home.js';
 import { ToolFailure } from '../../core/tools/contract.js';
 
@@ -102,34 +101,6 @@ export function motionStatus(dir: string): MotionStatus {
     dir,
     version: installedVersion(dir, 'remotion'),
     missing: { preview: missing('preview'), render: missing('render') },
-  };
-}
-
-/**
- * The doctor line of the motion cache: `ok` with the version and the licence when a render can
- * run; `warn` with what is missing otherwise. It names `mycs motion install` but gives no fix
- * line, so `mycs setup` does not ask every user for a 250 MB install that only motion work needs.
- */
-export function motionDoctorCheck(env: NodeJS.ProcessEnv): DoctorCheck {
-  const status = motionStatus(motionDir(env));
-  const base = {
-    id: 'remotion',
-    label: 'Remotion (motion)',
-    need: 'optional: only motion work (motion.preview, motion.render) needs it',
-    fix: null,
-  };
-  if (status.missing.render.length === 0 && status.missing.preview.length === 0) {
-    return {
-      ...base,
-      status: 'ok',
-      found: `${status.version} in ${status.dir}. ${REMOTION_LICENCE}`,
-    };
-  }
-  const missing = [...new Set([...status.missing.preview, ...status.missing.render])];
-  return {
-    ...base,
-    status: 'warn',
-    found: `not installed in ${status.dir} (missing ${missing.join(', ')}); mycs motion install adds it on demand. ${REMOTION_LICENCE}`,
   };
 }
 

@@ -18,6 +18,7 @@
     { "name": "true_peak", "kind": "measured" }
   ],
   "cost_usd": 0,
+  "requires": ["ffmpeg", "ffprobe"],
   "example": "mycs run video.probe --source as_01JD0000000000000000000000",
   "craft": ["techniques/encoding"]
 }

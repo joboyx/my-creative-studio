@@ -21,6 +21,7 @@
     { "name": "silence", "kind": "measured" }
   ],
   "cost_usd": 0,
+  "requires": ["ffmpeg", "ffprobe"],
   "example": "mycs run audio.mix --spec work/mix.json --slot mix",
   "craft": [
     "techniques/mixing-and-ducking",

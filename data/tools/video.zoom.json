@@ -20,6 +20,7 @@
     { "name": "audio", "kind": "measured" }
   ],
   "cost_usd": 0,
+  "requires": ["ffmpeg", "ffprobe"],
   "example": "mycs run video.zoom --source as_01JD0000000000000000000007 --zooms zooms.json --slot step-2",
   "craft": ["techniques/screen-zoom"]
 }

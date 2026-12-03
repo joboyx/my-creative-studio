@@ -17,6 +17,7 @@ import { SHIPPED_KINDS } from '../src/core/schema/craft.js';
 import { cliRunner } from './cli/bundle.js';
 import { runCommand } from './cli/harness.js';
 import { fakeProbe } from './core/fake-probe.js';
+import { shippedTools } from './core/registry.js';
 import { SLOW } from './slow.js';
 import { makeTempDir, removeTempDir } from './temp-dir.js';
 
@@ -344,7 +345,11 @@ describe('the craft doctor check', () => {
     const home = temp();
     const probe = fakeProbe({ platform: 'darwin', env: { MY_CREATIVE_STUDIO_HOME: home } });
     const doctor = (program: Command) =>
-      registerDoctor(program, { probe, now: () => new Date('2027-06-01T00:00:00Z') });
+      registerDoctor(program, {
+        tools: shippedTools(),
+        probe,
+        now: () => new Date('2027-06-01T00:00:00Z'),
+      });
 
     const result = await runCommand(doctor, ['doctor', '--json', '--project', temp()]);
 

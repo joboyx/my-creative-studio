@@ -41,6 +41,8 @@
     { "name": "spec", "kind": "measured" }
   ],
   "cost_usd": 0,
+  "requires": ["ffmpeg", "ffprobe"],
+  "optional": ["c2patool"],
   "example": "mycs run deliver.file --kind subtitles --source as_01JD0000000000000000000009 --format srt --deliverable cut-9x16",
   "craft": ["techniques/delivery-files", "stages/w6-delivery"]
 }

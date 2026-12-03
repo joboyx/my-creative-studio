@@ -27,6 +27,7 @@
     { "name": "duration", "kind": "measured" }
   ],
   "cost_usd": 0,
+  "requires": ["ffmpeg", "ffprobe"],
   "paid": true,
   "generative": true,
   "example": "mycs run speech.design --model elevenlabs-voice-design-v2 --prompt \"a calm older narrator, low and warm, close to the mic\" --text \"Every trail starts with one step. This one starts at the river, where the morning fog still sits low over the water and the path climbs into the trees.\" --slot voice",

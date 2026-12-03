@@ -11,7 +11,6 @@ import {
   findSettingsSchema,
   writeStarterSettings,
 } from '../../core/starter-settings.js';
-import { motionDoctorCheck } from '../../tools/motion/cache.js';
 import { projectDirOf } from '../context.js';
 import { printJson } from '../output.js';
 import { type MachineDeps, reportMissing } from './doctor.js';
@@ -25,7 +24,7 @@ const SETUP_FIX = 'mycs setup';
  * instead of the text and writes the settings only with `--yes`. An existing settings file is
  * never changed. Exits 1 when a required check is still missing.
  */
-export function registerSetup(program: Command, deps: MachineDeps = {}): void {
+export function registerSetup(program: Command, deps: MachineDeps): void {
   program
     .command('setup')
     .description('Check the tools, print install commands, and write a starter settings.json')
@@ -50,10 +49,7 @@ export function registerSetup(program: Command, deps: MachineDeps = {}): void {
           (options.json !== true && (!process.stdin.isTTY || (await confirm(file)))));
       if (write) writeStarterSettings(home);
 
-      const checks = [
-        ...runDoctor({ probe, projectDir: projectDirOf(command) }),
-        motionDoctorCheck(probe.env),
-      ];
+      const checks = runDoctor({ probe, projectDir: projectDirOf(command), tools: deps.tools });
       process.exitCode = reportMissing(checks);
       if (options.json) {
         const missing = checks

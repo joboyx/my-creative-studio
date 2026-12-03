@@ -444,6 +444,41 @@ describe('runBench', () => {
     });
   });
 
+  it('gives a row its inputs with the asset type of each file, so an image tool takes a frame', async () => {
+    const types: string[] = [];
+    const typed: BenchRow = {
+      id: 'typed',
+      label: 'Row typed',
+      async run(context) {
+        const made = context.input(
+          context.gpu,
+          {},
+          {
+            frame: { file: join(context.projectDir, 'frame.png') },
+            sound: { file: join(context.projectDir, 'speech.wav') },
+            clip: { file: context.samples.landscape },
+          },
+        );
+        types.push(...Object.values(made.assets).map((asset) => asset.record.type));
+        return { skipped: 'types only' };
+      },
+    };
+
+    await runBench({
+      home: tempDir(),
+      settings: { hook_timeout_s: 10 },
+      seconds: 2,
+      rows: [typed],
+      only: [],
+      pool: false,
+      ffmpeg: 'ffmpeg 8.0',
+      scaffoldMotion: () => 'work/motion/bench',
+      makeSamples: async (dir) => ({ landscape: join(dir, 'a.mp4'), vertical: join(dir, 'b.mov') }),
+    });
+
+    expect(types).toEqual(['image', 'audio', 'video']);
+  });
+
   it('measures the pool with 1 to 4 jobs side by side and keeps the knee', async () => {
     let running = 0;
     const seconds = [1, 1.05, 1.3, 2.6];

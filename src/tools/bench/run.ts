@@ -6,6 +6,7 @@ import {
   type MachineProfile,
   throughputKnee,
 } from '../../core/machine-profile.js';
+import { contentTypeOf } from '../../core/content-type.js';
 import { initProject } from '../../core/project-folder.js';
 import type { AssetRecord } from '../../core/schema/asset.js';
 import { newAssetId } from '../../core/schema/ids.js';
@@ -157,7 +158,12 @@ export async function runBench(options: BenchOptions): Promise<MachineProfile> {
       v: 1,
       id: id ?? newAssetId(),
       path: file.slice(projectDir.length + 1),
-      type: 'video',
+      // The model rows pass PNG frames and sound files; the video rows pass the samples.
+      type: contentTypeOf(file).startsWith('image/')
+        ? 'image'
+        : contentTypeOf(file).startsWith('audio/')
+          ? 'audio'
+          : 'video',
       hash: `sha256:${'0'.repeat(64)}`,
       parents: [],
       made: { tool: 'bench', deterministic: true },

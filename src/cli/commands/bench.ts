@@ -8,9 +8,14 @@ import {
 } from '../../core/machine-profile.js';
 import { loadSettings } from '../../core/settings/load.js';
 import { studioHome } from '../../core/settings/home.js';
-import { registeredBenchRows } from '../../tools/bench/rows.js';
+import { ML_STEPS, mlBenchRows } from '../../tools/bench-ml.js';
+import { registerBenchRow, registeredBenchRows } from '../../tools/bench/rows.js';
 import { runBench } from '../../tools/bench/run.js';
 import { VIDEO_ROWS } from '../../tools/bench/video.js';
+
+// The model steps (speech to text, cutout, upscale, stems, subject tracking) add their rows
+// through the row hook, after the video rows.
+for (const row of mlBenchRows(ML_STEPS)) registerBenchRow(row);
 import { projectDirOf } from '../context.js';
 import { example } from '../help.js';
 import { CliError, parsePositive, printJson } from '../output.js';
@@ -85,7 +90,7 @@ export function register(program: Command): void {
   const command = program
     .command('bench')
     .description(
-      'Measure each heavy step on generated samples (no download), GPU path against the forced CPU path: wall clock, file size and SSIM; measure how many encodes run side by side; write the machine profile to the studio home (mycs batch and the analysis passes use it)',
+      'Measure each heavy step on generated samples, GPU path against the forced CPU path: wall clock, file size and SSIM (the video steps, then the model steps, which download their models on first use); measure how many encodes run side by side; write the machine profile to the studio home (mycs batch and the analysis passes use it)',
     )
     .option('--json', 'print the profile as one JSON line')
     .option('--seconds <n>', 'the length of the samples in seconds', parsePositive, 10)

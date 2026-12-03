@@ -17,7 +17,9 @@ capabilities:
   - frames.contact
   - motion.preview
   - motion.render
-needs: [music.generate, sfx.generate, video.assemble, audio.mix, deliver.file]
+  - video.assemble
+  - deliver.file
+needs: [music.generate, sfx.generate, audio.mix]
 craft:
   - principles/story-and-hooks
   - principles/editing-grammar
@@ -78,7 +80,7 @@ This gate is the last cheap point to change the film.
 
 ## Post (W4)
 
-Assembling the shots, sound effects (`sfx.generate`) and a score (`music.generate`) into one mix needs `video.assemble` and `audio.mix`: no tool yet. The route that renders today is a Remotion composition with the takes, the voice and any music the user supplies on its timeline (`projectFile()`, `mycs craft show techniques/remotion`), rendered with `motion.render`. Grade for one look across shots (`principles/colour`): match the shots to the pilot, do not push a style the look bible does not name.
+Assemble the shots, the voice and any music the user supplies with an edit list (`mycs craft show techniques/assemble-edit-list`): the takes as clips with their cuts and transitions, title and credit cards, the voice and the music as tracks at fixed levels. Render it with `mycs run video.assemble --list <list id> --deliverable <name>`. Sound effects (`sfx.generate`), a score (`music.generate`) and a full mix (`audio.mix`) have no tool yet. Grade for one look across shots (`principles/colour`): match the shots to the pilot, do not push a style the look bible does not name.
 
 ## Review (W5)
 
@@ -86,7 +88,7 @@ The sub-workflow **review-rounds**. The reviewer checks: the story reads without
 
 ## Delivery (W6)
 
-A 16:9 master has no delivery preset yet (`deliver.file`): the approved version in `renders/` is the file. A 9:16 cut for social goes through the `variants` workflow. Check: length, loudness −16 LUFS for the web, no frame of a rejected take.
+Deliver the 16:9 master with `mycs run deliver.file --kind video --source <version id> --deliverable <name>`, then the rights log of every source and model used (`mycs run deliver.file --kind rights --deliverable rights-log`). A 9:16 cut for social goes through the `variants` workflow. Check: length, loudness −16 LUFS for the web, no frame of a rejected take.
 
 ## Sizes
 

@@ -368,7 +368,7 @@ describe('mycs workflow', SLOW, () => {
       capabilities: { capability: string; state: string; keys?: string[] }[];
       missing: string[];
     };
-    expect(still.missing).toEqual(['image.generate', 'image.edit', 'deliver.file']);
+    expect(still.missing).toEqual(['image.generate', 'image.edit']);
     expect(still.capabilities[0]).toMatchObject({
       capability: 'image.generate',
       state: 'no_key',
@@ -378,11 +378,22 @@ describe('mycs workflow', SLOW, () => {
       still.capabilities.find((c) => c.capability === capability)?.state;
     expect(state('image.upscale')).toBe('ready');
     expect(state('image.edit')).toBe('no_key');
-    expect(state('deliver.file')).toBe('no_tool');
+    expect(state('deliver.file')).toBe('ready');
 
     const text = cli.text('workflow', 'show', 'still-image');
     expect(text.stdout.split('\n')[1]).toBe(
-      `Missing on this machine: image.generate (no provider key: ${still.capabilities[0]?.keys?.join(' or ')}); image.edit (no provider key: FAL_KEY); deliver.file (no tool yet)`,
+      `Missing on this machine: image.generate (no provider key: ${still.capabilities[0]?.keys?.join(' or ')}); image.edit (no provider key: FAL_KEY)`,
+    );
+
+    // A needed capability with no tool in the registry.
+    const scene = cli.ok('workflow', 'show', 'scene-3d', '--json') as {
+      capabilities: { capability: string; state: string }[];
+      missing: string[];
+    };
+    expect(scene.missing).toEqual(['image.generate', 'scene3d.build', 'scene3d.render']);
+    expect(scene.capabilities.find((c) => c.capability === 'scene3d.build')?.state).toBe('no_tool');
+    expect(cli.text('workflow', 'show', 'scene-3d').stdout.split('\n')[1]).toContain(
+      'scene3d.build (no tool yet); scene3d.render (no tool yet)',
     );
     expect(cli.text('workflow', 'show', 'clips').stdout).toContain('# Sub-workflow: captions');
     expect(cli.ok('workflow', 'show', 'sub/captions', '--json')).toMatchObject({

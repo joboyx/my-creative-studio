@@ -19,7 +19,9 @@ capabilities:
   - captions.plan
   - video.captions
   - deliver.platform
-needs: [video.assemble, audio.mix, deliver.file]
+  - video.assemble
+  - deliver.file
+needs: [audio.mix]
 craft: [principles/pacing, principles/typography, principles/composition, techniques/remotion]
 proven: 0 real runs
 ---
@@ -67,7 +69,7 @@ mycs wait
 
 ## Post (W4)
 
-- The voice placed on the composition's timeline (`projectFile()`, `mycs craft show techniques/remotion`) renders the whole explainer with `motion.render`. Joining separate renders, or mixing music under the voice, needs capabilities `video.assemble` and `audio.mix` (no tool yet).
+- The voice placed on the composition's timeline (`projectFile()`, `mycs craft show techniques/remotion`) renders the whole explainer with `motion.render`. Separate renders join with an edit list (`mycs craft show techniques/assemble-edit-list`, then `mycs run video.assemble --list <list id> --deliverable <name>`), which can also lay a music track under the voice at a fixed level; ducking the music under speech needs capability `audio.mix`.
 - Captions: the sub-workflow **captions** on the render, with the transcript of the voice and `--in 0 --out <length>`; put them at `top` when the scenes carry text in the lower third.
 
 ## Review (W5)
@@ -76,7 +78,7 @@ The sub-workflow **review-rounds**. The reviewer checks: every claim matches the
 
 ## Delivery (W6)
 
-9:16 through the sub-workflow **platform-delivery**; the 16:9 master stays in `renders/` until `deliver.file` exists. Check: length, loudness (−14 LUFS for social, −16 for the web), captions inside the safe zone.
+9:16 through the sub-workflow **platform-delivery**; the 16:9 master through `deliver.file --kind video` (same sub-workflow). Check: length, loudness (−14 LUFS for social, −16 for the web), captions inside the safe zone.
 
 ## Sizes
 

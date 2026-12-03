@@ -17,7 +17,9 @@ capabilities:
   - captions.plan
   - video.captions
   - deliver.platform
-needs: [video.reframe, deliver.file]
+  - video.assemble
+  - video.reframe
+  - deliver.file
 craft: [techniques/reframe-9x16, techniques/encoding, principles/composition]
 checks: social-9x16
 proven: 0 real runs
@@ -62,7 +64,8 @@ mycs wait
 ## Production and post (W3, W4)
 
 - **9:16 cuts** run today: `mycs run video.cut --source <master_id> --in <in_s> --out <out_s> --crop-x <crop_x> --slot <variant id>`, then the sub-workflow **captions** with `<variant id>` as the deliverable. A master with burned-in supers in the lower third: captions at `top`.
-- **1:1, 4:5 and 16:9 cuts** need capability `video.reframe` (a crop or a pad to any aspect), and a cut-down with joined parts needs an edit on a timeline: neither has a tool yet. Tell the user at the brief which variants this machine can make; do not fake an aspect with a 9:16 file.
+- **Cut-downs** (a shorter length, or parts of the master joined): an edit list with the master's kept stretches as clips, at the master's size (`mycs craft show techniques/assemble-edit-list`), rendered with `mycs run video.assemble --list <list id> --deliverable <variant id>`. A 16:9 variant of a 16:9 master is this cut-down.
+- **1:1 and 4:5 cuts**: `mycs run video.reframe --source <master or cut-down id> --aspect <1:1|4:5> --deliverable <variant id>` follows the subject through the crop; its `subject_in_frame` check fails when the subject leaves the frame. A frame that must keep the whole picture (a wide end card) is padded instead: an edit list at the new size with `fit: contain`. Do not fake an aspect with a 9:16 file.
 - Check every variant on a contact sheet: no cut-off face, logo or legal line; the end card complete inside the frame.
 
 ## Review (W5, standard and full only)
@@ -71,7 +74,7 @@ A quick run skips W5. On a standard run, run the sub-workflow **review-rounds**.
 
 ## Delivery (W6)
 
-9:16 platform files go through the sub-workflow **platform-delivery** (`reels`, `shorts`, `tiktok`). The other aspects have no delivery preset yet (`deliver.file`): the approved version in `renders/<variant id>/` is the file. Check per file: size and aspect, length against the matrix, loudness −14 LUFS for social, the end card in the last seconds.
+9:16 platform files go through the sub-workflow **platform-delivery** (`reels`, `shorts`, `tiktok`). The other aspects go out with `mycs run deliver.file --kind video --source <version id> --deliverable <variant id>`. Check per file: size and aspect, length against the matrix, loudness −14 LUFS for social, the end card in the last seconds.
 
 ## Sizes
 

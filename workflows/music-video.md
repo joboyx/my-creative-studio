@@ -17,7 +17,9 @@ capabilities:
   - captions.plan
   - video.captions
   - deliver.platform
-needs: [audio.beats, music.generate, video.assemble, deliver.file]
+  - video.assemble
+  - deliver.file
+needs: [audio.beats, music.generate]
 craft:
   - techniques/cut-on-beats
   - principles/editing-grammar
@@ -71,7 +73,7 @@ The sub-workflow **paid-takes**: keyframes, then motion; ask the model for the s
 
 ## Post (W4)
 
-Placing the shots on the track at the beat times needs `video.assemble` (no tool yet); today a Remotion composition does it: the track and the takes on its timeline through `projectFile()`, each `<Sequence>` starting at a beat frame (`mycs craft show techniques/remotion`), rendered with `motion.render`. Lyrics as captions: the sub-workflow **captions** with the checked lyric transcript, at the position the shots leave free.
+Place the shots on the track at the beat times with an edit list: each clip's length runs from its beat to the next cut's beat, hard cuts on the beat, and the track as the one sound track at 0 dB with the clips' own sound off (`level_db`; `mycs craft show techniques/assemble-edit-list`). Render it with `mycs run video.assemble --list <list id> --deliverable <name>`. Shots with motion drawn in code stay a Remotion composition (`mycs craft show techniques/remotion`), rendered with `motion.render` and then placed as a clip. Lyrics as captions: the sub-workflow **captions** with the checked lyric transcript, at the position the shots leave free.
 
 ## Review (W5)
 
@@ -79,7 +81,7 @@ The sub-workflow **review-rounds**. The reviewer checks: cuts on the beat (withi
 
 ## Delivery (W6)
 
-Teaser 9:16 through the sub-workflow **platform-delivery**; the 16:9 video stays in `renders/` until `deliver.file` exists. Check: length matches the track, the audio is the track untouched (loudness as mastered, no re-normalising of a music master for the web file).
+Teaser 9:16 through the sub-workflow **platform-delivery**; the 16:9 video through `deliver.file --kind video` (sub-workflow **platform-delivery**). Check: length matches the track, the audio is the track untouched (loudness as mastered, no re-normalising of a music master for the web file).
 
 ## Sizes
 

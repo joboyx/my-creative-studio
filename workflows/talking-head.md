@@ -19,7 +19,10 @@ capabilities:
   - video.captions
   - motion.render
   - deliver.platform
-needs: [video.assemble, audio.clean, video.reframe, deliver.file]
+  - video.assemble
+  - video.reframe
+  - deliver.file
+needs: [audio.clean]
 craft:
   - principles/editing-grammar
   - principles/pacing
@@ -64,7 +67,7 @@ mycs wait
 ## Production and post (W3, W4)
 
 - **One kept stretch** (a single take): `mycs run video.cut --source <source_id> --in <in_s> --out <out_s> --slot <part id>` makes a 9:16 part today, with the sub-workflow **captions** on it.
-- **Joining the kept stretches** into one piece needs capability `video.assemble`; the 16:9 master needs `video.reframe` (a cut at the source aspect); noise and room echo need `audio.clean`. None has a tool yet: the route today is a Remotion composition that plays the kept stretches of the source in order through `projectFile()` (`mycs craft show techniques/remotion`), rendered with `motion.render` at the master's aspect.
+- **Joining the kept stretches** into one piece: an edit list with the source's kept stretches in order as clips (`in` and `out` per stretch; `mycs craft show techniques/assemble-edit-list`), rendered with `mycs run video.assemble --list <list id> --deliverable <name>`. The list's size sets the aspect: the source's 16:9 for the master, 1080×1920 for a 9:16 piece. A 9:16 piece that must follow the speaker across the frame: `mycs run video.reframe --source <master version id> --deliverable <name>-9x16`. Noise and room echo need capability `audio.clean`.
 - At a jump cut, hide it when the brief wants natural: a punch-in (scale the picture 110 to 120% for the next part) or a cutaway; leave it when the brief wants jump-cut style.
 - Name and role lower third, chapter cards: the sub-workflow **motion**. While a lower third shows, captions go to `top` (sub-workflow **captions**).
 
@@ -74,7 +77,7 @@ The sub-workflow **review-rounds**. The reviewer reads the paper edit and watche
 
 ## Delivery (W6)
 
-9:16 through the sub-workflow **platform-delivery** (it sets the loudness; `techniques/two-pass-loudness`); the 16:9 master stays in `renders/` until `deliver.file` exists.
+9:16 through the sub-workflow **platform-delivery** (it sets the loudness; `techniques/two-pass-loudness`); the 16:9 master through `deliver.file --kind video` (same sub-workflow).
 
 ## Sizes
 

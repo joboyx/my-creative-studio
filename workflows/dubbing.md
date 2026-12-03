@@ -17,7 +17,8 @@ capabilities:
   - captions.plan
   - video.captions
   - deliver.platform
-needs: [audio.separate, audio.mix, video.lipsync, deliver.file]
+  - deliver.file
+needs: [audio.separate, audio.mix, video.lipsync]
 craft: [principles/pacing, principles/sound-design, techniques/word-highlight-captions]
 proven: 0 real runs
 ---
@@ -72,7 +73,7 @@ Run the sub-workflow **review-rounds**, one reviewer pass per language. The revi
 
 ## Delivery (W6)
 
-Per language: the sub-workflow **platform-delivery** for 9:16 platform files; any other aspect stays in `renders/<deliverable>/` until `deliver.file` exists. Check per file: the language code in the name, captions or voice in the right language, loudness within 1 LU of the source's, the length of the source.
+Per language: the sub-workflow **platform-delivery** for 9:16 platform files; any other aspect through `deliver.file --kind video`, and the subtitles of each language as a file with `--kind subtitles` (`mycs craft show techniques/delivery-files`). Check per file: the language code in the name, captions or voice in the right language, loudness within 1 LU of the source's, the length of the source.
 
 ## Sizes
 

@@ -7,8 +7,8 @@ size: standard
 layout: storyboard
 gates: [brief, concept-and-budget, storyboard, pilot-take, final]
 sub-workflows: [paid-takes, review-rounds]
-capabilities: [image.generate, frames.contact, video.measure]
-needs: [scene3d.build, scene3d.render, deliver.file]
+capabilities: [image.generate, frames.contact, video.measure, deliver.file]
+needs: [scene3d.build, scene3d.render]
 craft: [principles/composition, principles/colour, principles/shot-variety]
 proven: 0 real runs
 ---
@@ -65,7 +65,7 @@ The sub-workflow **review-rounds**. The reviewer checks: scale reads right (a do
 
 ## Delivery (W6)
 
-No delivery preset yet (`deliver.file`): the approved versions in `renders/` are the files, and the `.glb` when asked. Check: resolution, frame rate, a loop that loops, the file opens in a standard viewer.
+Deliver each approved version with `mycs run deliver.file --kind <video|image> --source <version id> --deliverable <name>`, and the `.glb` when asked as an archive (`--kind archive`, a zip you made of it; `mycs craft show techniques/delivery-files`). Check: resolution, frame rate, a loop that loops, the file opens in a standard viewer.
 
 ## Sizes
 

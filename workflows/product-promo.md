@@ -17,7 +17,10 @@ capabilities:
   - motion.render
   - frames.contact
   - deliver.platform
-needs: [music.generate, video.assemble, audio.mix, deliver.file]
+  - video.assemble
+  - video.reframe
+  - deliver.file
+needs: [music.generate, audio.mix]
 craft:
   - principles/story-and-hooks
   - principles/shot-variety
@@ -72,7 +75,7 @@ mycs wait
 
 ## Post (W4)
 
-Joining the shots, the motion cards, the voice and the music into one timeline needs capabilities `video.assemble`, `audio.mix` and, for generated music, `music.generate`: none has a tool yet. Until then, the route that renders end to end is a Remotion composition that places the takes and the voice on its timeline through `projectFile()` (`mycs craft show techniques/remotion`), rendered with `motion.render` (sub-workflow **motion**); say which route you take at the storyboard gate.
+Join the shots, the rendered motion cards, the voice and a music track the user supplies into one timeline with an edit list (`mycs craft show techniques/assemble-edit-list`): the takes and cards as clips, the voice and the music as tracks at fixed levels. Render it with `mycs run video.assemble --list <list id> --deliverable <name>`. Ducking the music under the voice needs capability `audio.mix`, and generated music needs `music.generate`: say so at the storyboard gate when the brief asks for either.
 
 ## Review (W5)
 
@@ -80,7 +83,7 @@ The sub-workflow **review-rounds**. The reviewer checks: the hook in the first 3
 
 ## Delivery (W6)
 
-9:16 files through the sub-workflow **platform-delivery**; 16:9 and 1:1 stay in `renders/` until `deliver.file` exists. Check per file: length, loudness, the end card fully inside the safe zone for its last 3 s.
+9:16 files through the sub-workflow **platform-delivery**. A 1:1 cut of the 16:9 master keeps the product in frame with `mycs run video.reframe --source <version id> --aspect 1:1 --deliverable <name>-1x1`; 16:9 and 1:1 files go out with `deliver.file --kind video`. Check per file: length, loudness, the end card fully inside the safe zone for its last 3 s.
 
 ## Sizes
 

@@ -9,8 +9,8 @@ size: standard
 layout: clock
 gates: [brief, concept-and-budget, storyboard, version, final]
 sub-workflows: [voiceover, paid-takes, transcribe, pick-moments, review-rounds]
-capabilities: [speech.generate, speech.transcribe]
-needs: [audio.clean, audio.mix, deliver.file]
+capabilities: [speech.generate, speech.transcribe, deliver.file]
+needs: [audio.clean, audio.mix]
 craft: [principles/sound-design, principles/pacing, techniques/two-pass-loudness]
 proven: 0 real runs
 ---
@@ -67,7 +67,7 @@ The sub-workflow **review-rounds**: notes pin to a time. The reviewer listens th
 
 ## Delivery (W6)
 
-Audio has no delivery preset yet (`deliver.file`): the approved versions in `renders/` are the files. Check per file: loudness and true peak to the spec, sample rate 48 kHz (44.1 kHz for music-led podcasts), silence under 1 s at head and tail, chapter marks when asked.
+Deliver each approved version with `mycs run deliver.file --kind audio --source <version id> --deliverable <name>` (`mycs craft show techniques/delivery-files`). Check per file: loudness and true peak to the spec, sample rate 48 kHz (44.1 kHz for music-led podcasts), silence under 1 s at head and tail, chapter marks when asked.
 
 ## Sizes
 

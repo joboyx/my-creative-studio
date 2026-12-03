@@ -1,8 +1,9 @@
 import './review.css';
-import { type PointerEvent, useEffect, useRef, useState } from 'react';
+import { type PointerEvent, Suspense, lazy, useEffect, useRef, useState } from 'react';
 import {
   type AssetRecord,
   type CheckDiff,
+  type VersionEntry,
   checkDiff,
   deliveryBlockers,
 } from '../../../src/core/pure.js';
@@ -25,7 +26,28 @@ import {
   roundNoteCount,
   timelinePercent,
 } from './model.js';
+import { type MediaLike, motionMeta, onSnapshot, renderAfter } from './motion.js';
 import type { CompareMode, ReviewControl } from './useReview.js';
+
+// The live motion preview loads only when a motion version is shown.
+const MotionFrame = lazy(() => import('./MotionFrame.js'));
+
+/*
+ * What the player shows for an asset: the asset itself, or on a static snapshot the render that
+ * follows a motion preview (the snapshot has no server to run the live preview).
+ */
+function shownMedia(
+  record: AssetRecord | undefined,
+  version: number,
+  versions: readonly VersionEntry[],
+  assets: readonly AssetRecord[],
+): { record: AssetRecord | undefined; renderedIn?: number; notRendered?: boolean } {
+  if (record === undefined || motionMeta(record) === null || !onSnapshot()) return { record };
+  const render = renderAfter(versions, version, assets);
+  return render === null
+    ? { record: undefined, notRendered: true }
+    : { record: render.record, renderedIn: render.entry.version };
+}
 
 type Region = { x: number; y: number; w: number; h: number };
 
@@ -67,9 +89,11 @@ function diffSummary(diff: CheckDiff): string {
  * together.
  */
 function Player(props: {
+  run: string;
   record: AssetRecord | undefined;
   before: { record: AssetRecord | undefined; version: number } | null;
   version: number;
+  standIn: { renderedIn?: number; notRendered?: boolean };
   measuredS: number | null;
   compare: CompareMode;
   notes: readonly ReviewNote[];
@@ -81,8 +105,8 @@ function Player(props: {
   onActive: (note: string) => void;
 }) {
   const { record, before, compare, notes, review } = props;
-  const main = useRef<HTMLVideoElement>(null);
-  const other = useRef<HTMLVideoElement>(null);
+  const main = useRef<MediaLike | null>(null);
+  const other = useRef<MediaLike | null>(null);
   const hit = useRef<HTMLDivElement>(null);
   const start = useRef<{ x: number; y: number } | null>(null);
   const [drag, setDrag] = useState<Region | null>(null);
@@ -92,7 +116,9 @@ function Player(props: {
   const [failed, setFailed] = useState(false);
   const [wipe, setWipe] = useState(50);
   const durationS = mediaS ?? props.measuredS ?? 0;
-  const isVideo = record?.type === 'video';
+  const motion = motionMeta(record);
+  // A video and a live motion preview both have a playhead, so notes pin to a time on both.
+  const isVideo = record?.type === 'video' || motion !== null;
   const showBefore = compare !== 'single' && before?.record !== undefined;
 
   const seek = (seconds: number) => {
@@ -124,35 +150,65 @@ function Player(props: {
     };
   };
 
+  const loaded = (which: 'main' | 'other', seconds: number) => {
+    if (which !== 'main') return;
+    setMediaS(seconds);
+    if (review.seekS !== null) {
+      seek(review.seekS);
+      review.seeked();
+    }
+  };
+  const timeUpdate = (which: 'main' | 'other', at: number) => {
+    if (which !== 'main') return;
+    setTime(at);
+    const peer = other.current;
+    if (peer && Math.abs(peer.currentTime - at) > 0.15) peer.currentTime = at;
+  };
+
   const media = (which: 'main' | 'other', asset: AssetRecord | undefined) => {
+    if (which === 'main' && props.standIn.notRendered) {
+      return (
+        <span className="meta rv-wait">
+          A live motion preview plays only on the studio page, and this one has no render yet.
+        </span>
+      );
+    }
     if (asset === undefined) return <span className="meta rv-wait">Loading the file…</span>;
     if (asset.type === 'image') {
       return (
         <img src={mediaUrl(asset)} alt={which === 'main' ? 'Shown version' : 'Version before'} />
       );
     }
+    const meta = motionMeta(asset);
+    if (meta !== null) {
+      return (
+        <Suspense fallback={<span className="meta rv-wait">Loading the live preview…</span>}>
+          <MotionFrame
+            ref={which === 'main' ? main : other}
+            run={props.run}
+            asset={asset.id}
+            meta={meta}
+            title={which === 'main' ? 'Live motion preview' : 'Live motion preview, version before'}
+            onLoadedMetadata={(seconds) => loaded(which, seconds)}
+            onTimeUpdate={(at) => timeUpdate(which, at)}
+            onPlay={() => which === 'main' && setPlaying(true)}
+            onPause={() => which === 'main' && setPlaying(false)}
+            onError={() => which === 'main' && setFailed(true)}
+          />
+        </Suspense>
+      );
+    }
     return (
       <video
-        ref={which === 'main' ? main : other}
+        ref={(element) => {
+          (which === 'main' ? main : other).current = element;
+        }}
         src={`${mediaUrl(asset)}#t=0.001`}
         preload="auto"
         playsInline
         muted={which === 'other'}
-        onLoadedMetadata={(event) => {
-          if (which !== 'main') return;
-          setMediaS(event.currentTarget.duration);
-          if (review.seekS !== null) {
-            seek(review.seekS);
-            review.seeked();
-          }
-        }}
-        onTimeUpdate={(event) => {
-          if (which !== 'main') return;
-          const at = event.currentTarget.currentTime;
-          setTime(at);
-          const peer = other.current;
-          if (peer && Math.abs(peer.currentTime - at) > 0.15) peer.currentTime = at;
-        }}
+        onLoadedMetadata={(event) => loaded(which, event.currentTarget.duration)}
+        onTimeUpdate={(event) => timeUpdate(which, event.currentTarget.currentTime)}
         onPlay={() => which === 'main' && setPlaying(true)}
         onPause={() => which === 'main' && setPlaying(false)}
         onEnded={() => which === 'main' && setPlaying(false)}
@@ -354,9 +410,13 @@ function Player(props: {
       <p className="meta rv-hint">
         {props.off
           ? 'Notes are off while you replay the run.'
-          : isVideo
-            ? 'Click or tap the video to pin a note at that time; drag to mark a region. P pins at the playhead.'
-            : 'Click the image to pin a note; drag to mark an area.'}
+          : motion !== null
+            ? 'Live preview of the motion code, before render. Click or tap it to pin a note at that time; drag to mark a region. P pins at the playhead.'
+            : props.standIn.renderedIn !== undefined
+              ? `This snapshot shows the render of this preview, v${props.standIn.renderedIn}.`
+              : isVideo
+                ? 'Click or tap the video to pin a note at that time; drag to mark a region. P pins at the playhead.'
+                : 'Click the image to pin a note; drag to mark an area.'}
       </p>
     </div>
   );
@@ -593,6 +653,8 @@ export function ReviewRoom({ centre, review }: { centre: CentreProps; review: Re
   const { deliverable, version, before } = focus;
   const find = (asset: string) => assets.find((record) => record.id === asset);
   const record = find(version.asset);
+  const shown = shownMedia(record, version.version, deliverable.versions, assets);
+  const live = motionMeta(record) !== null && shown.record === record;
   const notes = deliverableNotes(state, deliverable.name);
   const diff = checkDiff(state, deliverable.name, version.version);
   const checks = Object.values(state.checks).filter((check) => check.asset === version.asset);
@@ -684,7 +746,8 @@ export function ReviewRoom({ centre, review }: { centre: CentreProps; review: Re
         )}
         <span className="grow" />
         <span className="meta num">
-          {deliverable.name} v{version.version} · {deliverable.versions.length}{' '}
+          {deliverable.name} v{version.version}
+          {live ? ' · live preview, not rendered' : ''} · {deliverable.versions.length}{' '}
           {deliverable.versions.length === 1 ? 'version' : 'versions'}
         </span>
       </div>
@@ -692,9 +755,21 @@ export function ReviewRoom({ centre, review }: { centre: CentreProps; review: Re
         <div className="rv-main">
           <Player
             key={`${deliverable.name}-${version.version}`}
-            record={record}
+            run={run}
+            record={shown.record}
+            standIn={shown}
             before={
-              before === null ? null : { record: find(before.asset), version: before.version }
+              before === null
+                ? null
+                : {
+                    record: shownMedia(
+                      find(before.asset),
+                      before.version,
+                      deliverable.versions,
+                      assets,
+                    ).record,
+                    version: before.version,
+                  }
             }
             version={version.version}
             measuredS={durationOf(state, version.asset)}

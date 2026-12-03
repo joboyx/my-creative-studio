@@ -9,6 +9,10 @@
   gap: 8px;
   align-items: center;
 }
+/* The version line wraps on a phone instead of running past the edge. */
+.rv-bar > .meta {
+  min-width: 0;
+}
 .rv-cols {
   display: grid;
   grid-template-columns: minmax(0, 1fr) minmax(240px, 320px);
@@ -49,6 +53,21 @@
   display: block;
   max-width: 100%;
   max-height: min(60vh, 620px);
+}
+/* The live motion preview has no size of its own: it takes the video's height and its own aspect. */
+.rv-box .rv-motion {
+  display: block;
+  border: 0;
+  max-width: 100%;
+  height: min(60vh, 620px);
+  background: #000;
+}
+.rv-stage.side .rv-box .rv-motion {
+  height: min(54vh, 560px);
+}
+.rv-wipe .rv-motion {
+  width: 100%;
+  height: 100%;
 }
 .rv-stage.side .rv-box {
   flex: 0 1 auto;
@@ -313,5 +332,8 @@
   /* A phone keeps the video short, so the top of the notes shows below it. */
   .rv-box :is(video, img) {
     max-height: 40vh;
+  }
+  .rv-box .rv-motion {
+    height: 40vh;
   }
 }

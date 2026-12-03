@@ -12,6 +12,9 @@ export default defineConfig({
           globalSetup: ['test/global-setup.ts'],
           // No test sees a real provider key (see the file).
           setupFiles: ['test/no-provider-keys.ts'],
+          // Most tests start the bundle and ffmpeg as child processes many times; on a busy machine
+          // a test that takes 2 s alone passes the 5 s default, so a timeout says nothing about a bug.
+          testTimeout: 30_000,
         },
       },
       {

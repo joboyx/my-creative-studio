@@ -178,9 +178,8 @@
     padding: 0 9px;
     font-size: var(--fs-sm);
   }
-  /* Key caps show only where a keyboard is likely (a pointer that can hover). */
   .kbd {
-    display: none;
+    display: inline-grid;
     place-items: center;
     min-width: 18px;
     height: 18px;
@@ -191,9 +190,15 @@
     font: 500 var(--fs-xs) / 1 var(--f-mono);
     color: var(--ink-3);
   }
-  @media (hover: hover) and (pointer: fine) {
-    .kbd {
-      display: inline-grid;
+  /*
+   * Key caps and key hints hide only on a touch screen with no hover (a phone or a tablet on its
+   * own), where no keyboard is likely. A narrow window, a keyboard-only device and a tablet with a
+   * keyboard and trackpad keep them. `TOUCH_ONLY` in shell/hooks.ts is the same query.
+   */
+  @media (hover: none) and (pointer: coarse) {
+    .kbd,
+    .keyhint {
+      display: none;
     }
   }
   .btn.primary .kbd {
@@ -858,7 +863,7 @@
     align-items: center;
     gap: 4px;
   }
-  @media not ((hover: hover) and (pointer: fine)) {
+  @media (hover: none) and (pointer: coarse) {
     .keys {
       display: none;
     }

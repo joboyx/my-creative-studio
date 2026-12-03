@@ -539,6 +539,40 @@ for (const keyboard of [false, true]) {
   });
 }
 
+test('key caps and key hints show with a keyboard and hide on a touch phone', async ({
+  page,
+  studio,
+  isMobile,
+}) => {
+  await open(page, studio);
+  // The phone project is a touch context (hasTouch, isMobile); the desktop one has a mouse.
+  const touch = await page.evaluate(
+    () =>
+      (globalThis as unknown as { matchMedia: (query: string) => { matches: boolean } }).matchMedia(
+        '(hover: none) and (pointer: coarse)',
+      ).matches,
+  );
+  expect(touch).toBe(isMobile);
+  const dock = page.getByTestId('gate-banner');
+  const hints = page.locator('.kbd, .keyhint');
+  await expect(dock.locator('.kbd').first()).toBeAttached();
+  await expect(page.locator('.keyhint').first()).toBeAttached();
+  if (isMobile) {
+    for (const hint of await hints.all()) await expect(hint).toBeHidden();
+  } else {
+    await expect(
+      dock.getByRole('button', { name: /^Accept missing checks/ }).locator('.kbd'),
+    ).toBeVisible();
+    await expect(page.locator('.keyhint').first()).toBeVisible();
+  }
+  // The notes field names Ctrl+Enter only where a keyboard is likely.
+  await dock.getByRole('button', { name: /^Notes/ }).click();
+  await expect(dock.getByLabel('Notes for the agent')).toHaveAttribute(
+    'placeholder',
+    isMobile ? 'What should change?' : 'What should change? Ctrl+Enter sends.',
+  );
+});
+
 test('the dock folds the gate details under one line, and opens them over the page', async ({
   page,
   studio,

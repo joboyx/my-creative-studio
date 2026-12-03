@@ -1,6 +1,7 @@
 import { type RefObject, useEffect, useRef, useState } from 'react';
 import { SNAPSHOT_MODE } from '../data/mode.js';
 import type { GateAnswer } from '../model/run-view.js';
+import { TOUCH_ONLY, useMedia } from './hooks.js';
 
 /**
  * The answers of one open gate: one button per answer it accepts, Notes opens a text field
@@ -37,6 +38,7 @@ export function GateAnswers(props: {
     props;
   const [note, setNote] = useState('');
   const ownNotes = useRef<HTMLTextAreaElement>(null);
+  const touchOnly = useMedia(TOUCH_ONLY);
   const notesRef = keys?.notesRef ?? ownNotes;
   const offline = props.offline ?? null;
   const off = replaying || pending || offline !== null;
@@ -112,7 +114,9 @@ export function GateAnswers(props: {
           <textarea
             ref={notesRef}
             aria-label="Notes for the agent"
-            placeholder="What should change? Ctrl+Enter sends."
+            placeholder={
+              touchOnly ? 'What should change?' : 'What should change? Ctrl+Enter sends.'
+            }
             value={note}
             onChange={(event) => setNote(event.target.value)}
             onKeyDown={(event) => {

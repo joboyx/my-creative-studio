@@ -1,0 +1,126 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "properties": {
+    "$schema": {
+      "type": "string"
+    },
+    "length_s": {
+      "description": "The length of the mix in seconds; when absent, where the last voice or effect ends (or the longest track, with no voice or effect).",
+      "type": "number",
+      "exclusiveMinimum": 0
+    },
+    "lufs": {
+      "default": -16,
+      "description": "The integrated loudness of the mix, in LUFS.",
+      "type": "number",
+      "minimum": -40,
+      "maximum": -5
+    },
+    "true_peak": {
+      "default": -1,
+      "description": "The true-peak ceiling of the mix, in dBTP.",
+      "type": "number",
+      "minimum": -9,
+      "maximum": 0
+    },
+    "duck": {
+      "description": "Sidechain ducking of the music under the voices.",
+      "default": {},
+      "type": "object",
+      "properties": {
+        "depth_db": {
+          "default": 12,
+          "description": "How far the music dips under speech, in dB; 0 turns ducking off.",
+          "type": "number",
+          "minimum": 0,
+          "maximum": 40
+        },
+        "attack_ms": {
+          "default": 50,
+          "type": "number",
+          "minimum": 1,
+          "maximum": 2000
+        },
+        "release_ms": {
+          "default": 400,
+          "type": "number",
+          "minimum": 10,
+          "maximum": 5000
+        }
+      },
+      "additionalProperties": false
+    },
+    "tracks": {
+      "minItems": 1,
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "asset": {
+            "type": "string",
+            "pattern": "^as_[0-9A-Za-z]+$",
+            "description": "The asset id of an audio file or a video with sound."
+          },
+          "role": {
+            "type": "string",
+            "enum": [
+              "voice",
+              "music",
+              "sfx"
+            ]
+          },
+          "at": {
+            "default": 0,
+            "description": "Where the track starts on the mix timeline, in seconds.",
+            "type": "number",
+            "minimum": 0
+          },
+          "from": {
+            "default": 0,
+            "description": "Where in the asset the track starts playing, in seconds.",
+            "type": "number",
+            "minimum": 0
+          },
+          "to": {
+            "description": "Where in the asset the track stops, in seconds; the end of the asset when absent.",
+            "type": "number",
+            "minimum": 0
+          },
+          "gain_db": {
+            "description": "The level against the voice, in dB, after every track is levelled to the same loudness: voice 0, music -18 and sfx -8 when absent.",
+            "type": "number",
+            "minimum": -60,
+            "maximum": 12
+          },
+          "fade_in": {
+            "description": "The fade in, in seconds: 1 for music, 0 else.",
+            "type": "number",
+            "minimum": 0
+          },
+          "fade_out": {
+            "description": "The fade out at the end of the track, in seconds: 2 for music, 0 else.",
+            "type": "number",
+            "minimum": 0
+          },
+          "loop": {
+            "default": false,
+            "description": "Repeat the track (a music bed shorter than the mix) until the mix ends.",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "asset",
+          "role"
+        ],
+        "additionalProperties": false
+      }
+    }
+  },
+  "required": [
+    "tracks"
+  ],
+  "additionalProperties": false,
+  "title": "my-creative-studio mix spec",
+  "description": "The file that mycs run audio.mix --spec <file> mixes: voice, music and effect tracks on one timeline, the sidechain ducking of the music under the voices, and the target loudness."
+}

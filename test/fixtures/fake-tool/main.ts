@@ -2,5 +2,6 @@
 import './register.js';
 import './fake-providers.js';
 import './fake-transcribe.js';
+import './fake-audio.js';
 import './slow-tool.js';
 import '../../../src/cli/main.js';

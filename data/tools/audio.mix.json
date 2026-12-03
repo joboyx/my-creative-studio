@@ -1,0 +1,30 @@
+{
+  "$schema": "../../schemas/registry.schema.json",
+  "id": "audio.mix",
+  "capability": "audio.mix",
+  "description": "Mix voice, music and effect tracks from a mix spec (JSON, schemas/mix.schema.json) on one timeline: each track levelled to one loudness and moved by its gain (music -18 dB, effects -8 dB under the voice by default), fades, looped beds, the music ducked under the voices with a sidechain compressor (depth_db, default 12), then two-pass loudness to the spec's target (-16 LUFS, -1 dBTP by default); writes a 48 kHz stereo WAV. Checks loudness, true peak, clipped samples, the length, the measured ducking depth and dead air.",
+  "inputs": {
+    "spec": {
+      "type": "string",
+      "required": true,
+      "help": "the mix spec JSON file, relative to the project folder (work/mix.json)"
+    }
+  },
+  "output": "audio",
+  "deterministic": true,
+  "checks": [
+    { "name": "loudness", "kind": "measured" },
+    { "name": "true_peak", "kind": "measured" },
+    { "name": "clipping", "kind": "measured" },
+    { "name": "duration", "kind": "measured" },
+    { "name": "ducking", "kind": "measured" },
+    { "name": "silence", "kind": "measured" }
+  ],
+  "cost_usd": 0,
+  "example": "mycs run audio.mix --spec work/mix.json --slot mix",
+  "craft": [
+    "techniques/mixing-and-ducking",
+    "techniques/two-pass-loudness",
+    "principles/sound-design"
+  ]
+}

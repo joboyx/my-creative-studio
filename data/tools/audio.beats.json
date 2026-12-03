@@ -1,0 +1,27 @@
+{
+  "$schema": "../../schemas/registry.schema.json",
+  "id": "audio.beats",
+  "capability": "audio.beats",
+  "description": "Find the beats, downbeats and tempo of a music asset with librosa (through uv) and write them as a beats JSON asset (tempo_bpm, beats, downbeats, strength), so cuts can land on the beat. Checks that there are enough beats at a music tempo (beats) and that they are steady (steady).",
+  "inputs": {
+    "source": {
+      "type": "asset",
+      "required": true,
+      "help": "the music: an audio file, a stem, or a video with sound"
+    },
+    "beats_per_bar": {
+      "type": "number",
+      "default": 4,
+      "help": "the beats in one bar, for the downbeats: 4 for most music, 3 for a waltz"
+    }
+  },
+  "output": "text",
+  "deterministic": true,
+  "checks": [
+    { "name": "beats", "kind": "measured" },
+    { "name": "steady", "kind": "measured" }
+  ],
+  "cost_usd": 0,
+  "example": "mycs run audio.beats --source as_01J8Z3K5M7N9P1Q3R5S7T9V1W3",
+  "craft": ["techniques/cut-on-beats"]
+}

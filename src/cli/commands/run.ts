@@ -6,6 +6,7 @@ import { DEFAULT_PRESET } from '../../core/rules/gates.js';
 import { gatePreset, size } from '../../core/schema/event.js';
 import type { Author, GatePreset, Size } from '../../core/schema/event.js';
 import { SETTINGS_FILE } from '../../core/settings/load.js';
+import { settleDangling } from '../../core/spend-calls.js';
 import { append, projectContext } from '../context.js';
 import { byOption, example } from '../help.js';
 import { CliError, parseUsd, printJson } from '../output.js';
@@ -87,6 +88,11 @@ export function register(program: Command): Command {
         gates: options.gates ?? context.settings.gates?.preset ?? DEFAULT_PRESET,
         ...(options.workflow === undefined ? {} : { workflow: options.workflow }),
       };
+      /*
+       * A paid call whose process was killed or crashed leaves its reservation open; settle
+       * those first (at their reserved worst case), so no run starts with money held by nobody.
+       */
+      const settled = settleDangling(context);
       // The lock keeps two parallel starts from taking the same run id.
       const run = withLogLock(context.projectDir, () => {
         const runs = readEvents(context.projectDir)
@@ -100,7 +106,7 @@ export function register(program: Command): Command {
       for (const [gate, mode] of Object.entries(context.settings.gates?.overrides ?? {})) {
         append(context, { run, by: 'studio', type: 'gates.set', data: { gate, mode } });
       }
-      printJson({ run });
+      printJson(settled.length === 0 ? { run } : { run, settled_dangling: settled });
     });
   example(
     start,

@@ -2,7 +2,11 @@ import { type Command, CommanderError, InvalidArgumentError } from 'commander';
 import { LogLockError } from '../core/log-lock.js';
 import { RunFormatError } from '../core/log.js';
 import { SettingsError } from '../core/settings/load.js';
+import { S3Error } from '../core/share/s3.js';
+import { ShareError } from '../core/share/targets.js';
+import { ZipTooLargeError } from '../core/share/zip.js';
 import { ToolFailure } from '../core/tools/contract.js';
+import { TunnelError } from '../server/tunnel.js';
 
 /**
  * The exit code of a command that a studio rule refused (for example a paid call before the
@@ -163,8 +167,27 @@ export function reportError(error: unknown, program: Command, args: readonly str
     });
     return 1;
   }
-  if (error instanceof CliError || error instanceof ToolFailure) {
+  if (
+    error instanceof CliError ||
+    error instanceof ToolFailure ||
+    error instanceof ShareError ||
+    error instanceof TunnelError
+  ) {
     printJsonError({ error: error.message, hint: error.hint });
+    return 1;
+  }
+  if (error instanceof S3Error) {
+    printJsonError({
+      error: error.message,
+      hint: 'check share.endpoint, share.bucket and the keys, then run mycs share doctor',
+    });
+    return 1;
+  }
+  if (error instanceof ZipTooLargeError) {
+    printJsonError({
+      error: error.message,
+      hint: 'share the folder: run mycs snapshot without --zip',
+    });
     return 1;
   }
   if (error instanceof LogLockError) {

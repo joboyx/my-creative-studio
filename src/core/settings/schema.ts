@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import { GATES } from '../rules/gates.js';
 import { EVENT_TYPES, gateMode, gatePreset } from '../schema/event.js';
+import { shareSettings } from '../share/settings.js';
 
 /**
  * The hook timeout in seconds when no settings file sets `hook_timeout_s`.
@@ -14,15 +15,11 @@ export const ALL_EVENTS = '*';
 
 const usd = z.number().nonnegative();
 
-/**
- * The share targets a snapshot can go to.
- */
-export const shareTarget = z.enum(['s3', 'dir', 'command', 'tunnel']);
+export { shareTarget } from '../share/settings.js';
 
 /**
  * One `settings.json` file. Every field is optional, because a file sets only what it changes.
- * An unknown key is an error, so a typo does not pass silently; only `share` takes free fields,
- * which belong to its target.
+ * An unknown key is an error, so a typo does not pass silently.
  */
 export const settingsSchema = z.strictObject({
   $schema: z.string().optional(),
@@ -38,7 +35,7 @@ export const settingsSchema = z.strictObject({
   keys_command: z.string().min(1).optional(),
   reviewer_command: z.string().min(1).optional(),
   checks: z.record(z.string().min(1), z.union([z.number(), z.string()])).optional(),
-  share: z.looseObject({ target: shareTarget.optional() }).optional(),
+  share: shareSettings.optional(),
   hooks: z.partialRecord(z.enum([...EVENT_TYPES, ALL_EVENTS]), z.string().min(1)).optional(),
   hook_timeout_s: z.number().positive().optional(),
 });

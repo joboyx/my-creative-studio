@@ -13,6 +13,8 @@ import { register as registerPromise } from './commands/promise.js';
 import { register as registerRun } from './commands/run.js';
 import { register as registerSay } from './commands/say.js';
 import { register as registerServe } from './commands/serve.js';
+import { register as registerShare } from './commands/share.js';
+import { register as registerSnapshot } from './commands/snapshot.js';
 import { register as registerSpend } from './commands/spend.js';
 import { register as registerStage } from './commands/stage.js';
 import { register as registerWait } from './commands/wait.js';
@@ -83,6 +85,8 @@ if (mode === HOOK_MODE && jobFile !== undefined) {
   registerDoctor(program);
   registerSetup(program);
   registerServe(program);
+  registerSnapshot(program);
+  registerShare(program);
 
   try {
     await program.parseAsync(process.argv);

@@ -3,6 +3,7 @@ import { tmpdir } from 'node:os';
 import { extname, join } from 'node:path';
 import { z } from 'zod';
 import { readEvents } from '../log.js';
+import { previewPath } from '../playable.js';
 import { fold } from '../projection.js';
 import { checkToolHold } from '../rules/gate-hold.js';
 import { deliveredPath } from '../run-state.js';
@@ -168,17 +169,27 @@ export async function runTool(
         : undefined;
     const delivered =
       deliver === undefined ? undefined : deliverCopy(context.projectDir, output.file, deliver);
+    const preview =
+      output.preview === undefined
+        ? undefined
+        : { file: output.preview, path: previewPath(entry.capability, assetId) };
     const { record, added } = addAsset(context, {
       id: assetId,
       run: request.run,
       file: output.file,
+      ...(preview === undefined ? {} : { preview: preview.file }),
       capability: entry.capability,
       type: output.type ?? entry.output,
       parents,
       made: {
         tool: entry.id,
         ...output.made,
-        settings: { ...request.values, ...paid?.settings, ...output.settings },
+        settings: {
+          ...request.values,
+          ...paid?.settings,
+          ...output.settings,
+          ...(preview === undefined ? {} : { preview: preview.path }),
+        },
         deterministic: entry.deterministic,
         ...(paid === undefined ? {} : { call: paid.call }),
       },

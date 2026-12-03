@@ -1,11 +1,11 @@
 import { readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { withEncodeFilter } from '../core/accel.js';
 import { findInstalledFile } from '../core/installed-file.js';
 import { valid } from '../core/tools/assets.js';
 import { type ToolCheckResult, ToolFailure, type ToolRun } from '../core/tools/contract.js';
 import { DELIVERABLE_NAME } from '../core/versions.js';
-import { encodeVideo, encoderSettings } from './encode.js';
+import { encodeVideo, encoderSettings, stepAudio, stepOutput } from './encode.js';
+import { makePreview } from './preview.js';
 import { probeMedia, runMedia } from './ffmpeg.js';
 import { numberValue } from './inputs.js';
 import { carriedAudioCheck, notRun, round3 } from './measure.js';
@@ -202,41 +202,39 @@ export function makeReframe(runner: SubjectsRunner): ToolRun {
     const { script, first } = cropCommands(frames, fps, windowAt);
     const commands = join(input.outDir, 'crop.cmd');
     writeFileSync(commands, script);
-    const out = join(input.outDir, 'reframed.mp4');
-    const used = await encodeVideo(input, 'auto', { crf: 18 }, (args) =>
-      runMedia('ffmpeg', [
-        '-v',
-        'error',
-        '-y',
-        ...args.input,
-        '-i',
-        source.file,
-        '-map',
-        '0:v:0',
-        '-map',
-        '0:a:0?',
-        '-vf',
-        withEncodeFilter(
-          `sendcmd=f='${filterPath(commands)}',crop=${crop.w}:${crop.h}:${first.x}:${first.y},` +
-            `scale=${size.width}:${size.height}:flags=lanczos,setsar=1`,
-          args,
-        ),
-        ...args.output,
-        '-c:a',
-        'aac',
-        '-b:a',
-        '192k',
-        '-ar',
-        '48000',
-        '-map_metadata',
-        '-1',
-        '-movflags',
-        '+faststart',
-        out,
-      ]),
+    // The reframed video feeds captions or the delivery: a ProRes intermediate by default.
+    const out = stepOutput(input, input.outDir, 'reframed', true);
+    const used = await encodeVideo(
+      input,
+      'auto',
+      { crf: 18 },
+      (args) =>
+        runMedia('ffmpeg', [
+          ...['-v', 'error', '-y', ...args.input, ...args.decode, '-i', source.file],
+          ...['-map', '0:v:0', '-map', '0:a:0?', '-vf', args.chain, ...args.output],
+          ...stepAudio(input, true, ['-c:a', 'aac', '-b:a', '192k', '-ar', '48000']),
+          ...['-map_metadata', '-1', '-movflags', '+faststart', out],
+        ]),
+      {
+        codec: info.video.codec,
+        rotated: info.video.rotation !== undefined,
+        intermediate: true,
+        steps: [
+          // The moving crop takes its window per frame from sendcmd, a CPU filter.
+          {
+            cpu: `sendcmd=f='${filterPath(commands)}',crop=${crop.w}:${crop.h}:${first.x}:${first.y}`,
+          },
+          {
+            cpu: `scale=${size.width}:${size.height}:flags=lanczos`,
+            gpu: `scale_vt=${size.width}:${size.height}`,
+          },
+          { cpu: 'setsar=1', gpu: 'setsar=1' },
+        ],
+      },
     );
 
     const made = await probeMedia(out);
+    const preview = await makePreview(input, out, made, input.outDir);
     const inFrame = subjectInFrame(subjects, windowAt, crop, safe);
     const kinds = { face: 0, person: 0, salient: 0, none: 0 };
     for (const sample of subjects.samples) kinds[mainSubject(sample.subjects)?.kind ?? 'none']++;
@@ -274,6 +272,7 @@ export function makeReframe(runner: SubjectsRunner): ToolRun {
     ];
     return {
       file: out,
+      ...(preview === undefined ? {} : { preview }),
       checks,
       settings: { crop: `${crop.w}x${crop.h}`, cuts: cuts.map(round3), ...encoderSettings(used) },
       ...(deliverable === undefined ? {} : { version: String(deliverable) }),

@@ -79,12 +79,14 @@ function union(boxes: readonly PictureBox[]): PictureBox {
  * `cropdetect` filter on 5 short stretches spread over the range; each stretch gives the area
  * where any of its frames has a pixel brighter than `pixelThreshold` (0 to 1). The result holds
  * the area of every stretch, so a dark scene, which looks smaller, does not shrink it. Returns
- * undefined when every sampled frame is black.
+ * undefined when every sampled frame is black. `decode` holds the decode options of the input (see
+ * `analysisDecode`).
  */
 export async function detectPicture(
   file: string,
   range: { start: number; end: number },
   pixelThreshold: number,
+  decode: readonly string[] = [],
 ): Promise<PictureBox | undefined> {
   const step = (range.end - range.start) / SAMPLES;
   const length = Math.min(SAMPLE_MAX_S, step);
@@ -94,6 +96,7 @@ export async function detectPicture(
       const { stderr } = await runMedia('ffmpeg', [
         '-hide_banner',
         '-nostats',
+        ...decode,
         '-ss',
         String(at),
         '-i',

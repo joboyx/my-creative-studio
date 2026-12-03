@@ -2,8 +2,8 @@ import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { z } from 'zod';
 import { type ToolCheckResult, ToolFailure, type ToolRun } from '../core/tools/contract.js';
-import { withEncodeFilter } from '../core/accel.js';
-import { encodeVideo, encoderSettings } from './encode.js';
+import { encodeVideo, encoderSettings, stepOutput } from './encode.js';
+import { makePreview } from './preview.js';
 import { probeMedia, runMedia } from './ffmpeg.js';
 import { carriedAudioCheck, notRun, round3 } from './measure.js';
 
@@ -221,35 +221,36 @@ export const videoZoom: ToolRun = async (input) => {
   const options = Object.entries(corners)
     .map(([name, expression]) => `${name}='${withTime(expression)}'`)
     .join(':');
-  const out = `${input.outDir}/zoomed.mp4`;
-  const used = await encodeVideo(input, 'auto', { crf: 18 }, (args) =>
-    runMedia('ffmpeg', [
-      '-v',
-      'error',
-      '-y',
-      ...args.input,
-      '-i',
-      source.file,
-      '-map',
-      '0:v:0',
-      '-map',
-      '0:a:0?',
-      '-vf',
-      withEncodeFilter(
-        `perspective=${options}:interpolation=cubic:sense=source:eval=frame,setsar=1`,
-        args,
-      ),
-      ...args.output,
-      '-c:a',
-      'copy',
-      '-map_metadata',
-      '-1',
-      '-movflags',
-      '+faststart',
-      out,
-    ]),
+  // The zoomed recording feeds captions or the delivery: a ProRes intermediate by default.
+  const out = stepOutput(input, input.outDir, 'zoomed', true);
+  const audio =
+    out.endsWith('.mp4') && info.audio !== undefined && info.audio.codec.startsWith('pcm_')
+      ? ['-c:a', 'aac', '-b:a', '192k', '-ar', '48000']
+      : ['-c:a', 'copy'];
+  const used = await encodeVideo(
+    input,
+    'auto',
+    { crf: 18 },
+    (args) =>
+      runMedia('ffmpeg', [
+        ...['-v', 'error', '-y', ...args.input, ...args.decode, '-i', source.file],
+        ...['-map', '0:v:0', '-map', '0:a:0?', '-vf', args.chain, ...args.output],
+        ...audio,
+        ...['-map_metadata', '-1', '-movflags', '+faststart', out],
+      ]),
+    {
+      codec: info.video.codec,
+      rotated: info.video.rotation !== undefined,
+      intermediate: true,
+      // The perspective zoom is a CPU filter: the frames come to system memory for it.
+      steps: [
+        { cpu: `perspective=${options}:interpolation=cubic:sense=source:eval=frame` },
+        { cpu: 'setsar=1', gpu: 'setsar=1' },
+      ],
+    },
   );
   const made = await probeMedia(out);
+  const preview = await makePreview(input, out, made, input.outDir);
   const shown = zooms.filter((zoom) => regionShown(zoom, frame)).length;
   const step = 1 / fps;
   const checks: ToolCheckResult[] = [
@@ -282,5 +283,10 @@ export const videoZoom: ToolRun = async (input) => {
     },
     carriedAudioCheck(info, made),
   ];
-  return { file: out, checks, settings: { zooms, ...encoderSettings(used) } };
+  return {
+    file: out,
+    ...(preview === undefined ? {} : { preview }),
+    checks,
+    settings: { zooms, ...encoderSettings(used) },
+  };
 };

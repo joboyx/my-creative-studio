@@ -47,7 +47,27 @@ export const settingsSchema = z.strictObject({
     .enum(['auto', 'software'])
     .optional()
     .describe(
-      'auto (the default): every video encode uses the hardware H.264 encoder of this machine when its test encode works, else libx264; software: always libx264.',
+      'auto (the default): every video encode uses the hardware H.264 encoder of this machine when its test encode works, else libx264, and decodes with the hardware decoder when its test decode works; software: always libx264 and software decode.',
+    ),
+  intermediates: z
+    .enum(['prores', 'h264'])
+    .optional()
+    .describe(
+      'prores (the default): a step whose output only feeds a later step (cut, captions, reframe, zoom, assemble) writes ProRes 422, so a clip is lossy-encoded once, at delivery; h264: those steps write H.264 as delivery does.',
+    ),
+  keep_intermediates: z
+    .boolean()
+    .optional()
+    .describe(
+      'false (the default): mycs end removes the ProRes intermediate files of the run and keeps their H.264 previews; true: keep them.',
+    ),
+  jobs: z
+    .number()
+    .int()
+    .positive()
+    .optional()
+    .describe(
+      'The most encodes and renders mycs batch runs side by side; the machine limit (measured by mycs bench) applies when it is lower.',
     ),
 });
 

@@ -108,7 +108,7 @@ function checkData(asset: string): Record<string, Record<string, unknown>> {
 }
 
 describe('mycs run video.cut', SLOW, () => {
-  it('cuts a 16:9 source into a 1080x1920 H.264 and AAC clip of the exact length, with faststart', () => {
+  it('cuts a 16:9 source into a 1080x1920 ProRes and PCM clip of the exact length, with an H.264 preview', () => {
     startRun();
     const source = addSource(talk());
 
@@ -126,7 +126,7 @@ describe('mycs run video.cut', SLOW, () => {
     );
 
     const id = contract['asset_id'] as string;
-    const path = `assets/video.edit/${id}.mp4`;
+    const path = `assets/video.edit/${id}.mov`;
     expect(contract).toEqual({
       asset_id: expect.stringMatching(/^as_/),
       path,
@@ -142,10 +142,16 @@ describe('mycs run video.cut', SLOW, () => {
     });
     const probe = ffprobe(path);
     expect(probe.streams.map((s) => [s.codec_type, s.codec_name, s.width, s.height])).toEqual([
-      ['video', 'h264', 1080, 1920],
-      ['audio', 'aac', undefined, undefined],
+      ['video', 'prores', 1080, 1920],
+      ['audio', 'pcm_s16le', undefined, undefined],
     ]);
     expect(Math.abs(Number(probe.format.duration) - 3)).toBeLessThanOrEqual(1 / 30);
+    // The page plays a light H.264 preview: browsers other than Safari do not play ProRes.
+    const preview = ffprobe(`assets/video.edit/${id}.preview.mp4`);
+    expect(preview.streams.map((s) => [s.codec_type, s.codec_name, s.width, s.height])).toEqual([
+      ['video', 'h264', 540, 960],
+      ['audio', 'aac', undefined, undefined],
+    ]);
     // faststart: the index (moov) comes before the media data (mdat).
     const bytes = readFileSync(join(project, path));
     expect(bytes.indexOf('moov')).toBeLessThan(bytes.indexOf('mdat'));
@@ -168,8 +174,9 @@ describe('mycs run video.cut', SLOW, () => {
           crop_x: 0.5,
           // A source with no black band is cropped from the whole frame, as before.
           picture: { x: 0, y: 0, width: 1280, height: 720 },
-          // The machine's hardware H.264 encoder, else libx264.
-          encoder: expect.stringMatching(/^(h264_\w+|libx264)$/),
+          // The machine's ProRes engine, else prores_ks.
+          encoder: expect.stringMatching(/^(prores_videotoolbox|prores_ks)$/),
+          preview: `assets/video.edit/${id}.preview.mp4`,
         },
       },
       rights: { licence: 'public-domain', source: 'lavfi' },
@@ -177,6 +184,37 @@ describe('mycs run video.cut', SLOW, () => {
     expect(readEvents(project).filter((event) => event.type === 'asset.add')).toContainEqual(
       expect.objectContaining({ data: { asset: id, slot: 'clip-1' } }),
     );
+  });
+
+  it('removes the ProRes clip at the end of the run and keeps its preview for the page', () => {
+    startRun();
+    const source = addSource(talk());
+    const cut = cli.ok('run', 'video.cut', '--source', source, '--in', '0', '--out', '1');
+    const path = cut['path'] as string;
+    const bytes = readFileSync(join(project, path)).length;
+
+    approveFinal(cli);
+    const ended = cli.ok('end');
+
+    expect(ended['intermediates']).toEqual({ kept: false, files: 1, bytes });
+    expect(existsSync(join(project, path))).toBe(false);
+    expect(existsSync(join(project, path.replace('.mov', '.preview.mp4')))).toBe(true);
+  });
+
+  it('writes H.264 and AAC clips with the setting intermediates: h264', () => {
+    startRun();
+    writeFileSync(
+      join(project, '.my-creative-studio', 'settings.json'),
+      JSON.stringify({ intermediates: 'h264' }),
+    );
+    const source = addSource(talk());
+
+    const cut = cli.ok('run', 'video.cut', '--source', source, '--in', '0', '--out', '1');
+
+    const path = cut['path'] as string;
+    expect(path).toMatch(/^assets\/video\.edit\/as_\w+\.mp4$/);
+    expect(ffprobe(path).streams.map((s) => s.codec_name)).toEqual(['h264', 'aac']);
+    expect(existsSync(join(project, path.replace('.mp4', '.preview.mp4')))).toBe(false);
   });
 
   it('moves the crop window with --crop-x, as a fraction of the source width', () => {

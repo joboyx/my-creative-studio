@@ -353,7 +353,7 @@ function burned(
     '--deliverable',
     'clip-1',
   );
-  return { clip, clipPath: `assets/video.edit/${clip}.mp4`, plan, contract };
+  return { clip, clipPath: `assets/video.edit/${clip}.mov`, plan, contract };
 }
 
 describe('mycs run captions.burn', MEDIA, () => {
@@ -361,10 +361,10 @@ describe('mycs run captions.burn', MEDIA, () => {
     const { clip, clipPath, plan, contract } = burned();
 
     expect(contract).toMatchObject({
-      path: expect.stringMatching(/^assets\/video\.captions\/as_\w+\.mp4$/),
+      path: expect.stringMatching(/^assets\/video\.captions\/as_\w+\.mov$/),
       type: 'video',
       parents: [clip, plan],
-      version: { deliverable: 'clip-1', version: 1, path: 'renders/clip-1/v1.mp4' },
+      version: { deliverable: 'clip-1', version: 1, path: 'renders/clip-1/v1.mov' },
     });
     expect(verdicts(contract)).toEqual({
       duration: 'pass',
@@ -380,14 +380,15 @@ describe('mycs run captions.burn', MEDIA, () => {
       by: 'studio',
       data: { deliverable: 'clip-1', version: 1, asset: contract['asset_id'] },
     });
-    const render = 'renders/clip-1/v1.mp4';
+    const render = 'renders/clip-1/v1.mov';
     expect(readFileSync(join(project, render))).toEqual(
       readFileSync(join(project, contract['path'] as string)),
     );
+    // A ProRes intermediate: only the delivery encodes the clip lossy.
     const probe = ffprobe(project, render);
     expect(probe.streams.map((s) => [s.codec_type, s.codec_name, s.width, s.height])).toEqual([
-      ['video', 'h264', 1080, 1920],
-      ['audio', 'aac', undefined, undefined],
+      ['video', 'prores', 1080, 1920],
+      ['audio', 'pcm_s16le', undefined, undefined],
     ]);
     const clipDuration = Number(ffprobe(project, clipPath).format.duration);
     expect(Math.abs(Number(probe.format.duration) - clipDuration)).toBeLessThanOrEqual(1 / 30);
@@ -623,7 +624,7 @@ describe('the caption position', MEDIA, () => {
     const plan = cli.ok('run', 'captions.make', '--clip', clip, '--transcript', transcript)[
       'asset_id'
     ] as string;
-    const clipPath = `assets/video.edit/${clip}.mp4`;
+    const clipPath = `assets/video.edit/${clip}.mov`;
 
     const contract = cli.ok(
       'run',
@@ -649,17 +650,17 @@ describe('the caption position', MEDIA, () => {
 });
 
 describe('the encoder of captions.burn', MEDIA, () => {
-  it('records libx264 and the reason when the hardware encoder of this machine fails', () => {
-    // An encoder ffmpeg cannot open here, so the hardware encode fails and libx264 runs.
-    seedMachineEncoder(home, 'h264_nvenc_missing');
+  it('records prores_ks and the reason when the hardware ProRes encoder of this machine fails', () => {
+    // An encoder ffmpeg cannot open here, so the hardware encode fails and prores_ks runs.
+    seedMachineEncoder(home, 'h264_nvenc_missing', 'prores_nvenc_missing');
 
     const { contract } = burned();
 
     expect(verdicts(contract)).toMatchObject({ duration: 'pass', captions_visible: 'pass' });
     expect(settingsOf(contract['asset_id'] as string)).toMatchObject({
       position: 'bottom',
-      encoder: 'libx264',
-      encoder_fallback: expect.stringMatching(/^the h264_nvenc_missing encode failed: /),
+      encoder: 'prores_ks',
+      encoder_fallback: expect.stringMatching(/^the prores_nvenc_missing encode failed: /),
     });
   });
 });

@@ -15,9 +15,9 @@ import {
   type ToolRunInput,
 } from '../core/tools/contract.js';
 import { DELIVERABLE_NAME } from '../core/versions.js';
-import { withEncodeFilter } from '../core/accel.js';
 import { drawCaption } from './caption-render.js';
-import { encodeVideo, encoderSettings } from './encode.js';
+import { encodeVideo, encoderSettings, stepOutput } from './encode.js';
+import { makePreview } from './preview.js';
 import { probeMedia, runMedia, runMediaBytes } from './ffmpeg.js';
 import { parsePosition, placePlan, planChecks } from './captions-make.js';
 import { round3, sizeCheck } from './measure.js';
@@ -218,7 +218,8 @@ async function visibleCheck(
  * empty image for the gaps become one image layer through ffmpeg's concat demuxer, with each
  * image's duration taken from the word times, and one `overlay` puts the layer on the clip: one
  * input and one filter for any number of words, with the timing exact to the frame. The video is
- * encoded again (H.264), the audio copied. Checks: duration within one frame of the clip, frame
+ * encoded again as an intermediate (ProRes 422 in a `.mov` with an H.264 preview for the page;
+ * H.264 with the setting `intermediates: h264`), the audio copied. Checks: duration within one frame of the clip, frame
  * size, captions visible in the line boxes, and the line checks of the plan (`planChecks`), which
  * on the plan itself are information only. `position` moves the plan's captions before they are
  * drawn and checked (see `placePlan`); the position drawn is recorded in the asset settings.
@@ -246,39 +247,38 @@ export const captionsBurn: ToolRun = async (input) => {
   mkdirSync(states);
   const list = join(states, 'layer.ffconcat');
   writeFileSync(list, concatList(drawLayer(plan, states)));
-  const out = join(input.outDir, 'captioned.mp4');
-  const used = await encodeVideo(input, 'auto', { crf: 18 }, (args) =>
-    runMedia('ffmpeg', [
-      '-v',
-      'error',
-      '-y',
-      ...args.input,
-      '-i',
-      clip.file,
-      '-f',
-      'concat',
-      '-safe',
-      '0',
-      '-i',
-      list,
-      '-filter_complex',
-      `[0:v][1:v]${withEncodeFilter('overlay=0:0', args)}[v]`,
-      '-map',
-      '[v]',
-      '-map',
-      '0:a:0?',
-      ...args.output,
-      '-c:a',
-      'copy',
-      '-map_metadata',
-      '-1',
-      '-movflags',
-      '+faststart',
-      out,
-    ]),
+  // The captioned version only feeds the delivery: a ProRes intermediate by default.
+  const out = stepOutput(input, input.outDir, 'captioned', true);
+  // The audio goes through as it is; only PCM into an .mp4 (intermediates turned off mid-run)
+  // needs AAC.
+  const audio =
+    out.endsWith('.mp4') && info.audio !== undefined && info.audio.codec.startsWith('pcm_')
+      ? ['-c:a', 'aac', '-b:a', '192k', '-ar', '48000']
+      : ['-c:a', 'copy'];
+  const used = await encodeVideo(
+    input,
+    'auto',
+    { crf: 18 },
+    (args) =>
+      runMedia('ffmpeg', [
+        ...['-v', 'error', '-y', ...args.input, ...args.decode, '-i', clip.file],
+        ...['-f', 'concat', '-safe', '0', '-i', list],
+        ...['-filter_complex', `[0:v][1:v]${args.chain}[v]`, '-map', '[v]', '-map', '0:a:0?'],
+        ...args.output,
+        ...audio,
+        ...['-map_metadata', '-1', '-movflags', '+faststart', out],
+      ]),
+    {
+      codec: info.video.codec,
+      rotated: info.video.rotation !== undefined,
+      intermediate: true,
+      // The caption layer is drawn on the CPU: the decoded frames come to system memory for it.
+      steps: [{ cpu: 'overlay=0:0' }],
+    },
   );
 
   const result = await probeMedia(out);
+  const previewing = makePreview(input, out, result, input.outDir);
   const frame = 1 / info.video.fps;
   const checks: ToolCheckResult[] = [
     {
@@ -295,8 +295,10 @@ export const captionsBurn: ToolRun = async (input) => {
     // The plan's line checks again, on the version that ships, so a failed one blocks delivery.
     ...planChecks(plan),
   ];
+  const preview = await previewing;
   return {
     file: out,
+    ...(preview === undefined ? {} : { preview }),
     checks,
     version: deliverable,
     settings: { position: plan.position ?? 'bottom', ...encoderSettings(used) },

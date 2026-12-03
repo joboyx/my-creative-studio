@@ -2,6 +2,7 @@ import { mkdirSync, readFileSync } from 'node:fs';
 import { type ShotList, shotList } from './scene-detect.js';
 import { join } from 'node:path';
 import { ToolFailure, type ToolRun } from '../core/tools/contract.js';
+import { analysisDecode } from './encode.js';
 import { probeMedia, runMedia } from './ffmpeg.js';
 import { numberValue, sourceFile } from './inputs.js';
 
@@ -78,23 +79,17 @@ export const framesContact: ToolRun = async (input) => {
   const { tile, columns, rows } = sheetLayout(info.video.width, info.video.height, count);
   const frames = join(input.outDir, 'frames');
   mkdirSync(frames);
-  for (const [index, at] of times.entries()) {
-    await runMedia('ffmpeg', [
-      '-v',
-      'error',
-      '-ss',
-      at.toFixed(3),
-      '-i',
-      file,
-      '-frames:v',
-      '1',
-      '-vf',
-      `scale=${tile.w}:${tile.h},setsar=1`,
-      '-update',
-      '1',
-      join(frames, `${String(index + 1).padStart(2, '0')}.png`),
-    ]);
-  }
+  const decode = analysisDecode(input, info.video.codec);
+  // One seek and one frame per grab; the grabs are independent, so they run side by side.
+  await Promise.all(
+    times.map((at, index) =>
+      runMedia('ffmpeg', [
+        ...['-v', 'error', ...decode, '-ss', at.toFixed(3), '-i', file, '-frames:v', '1'],
+        ...['-vf', `scale=${tile.w}:${tile.h},setsar=1`, '-update', '1'],
+        join(frames, `${String(index + 1).padStart(2, '0')}.png`),
+      ]),
+    ),
+  );
   const sheet = join(input.outDir, 'contact.png');
   // tile fills the cells of a last, short row with black.
   await runMedia('ffmpeg', [

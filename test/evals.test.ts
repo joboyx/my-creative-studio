@@ -4,6 +4,7 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { cliRunner } from './cli/bundle.js';
+import { SLOW } from './slow.js';
 import { makeTempDir, removeTempDir } from './temp-dir.js';
 
 /*
@@ -106,6 +107,7 @@ afterEach(() => {
   removeTempDir(project);
 });
 
+// Each test runs mycs setup, ffmpeg and check.sh around the fake agent: twice the SLOW time.
 describe('evals/run.sh with an agent that leaves processes behind', { timeout: 60_000 }, () => {
   const fakeAgent = fileURLToPath(new URL('fixtures/fake-eval-agent.sh', import.meta.url));
 
@@ -179,7 +181,7 @@ describe('evals/run.sh with an agent that leaves processes behind', { timeout: 6
   });
 });
 
-describe('the eval checker', { timeout: 30_000 }, () => {
+describe('the eval checker', SLOW, () => {
   it('passes a finished run that delivered the clip', () => {
     cli.ok('end');
     const result = checkJob('clip-test-pattern');

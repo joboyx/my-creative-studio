@@ -13,6 +13,7 @@ import {
   initProject,
   readEvents,
 } from '../src/core/index.js';
+import { SLOW } from './slow.js';
 import { makeTempDir, removeTempDir } from './temp-dir.js';
 
 const repoRoot = fileURLToPath(new URL('..', import.meta.url));
@@ -209,7 +210,7 @@ function addAsset(dir: string, path: string, id: string): void {
   });
 }
 
-describe('mycs serve', () => {
+describe('mycs serve', SLOW, () => {
   it('prints its URL, writes serve.json, and removes it on SIGTERM', async () => {
     const studio = await serve(userStart);
 
@@ -293,7 +294,7 @@ describe('mycs serve', () => {
   });
 });
 
-describe('page actions', () => {
+describe('page actions', SLOW, () => {
   it('records the answer at an open ask gate as the user', async () => {
     const studio = await serve(userStart, askGate);
 
@@ -397,7 +398,7 @@ describe('page actions', () => {
   });
 });
 
-describe('browser guard', () => {
+describe('browser guard', SLOW, () => {
   it('refuses a POST from another origin', async () => {
     const studio = await serve(userStart);
 
@@ -500,7 +501,7 @@ describe('browser guard', () => {
   );
 });
 
-describe('html block frame', () => {
+describe('html block frame', SLOW, () => {
   const htmlBlock = (body: string): EventInput => ({
     run: 'r1',
     by: 'agent',
@@ -558,7 +559,7 @@ describe('html block frame', () => {
   });
 });
 
-describe('motion preview frame', () => {
+describe('motion preview frame', SLOW, () => {
   const added = (asset: string): EventInput => ({
     run: 'r1',
     by: 'agent',
@@ -625,7 +626,7 @@ describe('motion preview frame', () => {
   });
 });
 
-describe('busy log lock', () => {
+describe('busy log lock', SLOW, () => {
   it('answers a POST with 503 and a retry hint while another process holds the lock', async () => {
     const studio = await serve(userStart, askGate);
     // A fresh lock file, as a running mycs command leaves it while it writes.
@@ -641,7 +642,7 @@ describe('busy log lock', () => {
   }, 15_000);
 });
 
-describe('media', () => {
+describe('media', SLOW, () => {
   it('sends a byte range of an asset file with 206', async () => {
     const studio = await serve(userStart);
     mkdirSync(join(studio.dir, 'assets', 'video'), { recursive: true });
@@ -695,7 +696,7 @@ describe('media', () => {
   });
 });
 
-describe('/api/stream', () => {
+describe('/api/stream', SLOW, () => {
   it('delivers a mycs say line to a connected client in under 300 ms', async () => {
     const studio = await serve(userStart);
     const stream = openStream(studio.url);

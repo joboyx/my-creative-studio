@@ -15,6 +15,7 @@ import {
   settleDangling,
 } from '../../src/core/index.js';
 import { PROMISE } from './builders.js';
+import { SLOW } from '../slow.js';
 import { makeTempDir, removeTempDir } from '../temp-dir.js';
 
 let context: WriterContext;
@@ -130,7 +131,7 @@ describe('reserve, settle and release', () => {
   });
 });
 
-describe('settleDangling', () => {
+describe('settleDangling', SLOW, () => {
   // The pid of a process that has ended.
   function deadPid(): number {
     const child = spawnSync(process.execPath, ['-e', '0']);

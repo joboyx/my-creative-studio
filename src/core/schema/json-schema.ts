@@ -3,6 +3,7 @@ import { assetRecord } from './asset.js';
 import { type TypedBlock, blockBodies } from './blocks.js';
 import { settingsSchema } from '../settings/schema.js';
 import { envelope, knownEvent } from './event.js';
+import { designSpec } from './design.js';
 import { modelFile } from './models.js';
 import { toolEntry } from './registry.js';
 
@@ -96,6 +97,14 @@ export function renderJsonSchemas(): Record<string, string> {
       toolEntry.meta({
         title: 'my-creative-studio tool registry entry',
         description: 'One file data/tools/<id>.json: a tool that mycs run <id> starts.',
+      }),
+      { io: 'input' },
+    ),
+    'design.schema.json': z.toJSONSchema(
+      designSpec.meta({
+        title: 'my-creative-studio design spec',
+        description:
+          'The layout file that mycs run design.render --spec <file> draws: canvas, layers (image, shape, text) and carousel slides.',
       }),
       { io: 'input' },
     ),

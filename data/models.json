@@ -1,6 +1,6 @@
 {
   "$schema": "../schemas/models.schema.json",
-  "description": "The paid models that mycs run image.generate, image.edit, video.generate and speech.generate call. Each price was read from the page in cost.source on the day in checked. A file <home>/models/<id>.json replaces the entry with that id or adds one.",
+  "description": "The paid models that mycs run image.generate, image.edit, video.generate, speech.generate, avatar.generate and video.lipsync call. Each price was read from the page in cost.source on the day in checked. A file <home>/models/<id>.json replaces the entry with that id or adds one.",
   "models": [
     {
       "id": "fal-flux-schnell",
@@ -371,6 +371,170 @@
       },
       "checked": "2026-12-03",
       "craft": "engines/kokoro"
+    },
+    {
+      "id": "fal-kling-avatar-v2-standard",
+      "provider": "fal",
+      "model": "fal-ai/kling-video/ai-avatar/v2/standard",
+      "capability": "avatar.generate",
+      "description": "Kling AI Avatar v2 Standard on fal: a talking head from a portrait and a voice track, as long as the audio.",
+      "inputs": {
+        "image": { "param": "image_url", "required": true },
+        "audio": { "param": "audio_url", "required": true },
+        "prompt": {}
+      },
+      "output": { "ext": "mp4" },
+      "cost": {
+        "per": "second",
+        "usd": 0.0562,
+        "length_of": ["audio"],
+        "extra_s": 1,
+        "source": "https://fal.ai/models/fal-ai/kling-video/ai-avatar/v2/standard/llms.txt",
+        "note": "$0.0562 per second of output video. The output follows the audio; the page does not say how close, so the reservation allows 1 s over the audio length and the settlement uses the measured length."
+      },
+      "checked": "2026-12-03",
+      "craft": "engines/kling-avatar"
+    },
+    {
+      "id": "fal-fabric-1.0",
+      "provider": "fal",
+      "model": "veed/fabric-1.0",
+      "capability": "avatar.generate",
+      "description": "VEED Fabric 1.0 on fal: a talking head from a portrait and a voice track, at 480p or 720p.",
+      "inputs": {
+        "image": { "param": "image_url", "required": true },
+        "audio": { "param": "audio_url", "required": true },
+        "resolution": { "values": ["480p", "720p"], "default": "480p" }
+      },
+      "output": { "ext": "mp4" },
+      "cost": {
+        "per": "second",
+        "by": ["resolution"],
+        "usd": { "480p": 0.08, "720p": 0.15 },
+        "length_of": ["audio"],
+        "extra_s": 1,
+        "source": "https://fal.ai/models/veed/fabric-1.0/llms.txt",
+        "note": "Per second of output video, by resolution. The output follows the audio; the reservation allows 1 s over the audio length and the settlement uses the measured length."
+      },
+      "checked": "2026-12-03",
+      "craft": "engines/fabric"
+    },
+    {
+      "id": "replicate-kling-avatar-v2",
+      "provider": "replicate",
+      "model": "kwaivgi/kling-avatar-v2",
+      "capability": "avatar.generate",
+      "description": "Kling Avatar v2 on Replicate: a talking head from a portrait and a voice track (audio at most 5 MB), as long as the audio; std or pro.",
+      "inputs": {
+        "image": { "required": true },
+        "audio": { "required": true },
+        "prompt": {},
+        "quality": { "param": "mode", "values": ["std", "pro"], "default": "std" }
+      },
+      "output": { "ext": "mp4" },
+      "cost": {
+        "per": "second",
+        "by": ["quality"],
+        "usd": { "std": 0.056, "pro": 0.11 },
+        "length_of": ["audio"],
+        "extra_s": 1,
+        "source": "https://replicate.com/kwaivgi/kling-avatar-v2",
+        "note": "Per second of output video: $0.056 for the std model variant, $0.11 for pro. The reservation allows 1 s over the audio length; the settlement uses the seconds Replicate reports it billed (video_output_duration_seconds), else the measured length."
+      },
+      "checked": "2026-12-03",
+      "craft": "engines/kling-avatar"
+    },
+    {
+      "id": "replicate-fabric-1.0",
+      "provider": "replicate",
+      "model": "veed/fabric-1.0",
+      "capability": "avatar.generate",
+      "description": "VEED Fabric 1.0 on Replicate: a talking head from a portrait and a voice track, at 480p or 720p.",
+      "inputs": {
+        "image": { "required": true },
+        "audio": { "required": true },
+        "resolution": { "values": ["480p", "720p"], "default": "480p" }
+      },
+      "output": { "ext": "mp4" },
+      "cost": {
+        "per": "second",
+        "by": ["resolution"],
+        "usd": { "480p": 0.08, "720p": 0.15 },
+        "length_of": ["audio"],
+        "extra_s": 1,
+        "source": "https://replicate.com/veed/fabric-1.0",
+        "note": "Per second of output video, by target resolution (Replicate's own default is 720p; mycs sends 480p unless asked). The reservation allows 1 s over the audio length; the settlement uses the billed or measured length."
+      },
+      "checked": "2026-12-03",
+      "craft": "engines/fabric"
+    },
+    {
+      "id": "replicate-sync-lipsync-2",
+      "provider": "replicate",
+      "model": "sync/lipsync-2",
+      "capability": "video.lipsync",
+      "description": "sync. lipsync-2 on Replicate: redraws the mouth of the footage to match a new voice track; the output is cut to the shorter of the two.",
+      "inputs": {
+        "video": { "required": true },
+        "audio": { "required": true }
+      },
+      "fixed": { "sync_mode": "cut_off" },
+      "output": { "ext": "mp4" },
+      "cost": {
+        "per": "second",
+        "usd": 0.05,
+        "length_of": ["audio", "video"],
+        "source": "https://replicate.com/sync/lipsync-2",
+        "note": "$0.05 per second of output video. mycs sends sync_mode cut_off (Replicate's default is loop): the output is at most as long as the shorter input. The reservation prices the longer one; the settlement uses the billed or measured length."
+      },
+      "checked": "2026-12-03",
+      "craft": "engines/sync-lipsync"
+    },
+    {
+      "id": "fal-sync-lipsync-2",
+      "provider": "fal",
+      "model": "fal-ai/sync-lipsync/v2",
+      "capability": "video.lipsync",
+      "description": "sync. lipsync-2 on fal: redraws the mouth of the footage to match a new voice track; the output is cut to the shorter of the two.",
+      "inputs": {
+        "video": { "param": "video_url", "required": true },
+        "audio": { "param": "audio_url", "required": true }
+      },
+      "fixed": { "model": "lipsync-2", "sync_mode": "cut_off" },
+      "output": { "ext": "mp4" },
+      "cost": {
+        "per": "second",
+        "usd": 0.05,
+        "length_of": ["audio", "video"],
+        "source": "https://fal.ai/models/fal-ai/sync-lipsync/v2/llms.txt",
+        "note": "$3 per minute of output video ($0.05 per second) for lipsync-2; the page does not give the lipsync-2-pro price, so only lipsync-2 is sent. With sync_mode cut_off the output is at most as long as the shorter input; the reservation prices the longer one and the settlement uses the measured length."
+      },
+      "checked": "2026-12-03",
+      "craft": "engines/sync-lipsync"
+    },
+    {
+      "id": "fal-latentsync",
+      "provider": "fal",
+      "model": "fal-ai/latentsync",
+      "capability": "video.lipsync",
+      "description": "LatentSync on fal: open-weights lip-sync of footage to a new voice track; a flat price up to 40 s.",
+      "inputs": {
+        "video": { "param": "video_url", "required": true },
+        "audio": { "param": "audio_url", "required": true },
+        "seed": {}
+      },
+      "fixed": { "loop_mode": "loop" },
+      "output": { "ext": "mp4" },
+      "cost": {
+        "per": "second",
+        "usd": 0.005,
+        "min_usd": 0.2,
+        "length_of": ["audio", "video"],
+        "source": "https://fal.ai/models/fal-ai/latentsync/llms.txt",
+        "note": "$0.20 for a video up to 40 s; $0.005 per second of output above that (read as the whole length at $0.005, which meets $0.20 at 40 s). The reservation prices the longer input; the settlement uses the measured length."
+      },
+      "checked": "2026-12-03",
+      "craft": "engines/latentsync"
     }
   ]
 }

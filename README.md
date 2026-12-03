@@ -36,9 +36,11 @@ Motion (title cards, lower thirds, captions over video) is Remotion code the age
 
 Stills (thumbnails, posters, carousels, crop and format sets) are made locally at no cost: background removal and upscaling run on the CPU through `uv` (the models download once, on first use), and `design.render` draws a layout spec with the shipped fonts and checks its text size, safe area and contrast.
 
+3D (a product turntable, a model to look at) is a Blender Python script the agent writes: `mycs run scene3d.build` makes a GLB that the studio page shows in a 3D view, and `mycs run scene3d.render` renders a turntable or camera move with Eevee on the GPU. Blender is your own install (`mycs doctor` prints the install line); the studio never installs it.
+
 ## Paid generation
 
-Image generation and editing, video and speech generation go through fal, Replicate, OpenAI, ElevenLabs or Google. Set the provider's key in the environment (`FAL_KEY`, `REPLICATE_API_TOKEN`, `OPENAI_API_KEY`, `ELEVENLABS_API_KEY`, `GEMINI_API_KEY`), or set `keys_command` in the home `settings.json` to a command that prints `NAME=value` lines. `mycs models` lists the models you have keys for, with their prices. The agent makes no paid call before you approve the concept and budget; each call reserves its worst case first, and `spend_caps` in the home settings caps what one provider may spend in each run (`{"spend_caps":{"replicate":5}}`: at most $5 on Replicate per run; it is not a total across runs).
+Image generation and editing, video, speech, talking-head and lip-sync generation go through fal, Replicate, OpenAI, ElevenLabs or Google. Set the provider's key in the environment (`FAL_KEY`, `REPLICATE_API_TOKEN`, `OPENAI_API_KEY`, `ELEVENLABS_API_KEY`, `GEMINI_API_KEY`), or set `keys_command` in the home `settings.json` to a command that prints `NAME=value` lines. `mycs models` lists the models you have keys for, with their prices. The agent makes no paid call before you approve the concept and budget; each call reserves its worst case first, and `spend_caps` in the home settings caps what one provider may spend in each run (`{"spend_caps":{"replicate":5}}`: at most $5 on Replicate per run; it is not a total across runs).
 
 ## Craft notes
 

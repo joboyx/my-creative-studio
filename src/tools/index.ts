@@ -11,6 +11,8 @@ import { makeCutout, makeUpscale } from './image/local-edit.js';
 import { uvImageRunner } from './image/python.js';
 import { motionPreview } from './motion/preview.js';
 import { motionRender } from './motion/render.js';
+import { scene3dBuild } from './scene3d/build.js';
+import { scene3dRender, scene3dStill } from './scene3d/render.js';
 import { transcribeTool } from './transcribe.js';
 import { videoCut } from './video-cut.js';
 import { videoProbe } from './video-probe.js';
@@ -32,6 +34,9 @@ export const TOOL_RUNS: Record<string, ToolRun> = {
   'image.upscale': makeUpscale(uvImageRunner),
   'motion.preview': motionPreview,
   'motion.render': motionRender,
+  'scene3d.build': scene3dBuild,
+  'scene3d.render': scene3dRender,
+  'scene3d.still': scene3dStill,
   'speech.transcribe': transcribeTool,
   'video.cut': videoCut,
   'video.probe': videoProbe,
@@ -39,6 +44,8 @@ export const TOOL_RUNS: Record<string, ToolRun> = {
   'image.edit': paidRun('image.edit'),
   'video.generate': paidRun('video.generate'),
   'speech.generate': paidRun('speech.generate'),
+  'avatar.generate': paidRun('avatar.generate'),
+  'video.lipsync': paidRun('video.lipsync'),
 };
 
 /**
@@ -50,4 +57,6 @@ export const TOOL_QUOTES: Record<string, ToolQuote> = {
   'image.edit': paidQuote('image.edit'),
   'video.generate': paidQuote('video.generate'),
   'speech.generate': paidQuote('speech.generate'),
+  'avatar.generate': paidQuote('avatar.generate'),
+  'video.lipsync': paidQuote('video.lipsync'),
 };

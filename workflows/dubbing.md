@@ -17,7 +17,8 @@ capabilities:
   - captions.plan
   - video.captions
   - deliver.platform
-needs: [audio.separate, audio.mix, video.lipsync, deliver.file]
+  - video.lipsync
+needs: [audio.separate, audio.mix, deliver.file]
 craft: [principles/pacing, principles/sound-design, techniques/word-highlight-captions]
 proven: 0 real runs
 ---
@@ -63,7 +64,7 @@ mycs wait
 
 - **Captions mode** runs today. Write the translation as a transcript file in the format of `speech.transcribe` (`language`, `duration_s`, `segments` with the source times and `words` spread evenly over each segment, `prob` 1), save it in `sources/`, bring it in with `mycs asset add sources/<locale>.json --licence own --source "translation of <source>"`, then the sub-workflow **captions** with it as `--transcript`. The highlight then moves at an even pace, not with the speech: tell the user.
 - **Dub mode**: the sub-workflow **voiceover** per line in the target language (`speech.generate`, one voice per speaker kept for every language), then its transcript proves each line. Putting the new voice over the original music and effects needs the voice taken out of the original mix (capability `audio.separate`) and a new mix (capability `audio.mix`): neither has a tool yet. Tell the user at the brief; the dubbed lines are still worth making and reviewing.
-- **Lip-sync** needs capability `video.lipsync`: no tool yet.
+- **Lip-sync**: a paid take per shot with one face in frame (sub-workflow **paid-takes**; read `mycs craft show techniques/avatar-lipsync`): `mycs run video.lipsync --model <model id> --video <shot asset> --audio <dubbed line asset> --slot es-mx-line-1`. Its `av_sync` check measures the mouth against the new voice; shots with no face, or several, stay unsynced.
 - Dubbed captions: the transcript of the dubbed voice gives true word times, so captions on a dub highlight with the speech.
 
 ## Review (W5)

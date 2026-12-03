@@ -27,7 +27,7 @@ describe('the shipped tool registry', () => {
 
   it('refuses a paid entry with no quote step', () => {
     expect(() => pairTools(readToolEntries([toolsDir]), TOOL_RUNS)).toThrow(
-      'tool image.edit: a paid tool needs a quote step, and only a paid tool has one',
+      'tool avatar.generate: a paid tool needs a quote step, and only a paid tool has one',
     );
   });
 });

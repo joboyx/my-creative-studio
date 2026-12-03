@@ -689,7 +689,7 @@ describe('errors', SLOW, () => {
     [
       ['run'],
       'mycs run needs a command',
-      'mycs run <start|captions.burn|captions.make|deliver.platform|design.render|frames.contact|image.crop|image.cutout|image.edit|image.format|image.generate|image.upscale|motion.preview|motion.render|speech.generate|speech.transcribe|video.cut|video.generate|video.probe>',
+      'mycs run <start|avatar.generate|captions.burn|captions.make|deliver.platform|design.render|frames.contact|image.crop|image.cutout|image.edit|image.format|image.generate|image.upscale|motion.preview|motion.render|scene3d.build|scene3d.render|scene3d.still|speech.generate|speech.transcribe|video.cut|video.generate|video.lipsync|video.probe>',
     ],
     [['spend'], 'mycs spend needs a command', 'mycs spend <reserve|settle|release>'],
     [['gate'], 'mycs gate needs a command', 'mycs gate <open|resolve>'],

@@ -1,0 +1,35 @@
+{
+  "id": "video.lipsync",
+  "capability": "video.lipsync",
+  "description": "Put a new voice track on existing footage of a person speaking with a paid model (mycs models video.lipsync lists the models, their inputs and prices): the mouth is redrawn to match the new words, for a dub or a changed line. Checks the length against the audio, a face in the frames, and the offset between the mouth and the sound (the face checks run OpenCV through uv). The call is reserved at its worst-case cost first and settled after.",
+  "inputs": {
+    "model": {
+      "type": "string",
+      "required": true,
+      "help": "the model id from mycs models video.lipsync"
+    },
+    "video": {
+      "type": "asset",
+      "required": true,
+      "help": "the footage, a video asset with one face in frame"
+    },
+    "audio": {
+      "type": "asset",
+      "required": true,
+      "help": "the new voice track, an audio asset (or a video asset with sound)"
+    },
+    "seed": { "type": "number", "help": "the seed, when the model takes one" }
+  },
+  "output": "video",
+  "deterministic": false,
+  "checks": [
+    { "name": "decodes", "kind": "measured" },
+    { "name": "duration", "kind": "measured" },
+    { "name": "face", "kind": "measured" },
+    { "name": "av_sync", "kind": "measured" }
+  ],
+  "cost_usd": 0,
+  "paid": true,
+  "example": "mycs run video.lipsync --model fal-sync-lipsync-2 --video as_01JD0000000000000000000000 --audio as_01JD0000000000000000000001 --slot line-3",
+  "craft": ["techniques/avatar-lipsync", "principles/ai-look"]
+}

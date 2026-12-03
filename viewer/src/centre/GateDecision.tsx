@@ -2,6 +2,7 @@ import { useState } from 'react';
 import type { CheckResult, OpenGate } from '../../../src/core/pure.js';
 import { STAGES, clockText, detailLines, gateAnswers } from '../model/run-view.js';
 import type { CentreProps } from '../shell/centre-slot.js';
+import { Model3D } from '../review/Model3D.js';
 import { GateAnswers } from '../shell/GateAnswers.js';
 import { DetailLines, VerdictChip } from '../shell/parts.js';
 import { Block } from './blocks.js';
@@ -38,6 +39,8 @@ function MediaCard(props: {
     );
   } else if (record?.type === 'image') {
     media = <img src={mediaUrl(record)} alt={props.title} />;
+  } else if (record?.type === 'model3d') {
+    media = <Model3D src={mediaUrl(record)} alt={props.title} interactive />;
   }
   return (
     <article className="vcard" data-testid={props.testId} aria-label={props.title}>

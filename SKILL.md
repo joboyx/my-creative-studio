@@ -1,13 +1,13 @@
 ---
 name: my-creative-studio
-description: 'Runs a creative media job (first: short captioned clips from a long video) as a studio does, with the mycs CLI: brief, plan, local tools, checks, user gates, versions and delivery, watched on a live studio page. Use when the user asks to cut clips from a talk or film, or to run a video job with approvals.'
+description: 'Runs a creative media job (clips from a long video, promos, explainers, dubs, stills, motion graphics and more) as a studio does, with the mycs CLI: brief, a matching workflow, plan, tools, checks, user gates, versions and delivery, watched on a live studio page. Use when the user asks to cut clips from a talk or film, or to run a video, image or audio job with approvals.'
 ---
 
 # my-creative-studio
 
 You direct a creative job with the `mycs` CLI. Every step you take is a command; the command writes the record, and the studio page shows the user what happened from those records. You never report a result that a command did not print.
 
-**Use it** when the user wants short vertical clips with captions from a long video (a talk, an interview, a lecture, a film). Follow [workflows/clips.md](workflows/clips.md) for that job.
+**Use it** when the user wants a media job made with approvals: short vertical clips with captions from a long video (a talk, an interview, a lecture, a film; [workflows/clips.md](workflows/clips.md)), or any job a workflow covers (section 2).
 **Do not use it** for a one-off ffmpeg command with no approvals.
 
 ## Rules you never break
@@ -30,11 +30,19 @@ mycs doctor
 
 ## 2. Pick a workflow
 
-| Job                                   | Workflow                                 |
-| ------------------------------------- | ---------------------------------------- |
-| Short captioned clips from long video | [workflows/clips.md](workflows/clips.md) |
+A workflow is a ready plan for one kind of job (`mycs workflow list` shows them all: clips, platform variants, dubbing, product promo, explainer, short film, avatar spokesperson, music video, talking-head edit, screen demo, documentary montage, still image, motion graphics, 3D scene, voiceover or podcast). At the brief, find the one that fits what the user brings and what they ask for:
 
-Read the workflow file in full before step 3. It gives the exact commands of each stage. When no workflow fits, follow the run loop below with your own steps, and write `"workflow": "none"` in the brief.
+```sh
+mycs workflow find --inputs video --outputs video:9x16 --json
+mycs workflow show <name>
+```
+
+- `--inputs` is what the user brings: `video`, `audio`, `image`, `text`, `3d` (the brief itself counts as `text`). `--outputs` is what they ask for, with the aspect when it matters: `video:9x16`, `video:16x9`, `image:1x1`, `image`, `audio`. Add `--size` when you know it.
+- `pick` is the best fit; `matches` ranks every workflow that fits, each with its `score` and `why`. Take `pick` unless the user's words fit the next one better; `pick: null` means none fits.
+- Name your pick in the brief, `"workflow": "<name>"`, or `"workflow": "none"`, and start the run with `--workflow <name>`.
+- `mycs workflow show <name>` prints the workflow with its sub-workflows (shared parts such as transcribe and captions). Read it in full before step 3: it gives the commands of each stage. Its first lines name the capabilities this machine lacks (`no tool yet`, or `no provider key: <variable>`). Tell the user at the brief what the job can and cannot make here, before any work.
+- A workflow is a guide, not a track: adapt, mix or skip its steps when the brief asks; the rules below apply either way. With no fit, follow the run loop with your own steps.
+- At the wrap, when the user wants to reuse how you ran a job that no workflow fit (or that you changed a lot), write the steps to `work/workflow.md` and save them: `mycs workflow new <name> --from <closest workflow> --file work/workflow.md --summary "<one line>"`. It writes to the user's studio home only and starts at `0 real runs`; a name the studio ships replaces the shipped one for that user.
 
 ## 3. The run loop
 

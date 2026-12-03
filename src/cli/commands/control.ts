@@ -24,7 +24,8 @@ export function register(program: Command): void {
     },
     {
       action: 'end',
-      description: 'End the run when its work is done; refused while checks block delivery',
+      description:
+        'End the run when its work is done; refused while a gate waits for the user, checks block delivery, or the final gate has not passed',
       reason: false,
     },
   ];

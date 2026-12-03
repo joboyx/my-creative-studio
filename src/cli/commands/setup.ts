@@ -6,11 +6,9 @@ import { doctorLines, runDoctor } from '../../core/doctor/checks.js';
 import { systemProbe } from '../../core/doctor/probe.js';
 import { SETTINGS_FILE } from '../../core/settings/load.js';
 import { studioHome } from '../../core/settings/home.js';
-import { usdText } from '../../core/money.js';
 import {
   copySettingsSchema,
   findSettingsSchema,
-  starterSettings,
   writeStarterSettings,
 } from '../../core/starter-settings.js';
 import { projectDirOf } from '../context.js';
@@ -22,7 +20,7 @@ const SETUP_FIX = 'mycs setup';
 /**
  * Adds `mycs setup [--yes] [--json]`: runs the doctor checks, prints the install commands for
  * what is missing (it installs nothing), and writes a starter home `settings.json` when there is
- * none, next to a fresh copy of the settings schema. `--json` prints one object for agents
+ * none (with no budget: a budget is the user's call), next to a fresh copy of the settings schema. `--json` prints one object for agents
  * instead of the text and writes the settings only with `--yes`. An existing settings file is
  * never changed. Exits 1 when a required check is still missing.
  */
@@ -33,7 +31,7 @@ export function registerSetup(program: Command, deps: MachineDeps = {}): void {
     .option('--yes', 'write the starter settings.json without asking')
     .option(
       '--json',
-      'print one JSON object (home, settings_path, written, budget_usd, missing); writes settings only with --yes',
+      'print one JSON object (home, settings_path, written, missing); writes settings only with --yes',
     )
     .action(async (options: { yes?: boolean; json?: boolean }, command: Command) => {
       const probe = deps.probe ?? systemProbe();
@@ -50,8 +48,6 @@ export function registerSetup(program: Command, deps: MachineDeps = {}): void {
         (options.yes === true ||
           (options.json !== true && (!process.stdin.isTTY || (await confirm(file)))));
       if (write) writeStarterSettings(home);
-      // The budget every run gets when the user names none; the user should know it.
-      const budget = write ? (starterSettings().budget_usd ?? null) : null;
 
       const checks = runDoctor({ probe, projectDir: projectDirOf(command) });
       process.exitCode = reportMissing(checks);
@@ -59,14 +55,14 @@ export function registerSetup(program: Command, deps: MachineDeps = {}): void {
         const missing = checks
           .filter((check) => check.status !== 'ok')
           .map(({ id, status, found, fix }) => ({ id, status, found, fix }));
-        printJson({ home, settings_path: file, written: write, budget_usd: budget, missing });
+        printJson({ home, settings_path: file, written: write, missing });
         return;
       }
 
       const settingsLine = exists
         ? `Settings: ${file} exists; setup leaves it as it is.`
-        : budget !== null
-          ? `Settings: wrote a starter ${file} with a ${usdText(budget)} budget per run (budget_usd; change it there)`
+        : write
+          ? `Settings: wrote a starter ${file} with no budget: each run asks you for one. To give every run the same budget, set budget_usd there yourself.`
           : `Settings: not written. Run mycs setup --yes to write ${file}`;
       const out: string[] = [...doctorLines(checks), ''];
       const fixes = [

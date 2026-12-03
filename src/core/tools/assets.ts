@@ -6,7 +6,7 @@ import { RunFormatError, appendAsset, readAssets } from '../log.js';
 import { type AssetRecord, type AssetType, assetRecord } from '../schema/asset.js';
 import { FORMAT_VERSION, eventData } from '../schema/event.js';
 import { newAssetId } from '../schema/ids.js';
-import { type WriteResult, type WriterContext, writeEvent } from '../writer.js';
+import { type WriteResult, type WriterContext, checkWrite, writeEvent } from '../writer.js';
 
 /**
  * A new asset to take into a project: a file and what its record says.
@@ -83,7 +83,9 @@ export function hashFile(path: string): string {
  * record to `assets.jsonl`, then writes `asset.add` through the one writer. The record and the
  * event data are checked against their schemas before anything is written, so a bad value
  * (an empty slot) leaves no file, record or event. The record comes before its `asset.add`, so a
- * reader that sees the event finds the record. Throws a RunFormatError for a bad value.
+ * reader that sees the event finds the record. An event the writer refuses (`checkWrite`) is
+ * returned as `added` before any file or record is written. Throws a RunFormatError for a bad
+ * value.
  */
 export function addAsset(
   context: WriterContext,
@@ -108,6 +110,10 @@ export function addAsset(
     ...(asset.slot === undefined ? {} : { slot: asset.slot }),
     ...(asset.deliver === undefined ? {} : { deliver: asset.deliver }),
   });
+  const event = { run: asset.run, by: 'studio', type: 'asset.add', data } as const;
+  // A refused take (a gate waits for the user) must leave no file or record behind.
+  const refusal = checkWrite(context, event);
+  if (refusal !== null) return { record, added: refusal };
   mkdirSync(join(context.projectDir, 'assets', asset.capability), { recursive: true });
   // EXCL: never overwrite. FICLONE: a copy-on-write clone where the file system has it.
   copyFileSync(
@@ -116,7 +122,7 @@ export function addAsset(
     constants.COPYFILE_EXCL | constants.COPYFILE_FICLONE,
   );
   appendAsset(context.projectDir, record);
-  const added = writeEvent(context, { run: asset.run, by: 'studio', type: 'asset.add', data });
+  const added = writeEvent(context, event);
   return { record, added };
 }
 

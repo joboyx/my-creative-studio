@@ -2,7 +2,7 @@ import { existsSync } from 'node:fs';
 import { join } from 'node:path';
 import { readEvents } from '../core/log.js';
 import { fold } from '../core/projection.js';
-import { checkDelivery, checkSourceDelivery } from '../core/rules/delivery.js';
+import { checkDelivery, checkFinalGate, checkSourceDelivery } from '../core/rules/delivery.js';
 import { deliveredPath } from '../core/run-state.js';
 import { type ToolCheckResult, ToolFailure, type ToolRun } from '../core/tools/contract.js';
 import type { LoadedSettings } from '../core/settings/schema.js';
@@ -197,7 +197,8 @@ function specChecks(made: MediaInfo, source: MediaInfo, preset: PlatformPreset):
  * `data/platforms.json`; the runtime copies it to `deliver/<platform>/<deliverable>.mp4` when
  * every check of the encoded file passes. It refuses with `delivery_blocked`, before any work,
  * while a check blocks delivery (the rule of `mycs end`) and when the source is rejected or one of
- * its own checks blocks (`checkSourceDelivery`). The video is scaled and padded to the preset size, its frame rate capped, and encoded as
+ * its own checks blocks (`checkSourceDelivery`), and with `final_missing` when the final gate
+ * asks the user and the user has not passed it (`checkFinalGate`). The video is scaled and padded to the preset size, its frame rate capped, and encoded as
  * H.264 under the bit rate cap; the audio gets two-pass loudness normalisation (measure, then a
  * linear gain to the target) and AAC. Checks on the delivered file: size, duration, frame rate,
  * video codec and bit rate, audio codec, sample rate and bit rate, loudness and true peak.
@@ -210,6 +211,8 @@ export const deliverPlatform: ToolRun = async (input) => {
   if (source === undefined) throw new Error('the source input is required');
   const own = checkSourceDelivery(state, source.record.id);
   if (!own.ok) return refused(own.code, own.message);
+  const final = checkFinalGate(state, 'deliver');
+  if (!final.ok) return refused(final.code, final.message);
 
   const platform = String(input.values['platform']);
   const preset = choosePreset(platform, input.settings);

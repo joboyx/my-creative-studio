@@ -45,7 +45,7 @@ Run every command in the project folder (or add `--project <dir>`). `--run <id>`
    ```sh
    mycs run start --title "<title>" --size standard --workflow clips
    ```
-   It prints `{"run":"r1"}`. The gate preset and the budget come from the user's home settings. On exit 1 `no budget`, ask the user for a budget, then run it again with `--budget <usd> --by user`.
+   It prints `{"run":"r1"}`. The gate preset and the budget come from the user's home settings. `mycs setup` writes no budget, so expect exit 1 `no budget` until the user sets one: ask the user for a budget, then run it again with `--budget <usd> --by user`. Never write `budget_usd` into the settings yourself.
 3. **Open the page.** `mycs serve` keeps running, so never run it in the foreground. Start it as a background command (your tool's background option, or `mycs serve > work/serve.log 2>&1 &` in a shell). Then run `mycs serve` once more: it finds the running server, prints `{"url":"http://127.0.0.1:<port>","reused":true}` and exits. Give that URL to the user: they watch the run there and can answer gates there. Leave the server running when the run ends; the user may still look.
 4. **Enter each stage** when you start its work: `mycs stage W0` (brief), `W1` concept, `W2` pre-production, `W3` production, `W4` post, `W5` review, `W6` delivery, `W7` wrap. A workflow names the stages it uses.
 5. **Write the brief and the plan** as composed blocks, from JSON files you write:
@@ -87,6 +87,8 @@ Run every command in the project folder (or add `--project <dir>`). `--run <id>`
 
    Answers: `approve` or one of your options passes the gate, so go on. `notes`: do what the note asks, put the changed block or make a new version, and open the same gate again. `reject`: stop that work and ask the user how to go on.
 
+   While a gate waits, the run cannot move past it: a later `mycs stage`, a tool run that makes a take, a version or a delivery, `mycs version add`, `gate open` of another gate and `mycs end` are refused with `gate_open`. You may still read (`mycs status`, `mycs wait`), write to the feed (`mycs say`), revise what the gate shows (`mycs doc put`, then `gate open` of the same gate), record checks, bring in a source, and run the tools that only inform (`speech.transcribe`, `frames.contact`, `video.probe`) without `--slot`.
+
 9. **Versions.** A finished file for the user is a version of a deliverable: `renders/<deliverable>/v<N>.mp4`. `captions.burn` records it for you. A file you made another way: `mycs version add <deliverable> --asset <asset_id>`.
 10. **Review.** A `standard` or `full` run needs an independent review before the final gate: a reviewer (a subagent, or the reviewer command the user set up) that did not make the work. Record its result on each version: `mycs check record --asset <asset_id> --kind reviewed --name reviewer --verdict pass --value <score> --note "<findings>"`. With no reviewer, record `--verdict not_run`.
 11. **Final gate, deliver, end.**
@@ -96,7 +98,7 @@ Run every command in the project folder (or add `--project <dir>`). `--run <id>`
     mycs run deliver.platform --source <asset_id> --platform reels --deliverable <name>
     mycs end
     ```
-    When a check did not run (`not_run`), `gate open final` adds the answer `accept-not-run`. Tell the user which checks did not run and why: only the answer `accept-not-run` lets those files ship; `approve` alone leaves delivery blocked.
+    When the final gate asks (the default), `deliver.platform` and `mycs end` need the user's pass at it first (`final_missing` until then). When a check did not run (`not_run`), `gate open final` adds the answer `accept-not-run`. Tell the user which checks did not run and why: only the answer `accept-not-run` lets those files ship; `approve` alone leaves delivery blocked.
     `mycs status` shows at any time what waits, what blocks and the spend. To quit without delivery, ask the user, then `mycs stop --by user --reason "<their reason>"`.
 
 ## Output contract
@@ -109,17 +111,19 @@ Run every command in the project folder (or add `--project <dir>`). `--run <id>`
 
 On exit 0, stderr can also hold progress or warning lines from helper programs (uv, the speech model); the result is the JSON line on stdout. A refusal message always names the step that unblocks it. Do that step; never work around a refusal, and never change a check threshold in the settings to get a pass: that is the user's call.
 
-| Code               | When                                                                                                         | What unblocks it                                                                                                                                                                                                                                        |
-| ------------------ | ------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `needs_user`       | You tried a user decision: an answer at an `ask` gate, a budget, a gate preset, a resume of the user's pause | Ask the user. Run it again with `--by user` only with their own answer.                                                                                                                                                                                 |
-| `review_missing`   | `gate open final` or `mycs end` on a standard or full run with no `reviewed` check on a version or take      | Record the review (step 10), also when it could not run (`--verdict not_run`), then run the command again.                                                                                                                                              |
-| `delivery_blocked` | `deliver.platform` or `mycs end` while a check fails or did not run                                          | Fix what the check found and record the new result under the check id that the message gives; or reject the asset; or, for a `not_run` check, the user answers `accept-not-run` at the final gate (`mycs gate resolve final accept-not-run --by user`). |
+| Code               | When                                                                                                                             | What unblocks it                                                                                                                                                                                                                                        |
+| ------------------ | -------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `needs_user`       | You tried a user decision: an answer at an `ask` gate, a budget, a gate preset, a resume of the user's pause                     | Ask the user. Run it again with `--by user` only with their own answer.                                                                                                                                                                                 |
+| `gate_open`        | A gate waits for the user, and you tried to move past it: a later stage, a take, a version, a delivery, another gate, `mycs end` | Ask the user the gate's question, then relay their answer: `mycs gate resolve <gate> <answer> --by user`; or, when they answer on the page, `mycs wait`. Then run the command again.                                                                    |
+| `final_missing`    | `deliver.platform` or `mycs end` while the final gate asks and the user has not passed it                                        | `mycs gate open final --title "<question>"`, then `mycs wait` (or relay the user's answer with `--by user`). After `notes` or `reject`, do what the user asked first.                                                                                   |
+| `review_missing`   | `gate open final` or `mycs end` on a standard or full run with no `reviewed` check on a version or take                          | Record the review (step 10), also when it could not run (`--verdict not_run`), then run the command again.                                                                                                                                              |
+| `delivery_blocked` | `deliver.platform` or `mycs end` while a check fails or did not run                                                              | Fix what the check found and record the new result under the check id that the message gives; or reject the asset; or, for a `not_run` check, the user answers `accept-not-run` at the final gate (`mycs gate resolve final accept-not-run --by user`). |
 
 Other codes (`over_budget`, `run_paused`, `concept_gate_not_passed` and more) come from paid calls, which the clips workflow does not make. Read the message and do the step it names.
 
 ## Safe forms
 
-- **Agent form (default):** `mycs run start --title "<title>" --size standard`, `mycs gate open …`, `mycs pause --reason "<why>"`, `mycs end`. These never need the user.
+- **Agent form (default):** `mycs run start --title "<title>" --size standard`, `mycs gate open …`, `mycs pause --reason "<why>"`, `mycs end`. These never need `--by user` (`mycs end` needs the user's answer at the final gate first).
 - **Relay form (`--by user`):** only after the user said it, in this turn or as a standing answer they gave you for this run: `mycs gate resolve <gate> <answer> --by user`, `mycs resume --by user`, `mycs run start … --budget <usd> --by user`.
 - **Quotes:** put a title, a note or a reason in double quotes. A text with `$` goes in single quotes: `--title 'Approve the $0 budget?'`.
 - **Files:** pass block bodies as files (`--file work/plan.json`), never as inline JSON. Give paths relative to the project folder.

@@ -2,6 +2,7 @@ import { startHooks } from './hooks/index.js';
 import { type EventInput, type EventInputOf, appendEvent, readEvents } from './log.js';
 import { fold } from './projection.js';
 import { AUTHORITY_TYPES, checkAuthority } from './rules/authority.js';
+import { HOLD_TYPES, checkEventHold } from './rules/gate-hold.js';
 import type { EventOf, EventType } from './schema/event.js';
 import type { LoadedSettings } from './settings/schema.js';
 
@@ -66,8 +67,26 @@ export function refused(code: string, message: string): Refused {
 let hooksStarted = false;
 
 /**
- * Appends one event to the project's log. An agent-authored event that needs the user (see
- * `checkAuthority`) is refused with `needs_user` before it is written. The first write of the
+ * Returns the refusal the writer would give an event, or null when it may be written: an
+ * agent-authored event that needs the user (see `checkAuthority`) is refused with `needs_user`,
+ * and an event that moves the run past a gate that waits for the user (see `checkEventHold`)
+ * with `gate_open`. A step that copies a file before its event (`addAsset`, `addVersion`) calls
+ * it first, so a refusal leaves no file behind.
+ */
+export function checkWrite(context: WriterContext, input: EventInput): Refused | null {
+  const authority = input.by === 'agent' && AUTHORITY_TYPES.has(input.type);
+  if (!authority && !HOLD_TYPES.has(input.type)) return null;
+  const state = fold(readEvents(context.projectDir), input.run);
+  if (authority) {
+    const decision = checkAuthority(state, input);
+    if (!decision.ok) return refused(decision.code, decision.message);
+  }
+  const hold = checkEventHold(state, input);
+  return hold.ok ? null : refused(hold.code, hold.message);
+}
+
+/**
+ * Appends one event to the project's log, unless `checkWrite` refuses it. The first write of the
  * process starts the event hooks of the home settings, so every event this process writes can
  * fire a hook.
  */
@@ -75,11 +94,8 @@ export function writeEvent<T extends EventType>(
   context: WriterContext,
   input: EventInputOf<T>,
 ): WriteResult<T> {
-  const event = input as EventInput;
-  if (event.by === 'agent' && AUTHORITY_TYPES.has(event.type)) {
-    const decision = checkAuthority(fold(readEvents(context.projectDir), event.run), event);
-    if (!decision.ok) return refused(decision.code, decision.message);
-  }
+  const refusal = checkWrite(context, input as EventInput);
+  if (refusal !== null) return refusal;
   if (!hooksStarted) {
     hooksStarted = true;
     startHooks({

@@ -21,7 +21,9 @@ const USAGE = `Drive the built mycs CLI in a scratch studio home and project, an
 Usage: node .agents/skills/mycs-verify/scripts/drive.mjs <command>
 
   up [--name <label>]       make <tmp>/mycs-verify/<label>-<time>/ with home/, project/ and
-                            evidence/, run mycs init in project/; prints {dir,home,project,evidence}
+                            evidence/, run mycs setup --yes in home/ and set the scratch user's
+                            budget_usd to 10 there, run mycs init in project/; prints
+                            {dir,home,project,evidence}
   doctor <dir>              is this scratch worth driving: ours, built, fresh; exit 1 when not
   run <dir> -- <args...>    run mycs <args> in project/ with the scratch home; prints its stdout and
                             stderr, exits with its exit code, and appends it to evidence/transcript.jsonl
@@ -86,15 +88,20 @@ function up(label) {
   const dir = join(tmpdir(), 'mycs-verify', `${label}-${stamp}`);
   for (const sub of ['home', 'project', 'evidence']) mkdirSync(join(dir, sub), { recursive: true });
   writeFileSync(join(dir, MARKER), `${process.pid}\n`);
-  // A user runs mycs setup once: it writes the starter home settings (preset and budget). It
+  // A user runs mycs setup once: it writes the starter home settings (preset, no budget). It
   // exits 1 when a tool such as ffmpeg is missing, which only the clip tools need.
   const setup = mycs(dir, ['setup', '--yes', '--json']);
-  if (!existsSync(join(dir, 'home', 'settings.json'))) {
+  const settings = join(dir, 'home', 'settings.json');
+  if (!existsSync(settings)) {
     fail(
       `mycs setup wrote no settings (exit ${setup.status})`,
       setup.stderr.trim() || 'npm run build',
     );
   }
+  // Then the scratch user sets a standing $10 budget in the file, as a user may, so a run starts
+  // without --budget. Setup itself never writes a budget: that is the user's call.
+  const starter = JSON.parse(readFileSync(settings, 'utf8'));
+  writeFileSync(settings, `${JSON.stringify({ ...starter, budget_usd: 10 }, null, 2)}\n`);
   const init = mycs(dir, ['init']);
   if (init.status !== 0) fail(`mycs init failed (exit ${init.status})`, init.stderr.trim());
   print({ dir, ...paths(dir) });

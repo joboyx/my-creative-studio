@@ -191,7 +191,11 @@ describe('the commands in the agent docs', () => {
     for (const doc of docs) expect(docCommands(doc).length, doc).toBeGreaterThan(0);
   });
 
-  it.each(docs)('match the CLI help in %s', (doc) => {
+  /*
+   * Each command path starts the bundle once for its --help; SKILL.md names over 20, which takes
+   * longer than the 5 s default while the rest of the suite encodes video in parallel.
+   */
+  it.each(docs)('match the CLI help in %s', { timeout: 30_000 }, (doc) => {
     const wrong = docCommands(doc).flatMap((command) =>
       problems(command).map((problem) => `${command}\n    ${problem}`),
     );

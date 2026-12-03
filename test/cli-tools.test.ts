@@ -3,7 +3,7 @@ import { existsSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { fold, readAssets, readEvents } from '../src/core/index.js';
-import { FAKE_TOOL_BUNDLE, cliRunner } from './cli/bundle.js';
+import { FAKE_TOOL_BUNDLE, approveFinal, cliRunner } from './cli/bundle.js';
 import { makeTempDir, removeTempDir } from './temp-dir.js';
 
 let project: string;
@@ -266,6 +266,7 @@ describe('mycs tools', () => {
     expect(withFake).toEqual([
       ...shipped,
       expect.objectContaining({ id: 'test.fake', capability: 'test.fake', output: 'text' }),
+      expect.objectContaining({ id: 'test.slow', capability: 'speech.transcribe' }),
     ]);
     expect(
       cli
@@ -452,6 +453,7 @@ describe('mycs check record', () => {
     });
     expect(passed).toBe(failed);
     expect(cli.ok('status', '--json')['delivery_blockers']).toEqual([]);
+    approveFinal(cli);
     expect(cli.ok('end')).toMatchObject({ type: 'run.end' });
   });
 
@@ -476,6 +478,7 @@ describe('mycs check record', () => {
     );
 
     expect(renamed['check']).toBe(failed);
+    approveFinal(cli);
     expect(cli.ok('end')).toMatchObject({ type: 'run.end' });
   });
 
@@ -537,6 +540,7 @@ describe('mycs check record', () => {
     cli.ok('asset', 'status', first, 'reject');
 
     expect(cli.ok('status', '--json')['delivery_blockers']).toEqual([]);
+    approveFinal(cli);
     expect(cli.ok('end')).toMatchObject({ type: 'run.end' });
   });
 
@@ -551,6 +555,7 @@ describe('mycs check record', () => {
       delivery_blockers: [],
       counts: { checks: { pass: 0, fail: 1, not_run: 0 } },
     });
+    approveFinal(cli);
     expect(cli.ok('end')).toMatchObject({ type: 'run.end' });
   });
 });
@@ -657,6 +662,7 @@ describe('the final gate of a standard run', () => {
         ),
       },
     });
+    approveFinal(cli);
     expect(cli.ok('end')).toMatchObject({ type: 'run.end' });
   });
 
@@ -745,6 +751,7 @@ describe('the final gate of a standard run', () => {
     expect(cli.ok('gate', 'open', 'final', '--title', 'Ship it?')).toMatchObject({
       type: 'gate.open',
     });
+    cli.ok('gate', 'resolve', 'final', 'approve', '--by', 'user');
     expect(cli.ok('end')).toMatchObject({ type: 'run.end' });
   });
 });

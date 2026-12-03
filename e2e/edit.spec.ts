@@ -116,4 +116,6 @@ test('an assembled version shows its edit track, and a clip moves the playhead t
 
   await expect(room.locator('.rv-clock')).toHaveText(/^0:04\.0 \//);
   await expect(track.getByRole('button').nth(2)).toHaveAttribute('aria-current', 'true');
+  // In the dip, the clip going out is still playing, but only the clip coming in is current.
+  await expect(track.getByRole('button').nth(1)).not.toHaveAttribute('aria-current');
 });

@@ -8,8 +8,10 @@ const KIND_NAME: Record<EditSegment['kind'], string> = {
 
 /**
  * The edit track under the player of an assembled version: one block per clip of its edit list,
- * placed at its start and end, with its kind, label and the transition into it. The clip under
- * the playhead is marked; a click on a clip moves the playhead to its start.
+ * with its kind, label and the transition into it. A block runs from its clip's start to the
+ * next clip's start, so the blocks never overlap: the ramp at a block's left edge stands for the
+ * crossfade or dip into it. The clip under the playhead is marked (in a crossfade, the clip
+ * that comes in); a click on a clip moves the playhead to its start.
  */
 export default function EditTrack(props: {
   segments: readonly EditSegment[];
@@ -25,13 +27,14 @@ export default function EditTrack(props: {
     <ol className="rv-edit" aria-label="Edit track" data-testid="edit-track">
       {segments.map((segment, index) => {
         const left = percent(segment.start);
-        const on = timeS >= segment.start && timeS < segment.end;
+        const until = segments[index + 1]?.start ?? segment.end;
+        const on = timeS >= segment.start && (timeS < until || index === segments.length - 1);
         const join = segment.transition === 'cut' ? '' : `, ${segment.transition} in`;
         return (
           <li
             key={`${index}-${segment.start}`}
             className={`rv-clip ${segment.kind}${on ? ' on' : ''}`}
-            style={{ left: `${left}%`, width: `${percent(segment.end) - left}%` }}
+            style={{ left: `${left}%`, width: `${percent(until) - left}%` }}
           >
             <button
               type="button"
@@ -41,7 +44,14 @@ export default function EditTrack(props: {
               onClick={() => props.onSeek(segment.start)}
             >
               {segment.transition !== 'cut' && (
-                <span className={`rv-join ${segment.transition}`} aria-hidden="true" />
+                <span
+                  className={`rv-join ${segment.transition}`}
+                  // The ramp is as long as the overlap with the clip before.
+                  style={{
+                    width: `${Math.min(100, (((segments[index - 1]?.end ?? segment.start) - segment.start) / (until - segment.start)) * 100)}%`,
+                  }}
+                  aria-hidden="true"
+                />
               )}
               <span className="rv-clip-label">{segment.label}</span>
             </button>

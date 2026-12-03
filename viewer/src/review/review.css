@@ -260,7 +260,7 @@
 .rv-join {
   position: absolute;
   inset: 0 auto 0 0;
-  width: 8px;
+  min-width: 6px;
 }
 .rv-join.crossfade {
   background: linear-gradient(90deg, var(--info-bg), transparent);

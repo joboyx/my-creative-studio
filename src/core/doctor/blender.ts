@@ -1,5 +1,5 @@
 import { join } from 'node:path';
-import type { DoctorCheck, InstallTarget } from './checks.js';
+import type { InstallTarget } from './install.js';
 import type { RunResult } from './probe.js';
 
 /**
@@ -114,33 +114,4 @@ export function locateBlender(
     if (version !== undefined) return { path, version, supported: supportedBlender(version) };
   }
   return undefined;
-}
-
-/**
- * The doctor check of Blender, optional: the 3D tools need it, nothing else does.
- */
-export function blenderCheck(
-  found: FoundBlender | undefined,
-  target: InstallTarget,
-  platform: NodeJS.Platform,
-): DoctorCheck {
-  const need = `${MIN_BLENDER.major}.${MIN_BLENDER.minor} or later, for scene3d.build and scene3d.render (optional)`;
-  const base = { id: 'blender', label: 'Blender', need };
-  if (found === undefined) {
-    return { ...base, status: 'warn', found: 'not found', fix: BLENDER_INSTALL[target] };
-  }
-  const where = found.path === 'blender' ? 'on PATH' : found.path;
-  return found.supported
-    ? {
-        ...base,
-        status: 'ok',
-        found: `${found.version} (${where}); ${blenderGpu(platform).text}`,
-        fix: null,
-      }
-    : {
-        ...base,
-        status: 'warn',
-        found: `${found.version} (${where}): too old`,
-        fix: BLENDER_INSTALL[target],
-      };
 }

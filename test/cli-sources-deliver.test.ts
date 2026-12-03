@@ -171,6 +171,20 @@ function readProjectJson<T>(path: string): T {
   return JSON.parse(readFileSync(join(project, path), 'utf8')) as T;
 }
 
+/*
+ * The MD5 of every media packet of a file, read by ffmpeg with no decode: equal for a stream copy,
+ * whatever metadata boxes the container got.
+ */
+function packets(file: string): string {
+  return execFileSync(
+    'ffmpeg',
+    ['-v', 'error', '-i', file, '-map', '0', '-c', 'copy', '-f', 'md5', '-'],
+    {
+      encoding: 'utf8',
+    },
+  ).trim();
+}
+
 function pattern(seconds = 3): string {
   return makeSource(
     project,
@@ -317,9 +331,11 @@ describe('source.get, the master and the rights log', SLOW, () => {
     );
     expect(master).toMatchObject({ delivered: 'deliver/master/launch-master.mp4' });
     expect(verdicts(master)).toEqual({ decodes: 'pass', spec: 'pass' });
-    expect(readFileSync(join(project, 'deliver/master/launch-master.mp4'))).toEqual(
-      readFileSync(media),
-    );
+    /*
+     * The same media packets as the source. Not the same bytes: with c2patool on the machine
+     * running the tests, the master also carries a C2PA label.
+     */
+    expect(packets(join(project, 'deliver/master/launch-master.mp4'))).toBe(packets(media));
     // A copy encodes nothing.
     expect(
       readAssets(project).find((asset) => asset.id === master['asset_id'])?.made.settings,

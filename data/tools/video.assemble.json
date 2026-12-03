@@ -25,6 +25,7 @@
     { "name": "audio", "kind": "measured" }
   ],
   "cost_usd": 0,
+  "requires": ["ffmpeg", "ffprobe"],
   "example": "mycs run video.assemble --list as_01JD0000000000000000000005 --deliverable cut-16x9",
   "craft": ["techniques/assemble-edit-list", "principles/editing-grammar"]
 }

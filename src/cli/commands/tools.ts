@@ -1,5 +1,12 @@
 import { type Command, Option } from 'commander';
+import { systemProbe } from '../../core/doctor/probe.js';
+import {
+  type RequirementResult,
+  checkRequirements,
+  unmet,
+} from '../../core/doctor/requirements.js';
 import type { AssetRecord } from '../../core/schema/asset.js';
+import { studioHome } from '../../core/settings/home.js';
 import type { Tool, ToolValue } from '../../core/tools/contract.js';
 import { runTool } from '../../core/tools/runtime.js';
 import { runContext } from '../context.js';
@@ -76,31 +83,57 @@ export function registerToolRuns(runGroup: Command, tools: readonly Tool[]): voi
 }
 
 /**
- * Registers `mycs tools [--json]`: lists the tool registry. A paid tool lists the models it can
- * call now (`models`, see `availableModels`), and does not show when no provider of its
- * capability has a key.
+ * Checks the requirements that the given tools name in `requires` on this machine, each once
+ * (the same checks as `mycs doctor`).
+ */
+export function machineRequirements(
+  tools: readonly Tool[],
+): ReadonlyMap<string, RequirementResult> {
+  const probe = systemProbe();
+  const home = studioHome({ platform: probe.platform, env: probe.env, homedir: probe.homedir });
+  return checkRequirements(
+    tools.flatMap((tool) => tool.entry.requires),
+    probe,
+    home,
+  );
+}
+
+/**
+ * Registers `mycs tools [--json]`: lists the tool registry, each tool with the requirements it
+ * misses on this machine (`missing`, the same checks as `mycs doctor`). A paid tool lists the
+ * models it can call now (`models`, see `availableModels`), and does not show when no provider
+ * of its capability has a key.
  */
 export function register(program: Command, tools: readonly Tool[]): void {
   const command = program
     .command('tools')
-    .description('List the tools that mycs run <tool> starts, with their inputs and checks')
+    .description(
+      'List the tools that mycs run <tool> starts, with their inputs, checks and what this machine misses',
+    )
     .option('--json', 'print the registry entries as JSON for agents and scripts')
     .action((options: { json?: boolean }, self: Command) => {
       const available = tools.some((tool) => tool.entry.paid) ? availableModels(self).models : [];
-      const entries = tools.flatMap((tool) => {
-        if (!tool.entry.paid) return [tool.entry];
+      const shown = tools.flatMap((tool) => {
+        if (!tool.entry.paid) return [{ tool, extra: {} }];
         const models = available
           .filter((model) => model.capability === tool.entry.capability)
           .map((model) => model.id);
-        return models.length === 0 ? [] : [{ ...tool.entry, models }];
+        return models.length === 0 ? [] : [{ tool, extra: { models } }];
       });
+      const results = machineRequirements(shown.map((item) => item.tool));
+      const entries = shown.map(({ tool, extra }) => ({
+        ...tool.entry,
+        ...extra,
+        missing: unmet(tool.entry, results),
+      }));
       if (options.json) {
         printJson({ tools: entries });
       } else if (entries.length === 0) {
         process.stdout.write('No tools in this version.\n');
       } else {
         const lines = entries.map(
-          (entry) => `${entry.id}  ${entry.capability}  ${entry.description}`,
+          (entry) =>
+            `${entry.id}  ${entry.capability}  ${entry.description}${entry.missing.length === 0 ? '' : ` [missing on this machine: ${entry.missing.join(', ')}; see mycs doctor]`}`,
         );
         process.stdout.write(`${lines.join('\n')}\n`);
       }

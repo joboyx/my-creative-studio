@@ -9,6 +9,13 @@ import { checkKind } from './event.js';
  */
 const dottedName = /^[a-z][a-z0-9-]*(\.[a-z][a-z0-9-]*)*$/;
 
+/*
+ * The id of a requirement (src/core/doctor/requirements.ts), such as `ffmpeg` or `whisper-small`.
+ */
+const requirementId = z
+  .string()
+  .regex(/^[a-z][a-z0-9-]*$/, 'must be a requirement id, such as ffmpeg or whisper-small');
+
 /**
  * The type of one tool input. `asset` takes an asset id (`as_...`); the asset becomes a parent of
  * the output. `boolean` is a flag with no value.
@@ -68,6 +75,18 @@ export const toolEntry = z
       .default(false)
       .describe(
         'True when a generative model makes the content of the output (every paid generation, a local upscaler that invents detail): its asset is recorded ai_made, whatever its parents. A model that only selects or splits what its input holds (a cutout, stems, a transcript) is not generative; its output inherits ai_made from its parents.',
+      ),
+    requires: z
+      .array(requirementId)
+      .describe(
+        'The programs, model caches and package caches the tool does not run without, by their id in src/core/doctor/requirements.ts (ffmpeg, uv, blender, whisper-small, …). mycs doctor, mycs tools and mycs workflow show read it to say what is ready on this machine.',
+      ),
+    optional: z
+      .array(requirementId)
+      .min(1)
+      .optional()
+      .describe(
+        'The requirements the tool runs without, with less (no C2PA label, a check that stays not_run).',
       ),
     example: z.string().min(1).describe('One example command, shown in the tool help.'),
     craft: z

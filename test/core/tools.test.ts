@@ -64,6 +64,7 @@ describe('pairTools', () => {
     deterministic: true,
     checks: [],
     cost_usd: 0,
+    requires: ['ffmpeg'],
     example: 'mycs run video.cut',
   };
   const run = async () => ({ file: 'out.mp4', checks: [] });

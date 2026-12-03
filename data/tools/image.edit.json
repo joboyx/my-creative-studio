@@ -25,6 +25,7 @@
   "deterministic": false,
   "checks": [{ "name": "decodes", "kind": "measured" }],
   "cost_usd": 0,
+  "requires": ["ffmpeg", "ffprobe"],
   "paid": true,
   "generative": true,
   "craft": ["engines/flux-kontext", "principles/ai-look"],

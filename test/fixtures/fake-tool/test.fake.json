@@ -19,5 +19,6 @@
     { "name": "spelling", "kind": "measured" }
   ],
   "cost_usd": 0,
+  "requires": [],
   "example": "mycs run test.fake --source as_01JD0000000000000000000000 --label take-1"
 }

@@ -25,9 +25,14 @@ export interface FakeMachine {
    */
   nodeVersion?: string;
   /**
-   * The version line of each tool on PATH; a tool not listed is not on PATH.
+   * The version line of each command (a name on PATH or a full path, such as a Blender app
+   * bundle); a command not listed is not there.
    */
-  tools?: Partial<Record<'ffmpeg' | 'ffprobe' | 'uv' | 'c2patool', string>>;
+  tools?: Record<string, string>;
+  /**
+   * The files and folders that exist (model caches); no other path exists.
+   */
+  files?: string[];
   /**
    * What `ffmpeg -hide_banner -encoders` prints.
    */
@@ -75,6 +80,7 @@ export function fakeProbe(machine: FakeMachine = {}): SystemProbe {
       return { code: 0, stdout: `${version}\n` };
     },
     osRelease: () => machine.osRelease ?? null,
+    exists: (path) => (machine.files ?? []).includes(path),
   };
 }
 

@@ -38,6 +38,8 @@
     { "name": "encoder", "kind": "measured" }
   ],
   "cost_usd": 0,
+  "requires": ["ffmpeg", "ffprobe"],
+  "optional": ["c2patool"],
   "example": "mycs run deliver.platform --source as_01JD0000000000000000000003 --platform reels --deliverable clip-1",
   "craft": ["techniques/two-pass-loudness", "techniques/hardware-encode", "stages/w6-delivery"]
 }

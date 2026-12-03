@@ -20,6 +20,7 @@
   "deterministic": true,
   "checks": [],
   "cost_usd": 0,
+  "requires": ["ffmpeg", "ffprobe"],
   "example": "mycs run scene.detect --source as_01JD0000000000000000000000",
   "craft": ["techniques/footage-search"]
 }

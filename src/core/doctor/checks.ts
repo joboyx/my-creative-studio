@@ -3,17 +3,36 @@ import { join } from 'node:path';
 import { chooseH264, softwareForced } from '../accel.js';
 import { DEVICE_NAMES, detectDevices, pickDevice } from '../devices.js';
 import { PROVIDER_KEY_ENV } from '../provider-keys.js';
+import type { ToolEntry } from '../schema/registry.js';
 import { SETTINGS_FILE, SettingsError, loadSettings } from '../settings/load.js';
 import { studioHome } from '../settings/home.js';
 import type { LoadedSettingsResult } from '../settings/load.js';
-import { blenderCheck, locateBlender } from './blender.js';
+import { type InstallTarget, installTarget } from './install.js';
 import type { SystemProbe } from './probe.js';
+import {
+  REQUIREMENTS,
+  type Requirement,
+  type RequirementKind,
+  type RequirementResult,
+  type RequirementState,
+  checkRequirement,
+  usersOf,
+} from './requirements.js';
+
+export { type InstallTarget, installTarget } from './install.js';
+export { MIN_NODE } from './requirements.js';
 
 /**
  * The result of one doctor check: `ok`; `missing` for a required tool or file that is absent or
  * broken; `warn` for an optional one, or a fact worth a look.
  */
 export type DoctorStatus = 'ok' | 'missing' | 'warn';
+
+/**
+ * The block a check is shown in: the required and the optional requirements, the models that
+ * download on first use, the facts of this machine (encoders, GPU), and the studio's own files.
+ */
+export type DoctorGroup = 'required' | 'optional' | 'models' | 'machine' | 'studio';
 
 /**
  * One doctor check.
@@ -43,6 +62,47 @@ export interface DoctorCheck {
    * How to fix it on this machine, or null when there is nothing to fix.
    */
   fix: string | null;
+  /**
+   * The block the check is shown in; `studio` when not set.
+   */
+  group?: DoctorGroup;
+  /**
+   * For a check that adds detail to a requirement (the encoders of ffmpeg), that requirement's
+   * id.
+   */
+  requirement?: string;
+}
+
+/**
+ * The doctor check of one requirement (src/core/doctor/requirements.ts): the fields of every
+ * check, and what it is, the version found, and who uses it.
+ */
+export interface RequirementCheck extends DoctorCheck {
+  /**
+   * A program, a model cache or a package cache.
+   */
+  kind: RequirementKind;
+  /**
+   * True when the studio does not work without it.
+   */
+  required: boolean;
+  /**
+   * What the doctor found: `found`, `missing`, `too_old`, or `on_first_use` for a model that is
+   * not downloaded yet.
+   */
+  state: RequirementState;
+  /**
+   * The version found, or null.
+   */
+  version: string | null;
+  /**
+   * The tools (registry ids) and commands that do not run without it.
+   */
+  needed_by: string[];
+  /**
+   * The tools that run without it, with less.
+   */
+  optional_for: string[];
 }
 
 /**
@@ -51,60 +111,12 @@ export interface DoctorCheck {
 export const PROVIDER_KEY_VARS: readonly string[] = Object.values(PROVIDER_KEY_ENV);
 
 /**
- * The lowest Node version the studio runs on.
- */
-export const MIN_NODE = { major: 22, minor: 12 } as const;
-
-/**
  * The hardware video encoders the doctor looks for in `ffmpeg -encoders`.
  */
 export const HARDWARE_ENCODERS = ['videotoolbox', 'nvenc', 'qsv', 'amf'].flatMap((family) => [
   `h264_${family}`,
   `hevc_${family}`,
 ]);
-
-/**
- * The kind of machine an install hint is for. `linux` is any system with no more specific hint.
- */
-export type InstallTarget = 'macos' | 'windows' | 'debian' | 'linux';
-
-/**
- * Picks the install hints for a platform. On Linux, `/etc/os-release` decides: an `ID` or
- * `ID_LIKE` of `debian` or `ubuntu` gets apt commands.
- */
-export function installTarget(platform: NodeJS.Platform, osRelease: string | null): InstallTarget {
-  if (platform === 'darwin') return 'macos';
-  if (platform === 'win32') return 'windows';
-  const ids = ['ID', 'ID_LIKE'].flatMap((key) => osReleaseValue(osRelease, key).split(' '));
-  return ids.some((id) => id === 'debian' || id === 'ubuntu') ? 'debian' : 'linux';
-}
-
-function osReleaseValue(text: string | null, key: string): string {
-  const match = text?.match(new RegExp(`^${key}=(.*)$`, 'm'));
-  return match?.[1]?.trim().replace(/^["']|["']$/g, '') ?? '';
-}
-
-const INSTALL: Record<'node' | 'ffmpeg' | 'uv', Record<InstallTarget, string>> = {
-  node: {
-    macos: 'brew install node',
-    windows: 'winget install --id OpenJS.NodeJS.LTS -e',
-    debian: 'Install Node 22.12 or later from https://nodejs.org (apt often has an older one)',
-    linux: 'Install Node 22.12 or later from https://nodejs.org or with your package manager',
-  },
-  ffmpeg: {
-    macos: 'brew install ffmpeg',
-    windows: 'winget install --id Gyan.FFmpeg -e',
-    debian: 'sudo apt install ffmpeg',
-    linux:
-      'Install ffmpeg (it includes ffprobe) with your package manager: https://ffmpeg.org/download.html',
-  },
-  uv: {
-    macos: 'brew install uv',
-    windows: 'winget install --id astral-sh.uv -e',
-    debian: 'curl -LsSf https://astral.sh/uv/install.sh | sh',
-    linux: 'curl -LsSf https://astral.sh/uv/install.sh | sh',
-  },
-};
 
 /**
  * Where the doctor looks.
@@ -118,33 +130,36 @@ export interface DoctorOptions {
    * The project folder, for the project settings layer.
    */
   projectDir: string;
+  /**
+   * The tool registry entries, which name the requirements each tool uses.
+   */
+  tools: readonly Pick<ToolEntry, 'id' | 'requires' | 'optional'>[];
 }
 
 /**
- * Runs every doctor check and returns them in a fixed order. It reads files and runs `--version`
- * style commands only (and a one-frame test encode per hardware encoder, to nothing, when the
- * studio home has no valid encoder cache); it changes nothing and never runs a command from the
- * settings.
+ * Runs every doctor check and returns them in a fixed order: each requirement (required, then
+ * optional, then the models), the facts of this machine, then the studio home and settings. It
+ * reads files and runs `--version` style commands only (and a one-frame test encode per hardware
+ * encoder, to nothing, when the studio home has no valid encoder cache); it changes nothing and
+ * never runs a command from the settings.
  */
-export function runDoctor({ probe, projectDir }: DoctorOptions): DoctorCheck[] {
+export function runDoctor({ probe, projectDir, tools }: DoctorOptions): DoctorCheck[] {
   const target = installTarget(probe.platform, probe.osRelease());
   const home = studioHome({ platform: probe.platform, env: probe.env, homedir: probe.homedir });
-  const ffmpeg = toolCheck(probe, 'ffmpeg', 'on PATH', INSTALL.ffmpeg[target]);
+  const requirements = REQUIREMENTS.map((item) =>
+    requirementCheck(item, checkRequirement(item, probe, home), {
+      users: usersOf(item, tools),
+      target,
+      platform: probe.platform,
+    }),
+  );
+  const hasFfmpeg = requirements.find((check) => check.id === 'ffmpeg')?.state === 'found';
   const settings = settingsCheck(home, projectDir);
   const loaded = settings.loaded?.settings;
   return [
-    nodeCheck(probe.nodeVersion, INSTALL.node[target]),
-    ffmpeg,
-    toolCheck(probe, 'ffprobe', 'on PATH (it ships with ffmpeg)', INSTALL.ffmpeg[target]),
-    optional(toolCheck(probe, 'uv', 'on PATH, for Python tools (optional)', INSTALL.uv[target])),
-    blenderCheck(
-      locateBlender(probe.run, probe.platform, probe.env, probe.homedir),
-      target,
-      probe.platform,
-    ),
-    encodersCheck(probe, ffmpeg.status === 'ok'),
-    videoEncoderCheck(probe, ffmpeg.status === 'ok', home, loaded?.video_encoder),
-    c2paCheck(probe, target),
+    ...requirements,
+    encodersCheck(probe, hasFfmpeg),
+    videoEncoderCheck(probe, hasFfmpeg, home, loaded?.video_encoder),
     deviceCheck(probe),
     homeCheck(home),
     settings.check,
@@ -152,6 +167,95 @@ export function runDoctor({ probe, projectDir }: DoctorOptions): DoctorCheck[] {
     keysCheck(probe.env, loaded?.keys_command !== undefined, join(home, SETTINGS_FILE)),
     keysCommandCheck(loaded === undefined ? undefined : loaded.keys_command !== undefined),
   ];
+}
+
+/**
+ * Builds the doctor check of one requirement from its result. A missing or too old requirement
+ * is `missing` when it is required and `warn` when it is optional; its line names the tools and
+ * commands it disables and the install line for this machine. A model not downloaded yet is
+ * `ok`: its tool downloads it on first use.
+ */
+export function requirementCheck(
+  item: Requirement,
+  result: RequirementResult,
+  context: {
+    users: { needed_by: string[]; optional_for: string[] };
+    target: InstallTarget;
+    platform: NodeJS.Platform;
+  },
+): RequirementCheck {
+  const { users } = context;
+  const base = {
+    id: item.id,
+    label: item.label,
+    need: `${item.required ? 'required' : 'optional'}: ${item.purpose}`,
+    group: (item.kind === 'model'
+      ? 'models'
+      : item.required
+        ? 'required'
+        : 'optional') as DoctorGroup,
+    kind: item.kind,
+    required: item.required,
+    state: result.state,
+    version: result.version,
+    ...users,
+  };
+  if (result.state === 'found' || result.state === 'on_first_use') {
+    return { ...base, status: 'ok', found: foundText(item, result, context.platform), fix: null };
+  }
+  const head =
+    result.state === 'too_old'
+      ? `${result.version}${result.where === null ? '' : ` (${result.where})`}: too old, needs ${minText(item)}`
+      : item.kind === 'packages'
+        ? `not installed in ${result.where}`
+        : 'not found';
+  const less =
+    users.optional_for.length === 0
+      ? undefined
+      : `${item.without ?? 'runs with less'} (${users.optional_for.join(', ')})`;
+  const parts = [
+    head,
+    users.needed_by.length === 0 ? undefined : `disables ${shortList(users.needed_by)}`,
+    less,
+    result.detail,
+  ].filter((part): part is string => part !== undefined);
+  return {
+    ...base,
+    status: item.required ? 'missing' : 'warn',
+    found: parts.join('; '),
+    fix: item.install?.[context.target] ?? null,
+  };
+}
+
+/*
+ * Up to eight names, then how many more, so a line stays readable when ffmpeg disables most of
+ * the tools; `needed_by` in the JSON has them all.
+ */
+function shortList(names: readonly string[]): string {
+  const shown = 8;
+  return names.length <= shown
+    ? names.join(', ')
+    : `${names.slice(0, shown).join(', ')} and ${names.length - shown} more (mycs doctor --json lists them)`;
+}
+
+function minText(item: Requirement): string {
+  const { min } = item;
+  return min === undefined ? 'a newer version' : `${min.major}.${min.minor} or later`;
+}
+
+function foundText(
+  item: Requirement,
+  result: RequirementResult,
+  platform: NodeJS.Platform,
+): string {
+  if (result.state === 'on_first_use') {
+    return `downloads on first use (${item.cache?.size ?? 'size unknown'})`;
+  }
+  if (item.kind === 'model') return `downloaded (${result.where})`;
+  const note = item.note === undefined ? '' : `; ${item.note(platform)}`;
+  if (item.kind === 'packages') return `${result.version} in ${result.where}${note}`;
+  const where = result.where === null ? '' : ` (${result.where})`;
+  return `${result.version}${where}${note}`;
 }
 
 /**
@@ -163,16 +267,34 @@ export function doctorExitCode(checks: readonly DoctorCheck[]): number {
 
 const MARKS: Record<DoctorStatus, string> = { ok: '✓', missing: '✗', warn: '!' };
 
+const GROUPS: readonly [DoctorGroup, string][] = [
+  ['required', 'Required'],
+  ['optional', 'Optional'],
+  ['models', 'Models (each downloads once, on first use)'],
+  ['machine', 'This machine'],
+  ['studio', 'Studio'],
+];
+
 /**
- * Formats the checks for a person: one line per check, and the fix under each line that is not ok.
+ * Formats the checks for a person, in blocks (required, optional, models, this machine,
+ * studio): one line per check, and the fix under each line that is not ok. A model that is not
+ * downloaded yet gets `·` instead of `✓`.
  */
 export function doctorLines(checks: readonly DoctorCheck[]): string[] {
-  return checks.flatMap((check) => {
-    const head = `${MARKS[check.status]} ${check.label}: ${check.found}`;
-    if (check.status === 'ok') return [head];
-    const line = `${head} (need: ${check.need})`;
-    return check.fix === null ? [line] : [line, `    fix: ${check.fix}`];
+  return GROUPS.flatMap(([group, title]) => {
+    const inGroup = checks.filter((check) => (check.group ?? 'studio') === group);
+    if (inGroup.length === 0) return [];
+    return [`${title}:`, ...inGroup.flatMap(checkLines)];
   });
+}
+
+function checkLines(check: DoctorCheck): string[] {
+  const pending = 'state' in check && check.state === 'on_first_use';
+  const head = `${pending ? '·' : MARKS[check.status]} ${check.label}: ${check.found}`;
+  if (check.status === 'ok') return [head];
+  // A requirement line already names what it disables; other checks say what they need.
+  const line = 'state' in check ? head : `${head} (need: ${check.need})`;
+  return check.fix === null ? [line] : [line, `    fix: ${check.fix}`];
 }
 
 /*
@@ -192,51 +314,9 @@ function deviceCheck(probe: SystemProbe): DoctorCheck {
         : `${DEVICE_NAMES[device]}, for stem separation (found: ${available.join(', ')})`,
     need: 'a GPU is optional',
     fix: null,
+    group: 'machine',
+    requirement: 'demucs-htdemucs',
   };
-}
-
-function nodeCheck(version: string, fix: string): DoctorCheck {
-  const [major = 0, minor = 0] = version.split('.').map(Number);
-  const ok = major > MIN_NODE.major || (major === MIN_NODE.major && minor >= MIN_NODE.minor);
-  return {
-    id: 'node',
-    label: 'Node.js',
-    status: ok ? 'ok' : 'missing',
-    found: `v${version}`,
-    need: `${MIN_NODE.major}.${MIN_NODE.minor} or later`,
-    fix: ok ? null : fix,
-  };
-}
-
-/*
- * ffmpeg and ffprobe print their version for `-version`; uv for `--version`. The first stdout
- * line is the version line; ffmpeg's ends with a long copyright notice, which is cut.
- */
-function toolCheck(
-  probe: SystemProbe,
-  command: 'ffmpeg' | 'ffprobe' | 'uv',
-  need: string,
-  fix: string,
-): DoctorCheck {
-  const result = probe.run(command, [command === 'uv' ? '--version' : '-version']);
-  const line =
-    result.stdout
-      .split('\n')[0]
-      ?.replace(/ Copyright.*$/, '')
-      .trim() ?? '';
-  const ok = result.code === 0;
-  return {
-    id: command,
-    label: command,
-    status: ok ? 'ok' : 'missing',
-    found: ok ? line : 'not found on PATH',
-    need,
-    fix: ok ? null : fix,
-  };
-}
-
-function optional(check: DoctorCheck): DoctorCheck {
-  return check.status === 'missing' ? { ...check, status: 'warn' } : check;
 }
 
 /*
@@ -254,6 +334,8 @@ function videoEncoderCheck(
     id: 'video-encoder',
     label: 'Video encoder',
     need: 'optional: a hardware H.264 encoder that passes a test encode (faster renders)',
+    group: 'machine' as const,
+    requirement: 'ffmpeg',
   };
   if (!hasFfmpeg) {
     return { ...base, status: 'warn', found: 'not checked: ffmpeg not found', fix: null };
@@ -287,6 +369,8 @@ function encodersCheck(probe: SystemProbe, hasFfmpeg: boolean): DoctorCheck {
     label: 'Hardware encoders',
     need: 'optional: faster renders (listed is not enough; see Video encoder for the tested one)',
     fix: null,
+    group: 'machine' as const,
+    requirement: 'ffmpeg',
   };
   if (!hasFfmpeg) return { ...base, status: 'warn', found: 'not checked: ffmpeg not found' };
   const listed = probe.run('ffmpeg', ['-hide_banner', '-encoders']).stdout;
@@ -300,32 +384,6 @@ function encodersCheck(probe: SystemProbe, hasFfmpeg: boolean): DoctorCheck {
       found.length === 0
         ? 'none listed by ffmpeg: software encoding only'
         : `listed by ffmpeg: ${found.join(', ')}`,
-  };
-}
-
-/**
- * How to install `c2patool` (the C2PA command-line tool of the Content Authenticity Initiative):
- * Homebrew on macOS, else its Rust crate (releases: https://github.com/contentauth/c2pa-rs).
- */
-const C2PATOOL_INSTALL: Record<InstallTarget, string> = {
-  macos: 'brew install c2patool',
-  windows: 'cargo install c2patool',
-  debian: 'cargo install c2patool',
-  linux: 'cargo install c2patool',
-};
-
-function c2paCheck(probe: SystemProbe, target: InstallTarget): DoctorCheck {
-  const result = probe.run('c2patool', ['--version']);
-  const ok = result.code === 0;
-  return {
-    id: 'c2patool',
-    label: 'c2patool',
-    status: ok ? 'ok' : 'warn',
-    found: ok
-      ? (result.stdout.split('\n')[0]?.trim() ?? '')
-      : 'not found on PATH: delivered files get no C2PA label (the skip is recorded)',
-    need: 'optional: a C2PA content label on delivered video, audio and images',
-    fix: ok ? null : C2PATOOL_INSTALL[target],
   };
 }
 

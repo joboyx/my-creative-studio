@@ -24,8 +24,9 @@ You direct a creative job with the `mycs` CLI. Every step you take is a command;
 mycs doctor
 ```
 
-- Exit 0 and `✓` for Node.js, ffmpeg and ffprobe: the studio works. The clips workflow also needs `✓ uv` (speech to text). `! Remotion (motion)` is fine until a job needs motion, and `! Blender` until a job needs 3D (section 5).
-- Exit 1 or a `!` line: show the user the `fix:` line under it, and stop until they have fixed it. `mycs setup` prints the install commands for this machine.
+- The doctor lists every program, model and package any tool or command can use, in blocks: **Required** (Node.js, ffmpeg, ffprobe), **Optional** (uv, Blender, c2patool, cloudflared, Tailscale, npm, Remotion), **Models** (`·` downloads once, on first use; the size is on the line), then this machine and the studio settings. A missing line names the tools and commands it disables; `--json` gives each check with `state`, `version`, `needed_by` and `optional_for`.
+- Exit 0 and `✓` in Required: the studio works. An `!` in Optional matters only when the job needs a tool it disables (the clips workflow needs `✓ uv`; motion needs Remotion, 3D needs Blender, section 5). `mycs workflow show <name>` and `mycs tools` read the same list and say what this machine misses.
+- Exit 1, or an `!` line the job needs: show the user the `fix:` line under it, and stop until they have fixed it. `mycs setup` prints the install commands for this machine.
 - `mycs: command not found`: run `bin/mycs doctor` from the folder of this file. When it says `not built`, run `npm ci && npm run build` in that folder (it needs Node 22.12 or later).
 
 ## 2. Pick a workflow

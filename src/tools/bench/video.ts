@@ -1,6 +1,5 @@
 import { spawnSync } from 'node:child_process';
 import { statSync, writeFileSync } from 'node:fs';
-import { homedir } from 'node:os';
 import { join } from 'node:path';
 import {
   VT_GPU_DECODE,
@@ -9,6 +8,7 @@ import {
   videoEncodeArgs,
 } from '../../core/accel.js';
 import { blenderGpu, locateBlender } from '../../core/doctor/blender.js';
+import { systemProbe } from '../../core/doctor/probe.js';
 import { appendAsset } from '../../core/log.js';
 import { hashFile } from '../../core/tools/assets.js';
 import type { ToolRunOutput } from '../../core/tools/contract.js';
@@ -432,15 +432,9 @@ const blender: BenchRow = {
   id: 'scene3d.turntable',
   label: 'Blender turntable (4 s at 1080x1080)',
   async run(context) {
-    const found = locateBlender(
-      (command, args) => {
-        const result = spawnSync(command, args, { encoding: 'utf8', timeout: 30_000 });
-        return { code: result.status, stdout: result.stdout ?? '', stderr: result.stderr ?? '' };
-      },
-      process.platform,
-      process.env,
-      homedir(),
-    );
+    // Found the way the 3D tools and the doctor find it.
+    const probe = systemProbe();
+    const found = locateBlender(probe.run, probe.platform, probe.env, probe.homedir);
     if (found === undefined)
       return { skipped: 'Blender not found (mycs doctor shows how to install it)' };
     const out = join(context.projectDir, 'work', 'turntable');

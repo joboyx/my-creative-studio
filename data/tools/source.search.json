@@ -21,6 +21,7 @@
   "deterministic": false,
   "checks": [],
   "cost_usd": 0,
+  "requires": [],
   "example": "mycs run source.search --query \"rocket launch\" --kind video --archive nasa,wikimedia",
   "craft": ["techniques/sourcing-licences"]
 }

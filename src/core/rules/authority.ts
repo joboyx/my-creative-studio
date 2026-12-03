@@ -39,6 +39,7 @@ export const AUTHORITY_TYPES: ReadonlySet<EventInput['type']> = new Set([
   'run.resume',
   'gate.resolve',
   'note.add',
+  'upload.start',
 ]);
 
 /**
@@ -54,6 +55,7 @@ export const AUTHORITY_TYPES: ReadonlySet<EventInput['type']> = new Set([
  *   concept and budget after a promise swap, which is a `concept-and-budget` answer.
  * - `note.add`: a review note is the user's judgement of the work; the agent answers notes
  *   (`note.answer`), it does not write them.
+ * - `upload.start`: an upload posts a file in the user's name, so only the user says go.
  */
 export function needsUser(state: RunState, event: EventInput): boolean {
   switch (event.type) {
@@ -61,6 +63,7 @@ export function needsUser(state: RunState, event: EventInput): boolean {
     case 'gates.set':
     case 'budget.set':
     case 'note.add':
+    case 'upload.start':
       return true;
     case 'run.resume':
       return state.paused && state.pausedBy !== 'agent';
@@ -116,6 +119,8 @@ function refusalMessage(state: RunState, event: EventInput): string {
       return `The ${event.data.gate} gate asks the user and stays open; never answer for the user: ${RELAY}: mycs gate resolve ${event.data.gate} <answer> --by user.`;
     case 'note.add':
       return `Review notes come from the user (on the studio page, or in chat); never write one for the user: ask the user, then relay their own words: mycs note add "<their words>" --asset <id> --at <seconds> --by user. To answer a note, use mycs note reply.`;
+    case 'upload.start':
+      return `An upload posts ${event.data.asset} to ${event.data.platform} in the user's name, so only the user says go: ask the user (name the file, the platform and the privacy), then ${RELAY}: mycs upload ${event.data.asset} --to ${event.data.platform} --title "<title>" --by user.`;
     default:
       return `Only the user can do this: ${RELAY}.`;
   }

@@ -1,7 +1,67 @@
+import { readFileSync, statSync } from 'node:fs';
+import { basename } from 'node:path';
 import { estimateCost } from '../../core/schema/models.js';
-import { PaidCallError } from '../../core/tools/contract.js';
+import { PaidCallError, ToolFailure } from '../../core/tools/contract.js';
 import type { Adapter } from './adapter.js';
-import { PROVIDER_URLS, download, poll, sendJson } from './http.js';
+import {
+  type CallStage,
+  PROVIDER_URLS,
+  dataUri,
+  download,
+  mimeOf,
+  poll,
+  sendJson,
+} from './http.js';
+
+/**
+ * The largest input file sent inline as a data URI, in bytes: Replicate recommends data URIs
+ * only under 1 MB. A larger file goes through the Files API.
+ */
+export const REPLICATE_INLINE_MAX_BYTES = 1024 * 1024;
+
+/**
+ * The largest file the Files API takes, in bytes (100 MB, Replicate's limit for an uploaded
+ * input file).
+ */
+export const REPLICATE_UPLOAD_MAX_BYTES = 100 * 1024 * 1024;
+
+/**
+ * An input file as Replicate takes it: inline as a data URI up to `REPLICATE_INLINE_MAX_BYTES`,
+ * else uploaded with `POST /v1/files` (multipart, the file in `content`, as Replicate's own
+ * client sends it) and given as the file's `urls.get`. The upload starts no job and costs
+ * nothing, so it runs under its own stage: a failure here releases the call.
+ */
+async function inputFile(file: string, key: string, stage: CallStage): Promise<string> {
+  const size = statSync(file).size;
+  if (size <= REPLICATE_INLINE_MAX_BYTES) return dataUri(file);
+  if (size > REPLICATE_UPLOAD_MAX_BYTES) {
+    throw new ToolFailure(
+      `${basename(file)} is ${Math.round(size / 1e6)} MB; Replicate takes at most 100 MB`,
+      'cut or compress the input first (mycs run video.cut, or a lower bit rate)',
+    );
+  }
+  const own: CallStage = { provider: stage.provider, accepted: false };
+  try {
+    const form = new FormData();
+    const blob = new Blob([readFileSync(file)], { type: mimeOf(file) });
+    form.append('content', blob, basename(file));
+    const uploaded = await sendJson<{ urls?: { get?: string } }>(
+      `${PROVIDER_URLS.replicate}/v1/files`,
+      { method: 'POST', headers: { Authorization: `Bearer ${key}` }, body: form },
+      own,
+    );
+    const url = uploaded.urls?.get;
+    if (url === undefined) throw new Error('the answer has no urls.get');
+    return url;
+  } catch (error) {
+    // No job runs yet, whatever the upload answered: the call is released, never settled.
+    throw new PaidCallError(
+      `the upload of ${basename(file)} to Replicate failed: ${(error as Error).message}`,
+      error instanceof ToolFailure ? error.hint : 'run the tool again',
+      false,
+    );
+  }
+}
 
 interface Prediction {
   id: string;
@@ -28,8 +88,12 @@ interface Prediction {
  * cancels a prediction; one is canceled from the Replicate dashboard or API. (Private models and
  * deployments, which bill failed runs too, are not reachable through this adapter.)
  */
-export const replicateAdapter: Adapter = async ({ entry, fields, key, outDir, stage }) => {
+export const replicateAdapter: Adapter = async ({ entry, fields, files, key, outDir, stage }) => {
   const headers = { Authorization: `Bearer ${key}`, 'Content-Type': 'application/json' };
+  const input = { ...fields };
+  for (const [field, file] of Object.entries(files)) {
+    input[field] = await inputFile(file, key, stage);
+  }
   // A community model runs a pinned version (`owner/name:version`) through /v1/predictions; an
   // official model runs its latest through its own path.
   const [, version] = entry.model.split(':');
@@ -40,7 +104,7 @@ export const replicateAdapter: Adapter = async ({ entry, fields, key, outDir, st
     {
       method: 'POST',
       headers,
-      body: JSON.stringify(version === undefined ? { input: fields } : { version, input: fields }),
+      body: JSON.stringify(version === undefined ? { input } : { version, input }),
     },
     stage,
   );

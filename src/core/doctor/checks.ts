@@ -5,6 +5,7 @@ import { PROVIDER_KEY_ENV } from '../provider-keys.js';
 import { SETTINGS_FILE, SettingsError, loadSettings } from '../settings/load.js';
 import { studioHome } from '../settings/home.js';
 import type { LoadedSettingsResult } from '../settings/load.js';
+import { blenderCheck, locateBlender } from './blender.js';
 import type { SystemProbe } from './probe.js';
 
 /**
@@ -133,6 +134,11 @@ export function runDoctor({ probe, projectDir }: DoctorOptions): DoctorCheck[] {
     ffmpeg,
     toolCheck(probe, 'ffprobe', 'on PATH (it ships with ffmpeg)', INSTALL.ffmpeg[target]),
     optional(toolCheck(probe, 'uv', 'on PATH, for Python tools (optional)', INSTALL.uv[target])),
+    blenderCheck(
+      locateBlender(probe.run, probe.platform, probe.env, probe.homedir),
+      target,
+      probe.platform,
+    ),
     encodersCheck(probe, ffmpeg.status === 'ok'),
     deviceCheck(probe),
     homeCheck(home),

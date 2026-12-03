@@ -20,7 +20,8 @@ capabilities:
   - speech.dub
   - audio.separate
   - audio.mix
-needs: [video.lipsync, deliver.file]
+  - video.lipsync
+needs: [deliver.file]
 craft:
   - principles/pacing
   - principles/sound-design
@@ -84,7 +85,7 @@ mycs run speech.dub --model <model id> --source <source_id> --language <code> --
 ```
 
 - Either way the dub is an audio track: put it on the picture in a Remotion composition, the source video muted and the dub on its timeline through `projectFile()` (`mycs craft show techniques/remotion`), rendered with `motion.render`.
-- **Lip-sync** needs capability `video.lipsync`: no tool yet.
+- **Lip-sync**: a paid take per shot with one face in frame (sub-workflow **paid-takes**; read `mycs craft show techniques/avatar-lipsync`): `mycs run video.lipsync --model <model id> --video <shot asset> --audio <dubbed line asset> --slot es-mx-line-1`. Its `av_sync` check measures the mouth against the new voice; shots with no face, or several, stay unsynced.
 - Dubbed captions: the transcript of the dubbed voice gives true word times, so captions on a dub highlight with the speech.
 
 ## Review (W5)

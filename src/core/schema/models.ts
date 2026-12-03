@@ -23,6 +23,8 @@ export const PAID_CAPABILITIES = [
   'sfx.generate',
   'speech.design',
   'speech.dub',
+  'avatar.generate',
+  'video.lipsync',
 ] as const;
 
 /**
@@ -45,9 +47,10 @@ export type PaidCapability = (typeof PAID_CAPABILITIES)[number];
  * The tool inputs a model can take. The tool turns each into a field of the provider request
  * (`param`, else the same name). `image` is an image asset, sent as a data URI; a model that
  * requires it is an image-to-video or an image edit model. `mask` is an image asset too: the area
- * an inpaint model fills (white), the size of `image`. `video` is a video asset, sent as a data
- * URI too (sound from a clip). `source` is an audio or video asset that the provider takes as an
- * uploaded file (a dub). `language` is a language code, such as `es`.
+ * an inpaint model fills (white), the size of `image`. `audio` and `video` are assets too, which
+ * the adapter uploads to the provider's file storage (or sends as a data URI) and sends as a URL.
+ * `source` is an audio or video asset that the provider takes as an uploaded file (a dub).
+ * `language` is a language code, such as `es`.
  */
 export const MODEL_INPUTS = [
   'prompt',
@@ -61,20 +64,22 @@ export const MODEL_INPUTS = [
   'resolution',
   'voice',
   'seed',
+  'audio',
   'video',
   'source',
   'language',
 ] as const;
 
 /**
- * The model inputs that take an asset id.
+ * The model inputs that take an asset: `image` and `mask` an image asset, `audio` an audio asset
+ * (or a video asset with a sound track), `video` a video asset, `source` an audio or video asset.
  */
-export const ASSET_MODEL_INPUTS: ReadonlySet<ModelInputName> = new Set([
-  'image',
-  'mask',
-  'video',
-  'source',
-]);
+export const ASSET_INPUTS = ['image', 'mask', 'audio', 'video', 'source'] as const;
+
+/**
+ * A model input that takes an asset.
+ */
+export type AssetInputName = (typeof ASSET_INPUTS)[number];
 
 /**
  * One tool input a model takes.
@@ -162,6 +167,16 @@ export const costModel = z.discriminatedUnion('per', [
       .nonnegative()
       .optional()
       .describe('How much longer than asked the output can run; the reservation adds it.'),
+    length_of: z
+      .array(z.enum(ASSET_INPUTS))
+      .min(1)
+      .optional()
+      .describe(
+        'For a model whose output runs as long as an input asset (a talking head as long as its audio): the inputs whose length sets the output length. The estimate measures them and takes the longest.',
+      ),
+    min_usd: usd
+      .optional()
+      .describe('The least one call costs, for a model with a flat price up to some length.'),
     source,
     note: z.string().optional(),
   }),
@@ -317,11 +332,21 @@ export function modelEntryProblems(entry: ModelEntry): string[] {
       }
     }
   }
+  if (
+    cost.per === 'second' &&
+    cost.fixed_s === undefined &&
+    cost.length_of === undefined &&
+    inputs.seconds === undefined
+  ) {
+    problems.push('a per-second cost needs a seconds input, cost.fixed_s or cost.length_of');
+  }
+  if (cost.per === 'second') {
+    for (const name of cost.length_of ?? []) {
+      if (inputs[name] === undefined) problems.push(`cost.length_of "${name}" is not an input`);
+    }
+  }
   if (cost.per === 'input-megapixel' && inputs.image?.required !== true) {
     problems.push('an input-megapixel cost needs a required image input');
-  }
-  if (cost.per === 'second' && cost.fixed_s === undefined && inputs.seconds === undefined) {
-    problems.push('a per-second cost needs a seconds input or cost.fixed_s');
   }
   if (cost.per === 'input-minute' && inputs.source?.required !== true) {
     problems.push('an input-minute cost needs a required source input');
@@ -362,8 +387,8 @@ export interface CostBasis {
    */
   runSeconds?: number;
   /**
-   * The length of the input media (`source`) in seconds, read from its file; an `input-minute`
-   * cost needs it.
+   * The length in seconds of the input media the cost is priced on, measured before the call:
+   * the longest `length_of` input of a per-second cost, or the `source` of an `input-minute` cost.
    */
   inputSeconds?: number;
   /**
@@ -426,10 +451,19 @@ export function estimateCost(
       return round(Math.ceil(pixels / 1_000_000) * cost.usd);
     }
     case 'second': {
-      const asked = cost.fixed_s ?? Number(need('seconds'));
+      const asked = cost.fixed_s ?? (cost.length_of === undefined ? Number(need('seconds')) : NaN);
+      const planned = Number.isNaN(asked) ? basis.inputSeconds : asked;
       const seconds =
-        basis.measuredSeconds ?? (basis.worstCase === true ? asked + (cost.extra_s ?? 0) : asked);
-      return round(seconds * rate(cost.usd, cost.by));
+        basis.measuredSeconds ??
+        (planned === undefined
+          ? undefined
+          : basis.worstCase === true
+            ? planned + (cost.extra_s ?? 0)
+            : planned);
+      if (seconds === undefined) {
+        throw new Error(`model ${entry.id}: the cost needs the length of its input`);
+      }
+      return round(Math.max(cost.min_usd ?? 0, seconds * rate(cost.usd, cost.by)));
     }
     case '1k-characters': {
       const text = String(settings.text ?? settings.prompt ?? '');

@@ -3,8 +3,9 @@ import { join } from 'node:path';
 import { loadModels, promiseCapability } from '../../core/models.js';
 import { PROVIDER_KEY_ENV, providerKeys } from '../../core/provider-keys.js';
 import {
-  ASSET_MODEL_INPUTS,
+  ASSET_INPUTS,
   AUDIO_CAPABILITIES,
+  type AssetInputName,
   MODEL_INPUTS,
   type ModelEntry,
   type ModelInputName,
@@ -30,6 +31,7 @@ import { elevenlabsAdapter, googleAdapter, openaiAdapter } from './direct.js';
 import { falAdapter } from './fal.js';
 import { type CallStage, acceptedHint, dataUri } from './http.js';
 import { replicateAdapter } from './replicate.js';
+import { type FaceRunner, talkingChecks, uvFaceRunner } from './talking.js';
 
 /**
  * The adapter of each provider.
@@ -72,7 +74,7 @@ function pickModel(capability: PaidCapability, input: Base): ModelEntry {
 function resolveSettings(entry: ModelEntry, input: Base): ModelSettings {
   const settings: ModelSettings = {};
   const given = (name: ModelInputName): string | number | undefined => {
-    if (ASSET_MODEL_INPUTS.has(name)) return input.assets[name]?.record.id;
+    if (isAssetInput(name)) return input.assets[name]?.record.id;
     const value = input.values[name];
     return typeof value === 'boolean' ? undefined : value;
   };
@@ -138,28 +140,50 @@ function keyFor(provider: Provider, input: Base): string {
   );
 }
 
+function isAssetInput(name: string): name is AssetInputName {
+  return (ASSET_INPUTS as readonly string[]).includes(name);
+}
+
 /**
- * The length in seconds of the `source` input, for a model priced per minute of its input (read
- * with ffprobe; the quote step runs before the call and cannot wait). Empty for any other cost
- * model.
+ * The length in seconds of a media file, read with ffprobe; undefined when it has none. The quote
+ * step runs before the call and cannot wait, so this reads synchronously.
  */
-function inputSeconds(entry: ModelEntry, input: Base): { inputSeconds?: number } {
-  if (entry.cost.per !== 'input-minute') return {};
-  const source = input.assets['source'];
-  if (source === undefined) throw new ToolFailure(`${entry.id} needs --source`, 'pass --source');
+function mediaSeconds(file: string): number | undefined {
   const probe = spawnSync(
     'ffprobe',
-    ['-v', 'error', '-show_entries', 'format=duration', '-of', 'csv=p=0', source.file],
+    ['-v', 'error', '-show_entries', 'format=duration', '-of', 'csv=p=0', file],
     { encoding: 'utf8' },
   );
   const seconds = Number((probe.stdout ?? '').trim());
-  if (probe.status !== 0 || !(seconds > 0)) {
-    throw new ToolFailure(
-      `ffprobe could not read the length of ${source.record.id}`,
-      'pass an audio or video asset ffmpeg can read; mycs doctor checks ffprobe',
-    );
-  }
-  return { inputSeconds: seconds };
+  return probe.status === 0 && Number.isFinite(seconds) && seconds > 0 ? seconds : undefined;
+}
+
+/**
+ * The length of the input media a cost is priced on: for a model whose output runs as long as an
+ * input (`cost.length_of`), the longest of those inputs; for a model priced per minute of its
+ * input (`input-minute`, a dub), the `source` input. Empty for any other cost model.
+ */
+function inputLength(entry: ModelEntry, input: Base): { inputSeconds?: number } {
+  const names: readonly AssetInputName[] =
+    entry.cost.per === 'input-minute'
+      ? ['source']
+      : entry.cost.per === 'second'
+        ? (entry.cost.length_of ?? [])
+        : [];
+  if (names.length === 0) return {};
+  const lengths = names.map((name) => {
+    const asset = input.assets[name];
+    if (asset === undefined) throw new ToolFailure(`${entry.id} needs --${name}`, `pass --${name}`);
+    const seconds = mediaSeconds(asset.file);
+    if (seconds === undefined) {
+      throw new ToolFailure(
+        `ffprobe could not read the length of ${asset.record.id}`,
+        `pass an asset ffmpeg can read as --${name}; mycs doctor checks ffprobe`,
+      );
+    }
+    return seconds;
+  });
+  return { inputSeconds: Math.max(...lengths) };
 }
 
 /**
@@ -203,6 +227,7 @@ export function paidQuote(capability: PaidCapability): ToolQuote {
   return (input: ToolQuoteInput) => {
     const entry = pickModel(capability, input);
     const settings = resolveSettings(entry, input);
+    for (const name of ASSET_INPUTS) if (settings[name] !== undefined) assetFile(input, name);
     keyFor(entry.provider, input);
     return {
       provider: entry.provider,
@@ -211,7 +236,7 @@ export function paidQuote(capability: PaidCapability): ToolQuote {
       capability,
       usd: estimateCost(entry, settings, {
         worstCase: true,
-        ...inputSeconds(entry, input),
+        ...inputLength(entry, input),
         ...inputPixels(entry, input),
       }),
       promiseCapability: promiseCapability(loadModels(input.home), input.promise),
@@ -230,12 +255,12 @@ export function paidQuote(capability: PaidCapability): ToolQuote {
  * full disk) is thrown as an accepted PaidCallError with the job id: the provider can bill it, so
  * the runtime settles it rather than releasing it.
  */
-export function paidRun(capability: PaidCapability): ToolRun {
+export function paidRun(capability: PaidCapability, options: PaidRunOptions = {}): ToolRun {
   return async (input) => {
     const entry = pickModel(capability, input);
     const stage: CallStage = { provider: entry.provider, accepted: false };
     try {
-      return await runPaid(capability, entry, input, stage);
+      return await runPaid(capability, entry, input, stage, options);
     } catch (error) {
       throw acceptedFailure(error, stage);
     }
@@ -263,11 +288,23 @@ function acceptedFailure(error: unknown, stage: CallStage): unknown {
   );
 }
 
+/**
+ * What a paid run step can be given besides its capability: the face helper of the talking-head
+ * checks (the test bundle passes a fake one; the default starts OpenCV through uv).
+ */
+export interface PaidRunOptions {
+  /**
+   * The face helper for `avatar.generate` and `video.lipsync`.
+   */
+  face?: FaceRunner;
+}
+
 async function runPaid(
   capability: PaidCapability,
   entry: ModelEntry,
   input: Parameters<ToolRun>[0],
   stage: CallStage,
+  options: PaidRunOptions,
 ): ReturnType<ToolRun> {
   {
     const settings = resolveSettings(entry, input);
@@ -276,35 +313,28 @@ async function runPaid(
     for (const [name, value] of Object.entries(settings)) {
       const spec = entry.inputs[name as ModelInputName];
       const field = spec?.param ?? name;
-      if (name === 'image' || name === 'mask' || name === 'video') {
-        // A mask is a picture too: the area an inpaint model fills.
-        const type = name === 'video' ? 'video' : 'image';
-        const asset = input.assets[name];
-        if (asset === undefined || asset.record.type !== type) {
-          throw new ToolFailure(
-            `--${name} must be an ${type} asset`,
-            `pass the id of an ${type} asset`,
-          );
-        }
-        fields[field] = dataUri(asset.file);
-      } else if (name === 'source') {
-        const asset = input.assets[name];
-        if (
-          asset === undefined ||
-          (asset.record.type !== 'audio' && asset.record.type !== 'video')
-        ) {
-          throw new ToolFailure(
-            '--source must be an audio or video asset',
-            'pass the id of an audio or video asset',
-          );
-        }
-        files[field] = asset.file;
+      if (name === 'image' || name === 'mask') {
+        fields[field] = dataUri(assetFile(input, name).file);
+      } else if (name === 'audio' || name === 'video' || name === 'source') {
+        files[field] = assetFile(input, name).file;
       } else {
         fields[field] =
           spec?.scale !== undefined && typeof value === 'number' ? value * spec.scale : value;
       }
     }
+    if (
+      Object.keys(files).length > 0 &&
+      entry.provider !== 'fal' &&
+      entry.provider !== 'replicate' &&
+      entry.provider !== 'elevenlabs'
+    ) {
+      throw new ToolFailure(
+        `${entry.id}: the ${entry.provider} adapter sends no audio or video input`,
+        'use a fal, Replicate or ElevenLabs model for this capability',
+      );
+    }
     Object.assign(fields, entry.fixed);
+    const length = inputLength(entry, input);
     const made = await ADAPTERS[entry.provider]({
       entry,
       fields,
@@ -317,9 +347,23 @@ async function runPaid(
     const file = audio ? await soundOnly(made.file, input.outDir) : made.file;
     const info = await probeMedia(file).catch(() => undefined);
     const decoded = await decodesFirst(file, !audio);
-    const inputSize = { ...inputSeconds(entry, input), ...inputPixels(entry, input) };
-    const expected = expectedSeconds(capability, entry, settings, inputSize);
-    const checks = measure(capability, expected, decoded ? info : undefined);
+    const inputSize = { ...length, ...inputPixels(entry, input) };
+    const checks = TALKING.has(capability)
+      ? [
+          decodesCheck(capability, decoded ? info : undefined),
+          ...(await talkingChecks({
+            file,
+            info: decoded ? info : undefined,
+            audioSeconds: input.assets['audio'] && mediaSeconds(input.assets['audio'].file),
+            outDir: input.outDir,
+            runner: options.face ?? uvFaceRunner,
+          })),
+        ]
+      : measure(
+          capability,
+          expectedSeconds(capability, entry, settings, inputSize),
+          decoded ? info : undefined,
+        );
     const prompt = settings.prompt ?? settings.text;
     const seed = made.seed ?? (typeof settings.seed === 'number' ? settings.seed : undefined);
     return {
@@ -387,6 +431,32 @@ function expectedSeconds(
 }
 
 /*
+ * The capabilities whose output is a person speaking, measured by the talking-head checks.
+ */
+const TALKING: ReadonlySet<PaidCapability> = new Set(['avatar.generate', 'video.lipsync']);
+
+/*
+ * The asset given for an asset input, checked against the media the input takes: an image for
+ * `image` and `mask`, a video for `video`, an audio file or a video with a sound track for
+ * `audio`, and an audio or video file for `source` (a dub).
+ */
+function assetFile(input: Base, name: AssetInputName): { file: string } {
+  const asset = input.assets[name];
+  const takes: Record<AssetInputName, { types: string[]; kind: string }> = {
+    image: { types: ['image'], kind: 'an image asset' },
+    mask: { types: ['image'], kind: 'an image asset' },
+    audio: { types: ['audio', 'video'], kind: 'an audio asset' },
+    video: { types: ['video'], kind: 'a video asset' },
+    source: { types: ['audio', 'video'], kind: 'an audio or video asset' },
+  };
+  const { types, kind } = takes[name];
+  if (asset === undefined || !types.includes(asset.record.type)) {
+    throw new ToolFailure(`--${name} must be ${kind}`, `pass the id of ${kind}`);
+  }
+  return asset;
+}
+
+/*
  * The cost of a made call: the provider's own cost when it reports one; else its billed units
  * (tokens, seconds of output, or seconds of run time) at the list price; else the cost model on
  * the measured file (or on the measured input: its minutes, or its megapixels).
@@ -396,7 +466,7 @@ function madeCost(
   settings: ModelSettings,
   made: AdapterResult,
   info: MediaInfo | undefined,
-  input: { inputSeconds?: number; inputPixels?: number },
+  inputs: { inputSeconds?: number; inputPixels?: number },
 ): { usd: number; basis: 'provider' | 'cost_model' } {
   if (made.providerUsd !== undefined) return { usd: made.providerUsd, basis: 'provider' };
   if (entry.cost.per === 'run-second') {
@@ -405,7 +475,7 @@ function madeCost(
       : { usd: estimateCost(entry, settings, { runSeconds: made.runSeconds }), basis: 'provider' };
   }
   if (entry.cost.per === 'input-minute') {
-    return { usd: estimateCost(entry, settings, input), basis: 'cost_model' };
+    return { usd: estimateCost(entry, settings, inputs), basis: 'cost_model' };
   }
   if (made.tokens !== undefined && entry.cost.per === 'image' && entry.cost.tokens !== undefined) {
     return { usd: estimateCost(entry, settings, { tokens: made.tokens }), basis: 'provider' };
@@ -420,7 +490,7 @@ function madeCost(
       return { usd, basis: 'cost_model' };
     }
   }
-  return { usd: estimateCost(entry, settings, input), basis: 'cost_model' };
+  return { usd: estimateCost(entry, settings, inputs), basis: 'cost_model' };
 }
 
 /*
@@ -477,6 +547,24 @@ async function decodesFirst(file: string, picture: boolean): Promise<boolean> {
 }
 
 /*
+ * The `decodes` check: ffmpeg decoded a picture (or, for a capability that makes audio, audio)
+ * from the made file.
+ */
+function decodesCheck(capability: PaidCapability, info: MediaInfo | undefined): ToolCheckResult {
+  const wantsVideo = !AUDIO_CAPABILITIES.has(capability);
+  const stream = wantsVideo ? info?.video : info?.audio;
+  return {
+    name: 'decodes',
+    verdict: stream === undefined ? 'fail' : 'pass',
+    ...(info?.video === undefined ? {} : { value: `${info.video.width}x${info.video.height}` }),
+    evidence:
+      stream === undefined
+        ? `ffmpeg decoded no ${wantsVideo ? 'picture' : 'audio'} from the file`
+        : `ffmpeg decoded the first ${wantsVideo ? 'picture' : 'second of audio'}`,
+  };
+}
+
+/*
  * The measured checks of a made file: it decodes as the media the capability makes, and a video
  * or audio file has a length (within DURATION_TOLERANCE_S of the expected length when one is
  * set).
@@ -486,17 +574,7 @@ function measure(
   asked: number | undefined,
   info: MediaInfo | undefined,
 ): ToolCheckResult[] {
-  const wantsVideo = !AUDIO_CAPABILITIES.has(capability);
-  const stream = wantsVideo ? info?.video : info?.audio;
-  const decodes: ToolCheckResult = {
-    name: 'decodes',
-    verdict: stream === undefined ? 'fail' : 'pass',
-    ...(info?.video === undefined ? {} : { value: `${info.video.width}x${info.video.height}` }),
-    evidence:
-      stream === undefined
-        ? `ffmpeg decoded no ${wantsVideo ? 'picture' : 'audio'} from the file`
-        : `ffmpeg decoded the first ${wantsVideo ? 'picture' : 'second of audio'}`,
-  };
+  const decodes = decodesCheck(capability, info);
   if (capability === 'image.generate' || capability === 'image.edit') return [decodes];
   const seconds = info === undefined ? undefined : round3(info.duration_s);
   if (seconds === undefined || !Number.isFinite(seconds)) {

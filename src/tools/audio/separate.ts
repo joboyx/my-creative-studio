@@ -11,9 +11,10 @@ import {
 } from 'node:fs';
 import { join } from 'node:path';
 import { DEVICE_CHOICES, type Device, detectDevices, pickDevice } from '../../core/devices.js';
+import { findInstalledFile } from '../../core/installed-file.js';
 import { type ToolRun, ToolFailure } from '../../core/tools/contract.js';
 import { probeMedia, runMedia } from '../ffmpeg.js';
-import { runUvScript } from '../uv.js';
+import { runHelper, uvArgs, uvMissing } from '../helper.js';
 import { DURATION_TOLERANCE_S, audioInput } from './clean.js';
 import { residualDb, stemsSumCheck } from './compare.js';
 import { clippingCheck, decodeMono, durationMatchCheck, measureAudio } from './levels.js';
@@ -113,16 +114,18 @@ export type SeparateRunner = (request: SeparateRequest) => Promise<void>;
 /**
  * The shipped runner: Demucs on the CPU through uv.
  */
-export const uvSeparate: SeparateRunner = ({ media, outDir, model, device }) =>
-  runUvScript({
-    tool: 'audio.separate',
-    runs: 'Demucs',
-    script: 'separate.py',
-    env: SEPARATE_PYTHON,
-    args: [media, '--out-dir', outDir, '--model', model, '--device', device],
-    failureHint:
-      'check that the source has an audio track; the first run needs the network for the model; the lines above on stderr show the full error',
+export const uvSeparate: SeparateRunner = async ({ media, outDir, model, device }) => {
+  const script = findInstalledFile(import.meta.url, join('python', 'separate.py'));
+  const args = [media, '--out-dir', outDir, '--model', model, '--device', device];
+  await runHelper('uv', uvArgs(SEPARATE_PYTHON, script, args), {
+    missing: () => uvMissing('audio.separate runs Demucs through uv'),
+    failed: (code, last) =>
+      new ToolFailure(
+        `audio.separate failed (exit ${String(code)}): ${last}`,
+        'check that the source has an audio track; the first run needs the network for the model; the lines above on stderr show the full error',
+      ),
   });
+};
 
 /*
  * The SHA-256 of a file, streamed.

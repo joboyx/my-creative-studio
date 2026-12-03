@@ -1,11 +1,12 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { findInstalledFile } from '../../core/installed-file.js';
 import { type BeatsFile, beatsFile } from '../../core/schema/beats.js';
 import { valid } from '../../core/tools/assets.js';
 import { type ToolCheckResult, type ToolRun, ToolFailure } from '../../core/tools/contract.js';
 import { probeMedia } from '../ffmpeg.js';
+import { runHelper, uvArgs, uvMissing } from '../helper.js';
 import { round3 } from '../measure.js';
-import { runUvScript } from '../uv.js';
 import { audioInput } from './clean.js';
 
 /**
@@ -61,16 +62,18 @@ export type BeatsRunner = (request: BeatsRequest) => Promise<void>;
 /**
  * The shipped runner: librosa through uv.
  */
-export const uvBeats: BeatsRunner = ({ media, out, beatsPerBar }) =>
-  runUvScript({
-    tool: 'audio.beats',
-    runs: 'librosa',
-    script: 'beats.py',
-    env: BEATS_PYTHON,
-    args: [media, '--out', out, '--beats-per-bar', String(beatsPerBar)],
-    failureHint:
-      'check that the source has an audio track; the lines above on stderr show the full error',
+export const uvBeats: BeatsRunner = async ({ media, out, beatsPerBar }) => {
+  const script = findInstalledFile(import.meta.url, join('python', 'beats.py'));
+  const args = [media, '--out', out, '--beats-per-bar', String(beatsPerBar)];
+  await runHelper('uv', uvArgs(BEATS_PYTHON, script, args), {
+    missing: () => uvMissing('audio.beats runs librosa through uv'),
+    failed: (code, last) =>
+      new ToolFailure(
+        `audio.beats failed (exit ${String(code)}): ${last}`,
+        'check that the source has an audio track; the lines above on stderr show the full error',
+      ),
   });
+};
 
 /**
  * The `beats` check: enough beats at a tempo in `TEMPO_RANGE_BPM`.

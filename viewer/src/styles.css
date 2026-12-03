@@ -1143,6 +1143,14 @@
     color: var(--accent-ink);
     background: var(--accent-glow);
   }
+  /* The 3D view of a model: it fills the frame and its own canvas keeps the aspect. */
+  :is(.tile, .vmedia) .mv3d {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    background: var(--sunken);
+  }
   /*
    * An image tile has the aspect of its picture (set inline) and shows it whole, on a
    * checkerboard, so a cutout's transparency reads as transparency.

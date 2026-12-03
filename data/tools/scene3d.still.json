@@ -1,0 +1,31 @@
+{
+  "$schema": "../../schemas/registry.schema.json",
+  "id": "scene3d.still",
+  "capability": "scene3d.render",
+  "description": "Render one frame of the scene of a scene3d.build asset to a PNG in a headless Blender (the scene's first frame unless --frame), Eevee by default; a scene with no camera gets a three-quarter view. Checks the size and that the picture is not black.",
+  "inputs": {
+    "scene": {
+      "type": "asset",
+      "required": true,
+      "help": "the GLB asset that scene3d.build made"
+    },
+    "width": { "type": "number", "default": 1080, "help": "the width in pixels (even)" },
+    "height": { "type": "number", "default": 1080, "help": "the height in pixels (even)" },
+    "frame": {
+      "type": "number",
+      "default": 0,
+      "help": "the scene frame to render; 0 is the first"
+    },
+    "engine": { "type": "string", "default": "eevee", "help": "eevee (fast) or cycles" },
+    "samples": { "type": "number", "default": 64, "help": "render samples" }
+  },
+  "output": "image",
+  "deterministic": true,
+  "checks": [
+    { "name": "size", "kind": "measured" },
+    { "name": "black", "kind": "measured" }
+  ],
+  "cost_usd": 0,
+  "example": "mycs run scene3d.still --scene as_01JD0000000000000000000000 --width 1920 --height 1080",
+  "craft": ["techniques/blender-scenes"]
+}

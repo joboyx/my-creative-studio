@@ -17,8 +17,9 @@ export interface AdapterRequest {
    */
   fields: Record<string, unknown>;
   /**
-   * The asset inputs the provider takes as an uploaded file (a `source` to dub), by their
-   * provider field name: the absolute path of each file. They are not in `fields`.
+   * The input files (audio and video), by request field: absolute paths. They are not in
+   * `fields`; each adapter sends them its own way: an upload to the provider's file storage or a
+   * data URI, with the URL in that field, or a file part of a multipart form (a dub).
    */
   files: Record<string, string>;
   /**

@@ -1,0 +1,44 @@
+{
+  "id": "avatar.generate",
+  "capability": "avatar.generate",
+  "description": "Make a talking-head video from a portrait image and a voice track with a paid model (mycs models avatar.generate lists the models, their inputs and prices). The video runs as long as the audio, and the cost follows that length. Checks the length against the audio, a face in the frames, and the offset between the mouth and the sound (the face checks run OpenCV through uv). The call is reserved at its worst-case cost first and settled after.",
+  "inputs": {
+    "model": {
+      "type": "string",
+      "required": true,
+      "help": "the model id from mycs models avatar.generate"
+    },
+    "image": {
+      "type": "asset",
+      "required": true,
+      "help": "the portrait, an image asset: one face, looking at the camera, chest up"
+    },
+    "audio": {
+      "type": "asset",
+      "required": true,
+      "help": "the voice track, an audio asset (or a video asset with sound)"
+    },
+    "prompt": {
+      "type": "string",
+      "help": "how the person moves or looks, when the model takes one"
+    },
+    "resolution": { "type": "string", "help": "the resolution, when the model takes one (480p)" },
+    "quality": {
+      "type": "string",
+      "help": "the model variant, when the model takes one (std or pro)"
+    }
+  },
+  "output": "video",
+  "deterministic": false,
+  "checks": [
+    { "name": "decodes", "kind": "measured" },
+    { "name": "duration", "kind": "measured" },
+    { "name": "face", "kind": "measured" },
+    { "name": "av_sync", "kind": "measured" }
+  ],
+  "cost_usd": 0,
+  "paid": true,
+  "generative": true,
+  "example": "mycs run avatar.generate --model fal-kling-avatar-v2-standard --image as_01JD0000000000000000000000 --audio as_01JD0000000000000000000001 --slot presenter-1",
+  "craft": ["techniques/avatar-lipsync", "principles/ai-look"]
+}

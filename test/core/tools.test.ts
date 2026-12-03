@@ -32,6 +32,7 @@ describe('the shipped tool registry', () => {
       .map((entry) => entry.id)
       .sort();
     expect(generative).toEqual([
+      'avatar.generate',
       'image.edit',
       'image.generate',
       'image.upscale',
@@ -41,13 +42,14 @@ describe('the shipped tool registry', () => {
       'speech.dub',
       'speech.generate',
       'video.generate',
+      'video.lipsync',
     ]);
     expect(Object.keys(TOOL_QUOTES).every((id) => generative.includes(id))).toBe(true);
   });
 
   it('refuses a paid entry with no quote step', () => {
     expect(() => pairTools(readToolEntries([toolsDir]), TOOL_RUNS)).toThrow(
-      'tool image.edit: a paid tool needs a quote step, and only a paid tool has one',
+      'tool avatar.generate: a paid tool needs a quote step, and only a paid tool has one',
     );
   });
 });

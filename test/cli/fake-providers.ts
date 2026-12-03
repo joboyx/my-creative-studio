@@ -5,13 +5,15 @@ import type { AddressInfo } from 'node:net';
 import { join } from 'node:path';
 
 /**
- * One request the fake server got: method, path with query, headers and parsed JSON body.
+ * One request the fake server got: method, path with query, headers, parsed JSON body (undefined
+ * for a body that is not JSON, such as an uploaded file) and the body size in bytes.
  */
 export interface SeenRequest {
   method: string;
   path: string;
   headers: IncomingMessage['headers'];
   body: Record<string, unknown> | undefined;
+  bytes: number;
 }
 
 /**
@@ -75,11 +77,51 @@ export interface FakeProviders {
 }
 
 /**
+ * The fake talking head and its voice track: `seconds` long at `fps`, with a tone that sounds
+ * while `talking(t)` is true, in bursts of uneven length like syllables (not periodic, so only
+ * one offset lines them up).
+ */
+export const TALK = { seconds: 3, fps: 25 } as const;
+
+/**
+ * Whether the fake voice sounds at `t` seconds.
+ */
+export function talking(t: number): boolean {
+  return Math.sin(2 * Math.PI * 1.3 * t) + Math.sin(2 * Math.PI * 2.9 * t) > 0.5;
+}
+
+// The same as `talking`, as an ffmpeg expression.
+const TALKING_EXPR = 'gt(sin(2*PI*1.3*t)+sin(2*PI*2.9*t)\\,0.5)';
+
+/**
  * Makes the media files the fakes serve, in `dir`: a 64x64 PNG, a 5 s 320x240 MP4, a 1 s audio
- * file (speech), a 30 s music bed, a 3 s sound effect, and a 5 s MP4 with sound (foley).
+ * file (speech), a 30 s music bed, a 3 s sound effect, a 5 s MP4 with sound (foley), and for the
+ * talking-head models a 3 s voice track (`voice.wav`) and a 3 s video with the same sound
+ * (`talking.mp4`).
  */
 export function makeFakeMedia(dir: string): void {
   const run = (...args: string[]) => execFileSync('ffmpeg', ['-v', 'error', '-y', ...args]);
+  const voice = `aevalsrc=sin(2*PI*220*t)*${TALKING_EXPR}:s=16000:d=${TALK.seconds}`;
+  run('-f', 'lavfi', '-i', voice, join(dir, 'voice.wav'));
+  run(
+    '-f',
+    'lavfi',
+    '-i',
+    `testsrc2=duration=${TALK.seconds}:size=320x240:rate=${TALK.fps}`,
+    '-f',
+    'lavfi',
+    '-i',
+    voice,
+    '-c:v',
+    'libx264',
+    '-pix_fmt',
+    'yuv420p',
+    // ALAC, lossless and with no encoder delay, keeps the sound on the same samples as voice.wav.
+    '-c:a',
+    'alac',
+    '-shortest',
+    join(dir, 'talking.mp4'),
+  );
   run('-f', 'lavfi', '-i', 'color=c=red:s=64x64', '-frames:v', '1', join(dir, 'image.png'));
   run(
     '-f',
@@ -138,23 +180,32 @@ export async function startFakeProviders(mediaDir: string): Promise<FakeProvider
   const seen: SeenRequest[] = [];
   const state = { behaviour: { ...DEFAULTS, openaiImage: png.toString('base64') } };
   let base = '';
+  // The file the polled Replicate prediction returns: a talking head for the avatar and
+  // lip-sync models, else the plain video.
+  let replicateOutput = 'video.mp4';
 
   const handle = async (req: IncomingMessage, res: ServerResponse) => {
     const chunks: Buffer[] = [];
     for await (const chunk of req) chunks.push(chunk as Buffer);
-    const text = Buffer.concat(chunks).toString('utf8');
+    const raw = Buffer.concat(chunks);
     const path = req.url ?? '/';
-    const multipart = (req.headers['content-type'] ?? '').startsWith('multipart/form-data');
+    const type = req.headers['content-type'] ?? '';
+    // An ElevenLabs form (a dubbing upload) is read as its fields; any other body that is not
+    // JSON (an uploaded file) is not read.
+    const form = type.startsWith('multipart/form-data') && path.startsWith('/elevenlabs/');
     seen.push({
       method: req.method ?? 'GET',
       path,
       headers: req.headers,
       body:
-        text === ''
+        raw.length === 0
           ? undefined
-          : multipart
-            ? formFields(text)
-            : (JSON.parse(text) as Record<string, unknown>),
+          : form
+            ? formFields(raw.toString('utf8'))
+            : type.startsWith('application/json')
+              ? (JSON.parse(raw.toString('utf8')) as Record<string, unknown>)
+              : undefined,
+      bytes: raw.length,
     });
     const { behaviour } = state;
     const json = (status: number, value: unknown) => {
@@ -179,6 +230,18 @@ export async function startFakeProviders(mediaDir: string): Promise<FakeProvider
     }
     if (first && behaviour.submitStatus !== 200) {
       json(behaviour.submitStatus, { error: 'provider error for the test' });
+      return;
+    }
+    if (first && path.startsWith('/fal-storage/storage/upload/initiate')) {
+      const name = String(seen.at(-1)?.body?.['file_name'] ?? 'input');
+      json(200, {
+        upload_url: `${base}/upload/${name}`,
+        file_url: `https://files.example/uploaded/${name}`,
+      });
+      return;
+    }
+    if (req.method === 'PUT' && path.startsWith('/upload/')) {
+      json(200, {});
       return;
     }
     if (path.startsWith('/files/')) {
@@ -209,7 +272,10 @@ export async function startFakeProviders(mediaDir: string): Promise<FakeProvider
     }
     if (path.startsWith('/fal/result/')) {
       const endpoint = decodeURIComponent(path.slice('/fal/result/'.length));
-      if (endpoint.includes('video')) json(200, { video: { url: `${base}/files/video.mp4` } });
+      if (/avatar|lipsync|latentsync|fabric/.test(endpoint)) {
+        json(200, { video: { url: `${base}/files/talking.mp4` } });
+      } else if (endpoint.includes('video'))
+        json(200, { video: { url: `${base}/files/video.mp4` } });
       else if (endpoint.includes('kokoro'))
         json(200, { audio: { url: `${base}/files/speech.wav` } });
       else json(200, { images: [{ url: `${base}/files/image.png` }], seed: 7 });
@@ -224,10 +290,17 @@ export async function startFakeProviders(mediaDir: string): Promise<FakeProvider
       });
       return;
     }
+    if (first && path === '/replicate/v1/files') {
+      json(201, { id: 'file_1', urls: { get: `${base}/replicate/v1/files/file_1` } });
+      return;
+    }
     if (
       first &&
       (path.startsWith('/replicate/v1/models/') || path === '/replicate/v1/predictions')
     ) {
+      replicateOutput = /avatar|lipsync|fabric/.test(path)
+        ? 'talking.mp4'
+        : behaviour.replicateOutput;
       json(201, {
         id: 'pred_1',
         status: 'starting',
@@ -240,9 +313,7 @@ export async function startFakeProviders(mediaDir: string): Promise<FakeProvider
         id: 'pred_1',
         status: behaviour.replicateStatus,
         output:
-          behaviour.replicateStatus === 'succeeded'
-            ? `${base}/files/${behaviour.replicateOutput}`
-            : null,
+          behaviour.replicateStatus === 'succeeded' ? `${base}/files/${replicateOutput}` : null,
         error: behaviour.replicateStatus === 'failed' ? 'the fake prediction failed' : null,
         metrics: {
           predict_time: 41.2,

@@ -187,6 +187,12 @@
   width: 100%;
   max-width: 680px;
 }
+/* Play and Pause share one width, so the timeline beside them never moves when it toggles. */
+.rv-controls > .btn:first-child {
+  flex: none;
+  min-width: 64px;
+  justify-content: center;
+}
 .rv-wiper .meta,
 .rv-controls .meta {
   color: var(--stage-ink);

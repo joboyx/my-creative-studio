@@ -1,0 +1,40 @@
+---
+# Adapted from OpenMontage skills/creative/short-form.md (upload specs) (AGPL-3.0); modified: the
+# file kinds and checks of mycs deliver.file.
+id: techniques/delivery-files
+kind: technique
+title: Delivering masters, subtitles and the rights log
+verified: 2026-12-03
+sources:
+  - OpenMontage skills/creative/short-form.md
+  - https://www.w3.org/TR/webvtt1/
+  - https://c2pa.org/specifications/
+  - https://opensource.contentauthenticity.org/docs/c2patool/
+---
+
+# Delivering masters, subtitles and the rights log
+
+`deliver.platform` makes a file for a platform preset. Everything else that ships goes through `deliver.file`, under the same rules: refused while a check blocks delivery or the final gate waits, never over a delivered file, and into `deliver/` only when its checks pass.
+
+## Kinds
+
+| `--kind`    | Goes to              | Source                                                                                  | Checks                                                                |
+| ----------- | -------------------- | --------------------------------------------------------------------------------------- | --------------------------------------------------------------------- |
+| `video`     | `deliver/master/`    | a version; `--encode copy` (as made) or `h264` (a new encode on this machine's encoder) | decodes; same size and length                                         |
+| `audio`     | `deliver/audio/`     | an audio master                                                                         | decodes; codec, rate, length                                          |
+| `image`     | `deliver/images/`    | an image                                                                                | a PNG, JPEG, WebP, AVIF or GIF picture                                |
+| `subtitles` | `deliver/subtitles/` | a caption plan or a transcript; `--format srt` or `vtt`; `--video` the cut they go with | read back as a player does; in order, no overlap, none past the video |
+| `archive`   | `deliver/archive/`   | a zip you made of the project files                                                     | entries readable, none outside the folder                             |
+| `rights`    | `deliver/rights/`    | none: the run's delivered files                                                         | every source has a licence, every CC BY source a credit line          |
+
+## Order
+
+1. The final gate passes.
+2. The master: `mycs run deliver.file --kind video --source <version> --deliverable cut-16x9`.
+3. The platform files: `mycs run deliver.platform`.
+4. The subtitles of each cut: `mycs run deliver.file --kind subtitles --source <transcript> --video <cut> --deliverable cut-9x16`. Subtitles must match the cut's timeline: transcribe the cut itself, not its sources.
+5. Last, the rights log: `mycs run deliver.file --kind rights --deliverable rights-log`. It lists only what was delivered before it.
+
+## C2PA
+
+When `c2patool` is installed, delivered video, audio and images get a C2PA label (the studio as the tool; `created` with the trained-model source type when a model made a part of it, else `edited`), read back before the file ships. Without it the label is skipped and the reason is recorded as `c2pa` in the asset's settings; `mycs doctor` shows how to install it. The label is provenance, not a watermark: a re-encode by the platform drops it.

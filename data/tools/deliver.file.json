@@ -1,0 +1,46 @@
+{
+  "$schema": "../../schemas/registry.schema.json",
+  "id": "deliver.file",
+  "capability": "deliver.file",
+  "description": "Deliver a file that has no platform preset to deliver/<folder>/<deliverable>.<ext> under the rules of deliver.platform: a video master (master/, copied or H.264 in hardware when present), an audio master (audio/), an image (images/), subtitles as SRT or VTT from a caption plan or transcript (subtitles/), a zip archive (archive/), or the run's rights log (rights/). Video, audio and images get a C2PA label when c2patool is installed.",
+  "inputs": {
+    "kind": {
+      "type": "string",
+      "required": true,
+      "help": "video, audio, image, subtitles, archive or rights"
+    },
+    "deliverable": {
+      "type": "string",
+      "required": true,
+      "help": "the file name in deliver/<folder>/: lowercase letters, digits and -, such as cut-16x9"
+    },
+    "source": {
+      "type": "asset",
+      "help": "the file to deliver (a caption plan or transcript for subtitles); none for rights"
+    },
+    "format": { "type": "string", "default": "srt", "help": "subtitles: srt or vtt" },
+    "video": {
+      "type": "asset",
+      "help": "subtitles: the video they go with, so no cue ends after it"
+    },
+    "encode": {
+      "type": "string",
+      "default": "copy",
+      "help": "video: copy (as made) or h264 (a new H.264 encode)"
+    },
+    "encoder": {
+      "type": "string",
+      "default": "auto",
+      "help": "video with --encode h264: auto (hardware when present), hardware or software"
+    }
+  },
+  "output": "other",
+  "deterministic": false,
+  "checks": [
+    { "name": "decodes", "kind": "measured" },
+    { "name": "spec", "kind": "measured" }
+  ],
+  "cost_usd": 0,
+  "example": "mycs run deliver.file --kind subtitles --source as_01JD0000000000000000000009 --format srt --deliverable cut-9x16",
+  "craft": ["techniques/delivery-files", "stages/w6-delivery"]
+}

@@ -101,6 +101,14 @@
           "items": {
             "type": "string"
           }
+        },
+        "author": {
+          "type": "string",
+          "minLength": 1
+        },
+        "attribution": {
+          "type": "string",
+          "minLength": 1
         }
       },
       "required": [

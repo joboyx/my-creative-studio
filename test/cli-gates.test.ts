@@ -77,63 +77,67 @@ function review(asset: string): void {
 const UNBLOCK = `To unblock: ask the user, then relay their answer: mycs gate resolve storyboard <answer> --by user (answers: approve, notes, reject); or, when the user answers on the page, wait for it: mycs wait.`;
 
 describe('a gate that waits for the user', () => {
-  it('refuses every step past it with gate_open, names the gate and the unblock step, and writes nothing', () => {
-    const source = waitAtStoryboard();
-    const before = readEvents(project).length;
-    const assetsBefore = readAssets(project).length;
+  it(
+    'refuses every step past it with gate_open, names the gate and the unblock step, and writes nothing',
+    SLOW,
+    () => {
+      const source = waitAtStoryboard();
+      const before = readEvents(project).length;
+      const assetsBefore = readAssets(project).length;
 
-    const steps: [string, string[]][] = [
-      ['enter W3', ['stage', 'W3']],
-      ['make a take for clip-1', ['run', 'test.fake', '--source', source, '--slot', 'clip-1']],
-      [
-        'make a take for clip-1',
+      const steps: [string, string[]][] = [
+        ['enter W3', ['stage', 'W3']],
+        ['make a take for clip-1', ['run', 'test.fake', '--source', source, '--slot', 'clip-1']],
         [
-          ...['asset', 'add', 'sources/talk.txt', '--licence', 'own', '--source', 'test'],
-          ...['--slot', 'clip-1'],
+          'make a take for clip-1',
+          [
+            ...['asset', 'add', 'sources/talk.txt', '--licence', 'own', '--source', 'test'],
+            ...['--slot', 'clip-1'],
+          ],
         ],
-      ],
-      ['run test.fake', ['run', 'test.fake', '--source', source]],
-      ['record a version of clip-1', ['version', 'add', 'clip-1', '--asset', source]],
-      [
-        'run deliver.platform',
+        ['run test.fake', ['run', 'test.fake', '--source', source]],
+        ['record a version of clip-1', ['version', 'add', 'clip-1', '--asset', source]],
         [
-          ...['run', 'deliver.platform', '--source', source, '--platform', 'reels'],
-          ...['--deliverable', 'clip-1'],
+          'run deliver.platform',
+          [
+            ...['run', 'deliver.platform', '--source', source, '--platform', 'reels'],
+            ...['--deliverable', 'clip-1'],
+          ],
         ],
-      ],
-      ['open or pass the version gate', ['gate', 'open', 'version', '--title', 'All cut?']],
-      ['end', ['end']],
-    ];
-    const results = steps.map(([, args]) => cli.json(...args));
-    // The end is held for the user too: an ended run never keeps a gate waiting.
-    const userEnd = cli.json('end', '--by', 'user');
+        ['open or pass the version gate', ['gate', 'open', 'version', '--title', 'All cut?']],
+        ['end', ['end']],
+      ];
+      const results = steps.map(([, args]) => cli.json(...args));
+      // The end is held for the user too: an ended run never keeps a gate waiting.
+      const userEnd = cli.json('end', '--by', 'user');
 
-    for (const [index, [step]] of steps.entries()) {
-      expect(results[index], step).toMatchObject({
-        status: 3,
-        json: {
-          refused: true,
-          code: 'gate_open',
-          message: expect.stringContaining(
-            `The storyboard gate waits for the user ("${PLAN_TITLE}"), so the run cannot ${step} yet. ${UNBLOCK}`,
-          ),
-        },
+      for (const [index, [step]] of steps.entries()) {
+        expect(results[index], step).toMatchObject({
+          status: 3,
+          json: {
+            refused: true,
+            code: 'gate_open',
+            message: expect.stringContaining(
+              `The storyboard gate waits for the user ("${PLAN_TITLE}"), so the run cannot ${step} yet. ${UNBLOCK}`,
+            ),
+          },
+        });
+      }
+      expect(userEnd).toMatchObject({ status: 3, json: { code: 'gate_open' } });
+      expect(readEvents(project)).toHaveLength(before);
+      // A refused step leaves no file or record: no version, no take, no delivery.
+      expect(readAssets(project)).toHaveLength(assetsBefore);
+      expect(readdirSync(join(project, 'assets'))).toEqual(['source']);
+      expect(readdirSync(join(project, 'assets', 'source'))).toHaveLength(1);
+      expect(existsSync(join(project, 'renders', 'clip-1'))).toBe(false);
+      expect(readdirSync(join(project, 'deliver'))).toEqual([]);
+      expect(cli.ok('status', '--json')).toMatchObject({
+        stage: 'W2',
+        ended: false,
+        waiting: [{ gate: 'storyboard', title: PLAN_TITLE }],
       });
-    }
-    expect(userEnd).toMatchObject({ status: 3, json: { code: 'gate_open' } });
-    expect(readEvents(project)).toHaveLength(before);
-    // A refused step leaves no file or record: no version, no take, no delivery.
-    expect(readAssets(project)).toHaveLength(assetsBefore);
-    expect(readdirSync(join(project, 'assets'))).toEqual(['source']);
-    expect(readdirSync(join(project, 'assets', 'source'))).toHaveLength(1);
-    expect(existsSync(join(project, 'renders', 'clip-1'))).toBe(false);
-    expect(readdirSync(join(project, 'deliver'))).toEqual([]);
-    expect(cli.ok('status', '--json')).toMatchObject({
-      stage: 'W2',
-      ended: false,
-      waiting: [{ gate: 'storyboard', title: PLAN_TITLE }],
-    });
-  });
+    },
+  );
 
   it(
     'still allows reads, feed lines, block revisions, checks, sources, the same gate and the tools that only inform',
@@ -289,7 +293,7 @@ describe('the final gate before delivery and the end', () => {
       json: {
         code: 'final_missing',
         message: expect.stringContaining(
-          'so no file can be delivered to a platform. To unblock: open the final gate (mycs gate open final',
+          'so no file can be delivered. To unblock: open the final gate (mycs gate open final',
         ),
       },
     });
@@ -302,7 +306,7 @@ describe('the final gate before delivery and the end', () => {
     });
   });
 
-  it('ends a standard run with exit 0 when the user answered every gate that asked', () => {
+  it('ends a standard run with exit 0 when the user answered every gate that asked', SLOW, () => {
     const source = waitAtStoryboard();
     cli.ok('gate', 'resolve', 'storyboard', 'approve', '--by', 'user');
     cli.ok('stage', 'W3');

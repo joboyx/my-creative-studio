@@ -594,7 +594,7 @@ describe('mycs run deliver.platform', MEDIA, () => {
         refused: true,
         code: 'delivery_blocked',
         message: expect.stringContaining(
-          `Checks block delivery, so no file can be delivered to a platform: framing ${String(failed['check'])} (fail).`,
+          `Checks block delivery, so no file can be delivered: framing ${String(failed['check'])} (fail).`,
         ),
       },
     });
@@ -639,6 +639,7 @@ describe('mycs run deliver.platform', MEDIA, () => {
       audio: 'pass',
       loudness: 'pass',
       true_peak: 'pass',
+      encoder: 'pass',
     });
     const file = 'deliver/reels/clip-1.mp4';
     const probe = ffprobe(project, file);

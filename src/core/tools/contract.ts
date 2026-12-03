@@ -156,6 +156,21 @@ export interface ToolRunOutput {
    * that gives none settles at the reserved worst case.
    */
   cost?: { usd: number; basis: 'provider' | 'cost_model' };
+  /**
+   * More assets the output was made from, beyond the asset inputs: the clips an edit list names
+   * (`video.assemble`). They become parents of the output, so lineage and rights reach them.
+   */
+  parents?: AssetRecord[];
+  /**
+   * The rights of the output when the tool knows them (the licence record of a file fetched
+   * from an archive, `source.get`). Without it the runtime derives them from the parents.
+   */
+  rights?: AssetRecord['rights'];
+  /**
+   * The media type of the output when it depends on the input (a fetched archive file is a
+   * video or an image); without it the registry entry's `output` applies.
+   */
+  type?: AssetType;
 }
 
 /**

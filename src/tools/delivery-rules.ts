@@ -1,0 +1,57 @@
+import { existsSync } from 'node:fs';
+import { join } from 'node:path';
+import { readEvents } from '../core/log.js';
+import { fold } from '../core/projection.js';
+import { checkDelivery, checkFinalGate, checkSourceDelivery } from '../core/rules/delivery.js';
+import { type RunState, deliveredPath } from '../core/run-state.js';
+import { ToolFailure, type ToolRunInput } from '../core/tools/contract.js';
+import { DELIVERABLE_NAME } from '../core/versions.js';
+import { type Refused, refused } from '../core/writer.js';
+
+/**
+ * The delivery rules every delivering tool runs before any work, in the order of `mycs end`: no
+ * check of the run blocks delivery (`delivery_blocked`), the source is not rejected and has no
+ * blocking check of its own (`delivery_blocked`), and the final gate passed when it asks the user
+ * (`final_missing`). Returns the run state, or the refusal.
+ */
+export function deliveryPreflight(
+  input: Pick<ToolRunInput, 'projectDir' | 'run'>,
+  source: string | undefined,
+): { state: RunState } | Refused {
+  const state = fold(readEvents(input.projectDir), input.run);
+  const decision = checkDelivery(state, 'deliver');
+  if (!decision.ok) return refused(decision.code, decision.message);
+  if (source !== undefined) {
+    const own = checkSourceDelivery(state, source);
+    if (!own.ok) return refused(own.code, own.message);
+  }
+  const final = checkFinalGate(state, 'deliver');
+  if (!final.ok) return refused(final.code, final.message);
+  return { state };
+}
+
+/**
+ * Checks the deliverable name and that `deliver/<folder>/<deliverable><ext>` is free: a delivered
+ * file is never replaced. Throws a ToolFailure that says what to do.
+ */
+export function freeTarget(
+  projectDir: string,
+  folder: string,
+  deliverable: string,
+  ext: string,
+): string {
+  if (!DELIVERABLE_NAME.test(deliverable)) {
+    throw new ToolFailure(
+      `"${deliverable}" is not a deliverable name`,
+      'use lowercase letters, digits and -, such as clip-1',
+    );
+  }
+  const target = deliveredPath({ platform: folder, deliverable }, ext);
+  if (existsSync(join(projectDir, target))) {
+    throw new ToolFailure(
+      `${target} exists: a delivered file is never replaced`,
+      `move or delete ${target} to deliver this version, or deliver it under another --deliverable name`,
+    );
+  }
+  return target;
+}

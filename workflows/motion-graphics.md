@@ -7,8 +7,20 @@ size: quick
 layout: rounds
 gates: [brief, storyboard, version, final]
 sub-workflows: [motion, review-rounds, platform-delivery]
-capabilities: [motion.preview, motion.render, frames.contact, deliver.platform]
-craft: [techniques/remotion, principles/typography, principles/pacing, principles/colour]
+capabilities:
+  - motion.preview
+  - motion.render
+  - frames.contact
+  - deliver.platform
+  - music.generate
+  - sfx.generate
+  - audio.mix
+craft:
+  - techniques/remotion
+  - principles/typography
+  - principles/pacing
+  - principles/colour
+  - techniques/mixing-and-ducking
 checks: social-9x16
 proven: 0 real runs
 ---
@@ -31,7 +43,7 @@ Ask:
 1. What it is (a title card, a chart, a sequence of type) and what it must say, word for word; for a chart, the data and its source.
 2. Length, aspect and frame rate (30 fps unless the edit it goes into says otherwise).
 3. The look: brand kit (fonts, colours, logo files) or a direction; a transparent background when it goes over video.
-4. Sound: none, or a track the user supplies (mixing a generated one needs `audio.mix`, which has no tool yet).
+4. Sound: none, a track the user supplies, or generated music and sound effects (`music.generate`, `sfx.generate`; paid, so a `standard` run) mixed into one track with `mycs run audio.mix --spec work/mix.json --slot soundtrack` (`mycs craft show techniques/mixing-and-ducking`), which goes on the composition's timeline.
 
 ## Pre-production (W2): the animatic
 

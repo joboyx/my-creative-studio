@@ -1,6 +1,6 @@
 import { spawnSync } from 'node:child_process';
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { basename, join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 import {
   type CommandRunner,
@@ -63,7 +63,7 @@ function fakeFfmpeg(
       const sample = args[args.indexOf('-i') + 1] ?? '';
       const test = args.join(' ').includes('transpose_vt')
         ? 'transpose_vt'
-        : `decode ${sample.split('/').at(-1)?.replace('.mov', '')}`;
+        : `decode ${basename(sample).replace('.mov', '')}`;
       decoded.push(test);
       const error = decode.failing?.[test];
       return error === undefined ? { code: 0, stdout: '' } : { code: 1, stdout: '', stderr: error };

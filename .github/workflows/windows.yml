@@ -16,5 +16,12 @@ jobs:
         with:
           node-version: 22
           cache: npm
+      # The clip tools run ffmpeg and ffprobe; the tests cut real media with them. Chocolatey puts
+      # its shims in a folder that is already on the runner's PATH.
+      - name: Install ffmpeg
+        run: |
+          choco install ffmpeg --no-progress -y
+          ffmpeg -version
+          ffprobe -version
       - run: npm ci
       - run: npm run check

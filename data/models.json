@@ -1,0 +1,282 @@
+{
+  "$schema": "../schemas/models.schema.json",
+  "description": "The paid models that mycs run image.generate, video.generate and speech.generate call. Each price was read from the page in cost.source on the day in checked. A file <home>/models/<id>.json replaces the entry with that id or adds one.",
+  "models": [
+    {
+      "id": "fal-flux-schnell",
+      "provider": "fal",
+      "model": "fal-ai/flux/schnell",
+      "capability": "image.generate",
+      "description": "FLUX.1 [schnell] on fal: fast text to image, 4 steps.",
+      "inputs": {
+        "prompt": { "required": true },
+        "size": {
+          "param": "image_size",
+          "values": [
+            "square_hd",
+            "square",
+            "portrait_4_3",
+            "portrait_16_9",
+            "landscape_4_3",
+            "landscape_16_9"
+          ],
+          "default": "square_hd"
+        },
+        "seed": {}
+      },
+      "fixed": { "num_images": 1, "output_format": "png" },
+      "output": { "ext": "png" },
+      "cost": {
+        "per": "megapixel",
+        "usd": 0.003,
+        "by": "size",
+        "pixels": {
+          "square_hd": 1048576,
+          "square": 262144,
+          "portrait_4_3": 786432,
+          "portrait_16_9": 589824,
+          "landscape_4_3": 786432,
+          "landscape_16_9": 589824
+        },
+        "source": "https://fal.ai/models/fal-ai/flux/schnell",
+        "note": "$0.003 per megapixel, billed by rounding up to the nearest megapixel."
+      },
+      "checked": "2026-12-03"
+    },
+    {
+      "id": "replicate-flux-schnell",
+      "provider": "replicate",
+      "model": "black-forest-labs/flux-schnell",
+      "capability": "image.generate",
+      "description": "FLUX.1 [schnell] on Replicate: fast text to image.",
+      "inputs": {
+        "prompt": { "required": true },
+        "aspect": {
+          "param": "aspect_ratio",
+          "values": [
+            "1:1",
+            "16:9",
+            "21:9",
+            "3:2",
+            "2:3",
+            "4:5",
+            "5:4",
+            "3:4",
+            "4:3",
+            "9:16",
+            "9:21"
+          ],
+          "default": "1:1"
+        },
+        "seed": {}
+      },
+      "fixed": { "num_outputs": 1, "output_format": "png" },
+      "output": { "ext": "png" },
+      "cost": {
+        "per": "image",
+        "usd": 0.003,
+        "source": "https://replicate.com/pricing",
+        "note": "$3.00 per thousand output images."
+      },
+      "checked": "2026-12-03"
+    },
+    {
+      "id": "openai-gpt-image-2",
+      "provider": "openai",
+      "model": "gpt-image-2",
+      "capability": "image.generate",
+      "description": "GPT Image 2 through the OpenAI Image API: text to image.",
+      "inputs": {
+        "prompt": { "required": true },
+        "size": { "values": ["1024x1024", "1024x1536", "1536x1024"], "default": "1024x1024" },
+        "quality": { "values": ["low", "medium", "high"], "default": "low" }
+      },
+      "fixed": { "n": 1, "output_format": "png" },
+      "output": { "ext": "png" },
+      "cost": {
+        "per": "image",
+        "by": ["quality", "size"],
+        "usd": {
+          "low 1024x1024": 0.006,
+          "low 1024x1536": 0.005,
+          "low 1536x1024": 0.005,
+          "medium 1024x1024": 0.053,
+          "medium 1024x1536": 0.041,
+          "medium 1536x1024": 0.041,
+          "high 1024x1024": 0.211,
+          "high 1024x1536": 0.165,
+          "high 1536x1024": 0.165
+        },
+        "source": "https://developers.openai.com/api/docs/guides/image-generation",
+        "note": "Cost per image by quality and size from the guide's cost table; the API bills tokens ($30 per 1M image output tokens)."
+      },
+      "checked": "2026-12-03"
+    },
+    {
+      "id": "google-gemini-3.1-flash-image",
+      "provider": "google",
+      "model": "gemini-3.1-flash-image",
+      "capability": "image.generate",
+      "description": "Gemini 3.1 Flash Image (Nano Banana 2) through the Gemini API: text to image.",
+      "inputs": {
+        "prompt": { "required": true },
+        "aspect": {
+          "values": ["1:1", "2:3", "3:2", "3:4", "4:3", "4:5", "5:4", "9:16", "16:9", "21:9"],
+          "default": "1:1"
+        },
+        "resolution": { "values": ["1K", "2K", "4K"], "default": "1K" }
+      },
+      "output": { "ext": "png" },
+      "cost": {
+        "per": "image",
+        "by": ["resolution"],
+        "usd": { "1K": 0.067, "2K": 0.101, "4K": 0.151 },
+        "source": "https://aistudio.google.com/docs/pricing",
+        "note": "Standard tier, paid: 1,120 output tokens at 1K, 1,680 at 2K, 2,520 at 4K, at $60 per 1M image output tokens."
+      },
+      "checked": "2026-12-03"
+    },
+    {
+      "id": "fal-minimax-h3-max-turbo",
+      "provider": "fal",
+      "model": "minimax/h3-max-turbo/text-to-video",
+      "capability": "video.generate",
+      "description": "MiniMax H3 Max Turbo on fal: text to video, 0.92 to 15 s.",
+      "inputs": {
+        "prompt": { "required": true },
+        "seconds": { "param": "duration", "min": 1, "max": 15, "default": 5 },
+        "aspect": {
+          "param": "aspect_ratio",
+          "values": ["21:9", "16:9", "4:3", "1:1", "3:4", "9:16"],
+          "default": "16:9"
+        },
+        "resolution": { "values": ["480P", "768P", "1080P"], "default": "768P" },
+        "seed": {}
+      },
+      "fixed": { "prompt_expansion_mode": "balanced" },
+      "output": { "ext": "mp4" },
+      "cost": {
+        "per": "second",
+        "by": ["resolution"],
+        "usd": { "480P": 0.025, "768P": 0.04, "1080P": 0.08 },
+        "extra_s": 0.7,
+        "source": "https://fal.ai/models/minimax/h3-max-turbo/text-to-video/llms.txt",
+        "note": "Standard price from November 16, 2026, per second of generated video; the output can run up to about 0.7 s longer than asked."
+      },
+      "checked": "2026-12-03"
+    },
+    {
+      "id": "fal-wan-3.0-i2v",
+      "provider": "fal",
+      "model": "alibaba/wan-3.0/image-to-video",
+      "capability": "video.generate",
+      "description": "Wan 3.0 on fal: image to video from a first frame, 2 to 30 s.",
+      "inputs": {
+        "prompt": {},
+        "image": { "param": "start_image_url", "required": true },
+        "seconds": { "param": "duration", "min": 2, "max": 30, "default": 5 },
+        "aspect": {
+          "param": "aspect_ratio",
+          "values": ["adaptive", "16:9", "4:3", "1:1", "3:4", "9:16"],
+          "default": "adaptive"
+        },
+        "resolution": { "values": ["480p", "720p", "1080p"], "default": "720p" },
+        "seed": {}
+      },
+      "output": { "ext": "mp4" },
+      "cost": {
+        "per": "second",
+        "by": ["resolution"],
+        "usd": { "480p": 0.05, "720p": 0.1, "1080p": 0.2 },
+        "source": "https://fal.ai/models/alibaba/wan-3.0/image-to-video/llms.txt",
+        "note": "Per second of generated video."
+      },
+      "checked": "2026-12-03"
+    },
+    {
+      "id": "replicate-wan-2.1-i2v-480p",
+      "provider": "replicate",
+      "model": "wavespeedai/wan-2.1-i2v-480p",
+      "capability": "video.generate",
+      "description": "Wan 2.1 image to video at 480p on Replicate: about 5 s (81 frames at 16 fps).",
+      "inputs": {
+        "prompt": { "required": true },
+        "image": { "required": true },
+        "aspect": { "param": "aspect_ratio", "values": ["16:9", "9:16"], "default": "16:9" },
+        "seed": {}
+      },
+      "fixed": { "fast_mode": "Balanced" },
+      "output": { "ext": "mp4" },
+      "cost": {
+        "per": "second",
+        "usd": 0.09,
+        "fixed_s": 5.0625,
+        "extra_s": 1,
+        "source": "https://replicate.com/pricing",
+        "note": "$0.09 per second of output video. The model has no length input; the reservation allows 1 s over the expected 81 frames at 16 fps, and the settlement uses the measured length."
+      },
+      "checked": "2026-12-03"
+    },
+    {
+      "id": "elevenlabs-flash-v2.5",
+      "provider": "elevenlabs",
+      "model": "eleven_flash_v2_5",
+      "capability": "speech.generate",
+      "description": "ElevenLabs Flash v2.5: low-latency text to speech.",
+      "inputs": {
+        "text": { "required": true },
+        "voice": { "param": "voice_id", "default": "JBFqnCBsd6RMkjVDRZzb" },
+        "seed": {}
+      },
+      "limits": { "max_chars": 40000 },
+      "output": { "ext": "mp3" },
+      "cost": {
+        "per": "1k-characters",
+        "usd": 0.04,
+        "source": "https://elevenlabs.io/pricing/api",
+        "note": "List price per 1,000 characters for Flash and Turbo; plans include some characters."
+      },
+      "checked": "2026-12-03"
+    },
+    {
+      "id": "elevenlabs-multilingual-v2",
+      "provider": "elevenlabs",
+      "model": "eleven_multilingual_v2",
+      "capability": "speech.generate",
+      "description": "ElevenLabs Multilingual v2: text to speech in many languages.",
+      "inputs": {
+        "text": { "required": true },
+        "voice": { "param": "voice_id", "default": "JBFqnCBsd6RMkjVDRZzb" },
+        "seed": {}
+      },
+      "limits": { "max_chars": 10000 },
+      "output": { "ext": "mp3" },
+      "cost": {
+        "per": "1k-characters",
+        "usd": 0.08,
+        "source": "https://elevenlabs.io/pricing/api",
+        "note": "List price per 1,000 characters; plans include some characters."
+      },
+      "checked": "2026-12-03"
+    },
+    {
+      "id": "fal-kokoro-american-english",
+      "provider": "fal",
+      "model": "fal-ai/kokoro/american-english",
+      "capability": "speech.generate",
+      "description": "Kokoro TTS (American English) on fal.",
+      "inputs": {
+        "text": { "param": "prompt", "required": true },
+        "voice": { "default": "af_heart" }
+      },
+      "output": { "ext": "wav" },
+      "cost": {
+        "per": "1k-characters",
+        "usd": 0.02,
+        "source": "https://fal.ai/models/fal-ai/kokoro/american-english/llms.txt",
+        "note": "Per 1,000 characters."
+      },
+      "checked": "2026-12-03"
+    }
+  ]
+}

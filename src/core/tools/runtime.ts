@@ -10,16 +10,22 @@ import type { AssetRecord } from '../schema/asset.js';
 import { eventData } from '../schema/event.js';
 import { newAssetId, newCheckId } from '../schema/ids.js';
 import { toolEntry } from '../schema/registry.js';
+import { redactText } from '../secrets.js';
+import { releaseCall, reserveCall, settleCall } from '../spend-calls.js';
 import { addVersion } from '../versions.js';
 import { type Refused, type WriterContext, refused, writeEvent } from '../writer.js';
 import { addAsset, derivedRights, valid } from './assets.js';
-import type {
-  ContractCheck,
-  Tool,
-  ToolContract,
-  ToolRun,
-  ToolRunOutput,
-  ToolValue,
+import {
+  type ContractCheck,
+  PaidCallError,
+  type PaidQuote,
+  type Tool,
+  type ToolContract,
+  type ToolQuote,
+  type ToolRun,
+  type ToolRunInput,
+  type ToolRunOutput,
+  type ToolValue,
 } from './contract.js';
 
 /**
@@ -46,6 +52,10 @@ export interface ToolRunRequest {
    * The shot or output the new asset is a take for.
    */
   slot?: string;
+  /**
+   * Called once a paid call is reserved, before the provider request: the announcement.
+   */
+  onReserve?: (paid: PaidQuote & { call: string }) => void;
 }
 
 /**
@@ -73,23 +83,41 @@ export async function runTool(
   };
   const before = held();
   if (before !== null) return before;
+  const assets = Object.fromEntries(
+    Object.entries(request.assets).map(([name, record]) => [
+      name,
+      { record, file: join(context.projectDir, record.path) },
+    ]),
+  );
+  const base = {
+    projectDir: context.projectDir,
+    run: request.run,
+    values: request.values,
+    assets,
+    settings: context.settings,
+    home: context.home,
+  };
+  const paid = reservePaid(context, request, base);
+  if (paid !== undefined && 'refused' in paid) return paid;
+  if (paid !== undefined) request.onReserve?.(paid);
   const outDir = mkdtempSync(join(tmpdir(), 'mycs-tool-'));
   try {
-    const assets = Object.fromEntries(
-      Object.entries(request.assets).map(([name, record]) => [
-        name,
-        { record, file: join(context.projectDir, record.path) },
-      ]),
-    );
-    const output = await request.tool.run({
-      projectDir: context.projectDir,
-      run: request.run,
-      values: request.values,
-      assets,
-      outDir,
-      settings: context.settings,
-    });
-    if ('refused' in output) return output;
+    let output: ToolRunOutput | Refused;
+    try {
+      output = await request.tool.run({ ...base, outDir, ...(paid === undefined ? {} : { paid }) });
+    } catch (error) {
+      if (paid !== undefined) closeFailedCall(context, request.run, paid, error);
+      throw error;
+    }
+    if ('refused' in output) {
+      if (paid !== undefined) releaseCall(context, request.run, paid.call, output.message);
+      return output;
+    }
+    /*
+     * The provider made the file, so the money is spent whatever happens next: settle first, so
+     * a gate that opened meanwhile or a failed write still leaves the spend log right.
+     */
+    const spend = paid === undefined ? undefined : settlePaid(context, request.run, paid, output);
     /*
      * A gate can open while a long tool runs. Ask again before anything is written: a refusal now
      * leaves no file in deliver/ or renders/, no record and no event (the output stays in outDir,
@@ -139,10 +167,12 @@ export async function runTool(
       parents,
       made: {
         tool: entry.id,
-        settings: { ...request.values, ...output.settings },
+        ...output.made,
+        settings: { ...request.values, ...paid?.settings, ...output.settings },
         deterministic: entry.deterministic,
+        ...(paid === undefined ? {} : { call: paid.call }),
       },
-      cost_usd: entry.cost_usd,
+      cost_usd: spend?.settled_usd ?? entry.cost_usd,
       rights: derivedRights(parentRecords),
       ...(request.slot === undefined ? {} : { slot: request.slot }),
       ...(deliver === undefined ? {} : { deliver }),
@@ -178,10 +208,78 @@ export async function runTool(
       checks,
       ...(version === undefined ? {} : { version }),
       ...(delivered === undefined ? {} : { delivered }),
+      ...(spend === undefined ? {} : { spend }),
     };
   } finally {
     rmSync(outDir, { recursive: true, force: true });
   }
+}
+
+type RunBase = Omit<ToolRunInput, 'outDir' | 'paid'>;
+
+/*
+ * For a paid tool: quote the call (inputs, key, worst case), then reserve it under the spend
+ * rules. Returns undefined for a local tool, the reservation, or the refusal of the rules.
+ */
+function reservePaid(
+  context: WriterContext,
+  request: ToolRunRequest,
+  base: RunBase,
+): (PaidQuote & { call: string }) | Refused | undefined {
+  const { entry, quote } = request.tool;
+  if (!entry.paid) return undefined;
+  if (quote === undefined) throw new Error(`paid tool ${entry.id} has no quote step`);
+  const state = fold(readEvents(context.projectDir), request.run);
+  const promise = state.promise === null ? null : state.promise;
+  const quoted = quote({ ...base, promise });
+  const reserved = reserveCall(context, {
+    run: request.run,
+    provider: quoted.provider,
+    model: quoted.model,
+    usd: quoted.usd,
+    owned: true,
+    generation: {
+      capability: quoted.capability,
+      models: [quoted.modelId, quoted.model],
+      promiseCapability: quoted.promiseCapability,
+    },
+  });
+  if ('refused' in reserved) return reserved;
+  return { ...quoted, call: reserved.data.call };
+}
+
+/*
+ * A paid call that threw: release the reservation when the provider never took the job or said
+ * it failed; settle the worst case when it took the job and its outcome is unknown.
+ */
+function closeFailedCall(
+  context: WriterContext,
+  run: string,
+  paid: PaidQuote & { call: string },
+  error: unknown,
+): void {
+  const message = redactText(error instanceof Error ? error.message : String(error));
+  if (error instanceof PaidCallError && error.accepted) {
+    settleCall(context, run, {
+      call: paid.call,
+      usd: paid.usd,
+      basis: 'reserved',
+      reason: `the outcome is unknown (${message}); check the ${paid.provider} dashboard`,
+    });
+    return;
+  }
+  releaseCall(context, run, paid.call, message);
+}
+
+function settlePaid(
+  context: WriterContext,
+  run: string,
+  paid: PaidQuote & { call: string },
+  output: ToolRunOutput,
+): NonNullable<ToolContract['spend']> {
+  const cost = output.cost ?? { usd: paid.usd, basis: 'reserved' as const };
+  settleCall(context, run, { call: paid.call, usd: cost.usd, basis: cost.basis });
+  return { call: paid.call, reserved_usd: paid.usd, settled_usd: cost.usd, basis: cost.basis };
 }
 
 /**
@@ -223,11 +321,16 @@ function undeliveredRefusal(
 }
 
 /**
- * Pairs the registry entries with their implementations, by tool id. Throws when an entry does
- * not match the registry schema, or when an entry has no implementation or an implementation no
- * entry: the CLI must not offer a tool it cannot run.
+ * Pairs the registry entries with their implementations, by tool id, and each paid entry with
+ * its quote step. Throws when an entry does not match the registry schema, when an entry has no
+ * implementation or an implementation no entry, or when a paid entry has no quote step or a
+ * local one has one: the CLI must not offer a tool it cannot run.
  */
-export function pairTools(entries: readonly unknown[], runs: Record<string, ToolRun>): Tool[] {
+export function pairTools(
+  entries: readonly unknown[],
+  runs: Record<string, ToolRun>,
+  quotes: Record<string, ToolQuote> = {},
+): Tool[] {
   const tools = entries.map((raw) => {
     const parsed = toolEntry.safeParse(raw);
     if (!parsed.success) {
@@ -236,7 +339,13 @@ export function pairTools(entries: readonly unknown[], runs: Record<string, Tool
     }
     const run = runs[parsed.data.id];
     if (run === undefined) throw new Error(`tool ${parsed.data.id} has no implementation`);
-    return { entry: parsed.data, run };
+    const quote = quotes[parsed.data.id];
+    if (parsed.data.paid !== (quote !== undefined)) {
+      throw new Error(
+        `tool ${parsed.data.id}: a paid tool needs a quote step, and only a paid tool has one`,
+      );
+    }
+    return { entry: parsed.data, run, ...(quote === undefined ? {} : { quote }) };
   });
   const listed = new Set(tools.map((tool) => tool.entry.id));
   const unlisted = Object.keys(runs).filter((id) => !listed.has(id));

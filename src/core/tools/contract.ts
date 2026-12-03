@@ -52,7 +52,65 @@ export interface ToolRunInput {
    * The merged settings, for the check thresholds a tool reads (`checks`).
    */
   settings: LoadedSettings;
+  /**
+   * The studio home folder, for the drop-ins (`models/`) and `keys_command`.
+   */
+  home: string;
+  /**
+   * For a paid tool: its quote and the id of the reservation the runtime made for it.
+   */
+  paid?: PaidQuote & { call: string };
 }
+
+/**
+ * What a paid tool asks the runtime to reserve before it runs: the provider and model, what the
+ * call makes, the worst-case cost, and the resolved inputs.
+ */
+export interface PaidQuote {
+  /**
+   * The provider, such as `replicate`.
+   */
+  provider: string;
+  /**
+   * The provider's own id of the model.
+   */
+  model: string;
+  /**
+   * The id of the model in the model list.
+   */
+  modelId: string;
+  /**
+   * What the call makes, such as `video.generate`.
+   */
+  capability: string;
+  /**
+   * The worst-case cost in US dollars: the amount reserved.
+   */
+  usd: number;
+  /**
+   * The capability of the promised model in the model list, or null (see `PaidGeneration`).
+   */
+  promiseCapability: string | null;
+  /**
+   * The resolved inputs of the call (defaults filled in), for the asset record.
+   */
+  settings: Record<string, unknown>;
+}
+
+/**
+ * What a paid tool's quote step gets: the run input without the output folder and the
+ * reservation, and the locked promise (or null).
+ */
+export type ToolQuoteInput = Omit<ToolRunInput, 'outDir' | 'paid'> & {
+  promise: { provider: string; model: string } | null;
+};
+
+/**
+ * The quote step of a paid tool: checks the inputs and the provider key and returns what to
+ * reserve. It makes no request to the provider. Throws a ToolFailure for an input or a key the
+ * user must fix.
+ */
+export type ToolQuote = (input: ToolQuoteInput) => PaidQuote;
 
 /**
  * The result of one check the tool measured on its output. The kind comes from the registry.
@@ -89,6 +147,15 @@ export interface ToolRunOutput {
    * never replaces a file.
    */
   deliver?: { platform: string; deliverable: string };
+  /**
+   * How a generated file was made, for the record's `made`: provider, model, prompt and seed.
+   */
+  made?: { provider?: string; model?: string; prompt?: string; seed?: number };
+  /**
+   * What a paid call cost and where the amount comes from; the runtime settles it. A paid tool
+   * that gives none settles at the reserved worst case.
+   */
+  cost?: { usd: number; basis: 'provider' | 'cost_model' };
 }
 
 /**
@@ -109,6 +176,10 @@ export interface Tool {
    * The implementation.
    */
   run: ToolRun;
+  /**
+   * The quote step of a paid tool (`entry.paid`); the runtime reserves its amount first.
+   */
+  quote?: ToolQuote;
 }
 
 /**
@@ -128,6 +199,28 @@ export class ToolFailure extends Error {
     super(message);
     this.name = 'ToolFailure';
     this.hint = hint;
+  }
+}
+
+/**
+ * A paid call failed. `accepted` tells the runtime what to do with the money: false when the
+ * provider never took the job or reported that it failed (the reservation is released), true
+ * when the provider took the job and its outcome is unknown (a lost connection or a timeout
+ * while it ran), so it may still charge: the call settles at the reserved worst case.
+ */
+export class PaidCallError extends ToolFailure {
+  /**
+   * True when the provider took the job and did not report its end.
+   */
+  readonly accepted: boolean;
+
+  /**
+   * Makes the error.
+   */
+  constructor(message: string, hint: string, accepted: boolean) {
+    super(message, hint);
+    this.name = 'PaidCallError';
+    this.accepted = accepted;
   }
 }
 
@@ -190,4 +283,9 @@ export interface ToolContract {
    * The final platform file (`deliver/<platform>/<deliverable>.<ext>`), when the tool delivers.
    */
   delivered?: string;
+  /**
+   * The money of a paid call: its id, the reserved worst case, the settled amount and where that
+   * amount comes from.
+   */
+  spend?: { call: string; reserved_usd: number; settled_usd: number; basis: string };
 }

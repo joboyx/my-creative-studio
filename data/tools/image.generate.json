@@ -1,0 +1,27 @@
+{
+  "id": "image.generate",
+  "capability": "image.generate",
+  "description": "Generate an image from a prompt with a paid model (mycs models image.generate lists the models, their inputs and prices). The call is reserved at its worst-case cost first and settled after.",
+  "inputs": {
+    "model": {
+      "type": "string",
+      "required": true,
+      "help": "the model id from mycs models image.generate"
+    },
+    "prompt": { "type": "string", "required": true, "help": "what the image shows" },
+    "aspect": {
+      "type": "string",
+      "help": "the aspect ratio, when the model takes one (1:1, 9:16)"
+    },
+    "size": { "type": "string", "help": "the image size, when the model takes one" },
+    "quality": { "type": "string", "help": "the quality, when the model takes one (low)" },
+    "resolution": { "type": "string", "help": "the resolution, when the model takes one (1K)" },
+    "seed": { "type": "number", "help": "the seed, when the model takes one" }
+  },
+  "output": "image",
+  "deterministic": false,
+  "checks": [{ "name": "decodes", "kind": "measured" }],
+  "cost_usd": 0,
+  "paid": true,
+  "example": "mycs run image.generate --model openai-gpt-image-2 --prompt \"a red trail shoe on wet rock\" --quality low --slot frame-1"
+}

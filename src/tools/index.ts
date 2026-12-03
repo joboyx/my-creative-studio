@@ -1,5 +1,6 @@
-import type { ToolRun } from '../core/tools/contract.js';
+import type { ToolQuote, ToolRun } from '../core/tools/contract.js';
 import { captionsBurn } from './captions-burn.js';
+import { paidQuote, paidRun } from './paid/generate.js';
 import { captionsMake } from './captions-make.js';
 import { deliverPlatform } from './deliver-platform.js';
 import { framesContact } from './frames-contact.js';
@@ -20,4 +21,17 @@ export const TOOL_RUNS: Record<string, ToolRun> = {
   'speech.transcribe': transcribeTool,
   'video.cut': videoCut,
   'video.probe': videoProbe,
+  'image.generate': paidRun('image.generate'),
+  'video.generate': paidRun('video.generate'),
+  'speech.generate': paidRun('speech.generate'),
+};
+
+/**
+ * The quote step of each paid tool (`"paid": true` in its registry entry), by tool id: the
+ * runtime reserves its worst case before the tool runs.
+ */
+export const TOOL_QUOTES: Record<string, ToolQuote> = {
+  'image.generate': paidQuote('image.generate'),
+  'video.generate': paidQuote('video.generate'),
+  'speech.generate': paidQuote('speech.generate'),
 };

@@ -1,0 +1,30 @@
+{
+  "id": "video.generate",
+  "capability": "video.generate",
+  "description": "Generate a video from a prompt (text to video) or from a first-frame image (image to video) with a paid model (mycs models video.generate lists the models, their inputs and prices). The call is reserved at its worst-case cost first and settled after.",
+  "inputs": {
+    "model": {
+      "type": "string",
+      "required": true,
+      "help": "the model id from mycs models video.generate"
+    },
+    "prompt": { "type": "string", "help": "what happens in the video" },
+    "image": {
+      "type": "asset",
+      "help": "the first frame, an image asset, for an image-to-video model"
+    },
+    "seconds": { "type": "number", "help": "the length in seconds, when the model takes one" },
+    "aspect": { "type": "string", "help": "the aspect ratio, when the model takes one (9:16)" },
+    "resolution": { "type": "string", "help": "the resolution, when the model takes one (480p)" },
+    "seed": { "type": "number", "help": "the seed, when the model takes one" }
+  },
+  "output": "video",
+  "deterministic": false,
+  "checks": [
+    { "name": "decodes", "kind": "measured" },
+    { "name": "duration", "kind": "measured" }
+  ],
+  "cost_usd": 0,
+  "paid": true,
+  "example": "mycs run video.generate --model replicate-wan-2.1-i2v-480p --image as_01JD0000000000000000000000 --prompt \"the shoe lands in a puddle\" --aspect 9:16 --slot shot-1"
+}

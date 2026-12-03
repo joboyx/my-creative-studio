@@ -23,9 +23,10 @@ import { register as registerCheck } from './commands/check.js';
 import { register as registerTools, registerToolRuns } from './commands/tools.js';
 import { register as registerVersion } from './commands/version.js';
 import { register as registerNote } from './commands/note.js';
+import { register as registerModels } from './commands/models.js';
 import { register as registerMotion } from './commands/motion.js';
 import { pairTools } from '../core/tools/runtime.js';
-import { TOOL_RUNS } from '../tools/index.js';
+import { TOOL_QUOTES, TOOL_RUNS } from '../tools/index.js';
 import { addGlobalOptions } from './context.js';
 import { FLOW_HELP, flatHelp } from './help.js';
 import { reportError } from './output.js';
@@ -66,7 +67,7 @@ if (mode === HOOK_MODE && jobFile !== undefined) {
     .configureOutput({ outputError: () => {}, writeErr: () => {} })
     .exitOverride();
 
-  const tools = pairTools(__MYCS_TOOLS__, TOOL_RUNS);
+  const tools = pairTools(__MYCS_TOOLS__, TOOL_RUNS, TOOL_QUOTES);
   registerInit(program);
   registerToolRuns(registerRun(program), tools);
   registerStage(program);
@@ -85,6 +86,7 @@ if (mode === HOOK_MODE && jobFile !== undefined) {
   registerNote(program);
   registerMotion(program);
   registerTools(program, tools);
+  registerModels(program);
   registerStatus(program);
   registerDoctor(program);
   registerSetup(program);

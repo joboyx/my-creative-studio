@@ -53,7 +53,15 @@ export const toolEntry = z
     checks: z
       .array(z.object({ name: z.string().min(1), kind: checkKind }).strict())
       .describe('The checks a run records on its output. One that did not run is not_run.'),
-    cost_usd: z.literal(0).describe('Local tools only in this version: no cost.'),
+    cost_usd: z
+      .literal(0)
+      .describe('The fixed cost of a run: 0. A paid tool costs what its model costs.'),
+    paid: z
+      .boolean()
+      .default(false)
+      .describe(
+        'True for a tool that calls a paid provider: the model (--model) comes from data/models.json with its cost model; each run is announced, reserved, then settled.',
+      ),
     example: z.string().min(1).describe('One example command, shown in the tool help.'),
   })
   .strict();

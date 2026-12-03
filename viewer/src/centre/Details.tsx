@@ -1,14 +1,9 @@
-import {
-  type AssetRecord,
-  type RunState,
-  type StudioEvent,
-  usdText,
-} from '../../../src/core/pure.js';
+import { type AssetRecord, type RunState, type StudioEvent } from '../../../src/core/pure.js';
 import { NOT_IN_SNAPSHOT, SHOW_INTERNALS, inSnapshot } from '../data/mode.js';
 import { authorName, clockText } from '../model/run-view.js';
 import type { Selection } from '../shell/centre-slot.js';
 import { Rows, VerdictChip } from '../shell/parts.js';
-import { blockHistory, framesOf, madeFrom, mediaUrl } from './model.js';
+import { blockHistory, costRows, framesOf, madeFrom, mediaUrl } from './model.js';
 
 const settingText = (value: unknown): string =>
   typeof value === 'string' ? value : JSON.stringify(value);
@@ -66,12 +61,15 @@ export function SelectionDetails(props: {
               ? []
               : ([
                   ['Tool', record.made.tool],
+                  ...(record.made.provider === undefined
+                    ? []
+                    : [['Provider', record.made.provider]]),
                   ...(record.made.model === undefined ? [] : [['Model', record.made.model]]),
                   ...Object.entries(record.made.settings ?? {}).map(([key, value]) => [
                     key,
                     settingText(value),
                   ]),
-                  ...(SHOW_INTERNALS ? [['Cost', usdText(record.cost_usd)]] : []),
+                  ...(SHOW_INTERNALS ? costRows(record, state) : []),
                 ] as [string, string][])),
           ]}
         />

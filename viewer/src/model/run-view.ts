@@ -136,6 +136,11 @@ export interface SpendRing {
    */
   amount: string;
   /**
+   * The reserved amount of the calls still open, for example `+$1.20`, or null when no call is
+   * open. It shows beside the settled amount, in the reserved colour.
+   */
+  held: string | null;
+  /**
    * The budget text: `/ $12.00`, or `no budget`.
    */
   ofBudget: string;
@@ -169,6 +174,7 @@ export function spendRing(state: RunState): SpendRing {
     committedPct: share(committed),
     over,
     amount: usdText(settled),
+    held: reserved > 0 ? `+${usdText(reserved)}` : null,
     ofBudget: budget === null ? 'no budget' : `/ ${usdText(budget)}`,
     label:
       budget === null

@@ -4,8 +4,9 @@ import type { Tool, ToolValue } from '../../core/tools/contract.js';
 import { runTool } from '../../core/tools/runtime.js';
 import { runContext } from '../context.js';
 import { example } from '../help.js';
-import { Refusal, parseNonEmpty, parseNumber, printJson } from '../output.js';
+import { Refusal, parseNonEmpty, parseNumber, printJson, printJsonError } from '../output.js';
 import { requireAsset } from './asset.js';
+import { availableModels } from './models.js';
 
 /**
  * Adds one subcommand `mycs run <tool-id>` per tool to the `run` group. Each typed input of the
@@ -52,6 +53,16 @@ export function registerToolRuns(runGroup: Command, tools: readonly Tool[]): voi
           values,
           assets,
           ...(slot === undefined ? {} : { slot }),
+          // The announcement of a paid call: one JSON line on stderr before the request.
+          onReserve: (paid) =>
+            printJsonError({
+              paid_call: {
+                call: paid.call,
+                provider: paid.provider,
+                model: paid.modelId,
+                reserved_usd: paid.usd,
+              },
+            }),
         });
         if ('refused' in result) throw new Refusal(result.code, result.message);
         printJson(result);
@@ -61,15 +72,24 @@ export function registerToolRuns(runGroup: Command, tools: readonly Tool[]): voi
 }
 
 /**
- * Registers `mycs tools [--json]`: lists the tool registry.
+ * Registers `mycs tools [--json]`: lists the tool registry. A paid tool lists the models it can
+ * call now (`models`, see `availableModels`), and does not show when no provider of its
+ * capability has a key.
  */
 export function register(program: Command, tools: readonly Tool[]): void {
   const command = program
     .command('tools')
     .description('List the tools that mycs run <tool> starts, with their inputs and checks')
     .option('--json', 'print the registry entries as JSON for agents and scripts')
-    .action((options: { json?: boolean }) => {
-      const entries = tools.map((tool) => tool.entry);
+    .action((options: { json?: boolean }, self: Command) => {
+      const available = tools.some((tool) => tool.entry.paid) ? availableModels(self).models : [];
+      const entries = tools.flatMap((tool) => {
+        if (!tool.entry.paid) return [tool.entry];
+        const models = available
+          .filter((model) => model.capability === tool.entry.capability)
+          .map((model) => model.id);
+        return models.length === 0 ? [] : [{ ...tool.entry, models }];
+      });
       if (options.json) {
         printJson({ tools: entries });
       } else if (entries.length === 0) {

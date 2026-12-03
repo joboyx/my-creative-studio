@@ -34,6 +34,10 @@ Only you change who decides or how much may be spent: the gate preset, a gate's 
 
 Motion (title cards, lower thirds, captions over video) is Remotion code the agent writes: the studio page plays it live before any render, and `mycs run motion.render` makes the checked video. Remotion is not bundled: `mycs motion install` adds it once per machine, after the agent asks you. Remotion is free for individuals and for companies of up to 3 people ([licence](https://www.remotion.dev/license)).
 
+## Paid generation
+
+Image, video and speech generation go through fal, Replicate, OpenAI, ElevenLabs or Google. Set the provider's key in the environment (`FAL_KEY`, `REPLICATE_API_TOKEN`, `OPENAI_API_KEY`, `ELEVENLABS_API_KEY`, `GEMINI_API_KEY`), or set `keys_command` in the home `settings.json` to a command that prints `NAME=value` lines. `mycs models` lists the models you have keys for, with their prices. The agent makes no paid call before you approve the concept and budget; each call reserves its worst case first, and `spend_caps` in the home settings caps what one provider may spend in each run (`{"spend_caps":{"replicate":5}}`: at most $5 on Replicate per run; it is not a total across runs).
+
 `mycs --help` lists every command and the run loop; each command's `--help` has an example.
 
 ## Share a run

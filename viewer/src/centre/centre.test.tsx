@@ -328,6 +328,42 @@ describe('selection details', () => {
     expect(details({ kind: 'asset', asset: 'as_b' }).querySelector('.sheet')).toBeNull();
   });
 
+  it('shows the provider, model, settled cost with its basis, and the reservation of a paid take', () => {
+    const paid = new LogBuilder()
+      .add('run.start', 'user', { title: 'T', size: 'standard', budget_usd: 2, gates: 'steer' })
+      .add('spend.reserve', 'studio', {
+        call: 'sp_1',
+        provider: 'replicate',
+        model: 'wavespeedai/wan-2.1-i2v-480p',
+        usd: 0.545625,
+      })
+      .add('spend.settle', 'studio', { call: 'sp_1', usd: 0.45, basis: 'cost_model' }).events;
+    const take = asset('as_v', 'assets/video/as_v.mp4', {
+      made: {
+        tool: 'video.generate',
+        provider: 'replicate',
+        model: 'wavespeedai/wan-2.1-i2v-480p',
+        deterministic: false,
+        call: 'sp_1',
+      },
+      cost_usd: 0.45,
+    });
+    const page = render(
+      <SelectionDetails
+        selection={{ kind: 'asset', asset: 'as_v' }}
+        state={fold(paid)}
+        events={paid}
+        assets={[take]}
+      />,
+    );
+
+    const text = page.textContent;
+    expect(text).toContain('Providerreplicate');
+    expect(text).toContain('Modelwavespeedai/wan-2.1-i2v-480p');
+    expect(text).toContain('Cost$0.45 · cost model');
+    expect(text).toContain('Reserved$0.5456');
+  });
+
   it('marks a source that a snapshot leaves out, in place of its file', () => {
     setLeftOut(['as_src']);
     try {

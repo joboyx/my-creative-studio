@@ -1,10 +1,7 @@
 import type { Command } from 'commander';
-import { ulid } from 'ulid';
-import { withLogLock } from '../../core/log-lock.js';
-import { canonicalProvider, checkPaidCall } from '../../core/rules/spend.js';
-import { productionStop } from '../../core/rules/stops.js';
 import type { RunState } from '../../core/run-state.js';
-import { append, projectContext, readRun, runContext, runState } from '../context.js';
+import { releaseCall, reserveCall, settleCall } from '../../core/spend-calls.js';
+import { projectContext, readRun, runContext, runState } from '../context.js';
 import { example } from '../help.js';
 import { CliError, Refusal, parseUsd, printEvent } from '../output.js';
 
@@ -15,14 +12,21 @@ interface ReserveOptions {
 }
 
 /*
- * A settle or release must name a call that is still reserved: a typo would else settle money
- * against no reservation.
+ * A settle or release must name a call that is still reserved and was reserved by hand: a typo
+ * would else settle money against no reservation, and closing the reservation of a paid tool
+ * that still runs would free money the call can still spend.
  */
 function reservedCall(state: RunState, call: string): void {
   const entry = state.spend.byCall[call];
+  if (entry?.state === 'reserved' && entry.owner !== undefined) {
+    throw new Refusal(
+      'call_owned',
+      `Call ${call} belongs to a paid tool run (process ${entry.owner.pid}); it settles or releases its own call when it ends. Wait for that run; if its process was killed, mycs run start settles the call at its reserved cost.`,
+    );
+  }
   if (entry?.state === 'reserved') return;
   const open = Object.entries(state.spend.byCall)
-    .filter(([, value]) => value.state === 'reserved')
+    .filter(([, value]) => value.state === 'reserved' && value.owner === undefined)
     .map(([id]) => id);
   throw new CliError(
     entry === undefined ? `no reserved call "${call}"` : `call "${call}" is already ${entry.state}`,
@@ -33,7 +37,8 @@ function reservedCall(state: RunState, call: string): void {
 }
 
 /**
- * Registers `mycs spend reserve`, `settle` and `release`: the money of paid calls.
+ * Registers `mycs spend reserve`, `settle` and `release`: the money of paid calls the agent makes
+ * outside the paid tools. The steps are the ones the paid tools use (`src/core/spend-calls.ts`).
  */
 export function register(program: Command): void {
   const group = program.command('spend').description('Reserve, settle or release paid calls');
@@ -47,30 +52,16 @@ export function register(program: Command): void {
     .option('--model <model>', 'the model of the call')
     .action((options: ReserveOptions, self: Command) => {
       const project = projectContext(self);
-      // The check and the reservation are one step: parallel reserves must not all pass the budget.
-      const event = withLogLock(project.projectDir, () => {
-        // One read and one fold of the log: it picks the run and gives its state.
-        const { context, state } = readRun(self, project);
-        const provider = canonicalProvider(options.provider);
-        const decision = checkPaidCall(
-          state,
-          { provider, usd: options.usd },
-          context.settings.spend_caps,
-        );
-        if (!decision.ok) throw new Refusal(decision.code, decision.message);
-        return append(context, {
-          run: context.run,
-          by: 'studio',
-          type: 'spend.reserve',
-          data: {
-            call: `sp_${ulid()}`,
-            provider,
-            usd: options.usd,
-            ...(options.model === undefined ? {} : { model: options.model }),
-          },
-        });
+      // The run is picked before the lock; reserveCall checks and writes under it.
+      const { context } = readRun(self, project);
+      const result = reserveCall(context, {
+        run: context.run,
+        provider: options.provider,
+        usd: options.usd,
+        ...(options.model === undefined ? {} : { model: options.model }),
       });
-      printEvent(event, { call: event.data.call });
+      if ('refused' in result) throw new Refusal(result.code, result.message);
+      printEvent(result, { call: result.data.call });
     });
   example(reserve, 'mycs spend reserve --provider example --model video-1 --usd 3.60');
 
@@ -81,27 +72,9 @@ export function register(program: Command): void {
     .requiredOption('--usd <amount>', 'the real cost in US dollars', parseUsd)
     .action((call: string, options: { usd: number }, self: Command) => {
       const context = runContext(self);
-      const { event, paused } = withLogLock(context.projectDir, () => {
-        reservedCall(runState(context), call);
-        const settled = append(context, {
-          run: context.run,
-          by: 'studio',
-          type: 'spend.settle',
-          data: { call, usd: options.usd },
-        });
-        const after = runState(context);
-        const stop = productionStop(after);
-        // The studio pause goes in also over an agent's pause, so only the user can resume a stop.
-        const userHolds = after.paused && after.pausedBy !== 'agent';
-        if (stop === null || userHolds) return { event: settled, paused: null };
-        append(context, {
-          run: context.run,
-          by: 'studio',
-          type: 'run.pause',
-          data: { reason: stop.message },
-        });
-        return { event: settled, paused: stop };
-      });
+      const { event, paused } = settleCall(context, context.run, { call, usd: options.usd }, () =>
+        reservedCall(runState(context), call),
+      );
       printEvent(event, paused === null ? { call } : { call, paused });
     });
   example(settle, 'mycs spend settle sp_01JD0000000000000000000000 --usd 3.40');
@@ -112,15 +85,9 @@ export function register(program: Command): void {
     .argument('<call>', 'the call id from spend reserve')
     .action((call: string, _options: unknown, self: Command) => {
       const context = runContext(self);
-      const event = withLogLock(context.projectDir, () => {
-        reservedCall(runState(context), call);
-        return append(context, {
-          run: context.run,
-          by: 'studio',
-          type: 'spend.release',
-          data: { call },
-        });
-      });
+      const event = releaseCall(context, context.run, call, undefined, () =>
+        reservedCall(runState(context), call),
+      );
       printEvent(event, { call });
     });
   example(release, 'mycs spend release sp_01JD0000000000000000000000');

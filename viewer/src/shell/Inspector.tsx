@@ -3,8 +3,10 @@ import {
   DEFAULT_PRESET,
   type RunState,
   type StudioEvent,
+  usdText,
 } from '../../../src/core/pure.js';
 import { SelectionDetails } from '../centre/Details.js';
+import { SHOW_INTERNALS } from '../data/mode.js';
 import { ReviewDetails } from '../review/ReviewDetails.js';
 import type { ReviewControl } from '../review/useReview.js';
 import { type StageMark, defaultMode, stageSummary } from '../model/run-view.js';
@@ -74,6 +76,15 @@ export function Inspector(props: {
                 ? 'not locked'
                 : `${promise.model}, ${promise.lengthS} s, ${promise.format}`,
             ],
+            // A snapshot without its internals holds no spend: no row, rather than $0.
+            ...(SHOW_INTERNALS
+              ? [
+                  [
+                    'Spend',
+                    `${usdText(state.spend.settledUsd)} settled · ${usdText(state.spend.reservedUsd)} reserved`,
+                  ] as [string, string],
+                ]
+              : []),
             ['Assets', String(Object.keys(state.assets).length)],
             ['Events', String(state.lastIndex + 1)],
           ]}

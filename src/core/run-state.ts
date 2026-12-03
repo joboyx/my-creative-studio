@@ -124,6 +124,16 @@ export interface SpendCall {
    * Where the call is: reserved, settled, or released without a charge.
    */
   state: 'reserved' | 'settled' | 'released';
+  /**
+   * Where the settled amount comes from, when the settlement said it: the provider's reported
+   * cost, the cost model applied to the output, or the reserved worst case (outcome unknown).
+   */
+  basis?: 'provider' | 'cost_model' | 'reserved';
+  /**
+   * The process of the paid tool that made the reservation (its pid and a hash of its machine
+   * name); a reservation made by hand has none.
+   */
+  owner?: { pid: number; host: string };
 }
 
 /**

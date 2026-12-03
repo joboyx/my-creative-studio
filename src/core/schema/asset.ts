@@ -31,6 +31,8 @@ export const assetRecord = z.object({
     settings: z.record(z.string(), z.unknown()).optional(),
     seed: z.number().int().optional(),
     deterministic: z.boolean(),
+    // The paid call (`spend.reserve`) that made the file, so its cost links to the spend log.
+    call: z.string().min(1).optional(),
   }),
   cost_usd: z.number().nonnegative(),
   rights: z.object({

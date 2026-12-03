@@ -148,7 +148,7 @@ describe('checkPaidCall', () => {
       ok: false,
       code: 'over_provider_cap',
       message:
-        '$4.00 for example would bring it to $11.00, over its $10.00 cap ($7.00 already spent or reserved); ask the user to raise spend_caps.example in the home settings.json.',
+        '$4.00 for example would bring it to $11.00 in this run, over its $10.00 cap per run ($7.00 already spent or reserved in this run); ask the user to raise spend_caps.example in the home settings.json.',
     });
     expect(checkPaidCall(state, { provider: 'third', usd: 50 }, caps)).toEqual({ ok: true });
   });
@@ -179,6 +179,131 @@ describe('checkPaidCall', () => {
     const state = fold([...approvedRun(), ev('promise.lock', PROMISE)]);
 
     expect(checkPaidCall(state, call)).toEqual({ ok: true });
+  });
+});
+
+/*
+ * A generation call of a paid tool: the promise (example / video-1, a video.generate model in the
+ * list) binds calls for video.generate.
+ */
+function generation(
+  capability: string,
+  models: string[],
+  promiseCapability: string | null = 'video.generate',
+) {
+  return { capability, models, promiseCapability };
+}
+
+describe('checkPaidCall and the locked promise', () => {
+  it('allows a generation call with the promised provider and model, by either of its names', () => {
+    const state = fold(approvedRun());
+
+    expect(
+      checkPaidCall(state, {
+        provider: 'Example',
+        usd: 1,
+        generation: generation('video.generate', ['example-video-1', 'video-1']),
+      }),
+    ).toEqual({ ok: true });
+  });
+
+  it('refuses a generation call before any promise is locked', () => {
+    const state = fold(approvedRun().filter((event) => event.type !== 'promise.lock'));
+
+    expect(
+      checkPaidCall(state, {
+        provider: 'example',
+        usd: 1,
+        generation: generation('video.generate', ['video-1']),
+      }),
+    ).toEqual({
+      ok: false,
+      code: 'promise_not_locked',
+      message:
+        'No paid generation before the promise is locked ($1.00 for example refused); lock it at W1: mycs promise lock --provider <provider> --model <model> --length <s> --format <format> --motion <motion>.',
+    });
+  });
+
+  it('refuses another model for the promised capability and names the gate to reopen', () => {
+    const state = fold(approvedRun());
+
+    expect(
+      checkPaidCall(state, {
+        provider: 'example',
+        usd: 2,
+        generation: generation('video.generate', ['example-video-2', 'video-2']),
+      }),
+    ).toEqual({
+      ok: false,
+      code: 'promise_mismatch',
+      message:
+        'The locked promise is example/video-1; example/example-video-2 would swap it ($2.00 for example refused). Use the promised model, or reopen the gate: lock the new promise (mycs promise lock --provider <provider> --model <model> --length <s> --format <format> --motion <motion>), then ask the user at the concept-and-budget gate.',
+    });
+  });
+
+  it('refuses another provider with the same model name', () => {
+    const state = fold(approvedRun());
+
+    expect(
+      checkPaidCall(state, {
+        provider: 'other',
+        usd: 2,
+        generation: generation('video.generate', ['video-1']),
+      }),
+    ).toMatchObject({ ok: false, code: 'promise_mismatch' });
+  });
+
+  it('allows a generation call for a capability the promise does not cover', () => {
+    const state = fold(approvedRun());
+
+    expect(
+      checkPaidCall(state, {
+        provider: 'voices',
+        usd: 0.5,
+        generation: generation('speech.generate', ['voice-1']),
+      }),
+    ).toEqual({ ok: true });
+  });
+
+  it('binds every generation call when the promised model is not in the model list', () => {
+    const state = fold(approvedRun());
+
+    expect(
+      checkPaidCall(state, {
+        provider: 'voices',
+        usd: 0.5,
+        generation: generation('speech.generate', ['voice-1'], null),
+      }),
+    ).toMatchObject({ ok: false, code: 'promise_mismatch' });
+  });
+
+  it('allows the new model after the swap is locked and the user approves again', () => {
+    const swapped = [...approvedRun(), ev('promise.lock', { ...PROMISE, model: 'video-2' })];
+    const newModel = {
+      provider: 'example',
+      usd: 2,
+      generation: generation('video.generate', ['video-2']),
+    };
+
+    expect(checkPaidCall(fold(swapped), newModel)).toMatchObject({
+      ok: false,
+      code: 'promise_swapped',
+    });
+    expect(
+      checkPaidCall(
+        fold([
+          ...swapped,
+          ev('gate.resolve', { gate: 'concept-and-budget', answer: 'approve' }, { by: 'user' }),
+        ]),
+        newModel,
+      ),
+    ).toEqual({ ok: true });
+  });
+
+  it('does not bind a reservation made by hand (no generation)', () => {
+    const state = fold(approvedRun().filter((event) => event.type !== 'promise.lock'));
+
+    expect(checkPaidCall(state, { provider: 'other', usd: 1 })).toEqual({ ok: true });
   });
 });
 
@@ -294,6 +419,42 @@ describe('checkPaidCall property', () => {
     );
   });
 
+  it('never allows a generation call unless the user approved the money and the call keeps the promise', () => {
+    const models = fc.constantFrom('video-1', 'video-2');
+    const capability = fc.constantFrom('video.generate', 'speech.generate');
+    fc.assert(
+      fc.property(
+        fc.array(cliEvent, { maxLength: 40 }),
+        fc.record({ model: models, capability, provider: fc.constantFrom('example', 'local') }),
+        (candidates, generated) => {
+          const log = cliLog(candidates);
+          const state = fold(log);
+
+          const decision = checkPaidCall(state, {
+            provider: generated.provider,
+            usd: 0,
+            generation: {
+              capability: generated.capability,
+              models: [generated.model],
+              promiseCapability: 'video.generate',
+            },
+          });
+
+          if (!decision.ok) return;
+          expect(userDecided(log)).toBe(true);
+          expect(state.promise).not.toBeNull();
+          if (generated.capability === 'video.generate') {
+            expect(state.promise).toMatchObject({
+              provider: generated.provider,
+              model: generated.model,
+            });
+          }
+        },
+      ),
+      { numRuns: 500 },
+    );
+  });
+
   it('never allows a call that takes settled plus reserved spend over the budget', () => {
     fc.assert(
       fc.property(
@@ -303,7 +464,8 @@ describe('checkPaidCall property', () => {
           { maxLength: 8 },
         ),
         cents(3_000),
-        (budget, calls, usd) => {
+        fc.boolean(),
+        (budget, calls, usd, viaTool) => {
           const events = approvedRun({ budgetUsd: budget });
           calls.forEach((c, i) => {
             const id = `c${i}`;
@@ -315,7 +477,20 @@ describe('checkPaidCall property', () => {
             .filter((c) => c.outcome !== 'release')
             .reduce((sum, c) => sum + Math.round(c.usd * 100), 0);
 
-          const decision = checkPaidCall(fold(events), { provider: 'example', usd });
+          // A paid tool's generation call, for the promised model, obeys the same budget.
+          const decision = checkPaidCall(fold(events), {
+            provider: 'example',
+            usd,
+            ...(viaTool
+              ? {
+                  generation: {
+                    capability: 'video.generate',
+                    models: ['video-1'],
+                    promiseCapability: 'video.generate',
+                  },
+                }
+              : {}),
+          });
 
           const overCents = committedCents + Math.round(usd * 100) > Math.round(budget * 100);
           expect(decision.ok).toBe(!overCents);

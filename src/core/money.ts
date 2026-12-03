@@ -9,10 +9,15 @@ export function roundUsd(value: number): number {
 }
 
 /**
- * Formats dollars for a message, for example `$4.80`.
+ * Formats dollars for a message, for example `$4.80`. An amount that is not whole cents keeps
+ * its precision, so a paid call never reads as `$0.00`: `$0.006`, `$0.00084` (two significant
+ * digits under a cent), `$0.5456` (up to four decimals from a cent up).
  */
 export function usdText(value: number): string {
-  return `$${value.toFixed(2)}`;
+  const cents = value * 100;
+  if (Math.abs(cents - Math.round(cents)) < 1e-6) return `$${value.toFixed(2)}`;
+  const shown = Math.abs(value) < 0.01 ? value.toPrecision(2) : value.toFixed(4);
+  return `$${Number(shown)}`;
 }
 
 /**

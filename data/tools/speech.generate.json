@@ -1,0 +1,24 @@
+{
+  "id": "speech.generate",
+  "capability": "speech.generate",
+  "description": "Speak a text with a paid voice model (mycs models speech.generate lists the models, their inputs and prices). The call is reserved at its worst-case cost first and settled after.",
+  "inputs": {
+    "model": {
+      "type": "string",
+      "required": true,
+      "help": "the model id from mycs models speech.generate"
+    },
+    "text": { "type": "string", "required": true, "help": "the text to speak" },
+    "voice": { "type": "string", "help": "the voice id, when the model takes one" },
+    "seed": { "type": "number", "help": "the seed, when the model takes one" }
+  },
+  "output": "audio",
+  "deterministic": false,
+  "checks": [
+    { "name": "decodes", "kind": "measured" },
+    { "name": "duration", "kind": "measured" }
+  ],
+  "cost_usd": 0,
+  "paid": true,
+  "example": "mycs run speech.generate --model elevenlabs-flash-v2.5 --text \"Built for wet trails.\" --slot vo-1"
+}

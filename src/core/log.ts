@@ -15,6 +15,7 @@ import {
   isEventType,
 } from './schema/event.js';
 import { newAssetId, newEventId } from './schema/ids.js';
+import { redactValue } from './secrets.js';
 
 /**
  * The event log of a project, relative to the project folder.
@@ -92,6 +93,7 @@ export function appendEvent<T extends EventType>(
   input: EventInputOf<T>,
 ): EventOf<T> {
   if (!isEventType(input.type)) throw new RunFormatError(`unknown event type "${input.type}"`);
+  // A provider key never reaches the log, the hooks or the printed event (see secrets.ts).
   const event = validateEvent({
     v: FORMAT_VERSION,
     id: newEventId(),
@@ -99,7 +101,7 @@ export function appendEvent<T extends EventType>(
     run: input.run,
     by: input.by,
     type: input.type,
-    data: input.data,
+    data: redactValue(input.data),
   }) as EventOf<T>;
   appendLine(projectDir, EVENTS_FILE, event);
   for (const listener of [...listeners]) {
@@ -139,7 +141,7 @@ export function onEventAppended(listener: EventAppendedListener): () => void {
  */
 export function appendAsset(projectDir: string, input: AssetInput): AssetRecord {
   const parsed = assetRecord.safeParse({
-    ...input,
+    ...redactValue(input),
     v: FORMAT_VERSION,
     id: input.id ?? newAssetId(),
   });

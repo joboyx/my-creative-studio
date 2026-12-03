@@ -221,16 +221,21 @@ function applyKnown(draft: RunState, event: KnownEvent): void {
       draft.checks[event.data.id] = { ...event.data, at: event.at, index };
       return;
     case 'spend.reserve': {
-      const { call, provider, model, usd } = event.data;
+      const { call, provider, model, usd, owner } = event.data;
       const entry: SpendCall = { provider, reservedUsd: usd, settledUsd: null, state: 'reserved' };
       if (model !== undefined) entry.model = model;
+      if (owner !== undefined) entry.owner = { ...owner };
       draft.spend.byCall[call] = entry;
       return;
     }
     case 'spend.settle': {
-      const { call, usd } = event.data;
+      const { call, usd, basis } = event.data;
       const before = draft.spend.byCall[call] ?? { provider: null, reservedUsd: 0 };
-      draft.spend.byCall[call] = { ...before, settledUsd: usd, state: 'settled' };
+      const entry: SpendCall = { ...before, settledUsd: usd, state: 'settled' };
+      // A settlement replaces the basis of an earlier one on the same call.
+      delete entry.basis;
+      if (basis !== undefined) entry.basis = basis;
+      draft.spend.byCall[call] = entry;
       return;
     }
     case 'spend.release': {
@@ -320,6 +325,15 @@ function promiseText(lock: EventDataOf<'promise.lock'>): string {
   return `${lock.provider}/${lock.model}, ${lock.length_s} s, ${lock.format}, ${lock.motion}`;
 }
 
+/**
+ * How a settled amount was found, in the words the feed and the page use.
+ */
+export const SETTLE_BASIS_TEXT: Record<NonNullable<SpendCall['basis']>, string> = {
+  provider: 'provider cost',
+  cost_model: 'cost model',
+  reserved: 'reserved worst case',
+};
+
 function withReason(text: string, reason: string | undefined): string {
   return reason === undefined ? text : `${text}: ${reason}`;
 }
@@ -400,10 +414,15 @@ function feedText(event: KnownEvent, before: RunState): string | null {
       const target = model === undefined ? provider : `${provider}/${model}`;
       return `Reserved ${usdText(usd)} for ${target}`;
     }
-    case 'spend.settle':
-      return `Spent ${usdText(event.data.usd)}`;
+    case 'spend.settle': {
+      const { usd, basis, reason } = event.data;
+      const how = basis === undefined ? '' : ` (${SETTLE_BASIS_TEXT[basis]})`;
+      return `Spent ${usdText(usd)}${how}${reason === undefined ? '' : `: ${reason}`}`;
+    }
     case 'spend.release':
-      return 'Released reservation';
+      return event.data.reason === undefined
+        ? 'Released reservation'
+        : `Released reservation: ${event.data.reason}`;
     case 'share.push':
       return `Shared to ${event.data.target}`;
     case 'doc.put':

@@ -1,5 +1,6 @@
 import { existsSync } from 'node:fs';
 import { join } from 'node:path';
+import { PROVIDER_KEY_ENV } from '../provider-keys.js';
 import { SETTINGS_FILE, SettingsError, loadSettings } from '../settings/load.js';
 import { studioHome } from '../settings/home.js';
 import type { LoadedSettingsResult } from '../settings/load.js';
@@ -44,13 +45,7 @@ export interface DoctorCheck {
 /**
  * The environment variables that hold provider keys.
  */
-export const PROVIDER_KEY_VARS = [
-  'FAL_KEY',
-  'REPLICATE_API_TOKEN',
-  'ELEVENLABS_API_KEY',
-  'OPENAI_API_KEY',
-  'GEMINI_API_KEY',
-] as const;
+export const PROVIDER_KEY_VARS: readonly string[] = Object.values(PROVIDER_KEY_ENV);
 
 /**
  * The lowest Node version the studio runs on.

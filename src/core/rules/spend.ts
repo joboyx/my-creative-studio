@@ -13,6 +13,8 @@ export type SpendRefusalCode =
   | 'size_quick'
   | 'concept_gate_not_passed'
   | 'promise_swapped'
+  | 'promise_not_locked'
+  | 'promise_mismatch'
   | 'production_stopped'
   | 'over_budget'
   | 'over_provider_cap';
@@ -44,6 +46,31 @@ export interface PaidCall {
    * The estimated cost in US dollars, the amount the call would reserve.
    */
   usd: number;
+  /**
+   * Set for a generation call of a paid tool (`mycs run video.generate`), which the locked
+   * promise binds. A reservation the agent makes by hand (`mycs spend reserve`) has none.
+   */
+  generation?: PaidGeneration;
+}
+
+/**
+ * What a paid generation call makes and with which model, to compare with the locked promise.
+ */
+export interface PaidGeneration {
+  /**
+   * The capability of the call, such as `video.generate`.
+   */
+  capability: string;
+  /**
+   * The names the call's model goes by: its model list id and the provider's own model id. The
+   * promise matches when its model is one of them.
+   */
+  models: readonly string[];
+  /**
+   * The capability of the promised model in the model list, or null when the promised model is
+   * not in the list. Null binds every generation call to the promise.
+   */
+  promiseCapability: string | null;
 }
 
 /**
@@ -72,6 +99,10 @@ export type SpendDecision =
  * 3. `size_quick`: the run is a `quick` job, which makes no paid generation.
  * 4. `concept_gate_not_passed`: the `concept-and-budget` gate has not passed.
  * 5. `promise_swapped`: the promise changed after the last `concept-and-budget` approval.
+ * 5a. `promise_not_locked`: a generation call (`call.generation`) before any `promise.lock`.
+ * 5b. `promise_mismatch`: a generation call for the promised capability (or any generation call
+ *    when the promised model is not in the model list) with another provider or model than the
+ *    promise. A swap goes through `mycs promise lock`, which re-opens the gate (5).
  * 6. `production_stopped`: `productionStop` gives a stop (spend already over budget, or the
  *    takes of a slot failed); the message names it.
  * 7. `over_budget`: settled + reserved + the call would be more than the budget. A run with no
@@ -117,6 +148,8 @@ export function checkPaidCall(
       `The promise changed after the concept and budget were approved (${what} refused); ${APPROVE_STEP}`,
     );
   }
+  const bound = call.generation === undefined ? null : promiseRefusal(state, call, what);
+  if (bound !== null) return bound;
   const stop = productionStop(state);
   if (stop !== null) {
     return refuse(
@@ -139,11 +172,41 @@ export function checkPaidCall(
     if (roundUsd(used + call.usd) > cap) {
       return refuse(
         'over_provider_cap',
-        `${what} would bring it to ${usdText(roundUsd(used + call.usd))}, over its ${usdText(cap)} cap (${usdText(used)} already spent or reserved); ask the user to raise spend_caps.${provider} in the home settings.json.`,
+        `${what} would bring it to ${usdText(roundUsd(used + call.usd))} in this run, over its ${usdText(cap)} cap per run (${usdText(used)} already spent or reserved in this run); ask the user to raise spend_caps.${provider} in the home settings.json.`,
       );
     }
   }
   return { ok: true };
+}
+
+const LOCK_STEP =
+  'mycs promise lock --provider <provider> --model <model> --length <s> --format <format> --motion <motion>';
+
+/*
+ * The promise rules of a generation call: the promise must be locked, and a call for what the
+ * promise covers must use the promised provider and model. A swap is the user's decision: the
+ * agent locks the new promise, which re-opens the concept-and-budget gate.
+ */
+function promiseRefusal(state: RunState, call: PaidCall, what: string): SpendDecision | null {
+  const generation = call.generation;
+  if (generation === undefined) return null;
+  const promise = state.promise;
+  if (promise === null) {
+    return refuse(
+      'promise_not_locked',
+      `No paid generation before the promise is locked (${what} refused); lock it at W1: ${LOCK_STEP}.`,
+    );
+  }
+  const covered =
+    generation.promiseCapability === null || generation.promiseCapability === generation.capability;
+  if (!covered) return null;
+  const sameProvider = canonicalProvider(promise.provider) === canonicalProvider(call.provider);
+  if (sameProvider && generation.models.includes(promise.model)) return null;
+  const [model = ''] = generation.models;
+  return refuse(
+    'promise_mismatch',
+    `The locked promise is ${promise.provider}/${promise.model}; ${call.provider}/${model} would swap it (${what} refused). Use the promised model, or reopen the gate: lock the new promise (${LOCK_STEP}), then ask the user at the concept-and-budget gate.`,
+  );
 }
 
 function refuse(code: SpendRefusalCode, message: string): SpendDecision {

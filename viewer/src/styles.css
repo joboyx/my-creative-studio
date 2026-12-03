@@ -280,6 +280,10 @@
     color: var(--ink-3);
     font-weight: 500;
   }
+  .meter .held,
+  .meter .held span {
+    color: var(--warn);
+  }
   .meter .mlbl {
     font-size: 11px;
     letter-spacing: 0.04em;

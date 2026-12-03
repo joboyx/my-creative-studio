@@ -45,6 +45,7 @@
       "minimum": 0
     },
     "spend_caps": {
+      "description": "The most each provider may spend in one run, in US dollars, by provider name; each run starts again at 0.",
       "type": "object",
       "propertyNames": {
         "type": "string",

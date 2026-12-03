@@ -105,7 +105,12 @@
     "cost_usd": {
       "type": "number",
       "const": 0,
-      "description": "Local tools only in this version: no cost."
+      "description": "The fixed cost of a run: 0. A paid tool costs what its model costs."
+    },
+    "paid": {
+      "default": false,
+      "description": "True for a tool that calls a paid provider: the model (--model) comes from data/models.json with its cost model; each run is announced, reserved, then settled.",
+      "type": "boolean"
     },
     "example": {
       "type": "string",

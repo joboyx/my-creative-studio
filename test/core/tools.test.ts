@@ -1,7 +1,7 @@
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import { type AssetRecord, derivedRights, pairTools } from '../../src/core/index.js';
-import { TOOL_RUNS } from '../../src/tools/index.js';
+import { TOOL_QUOTES, TOOL_RUNS } from '../../src/tools/index.js';
 import { readToolEntries } from '../../scripts/cli-bundle.mjs';
 
 const toolsDir = fileURLToPath(new URL('../../data/tools', import.meta.url));
@@ -22,7 +22,13 @@ function parent(rights: Partial<AssetRecord['rights']>): AssetRecord {
 
 describe('the shipped tool registry', () => {
   it('has a valid entry for each implementation and an implementation for each entry', () => {
-    expect(() => pairTools(readToolEntries([toolsDir]), TOOL_RUNS)).not.toThrow();
+    expect(() => pairTools(readToolEntries([toolsDir]), TOOL_RUNS, TOOL_QUOTES)).not.toThrow();
+  });
+
+  it('refuses a paid entry with no quote step', () => {
+    expect(() => pairTools(readToolEntries([toolsDir]), TOOL_RUNS)).toThrow(
+      'tool image.generate: a paid tool needs a quote step, and only a paid tool has one',
+    );
   });
 });
 

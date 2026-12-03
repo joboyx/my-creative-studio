@@ -66,6 +66,10 @@
         },
         "deterministic": {
           "type": "boolean"
+        },
+        "call": {
+          "type": "string",
+          "minLength": 1
         }
       },
       "required": [

@@ -201,14 +201,33 @@ export const eventData = {
     verdict: checkVerdict,
     evidence: z.string().optional(),
   }),
+  /*
+   * `capability` names what a paid tool call makes (`video.generate`). `owner` marks a
+   * reservation that a running tool holds: its process id and a hash of the machine name, so a
+   * later command can tell a reservation whose process died (killed or crashed) from one in
+   * flight. A reservation the agent makes with `mycs spend reserve` has no owner.
+   */
   'spend.reserve': z.object({
     call: z.string().min(1),
     provider: z.string(),
     model: z.string().optional(),
+    capability: z.string().min(1).optional(),
+    owner: z.object({ pid: z.number().int().positive(), host: z.string().min(1) }).optional(),
     usd,
   }),
-  'spend.settle': z.object({ call: z.string().min(1), usd }),
-  'spend.release': z.object({ call: z.string().min(1) }),
+  /*
+   * `basis` says where the amount comes from: the provider's reported cost, the cost model of
+   * `data/models.json` applied to what was made, or the reserved worst case when the outcome of
+   * the call is unknown (its process died, or the provider took the job and then stopped
+   * answering).
+   */
+  'spend.settle': z.object({
+    call: z.string().min(1),
+    usd,
+    basis: z.enum(['provider', 'cost_model', 'reserved']).optional(),
+    reason: z.string().optional(),
+  }),
+  'spend.release': z.object({ call: z.string().min(1), reason: z.string().optional() }),
   /*
    * A review note from the user, pinned to an asset (a version or a take): a time (`at_s`), a
    * time range (`at_s` to `end_s`), and a region of the frame or image in fractions of its size.

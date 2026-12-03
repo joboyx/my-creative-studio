@@ -24,6 +24,7 @@ import { register as registerTools, registerToolRuns } from './commands/tools.js
 import { register as registerVersion } from './commands/version.js';
 import { register as registerNote } from './commands/note.js';
 import { register as registerModels } from './commands/models.js';
+import { register as registerCraft } from './commands/craft.js';
 import { register as registerMotion } from './commands/motion.js';
 import { pairTools } from '../core/tools/runtime.js';
 import { TOOL_QUOTES, TOOL_RUNS } from '../tools/index.js';
@@ -87,6 +88,7 @@ if (mode === HOOK_MODE && jobFile !== undefined) {
   registerMotion(program);
   registerTools(program, tools);
   registerModels(program);
+  registerCraft(program);
   registerStatus(program);
   registerDoctor(program);
   registerSetup(program);

@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { assetType } from './asset.js';
+import { craftNoteId } from './craft.js';
 import { checkKind } from './event.js';
 
 /*
@@ -63,6 +64,13 @@ export const toolEntry = z
         'True for a tool that calls a paid provider: the model (--model) comes from data/models.json with its cost model; each run is announced, reserved, then settled.',
       ),
     example: z.string().min(1).describe('One example command, shown in the tool help.'),
+    craft: z
+      .array(craftNoteId)
+      .min(1)
+      .optional()
+      .describe(
+        'The craft notes to read before the tool is used (mycs craft show <id>); a paid model names its engine note in data/models.json.',
+      ),
   })
   .strict();
 

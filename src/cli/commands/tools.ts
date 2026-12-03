@@ -68,6 +68,10 @@ export function registerToolRuns(runGroup: Command, tools: readonly Tool[]): voi
         printJson(result);
       });
     example(command, entry.example);
+    if (entry.craft !== undefined) {
+      const read = entry.craft.map((id) => `  $ mycs craft show ${id}`).join('\n');
+      command.addHelpText('after', `\nRead first:\n${read}`);
+    }
   }
 }
 

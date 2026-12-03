@@ -5,7 +5,10 @@ import {
   doctorLines,
   runDoctor,
 } from '../../core/doctor/checks.js';
+import { shippedCraftDir } from '../../core/craft.js';
+import { craftDoctorCheck } from '../../core/doctor/craft.js';
 import { type SystemProbe, systemProbe } from '../../core/doctor/probe.js';
+import { studioHome } from '../../core/settings/home.js';
 import { motionDoctorCheck } from '../../tools/motion/cache.js';
 import { projectDirOf } from '../context.js';
 import { printJson, printJsonError } from '../output.js';
@@ -18,6 +21,10 @@ export interface MachineDeps {
    * The machine facts; defaults to the running machine.
    */
   probe?: SystemProbe;
+  /**
+   * The clock the craft check measures note ages with; defaults to now.
+   */
+  now?: () => Date;
 }
 
 /**
@@ -33,9 +40,15 @@ export function registerDoctor(program: Command, deps: MachineDeps = {}): void {
     .option('--json', 'print the checks as JSON for agents and scripts')
     .action((options: { json?: boolean }, command: Command) => {
       const probe = deps.probe ?? systemProbe();
+      const projectDir = projectDirOf(command);
+      const home = studioHome({ platform: probe.platform, env: probe.env, homedir: probe.homedir });
       const checks = [
-        ...runDoctor({ probe, projectDir: projectDirOf(command) }),
+        ...runDoctor({ probe, projectDir }),
         motionDoctorCheck(probe.env),
+        craftDoctorCheck(
+          { shipped: shippedCraftDir(), home, projectDir },
+          deps.now?.() ?? new Date(),
+        ),
       ];
       if (options.json) printJson(checks);
       else process.stdout.write(`${doctorLines(checks).join('\n')}\n`);

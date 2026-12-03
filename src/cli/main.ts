@@ -1,5 +1,7 @@
 import { Command } from 'commander';
 import { HOOK_MODE, runHookJob } from '../core/hooks/index.js';
+import { register as registerBatch } from './commands/batch.js';
+import { register as registerBench } from './commands/bench.js';
 import { register as registerBudget } from './commands/budget.js';
 import { register as registerControl } from './commands/control.js';
 import { registerDoctor } from './commands/doctor.js';
@@ -72,6 +74,7 @@ if (mode === HOOK_MODE && jobFile !== undefined) {
   const tools = pairTools(__MYCS_TOOLS__, TOOL_RUNS, TOOL_QUOTES);
   registerInit(program);
   registerToolRuns(registerRun(program), tools);
+  registerBatch(program);
   registerStage(program);
   registerSay(program);
   registerDoc(program);
@@ -93,6 +96,7 @@ if (mode === HOOK_MODE && jobFile !== undefined) {
   registerWorkflow(program, tools);
   registerStatus(program);
   registerDoctor(program);
+  registerBench(program);
   registerSetup(program);
   registerServe(program);
   registerSnapshot(program);

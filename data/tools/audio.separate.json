@@ -33,6 +33,7 @@
     { "name": "clipping", "kind": "measured" }
   ],
   "cost_usd": 0,
+  "requires": ["ffmpeg", "ffprobe", "uv", "demucs-htdemucs"],
   "example": "mycs run audio.separate --source as_01J8Z3K5M7N9P1Q3R5S7T9V1W3 --stem accompaniment --slot bed",
   "craft": ["techniques/stems"]
 }

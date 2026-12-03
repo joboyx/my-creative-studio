@@ -53,14 +53,33 @@ export interface SystemProbe {
    * Returns the text of `/etc/os-release`, or null when there is none (macOS, Windows).
    */
   osRelease(): string | null;
+  /**
+   * Whether a file or folder exists, for the model and package caches.
+   */
+  exists(path: string): boolean;
 }
 
 const OS_RELEASE = '/etc/os-release';
+
+/*
+ * The probe that `systemProbe` returns instead of the running machine, set only by the test
+ * bundle (`useProbe`), so a CLI test can describe the machine it needs.
+ */
+let replacement: (() => SystemProbe) | undefined;
+
+/**
+ * Makes `systemProbe` return the probe of `factory`. Only the test bundle calls it: the CLI that
+ * users run always reads the running machine.
+ */
+export function useProbe(factory: () => SystemProbe): void {
+  replacement = factory;
+}
 
 /**
  * Returns the probe of the running machine.
  */
 export function systemProbe(): SystemProbe {
+  if (replacement !== undefined) return replacement();
   return {
     platform: process.platform,
     arch: process.arch,
@@ -68,12 +87,17 @@ export function systemProbe(): SystemProbe {
     homedir: homedir(),
     nodeVersion: process.versions.node,
     run(command, args) {
-      // A tool that hangs must not hang the doctor.
-      const result = spawnSync(command, args, { encoding: 'utf8', timeout: 15_000 });
+      /*
+       * A tool that hangs must not hang the doctor. A `.cmd` script (npm on Windows) starts only
+       * through a shell; the arguments are the fixed version flags of a requirement.
+       */
+      const shell = process.platform === 'win32' && command.endsWith('.cmd');
+      const result = spawnSync(command, args, { encoding: 'utf8', timeout: 15_000, shell });
       return { code: result.status, stdout: result.stdout ?? '', stderr: result.stderr ?? '' };
     },
     osRelease() {
       return existsSync(OS_RELEASE) ? readFileSync(OS_RELEASE, 'utf8') : null;
     },
+    exists: (path) => existsSync(path),
   };
 }

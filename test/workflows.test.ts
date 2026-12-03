@@ -10,7 +10,8 @@ import {
   loadWorkflows,
   rankWorkflows,
 } from '../src/core/workflows.js';
-import { cliRunner } from './cli/bundle.js';
+import { FAKE_TOOL_BUNDLE, cliRunner } from './cli/bundle.js';
+import type { FakeMachine } from './core/fake-probe.js';
 import { SLOW } from './slow.js';
 import { makeTempDir, removeTempDir } from './temp-dir.js';
 
@@ -290,15 +291,50 @@ describe('rankWorkflows', () => {
   });
 });
 
+/*
+ * The machine the workflow tests describe (see test/fixtures/fake-tool/fake-machine.ts): ffmpeg
+ * and uv, so the answer of "ready on this machine" does not depend on the machine running them.
+ */
+const READY: FakeMachine = {
+  tools: { ffmpeg: 'ffmpeg version 7.1', ffprobe: 'ffprobe version 7.1', uv: 'uv 0.5.1' },
+};
+
 describe('mycs workflow', SLOW, () => {
   let home: string;
   let project: string;
-  const cli = cliRunner({ project: () => project, home: () => home });
+  let machine: FakeMachine;
+  const cli = cliRunner({
+    project: () => project,
+    home: () => home,
+    bundle: FAKE_TOOL_BUNDLE,
+    env: () => ({ MYCS_TEST_MACHINE: JSON.stringify(machine) }),
+  });
 
   beforeEach(() => {
     home = temp();
     project = temp();
+    machine = READY;
     mkdirSync(join(project, '.my-creative-studio'));
+  });
+
+  it('says which capability misses a requirement on this machine, from the same list as mycs doctor', () => {
+    machine = { tools: { ffmpeg: 'ffmpeg version 7.1', ffprobe: 'ffprobe version 7.1' } };
+
+    const still = cli.ok('workflow', 'show', 'still-image', '--json') as {
+      capabilities: { capability: string; state: string; requirements?: string[] }[];
+      missing: string[];
+    };
+
+    expect(still.capabilities.find((c) => c.capability === 'image.upscale')).toEqual({
+      capability: 'image.upscale',
+      state: 'not_installed',
+      requirements: ['uv'],
+      tools: ['image.upscale'],
+    });
+    expect(still.missing).toContain('image.upscale');
+    expect(cli.text('workflow', 'show', 'still-image').stdout.split('\n')[1]).toContain(
+      'image.upscale (not installed: uv; mycs doctor shows how)',
+    );
   });
 
   it('lists the workflows and sub-workflows as one JSON line', () => {

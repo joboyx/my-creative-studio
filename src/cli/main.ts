@@ -92,8 +92,9 @@ if (mode === HOOK_MODE && jobFile !== undefined) {
   registerCraft(program);
   registerWorkflow(program, tools);
   registerStatus(program);
-  registerDoctor(program);
-  registerSetup(program);
+  const entries = tools.map((tool) => tool.entry);
+  registerDoctor(program, { tools: entries });
+  registerSetup(program, { tools: entries });
   registerServe(program);
   registerSnapshot(program);
   registerShare(program);

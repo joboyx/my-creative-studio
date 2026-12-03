@@ -357,6 +357,33 @@ describe('mycs tools', SLOW, () => {
     ]);
     expect(fake.text('tools').stdout).toMatch(/^test\.fake {2}test\.fake {2}A fake tool/m);
   });
+
+  it('names what each tool misses on this machine, from the same list as mycs doctor', () => {
+    // A machine with ffmpeg and nothing else (test/fixtures/fake-tool/fake-machine.ts).
+    const machine = { tools: { ffmpeg: 'ffmpeg version 7.1', ffprobe: 'ffprobe version 7.1' } };
+    const bare = cliRunner({
+      project: () => project,
+      home: () => home,
+      bundle: FAKE_TOOL_BUNDLE,
+      env: () => ({ MYCS_TEST_MACHINE: JSON.stringify(machine), MYCS_REMOTION_DIR: home }),
+    });
+
+    const listed = bare.ok('tools', '--json')['tools'] as { id: string; missing: string[] }[];
+    const missing = Object.fromEntries(listed.map((tool) => [tool.id, tool.missing]));
+
+    expect(missing).toMatchObject({
+      'video.cut': [],
+      'deliver.platform': [],
+      'speech.transcribe': ['uv'],
+      'image.cutout': ['uv'],
+      'scene3d.build': ['blender'],
+      'motion.preview': ['remotion'],
+      'test.fake': [],
+    });
+    expect(bare.text('tools').stdout).toMatch(
+      /^speech\.transcribe {2}speech\.transcribe {2}.* \[missing on this machine: uv; see mycs doctor\]$/m,
+    );
+  });
 });
 
 describe('mycs asset', SLOW, () => {

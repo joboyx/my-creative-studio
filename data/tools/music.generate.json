@@ -22,6 +22,7 @@
     { "name": "duration", "kind": "measured" }
   ],
   "cost_usd": 0,
+  "requires": ["ffmpeg", "ffprobe"],
   "paid": true,
   "generative": true,
   "example": "mycs run music.generate --model replicate-elevenlabs-music --prompt \"warm lo-fi beat, 85 bpm, soft keys\" --seconds 30 --slot bed",

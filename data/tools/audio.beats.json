@@ -22,6 +22,7 @@
     { "name": "steady", "kind": "measured" }
   ],
   "cost_usd": 0,
+  "requires": ["ffmpeg", "ffprobe", "uv"],
   "example": "mycs run audio.beats --source as_01J8Z3K5M7N9P1Q3R5S7T9V1W3",
   "craft": ["techniques/cut-on-beats"]
 }

@@ -19,6 +19,7 @@
     { "name": "decodes", "kind": "measured" }
   ],
   "cost_usd": 0,
+  "requires": ["ffprobe"],
   "example": "mycs run source.get --search as_01JD0000000000000000000008 --pick 2",
   "craft": ["techniques/sourcing-licences"]
 }

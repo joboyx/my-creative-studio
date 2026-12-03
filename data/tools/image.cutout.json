@@ -24,6 +24,7 @@
     { "name": "not_blank", "kind": "measured" }
   ],
   "cost_usd": 0,
+  "requires": ["ffmpeg", "ffprobe", "uv", "rembg-isnet"],
   "craft": ["techniques/cutout-and-upscale"],
   "example": "mycs run image.cutout --source as_01JD0000000000000000000000"
 }

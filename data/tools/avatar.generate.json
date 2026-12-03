@@ -37,6 +37,8 @@
     { "name": "av_sync", "kind": "measured" }
   ],
   "cost_usd": 0,
+  "requires": ["ffmpeg", "ffprobe"],
+  "optional": ["uv"],
   "paid": true,
   "generative": true,
   "example": "mycs run avatar.generate --model fal-kling-avatar-v2-standard --image as_01JD0000000000000000000000 --audio as_01JD0000000000000000000001 --slot presenter-1",

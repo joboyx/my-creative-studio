@@ -319,25 +319,50 @@ export function capabilitiesOf(
 }
 
 /**
- * Whether one capability can run on this machine: `ready` (a tool of the registry has it and,
- * when it is paid, a provider of it has a key), `no_key` (only paid tools have it and no provider
- * of it has a key), or `no_tool` (no tool of this studio has it yet).
+ * Whether one capability can run on this machine: `ready` (a tool of the registry has it, its
+ * requirements are met and, when it is paid, a provider of it has a key), `not_installed` (a tool
+ * has it, but this machine misses a requirement of it, such as uv), `no_key` (only paid tools
+ * have it and no provider of it has a key), or `no_tool` (no tool of this studio has it yet).
  */
-export type CapabilityState = 'ready' | 'no_key' | 'no_tool';
+export type CapabilityState = 'ready' | 'not_installed' | 'no_key' | 'no_tool';
 
 /**
- * The state of each capability (see `CapabilityState`), from the capabilities of the registry
- * (`known`) and those whose tool can run now (`ready`).
+ * One tool as the capability states see it.
+ */
+export interface CapabilityTool {
+  /**
+   * The capability of the tool.
+   */
+  capability: string;
+  /**
+   * False for a paid tool whose capability has no provider with a key.
+   */
+  keyed: boolean;
+  /**
+   * The requirements of the tool that this machine misses (see `unmet` in
+   * src/core/doctor/requirements.ts).
+   */
+  missing: readonly string[];
+}
+
+/**
+ * The state of each capability (see `CapabilityState`) from the tools of the registry. A
+ * `not_installed` capability names the requirements to add (those of its tool that misses the
+ * fewest).
  */
 export function capabilityStates(
   capabilities: readonly string[],
-  known: ReadonlySet<string>,
-  ready: ReadonlySet<string>,
-): { capability: string; state: CapabilityState }[] {
-  return capabilities.map((capability) => ({
-    capability,
-    state: ready.has(capability) ? 'ready' : known.has(capability) ? 'no_key' : 'no_tool',
-  }));
+  tools: readonly CapabilityTool[],
+): { capability: string; state: CapabilityState; requirements?: string[] }[] {
+  return capabilities.map((capability) => {
+    const own = tools.filter((tool) => tool.capability === capability);
+    if (own.length === 0) return { capability, state: 'no_tool' };
+    const keyed = own.filter((tool) => tool.keyed);
+    if (keyed.length === 0) return { capability, state: 'no_key' };
+    if (keyed.some((tool) => tool.missing.length === 0)) return { capability, state: 'ready' };
+    const fewest = [...keyed].sort((a, b) => a.missing.length - b.missing.length)[0];
+    return { capability, state: 'not_installed', requirements: [...(fewest?.missing ?? [])] };
+  });
 }
 
 /**

@@ -25,7 +25,7 @@ Most short-form viewers start with the sound off. Captions carry the hook; the h
 ## Rules
 
 - **Words from the transcript, times from the words.** Never retype or paraphrase what was said; fix a misheard word in the transcript, then make the plan again.
-- **Short lines.** At most 24 characters a line on 9:16 (the check profile), 1 or 2 lines, broken at a phrase bound ("in the morning / we left"), never between an article and its noun.
+- **Short lines.** At most 24 characters a line on 9:16 (the check profile), 1 or 2 lines, broken at a phrase bound ("in the morning / we left"), never between an article and its noun. `captions.make` breaks after a sentence end first, then after a clause end (a comma, semicolon, colon or dash), so one caption does not show the end of one sentence and the start of the next ("the lesson. Small forces,").
 - **On screen long enough.** At least 0.8 s a line; about 13 to 21 characters a second is readable. A line may stay up into the silence after it.
 - **In the safe zone.** Clear of the top 14%, the bottom 20% and the right 12% of a 1080×1920 frame, where the platform buttons sit. Lower-centre, above the bottom band, is the usual place.
 - **Off the face.** Captions must not cover the mouth or eyes. When the speaker is low in frame, move the captions above, or reframe.

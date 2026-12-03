@@ -25,6 +25,26 @@ describe('the shipped tool registry', () => {
     expect(() => pairTools(readToolEntries([toolsDir]), TOOL_RUNS, TOOL_QUOTES)).not.toThrow();
   });
 
+  it('marks every paid tool and the upscaler generative, and no other tool', () => {
+    const entries = readToolEntries([toolsDir]) as { id: string; generative?: boolean }[];
+    const generative = entries
+      .filter((entry) => entry.generative === true)
+      .map((entry) => entry.id)
+      .sort();
+    expect(generative).toEqual([
+      'image.edit',
+      'image.generate',
+      'image.upscale',
+      'music.generate',
+      'sfx.generate',
+      'speech.design',
+      'speech.dub',
+      'speech.generate',
+      'video.generate',
+    ]);
+    expect(Object.keys(TOOL_QUOTES).every((id) => generative.includes(id))).toBe(true);
+  });
+
   it('refuses a paid entry with no quote step', () => {
     expect(() => pairTools(readToolEntries([toolsDir]), TOOL_RUNS)).toThrow(
       'tool image.edit: a paid tool needs a quote step, and only a paid tool has one',
@@ -82,5 +102,20 @@ describe('derivedRights', () => {
   it('says unknown for a file made from no asset, and AI-made when a parent is', () => {
     expect(derivedRights([]).licence).toBe('unknown');
     expect(derivedRights([parent({}), parent({ ai_made: true })]).ai_made).toBe(true);
+  });
+
+  it('marks a generated file AI-made whatever its parents, and keeps their licence', () => {
+    expect(derivedRights([], true)).toEqual({
+      source: null,
+      licence: 'unknown',
+      ai_made: true,
+      people: [],
+    });
+    expect(derivedRights([parent({ source: 'https://example.org/photo' })], true)).toEqual({
+      source: 'https://example.org/photo',
+      licence: 'public-domain',
+      ai_made: true,
+      people: [],
+    });
   });
 });

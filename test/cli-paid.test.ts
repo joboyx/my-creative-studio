@@ -190,6 +190,8 @@ describe('paid tools through each adapter', SLOW, () => {
           provider_usage: { input_tokens: 12, output_tokens: 196, total_tokens: 208 },
         },
       },
+      // Made by a generative model from no asset: AI-made, with no licence the studio could know.
+      rights: { source: null, licence: 'unknown', ai_made: true, people: [] },
     });
     expect(state().spend).toMatchObject({ settledUsd: 0.00594, reservedUsd: 0 });
     expectNoKeyWritten(JSON.stringify(result.json), result.stderr);
@@ -269,6 +271,13 @@ describe('paid tools through each adapter', SLOW, () => {
       checks: [{ name: 'decodes', verdict: 'pass' }],
       spend: { reserved_usd: 0.04, settled_usd: 0.04 },
     });
+    // The edit of a photo the user owns keeps its licence and source, and is AI-made.
+    expect(readAssets(project).at(-1)?.rights).toEqual({
+      source: 'the test',
+      licence: 'own',
+      ai_made: true,
+      people: [],
+    });
   });
 
   it('fal inpaint: sends image and mask, prices whole megapixels of the input', async () => {
@@ -345,6 +354,7 @@ describe('paid tools through each adapter', SLOW, () => {
       ],
       spend: { reserved_usd: 0.1425, settled_usd: 0.125, basis: 'cost_model' },
     });
+    expect(readAssets(project).at(-1)?.rights.ai_made).toBe(true);
   });
 
   it('Replicate image to video: sends the image as a data URI, polls, settles the measured length', async () => {
@@ -447,6 +457,7 @@ describe('paid tools through each adapter', SLOW, () => {
         { name: 'duration', verdict: 'pass' },
       ],
     });
+    expect(readAssets(project).at(-1)?.rights.ai_made).toBe(true);
   });
 
   it('Gemini image: x-goog-api-key header, image config, inline image', async () => {

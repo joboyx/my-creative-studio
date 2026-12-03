@@ -24,6 +24,7 @@
   ],
   "cost_usd": 0,
   "paid": true,
+  "generative": true,
   "example": "mycs run sfx.generate --model elevenlabs-sfx-v2 --prompt \"a door creaks open slowly\" --seconds 3 --slot sfx-door",
   "craft": ["principles/sound-design"]
 }

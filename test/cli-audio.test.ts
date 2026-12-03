@@ -219,6 +219,12 @@ describe('audio.separate', SLOW, () => {
       }),
     ]);
     expect(readFileSync(join(scratch, 'separations.log'), 'utf8')).toBe('htdemucs cpu\n');
+    // A stem only splits what the source holds: it inherits ai_made (false here), not set by Demucs.
+    expect(readAssets(project).map((record) => record.rights.ai_made)).toEqual([
+      false,
+      false,
+      false,
+    ]);
   });
 
   it('runs on the fastest device the machine has, and records it', () => {

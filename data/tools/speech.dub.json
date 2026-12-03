@@ -27,6 +27,7 @@
   ],
   "cost_usd": 0,
   "paid": true,
+  "generative": true,
   "example": "mycs run speech.dub --model elevenlabs-dubbing --source as_01J8Z3K5M7N9P1Q3R5S7T9V1W3 --language es --slot vo-es",
   "craft": ["engines/elevenlabs-dubbing"]
 }

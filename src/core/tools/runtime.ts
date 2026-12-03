@@ -183,7 +183,7 @@ export async function runTool(
         ...(paid === undefined ? {} : { call: paid.call }),
       },
       cost_usd: spend?.settled_usd ?? entry.cost_usd,
-      rights: derivedRights(parentRecords),
+      rights: derivedRights(parentRecords, entry.generative),
       ...(request.slot === undefined || keepOnly ? {} : { slot: request.slot }),
       ...(deliver === undefined ? {} : { deliver }),
     });

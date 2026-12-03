@@ -23,6 +23,7 @@
   ],
   "cost_usd": 0,
   "paid": true,
+  "generative": true,
   "example": "mycs run music.generate --model replicate-elevenlabs-music --prompt \"warm lo-fi beat, 85 bpm, soft keys\" --seconds 30 --slot bed",
   "craft": ["techniques/mixing-and-ducking", "principles/sound-design"]
 }

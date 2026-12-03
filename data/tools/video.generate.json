@@ -26,6 +26,7 @@
   ],
   "cost_usd": 0,
   "paid": true,
+  "generative": true,
   "example": "mycs run video.generate --model replicate-seedance-1-lite --image as_01JD0000000000000000000000 --prompt \"the shoe lands in a puddle\" --seconds 5 --slot shot-1",
   "craft": [
     "techniques/video-prompting",

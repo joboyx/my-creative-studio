@@ -20,6 +20,7 @@
   ],
   "cost_usd": 0,
   "paid": true,
+  "generative": true,
   "example": "mycs run speech.generate --model elevenlabs-flash-v2.5 --text \"Built for wet trails.\" --slot vo-1",
   "craft": ["principles/sound-design"]
 }

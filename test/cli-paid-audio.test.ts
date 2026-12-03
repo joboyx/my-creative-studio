@@ -139,6 +139,17 @@ describe('paid music and sound effects', SLOW, () => {
         { name: 'duration', verdict: 'pass' },
       ],
     });
+    const bed = String(result.json['asset_id']);
+    expect(readAssets(project).at(-1)?.rights).toEqual({
+      source: null,
+      licence: 'unknown',
+      ai_made: true,
+      people: [],
+    });
+    // A local tool that only processes the generated bed keeps it AI-made.
+    const cleaned = await run('audio.clean', '--source', bed);
+    expect(cleaned.json).toMatchObject({ parents: [bed] });
+    expect(readAssets(project).at(-1)?.rights.ai_made).toBe(true);
   });
 
   it('ElevenLabs Music direct: the model id and length in the body, settles the measured length', async () => {
@@ -162,6 +173,7 @@ describe('paid music and sound effects', SLOW, () => {
     expect(result.json).toMatchObject({
       spend: { reserved_usd: 0.0775, settled_usd: 0.075, basis: 'cost_model' },
     });
+    expect(readAssets(project).at(-1)?.rights.ai_made).toBe(true);
   });
 
   it('ElevenLabs Sound Effects: the prompt as text, the length always sent', async () => {
@@ -188,6 +200,7 @@ describe('paid music and sound effects', SLOW, () => {
         { name: 'duration', verdict: 'pass' },
       ],
     });
+    expect(readAssets(project).at(-1)?.rights.ai_made).toBe(true);
   });
 
   it('MMAudio foley: a pinned version with the clip as a data URI; keeps only the sound; settles the run time', async () => {
@@ -224,6 +237,13 @@ describe('paid music and sound effects', SLOW, () => {
         { name: 'duration', verdict: 'pass' },
       ],
     });
+    // The clip was not AI-made; the sound made for it is, and keeps the clip's licence and source.
+    expect(readAssets(project).at(-1)?.rights).toEqual({
+      source: 'made for the test',
+      licence: 'generated',
+      ai_made: true,
+      people: [],
+    });
   });
 });
 
@@ -258,6 +278,7 @@ describe('paid voice design and dubbing', SLOW, () => {
       voice_id: 'voice_designed_1',
       generated_voice_ids: ['gen_1', 'gen_2', 'gen_3'],
     });
+    expect(readAssets(project).at(-1)?.rights.ai_made).toBe(true);
   });
 
   it('dubbing: uploads the source as a form file, polls the job, reserves per started minute', async () => {
@@ -291,6 +312,7 @@ describe('paid voice design and dubbing', SLOW, () => {
     expect(written(JSON.stringify(result.json), result.stderr)).not.toContain(
       KEYS.ELEVENLABS_API_KEY,
     );
+    expect(readAssets(project).at(-1)?.rights.ai_made).toBe(true);
   });
 
   it('dubbing: a job that fails after it was taken settles the worst case with the job id', async () => {

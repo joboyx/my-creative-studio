@@ -51,7 +51,7 @@ The analysis passes (black and freeze detection, the picture box, scene cuts, co
 
 ## ProRes intermediates
 
-A step whose output only feeds a later step (`video.cut`, `captions.burn`, `video.assemble`, `video.reframe`, `video.zoom`) writes ProRes 422 with 16-bit PCM sound in a `.mov`: on the VideoToolbox ProRes engine when it passed its test, else `prores_ks`. A clip is then encoded lossy once, at delivery. Fed from system memory, the engine gets 10-bit 4:2:2 (`p210le`): fed 8-bit 4:2:0 it measured SSIM Y 0.972 against its source, fed 10-bit 0.99996. Each intermediate gets an H.264 preview at most 960 px on its long side (CRF 26, AAC 128 kbit/s) that the studio page and shared snapshots play, since browsers other than Safari do not play ProRes. `mycs end` removes the run's intermediates and prints the space freed; the setting `"keep_intermediates": true` keeps them, `"intermediates": "h264"` writes H.264 intermediates as before. ProRes takes about 5 times the space of the H.264 file (a 30 s 1080x1920 clip: 372 MB).
+A step whose output only feeds a later step (`video.cut`, `captions.burn`, `video.assemble`, `video.reframe`, `video.zoom`) writes ProRes 422 with 16-bit PCM sound in a `.mov`: on the VideoToolbox ProRes engine when it passed its test, else `prores_ks`. A clip is then encoded lossy once, at delivery. Fed from system memory, the engine gets 10-bit 4:2:2 (`p210le`): fed 8-bit 4:2:0 it measured SSIM Y 0.972 against its source, fed 10-bit 0.99996. Each intermediate gets an H.264 preview at most 960 px on its long side (CRF 26, AAC 128 kbit/s) that the studio page and shared snapshots play, since browsers other than Safari do not play ProRes. `mycs end` removes the run's intermediates and prints the space freed; the setting `"keep_intermediates": true` keeps them, `"intermediates": "h264"` writes H.264 intermediates as before. ProRes takes about 20 times the space of the H.264 file (a 24 s 1080x1920 clip: 207 MB against 9 MB).
 
 ## Side by side and `mycs bench`
 
@@ -74,6 +74,8 @@ A step whose output only feeds a later step (`video.cut`, `captions.burn`, `vide
 | Blender turntable, 120 frames Eevee | 40.12 s | -      | -        |                 |
 
 Job pool, `video.cut` side by side: 1 job 2.40 s, 2 jobs 2.85 s, 3 jobs 4.04 s, 4 jobs 5.48 s: the limit is 2.
+
+On a real job the gain is smaller than the rows suggest. Three captioned clips (24 to 36 s) from an 800x450 archive speech, cut, captioned and delivered to Reels and Shorts, on the same Mac under the same load: 61.9 s end to end with H.264 intermediates, 69.0 s with ProRes intermediates, 64.1 s with ProRes and `mycs batch` (2 jobs). A cut got faster (ProRes 1.2 s against H.264 2.2 s for 24 s), but a caption burn of a ProRes clip got slower (3.0 s against 2.4 s: the CPU overlay of 10-bit 4:2:2 frames costs more than the encode saves), and each preview adds an encode. The three clips left 3.6 GB of intermediates, which `mycs end` removed. ProRes buys one lossy encode per clip instead of three, not speed; where disk space or speed counts more, set `"intermediates": "h264"`.
 
 ## Remotion
 

@@ -2,13 +2,18 @@
   "$schema": "../../schemas/registry.schema.json",
   "id": "image.cutout",
   "capability": "image.cutout",
-  "description": "Remove the background of an image on this machine (rembg through uv; the first run downloads the model to the studio home cache) and write an RGBA PNG of the subject. Feed it to image.crop --subject or place it in a design.render layout.",
+  "description": "Remove the background of an image on this machine (rembg through uv, on Core ML on Apple silicon, else the CPU; the first run downloads the model to the studio home cache) and write an RGBA PNG of the subject. Feed it to image.crop --subject or place it in a design.render layout. The asset settings name the backend and device used.",
   "inputs": {
     "source": { "type": "asset", "required": true, "help": "the image with the subject" },
     "model": {
       "type": "string",
       "default": "isnet-general-use",
       "help": "the rembg model: isnet-general-use (any subject), u2net, u2net_human_seg (people) or birefnet-general-lite (finer edges, slower)"
+    },
+    "device": {
+      "type": "string",
+      "default": "auto",
+      "help": "where the model runs: auto (Core ML on Apple silicon, else the CPU), mps or cpu; a model Core ML cannot build runs on the CPU, and the asset settings say why"
     }
   },
   "output": "image",

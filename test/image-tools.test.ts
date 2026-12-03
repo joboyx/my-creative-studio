@@ -30,11 +30,17 @@ afterEach(() => {
   removeTempDir(home);
 });
 
+// The fake machine of a test (its devices, a GPU path that cannot start); none by default.
+let machine: Record<string, string> = {};
+beforeEach(() => {
+  machine = {};
+});
+
 const cli = cliRunner({
   project: () => project,
   home: () => home,
   bundle: FAKE_TOOL_BUNDLE,
-  env: () => ({ [FAKE_IMAGE_REQUEST_ENV]: requestFile }),
+  env: () => ({ [FAKE_IMAGE_REQUEST_ENV]: requestFile, ...machine }),
 });
 
 /**
@@ -119,6 +125,62 @@ describe('image.cutout and image.upscale', () => {
       modelsDir: join(home, 'cache', 'image-models'),
     });
   });
+
+  it('cutout and upscale run on Core ML on Apple silicon and record the device', SLOW, () => {
+    start();
+    const source = add(image('product.png', 'testsrc2=size=320x240'));
+    machine = { MYCS_FAKE_DEVICES: 'mps,cpu' };
+
+    const cut = cli.ok('run', 'image.cutout', '--source', source);
+    expect(JSON.parse(readFileSync(requestFile, 'utf8'))).toMatchObject({ device: 'mps' });
+    const up = cli.ok('run', 'image.upscale', '--source', source, '--scale', '2');
+
+    expect(settingsOf(cut['asset_id'] as string)).toEqual({
+      model: 'isnet-general-use',
+      device: 'mps',
+      backend: 'fake-mps',
+    });
+    expect(settingsOf(up['asset_id'] as string)).toEqual({
+      scale: 2,
+      model: 'real-esrgan-general-x4v3',
+      device: 'mps',
+      backend: 'fake-mps',
+    });
+  });
+
+  it('cutout: records why it ran on the CPU when Core ML cannot run the model', SLOW, () => {
+    start();
+    const source = add(image('product.png', 'testsrc2=size=320x240'));
+    machine = { MYCS_FAKE_DEVICES: 'mps,cpu', MYCS_FAKE_UNAVAILABLE: 'mps' };
+
+    const cut = cli.ok('run', 'image.cutout', '--source', source);
+
+    expect(settingsOf(cut['asset_id'] as string)).toMatchObject({
+      device: 'cpu',
+      backend: 'fake-cpu',
+      device_note: 'no mps driver',
+    });
+  });
+
+  it(
+    'cutout and upscale run on the CPU on an NVIDIA machine, with the reason when asked for cuda',
+    SLOW,
+    () => {
+      start();
+      const source = add(image('product.png', 'testsrc2=size=320x240'));
+      machine = { MYCS_FAKE_DEVICES: 'cuda,cpu' };
+
+      const auto = cli.ok('run', 'image.cutout', '--source', source);
+      const asked = cli.ok('run', 'image.upscale', '--source', source, '--device', 'cuda');
+
+      expect(settingsOf(auto['asset_id'] as string)).toMatchObject({ device: 'cpu' });
+      expect(settingsOf(auto['asset_id'] as string)['device_note']).toBeUndefined();
+      expect(settingsOf(asked['asset_id'] as string)).toMatchObject({
+        device: 'cpu',
+        device_note: 'this tool has no cuda path',
+      });
+    },
+  );
 
   it('cutout: an unknown model or a video source is exit 1 with a hint', SLOW, () => {
     start();

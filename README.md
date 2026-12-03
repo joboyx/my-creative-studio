@@ -6,21 +6,19 @@ Status: in development. The first version is not released yet.
 
 ## Install
 
-Needs Node 22.12 or later and ffmpeg; the clips workflow also needs [uv](https://docs.astral.sh/uv/) for speech to text. The skill is the folder [`skills/my-creative-studio/`](skills/my-creative-studio/SKILL.md). Clone the repo, then link that folder into the skills folder of your agent tool (for Claude Code, `~/.claude/skills/`):
+On macOS or Linux, with Node 22.12 or later and ffmpeg installed:
 
 ```sh
-git clone https://github.com/joboyx/my-creative-studio.git ~/my-creative-studio
-ln -s ~/my-creative-studio/skills/my-creative-studio ~/.claude/skills/my-creative-studio
-ln -s ~/my-creative-studio/skills/my-creative-studio/scripts/mycs ~/.local/bin/mycs   # optional: mycs on your PATH
-mycs setup
-mycs doctor
+git clone https://github.com/joboyx/my-creative-studio.git ~/my-creative-studio && ~/my-creative-studio/install.sh --skills-dir ~/.claude/skills
 ```
 
-The launcher `skills/my-creative-studio/scripts/mycs` installs the dependencies and builds the CLI on its first run, and again after a `git pull` changes the sources; its setup lines go to stderr. An agent without `mycs` on its PATH calls the launcher by its full path, as the skill says.
+`install.sh` checks for Node and ffmpeg (it lists what is missing and changes nothing), installs the dependencies and builds the CLI, links `mycs` into `~/.local/bin` (`--bin-dir` picks another folder; it never uses sudo), and ends with `mycs doctor`. `--skills-dir` links the skill folder [`skills/my-creative-studio/`](skills/my-creative-studio/SKILL.md) into the skills folder of your agent tool (`~/.claude/skills` for Claude Code); leave it out to link nothing there. Run it again at any time: it changes only what is missing, and it never replaces a file it did not make. The clips workflow also needs [uv](https://docs.astral.sh/uv/) for speech to text.
+
+The launcher `skills/my-creative-studio/scripts/mycs` (the file `mycs` links to) builds the CLI again after a `git pull` changes the sources; its setup lines go to stderr. An agent without `mycs` on its PATH calls the launcher by its full path, as the skill says.
 
 `mycs setup` writes a starter `settings.json` (the gate preset, no budget: each run asks you for one, until you set `budget_usd` there) and prints install commands for any missing tool. `mycs doctor` lists every program, model and package the tools and commands can use, required ones first; each missing one names what it disables and how to install it on this machine, and each model shows its size until its first use downloads it. It must show `✓` for ffmpeg, ffprobe and uv. It also shows the video encoder the tools use: the GPU's H.264 encoder when its test encode works (VideoToolbox, NVENC, Quick Sync, VA-API or AMF), else libx264; on Apple Silicon also the ProRes engine and hardware decode. Set `"video_encoder": "software"` in `settings.json` (or `MYCS_HW_VIDEO=0`) to force software. `mycs bench` measures each heavy step on this machine, GPU against CPU, and how many encodes to run side by side (`mycs batch`). With [`c2patool`](https://github.com/contentauth/c2pa-rs) installed, delivered files get a C2PA label.
 
-On Windows, install Node, ffmpeg and uv with `winget install OpenJS.NodeJS.LTS Gyan.FFmpeg astral-sh.uv`, clone the repo, run `npm ci` and `npm run build` in it, and call `bin\mycs.cmd` (put `bin\` on your PATH); the launcher needs bash.
+`install.sh` does not support Windows yet. On Windows, install Node, ffmpeg and uv with `winget install OpenJS.NodeJS.LTS Gyan.FFmpeg astral-sh.uv`, clone the repo, run `npm ci` and `npm run build` in it, and call `bin\mycs.cmd` (put `bin\` on your PATH); the skill launcher needs bash.
 
 ## Quick start: clips from a long video
 

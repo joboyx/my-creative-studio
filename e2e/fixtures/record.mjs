@@ -61,21 +61,17 @@ mycs('stage', 'W0');
 mycs('say', 'Brief drafted from your request.', '--why', 'You asked for three short clips');
 const brief = {
   goal: 'Three vertical clips from a public lecture on the history of maps.',
-  audience: 'People who like history',
   platform: 'Reels',
+  platforms: ['reels'],
   length: '20 to 40 s each',
   rights: 'The lecture is public domain.',
   workflow: 'clips',
-  questions: [
-    { text: 'Burn captions into the clips?', options: ['yes', 'no'], answer: 'yes' },
-    { text: 'Add a title card at the start?' },
-  ],
+  questions: [{ text: 'Burn captions into the clips?', options: ['yes', 'no'], answer: 'yes' }],
 };
 mycs('doc', 'put', 'brief', 'brief', '--file', work('brief.json', brief));
 mycs('gate', 'open', 'brief', '--title', 'Is the brief right?');
 
 mycs('stage', 'W1');
-mycs('say', 'Two angles for the clips.');
 const concepts = {
   concepts: [
     { id: 'myths', title: 'Map myths', pitch: 'Three things people get wrong about old maps.' },
@@ -98,7 +94,7 @@ mycs('stage', 'W2');
 const plan = {
   rows: [
     {
-      id: 'c1',
+      id: 'clip-1',
       title: 'Sea monsters',
       in_s: 2,
       out_s: 8,
@@ -106,7 +102,7 @@ const plan = {
       why: 'The strongest opening line',
     },
     {
-      id: 'c2',
+      id: 'clip-2',
       title: 'The flat earth',
       in_s: 12,
       out_s: 19,
@@ -114,7 +110,7 @@ const plan = {
       why: 'A myth most viewers believe',
     },
     {
-      id: 'c3',
+      id: 'clip-3',
       title: 'Blank spaces',
       in_s: 20,
       out_s: 26,
@@ -133,12 +129,11 @@ mycs(
   '--title',
   'Clips plan',
 );
-mycs('say', 'Captions follow the house style.');
 const card = [
   '| Clip | Caption style |',
   '| --- | --- |',
-  '| c1 | two lines, centre |',
-  '| c2 | one line, lower third |',
+  '| clip-1 | two lines, centre |',
+  '| clip-2 | one line, lower third |',
   '',
   '<script>alert("not run")</script>',
   '',
@@ -168,8 +163,6 @@ mycs(
 );
 mycs('gate', 'open', 'storyboard', '--title', 'Approve the clips plan?');
 mycs('gate', 'resolve', 'storyboard', 'approve', '--by', 'user');
-mycs('pause', '--by', 'user', '--reason', 'Back after lunch');
-mycs('resume', '--by', 'user');
 
 mycs('stage', 'W3');
 const source = mycs(
@@ -181,10 +174,9 @@ const source = mycs(
   '--source',
   'test pattern',
 ).asset_id;
-mycs('say', 'Cutting the takes from the plan.');
 // The agent changes one plan row after the user approved the plan: the page marks it.
 const recut = {
-  rows: plan.rows.map((row) => (row.id === 'c2' ? { ...row, in_s: 13, out_s: 18.5 } : row)),
+  rows: plan.rows.map((row) => (row.id === 'clip-2' ? { ...row, in_s: 13, out_s: 18.5 } : row)),
 };
 mycs(
   'doc',
@@ -196,31 +188,19 @@ mycs(
   '--title',
   'Clips plan',
 );
-mycs('say', 'c2 now starts at 13 s', '--why', 'The first second was silence');
 const cut = (...args) => mycs('run', 'video.cut', '--source', source, ...args).asset_id;
-const c1a = cut('--in', '2', '--out', '8', '--slot', 'c1');
-const c1b = cut('--in', '2.5', '--out', '8.5', '--crop-x', '0.4', '--slot', 'c1');
-const c2 = cut('--in', '13', '--out', '18.5', '--slot', 'c2');
-cut('--in', '20', '--out', '26', '--slot', 'c3');
+/*
+ * Two takes here and one in review round 2 (clip-2 v2, left a draft): the bootstrap budget leaves
+ * no room for more. Each plan row id is also the slot of its takes and the name of its
+ * deliverable, as in the clips workflow. The board's rejected take is clip-2 v1, which round 2
+ * replaces; clip-3 of the plan is never cut, so the promise shows it missing.
+ */
+const c1a = cut('--in', '2', '--out', '8', '--slot', 'clip-1');
+const c2 = cut('--in', '13', '--out', '18.5', '--slot', 'clip-2');
 // One contact sheet is enough for the details pane; a second one only grows the bootstrap.
 mycs('run', 'frames.contact', '--source', c1a, '--count', '3');
-mycs(
-  'check',
-  'record',
-  '--asset',
-  c1b,
-  '--kind',
-  'looked',
-  '--name',
-  'framing',
-  '--verdict',
-  'fail',
-  '--note',
-  'The head is cut at the top',
-);
-mycs('asset', 'status', c1a, 'pick', '--slot', 'c1');
-mycs('asset', 'status', c1b, 'reject', '--slot', 'c1');
-mycs('asset', 'status', c2, 'pick', '--slot', 'c2');
+mycs('asset', 'status', c1a, 'pick', '--slot', 'clip-1');
+mycs('asset', 'status', c2, 'pick', '--slot', 'clip-2');
 // The versions come from Production and Post; the final gate waits in Review rounds.
 const v1 = mycs('version', 'add', 'clip-1', '--asset', c1a);
 
@@ -291,6 +271,41 @@ mycs(
   'A caption line runs past the safe zone',
 );
 mycs('say', 'clip-1 is delivered; clip-2 waits on its checks.');
+// Review round 1: the final gate asks about clip-2 v1, and the user pins two notes to it.
+mycs('gate', 'open', 'final', '--title', 'Ship the clips?');
+const note = (...args) => mycs('note', 'add', ...args, '--asset', c2, '--by', 'user').note;
+const late = note('Start on "nobody", not before it', '--at', '0', '--to', '0.6');
+const safe = note(
+  'The caption runs past the safe zone',
+  '--at',
+  '2.5',
+  '--region',
+  '0.1,0.7,0.8,0.2',
+);
+mycs('gate', 'resolve', 'final', 'notes', '--note', '2 pinned notes', '--by', 'user');
+// Round 2: the agent recuts clip-2 as v2, rejects v1 and answers each note with v2.
+const c2b = cut('--in', '13.4', '--out', '18.5', '--slot', 'clip-2');
+mycs('asset', 'status', c2, 'reject', '--slot', 'clip-2');
+mycs('version', 'add', 'clip-2', '--asset', c2b);
+const record = (name, kind, verdict, text) =>
+  mycs(
+    'check',
+    'record',
+    '--asset',
+    c2b,
+    '--kind',
+    kind,
+    '--name',
+    name,
+    '--verdict',
+    verdict,
+    '--note',
+    text,
+  );
+record('captions', 'looked', 'pass', 'Lines sit inside the safe zone');
+record('reviewer', 'reviewed', 'not_run', 'No reviewer is set up');
+mycs('note', 'reply', late, 'v2 starts on "nobody", 0.4 s later', '--addressed-in', '2');
+mycs('note', 'reply', safe, 'Captions moved up into the safe zone', '--addressed-in', '2');
 // The detail names one item per line (split at `;`), as an agent writes it for the user.
 mycs(
   'gate',
@@ -299,8 +314,8 @@ mycs(
   '--title',
   'Ship the clips?',
   '--detail',
-  'clip-1 v1 (6.0 s), delivered to reels; clip-2 v1 (5.5 s), the caption check failed; ' +
-    'No reviewer is set up for clip-2: it ships only when you answer accept-not-run',
+  'clip-1 v1, delivered to reels; clip-2 v2, both notes addressed; ' +
+    'No reviewer for clip-2: it ships only with accept-not-run',
 );
 
 mkdirSync(out, { recursive: true });

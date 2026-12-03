@@ -66,7 +66,7 @@ mycs doc put brief brief --file work/brief.json --title Brief
 mycs gate open brief --title "Is this brief right?"
 ```
 
-`work/brief.json` holds at least `{"goal": "...", "platform": "reels, shorts", "length": "20-45 s", "rights": "...", "workflow": "clips"}`; add `must_keep` and `must_avoid` when the user named moments. Save the `asset_id` that `asset add` printed: it is `<source_id>`.
+`work/brief.json` holds at least `{"goal": "...", "platform": "reels, shorts", "platforms": ["reels", "shorts"], "length": "20-45 s", "rights": "...", "workflow": "clips"}`; add `must_keep` and `must_avoid` when the user named moments. `platforms` lists the `deliver.platform` presets the user picked: with the plan rows that pass the plan gate, it is the promise the page holds against the delivered files. Save the `asset_id` that `asset add` printed: it is `<source_id>`.
 
 ### 2. Transcript and plan (W2, pre-production)
 
@@ -178,6 +178,30 @@ mycs check record --asset <version_id> --kind reviewed --name reviewer --verdict
 mycs gate open final --title "Deliver these <N> clips to <platforms>?" --detail "<one line per clip: id, version path, review score>"
 mycs wait
 ```
+
+#### Notes: the next round
+
+While the final gate waits, the user watches each clip in the review room of the page (W5, media mode) and pins notes to it: a tap on the video pins a note at that time, a drag pins it to a region of the frame. The `notes` answer closes the round. Then read every note:
+
+```sh
+mycs note list --open --json
+```
+
+For each clip with notes, in this order:
+
+1. Find the moment: `at_s` (and `end_s`) are seconds in the version; `region` is the part of the frame (`x,y,w,h` as fractions). Make a contact sheet of the version (`mycs run frames.contact --source <version_id> --count 6`) and read the transcript words at that time.
+2. Decide the fix. A note on the start or the end ("start on the claim", "it ends too early") moves `in_s` or `out_s` to another sentence bound (see Craft): cut again with `video.cut --slot <row id>`, reject the old take, caption the new clip. A note on the framing changes `--crop-x`. A note on the captions needs a new `captions.make` and `captions.burn`. Keep the plan row id; `doc put` the plan again when in or out points move, and write the change to the feed (`mycs say`).
+3. `captions.burn` records the next version (`renders/<row id>/v<N+1>.mp4`). Reject the version it replaces, so its checks stop blocking delivery: `mycs asset status <old_version_id> reject`.
+4. Record the `captions` check on the new version and have the reviewer look at it again (step 5 above).
+5. Answer each note, with the version that addresses it:
+
+```sh
+mycs note reply <note> "<what you changed, with the measured value when there is one>" --addressed-in <N+1>
+```
+
+A note you cannot or should not follow (it asks for a moment outside the plan, or breaks a check): reply without `--addressed-in` and say why, in one sentence. Every note gets an answer before you open the final gate again; the page shows each answer under its note and the check diff of the new version against the old one.
+
+Then open the final gate again with the new versions in `--detail`, and `mycs wait`. After 3 rounds on the same clip, propose a new plan for it instead of a fourth version.
 
 ### 6. Deliver and end (W6)
 

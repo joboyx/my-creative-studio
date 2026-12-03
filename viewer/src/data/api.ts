@@ -140,6 +140,39 @@ export function postControl(run: string, action: ControlAction): Promise<ActionR
   return postAction(`/api/runs/${encodeURIComponent(run)}/control`, { action });
 }
 
+/**
+ * A review note the user pins on the page: the asset (a version), the text, and where it sits.
+ */
+export interface NotePinBody {
+  /**
+   * The asset the note is pinned to.
+   */
+  asset: string;
+  /**
+   * The note text.
+   */
+  text: string;
+  /**
+   * The time in seconds.
+   */
+  at_s?: number;
+  /**
+   * The end of a time range in seconds.
+   */
+  end_s?: number;
+  /**
+   * The region of the frame, in fractions of its size.
+   */
+  region?: { x: number; y: number; w: number; h: number };
+}
+
+/**
+ * Pins a review note as the user: `POST /api/runs/:run/notes`.
+ */
+export function postNote(run: string, body: NotePinBody): Promise<ActionResult> {
+  return postAction(`/api/runs/${encodeURIComponent(run)}/notes`, body);
+}
+
 async function postAction(url: string, body: unknown): Promise<ActionResult> {
   // The server accepts a POST only as JSON from its own origin (the browser sets Origin).
   const response = await fetch(url, {

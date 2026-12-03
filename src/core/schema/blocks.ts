@@ -20,6 +20,12 @@ export const briefBody = z.object({
   goal: text.describe('What the job is for, in one or two sentences.'),
   audience: text.optional(),
   platform: text.optional(),
+  platforms: z
+    .array(z.string().regex(/^[a-z0-9][a-z0-9-]*$/, 'must be a platform preset id, such as reels'))
+    .optional()
+    .describe(
+      'The platform presets the user picked (deliver.platform ids, such as reels). With the plan rows approved at the storyboard gate, they make the promise that the page holds against what was delivered.',
+    ),
   length: text.optional().describe('The length or length range, as the user said it.'),
   deadline: text.optional(),
   budget: text.optional().describe('The budget as the user said it; the run budget is separate.'),

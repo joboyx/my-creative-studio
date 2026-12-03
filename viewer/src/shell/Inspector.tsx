@@ -5,6 +5,8 @@ import {
   type StudioEvent,
 } from '../../../src/core/pure.js';
 import { SelectionDetails } from '../centre/Details.js';
+import { ReviewDetails } from '../review/ReviewDetails.js';
+import type { ReviewControl } from '../review/useReview.js';
 import { type StageMark, defaultMode, stageSummary } from '../model/run-view.js';
 import type { Selection } from './centre-slot.js';
 import { Rows } from './parts.js';
@@ -20,6 +22,7 @@ export function Inspector(props: {
   layout: string | null;
   selection: Selection | null;
   assets: readonly AssetRecord[];
+  review?: ReviewControl;
   onClose: () => void;
 }) {
   const { state, mark, layout } = props;
@@ -40,6 +43,14 @@ export function Inspector(props: {
         events={props.events}
         assets={props.assets}
       />
+      {props.review !== undefined && (
+        <ReviewDetails
+          state={state}
+          assets={props.assets}
+          review={props.review}
+          stage={mark.stage}
+        />
+      )}
       <div className="isec">
         <span className="lbl">Stage</span>
         <Rows

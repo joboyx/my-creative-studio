@@ -1,4 +1,3 @@
-import { Library as LibraryIcon } from 'lucide-react';
 import type { CSSProperties } from 'react';
 import type { RunSummary, SpendRing, StateChip } from '../model/run-view.js';
 import { THEME_CHOICES, THEME_LABEL, type ThemeChoice, themeChoice } from '../theme/theme.js';
@@ -20,7 +19,6 @@ export function TopBar(props: {
   onRun: (run: string) => void;
   onPalette: () => void;
   onTheme: (theme: ThemeChoice) => void;
-  onLibrary?: () => void;
 }) {
   const { project, runs, run, title, chip, replaying, spend, paletteKey } = props;
   return (
@@ -55,18 +53,6 @@ export function TopBar(props: {
         </span>
       )}
       <span className="grow" />
-      {props.onLibrary !== undefined && (
-        <button
-          type="button"
-          className="btn sm ghost"
-          title="Every project and run"
-          aria-label="Library"
-          onClick={props.onLibrary}
-        >
-          <LibraryIcon size={14} aria-hidden="true" />
-          <span className="hide-s">Library</span>
-        </button>
-      )}
       <button
         type="button"
         className="cmdk-btn"

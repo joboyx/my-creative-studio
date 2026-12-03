@@ -527,7 +527,6 @@ function RunView(props: {
         onRun={props.onRun}
         onPalette={() => setPaletteOpen(true)}
         onTheme={setThemeChoice}
-        onLibrary={props.onLibrary}
       />
       <GoneStrip connection={connection} data={data} />
       {controlAction.message !== null && (

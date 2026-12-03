@@ -5,6 +5,7 @@ import {
   durationText,
   usdText,
 } from '../../../src/core/pure.js';
+import './wrap.css';
 
 /*
  * One block of the wrap report: a heading with its summary, then its body.

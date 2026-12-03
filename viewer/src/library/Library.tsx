@@ -19,6 +19,7 @@ import {
 import { type DataStore, useLive } from '../data/live.js';
 import { clockText } from '../model/run-view.js';
 import type { RunViewName } from '../shell/Workbench.js';
+import './library.css';
 
 const STATE_TONE: Record<LibraryState, string> = {
   waiting: 'decide',
@@ -37,6 +38,13 @@ const SINCE: Record<string, { label: string; days: number | null }> = {
   month: { label: 'Last 30 days', days: 30 },
   year: { label: 'Last 365 days', days: 365 },
 };
+
+// The day of a time on this device's clock, as YYYY-MM-DD, to sit next to its local clock time.
+function localDay(at: string): string {
+  const date = new Date(at);
+  const pad = (value: number) => String(value).padStart(2, '0');
+  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`;
+}
 
 function sinceDay(days: number | null): string | undefined {
   if (days === null) return undefined;
@@ -331,7 +339,7 @@ export function LibraryPage(props: {
                   </div>
                   <span className="meta num">
                     {entry.project.name}/{entry.run} · {entry.workflow ?? 'no workflow'} ·{' '}
-                    {entry.started_at.slice(0, 10)} {clockText(entry.started_at)}
+                    {localDay(entry.started_at)} {clockText(entry.started_at)}
                   </span>
                   <span className="meta num">
                     {entry.delivered} delivered · {entry.assets.length} reusable

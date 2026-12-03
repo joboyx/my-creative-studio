@@ -75,7 +75,9 @@ test('the library lists the runs of every known project and filters them', async
 
 test('the library opens a run of this project in the review room', async ({ page, studio }) => {
   await page.goto(studio.url);
-  await page.getByRole('button', { name: 'Library' }).click();
+  await page.getByRole('button', { name: 'Open the command palette' }).click();
+  await page.keyboard.type('Open the library');
+  await page.keyboard.press('Enter');
   await expect(page).toHaveURL(/#\/library$/);
 
   await card(page, 'Lecture clips').getByRole('button', { name: 'Review room' }).click();

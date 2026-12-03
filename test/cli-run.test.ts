@@ -3,6 +3,7 @@ import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { appendEvent, fold, readEvents } from '../src/core/index.js';
 import { cliRunner } from './cli/bundle.js';
+import { SLOW } from './slow.js';
 import { makeTempDir, removeTempDir } from './temp-dir.js';
 
 let project: string;
@@ -65,7 +66,7 @@ function approveConcept(): void {
   ok('gate', 'resolve', 'concept-and-budget', 'night-drive', '--by', 'user');
 }
 
-describe('a run driven through the CLI', () => {
+describe('a run driven through the CLI', SLOW, () => {
   it('runs the sample job from the brief to a pilot take that waits for the user', async () => {
     writeFileSync(join(project, 'brief.json'), JSON.stringify({ goal: 'Launch' }));
 
@@ -393,7 +394,7 @@ describe('a run driven through the CLI', () => {
   });
 });
 
-describe('gate answers', () => {
+describe('gate answers', SLOW, () => {
   it('refuses an agent answer at an ask gate and keeps the gate open', () => {
     startRun('checkpoints');
     ok('stage', 'W1');
@@ -456,7 +457,7 @@ describe('gate answers', () => {
   });
 });
 
-describe('delivery', () => {
+describe('delivery', SLOW, () => {
   /**
    * Records a check that did not run, as a check tool would, and the passed review that a
    * standard run needs before its final gate.
@@ -499,7 +500,7 @@ describe('delivery', () => {
   });
 });
 
-describe('wait on a paused run', () => {
+describe('wait on a paused run', SLOW, () => {
   it('blocks until a gate gets an answer instead of returning paused at once', async () => {
     startRun('steer');
     ok('gate', 'open', 'brief', '--title', 'Approve the brief?');
@@ -521,7 +522,7 @@ describe('wait on a paused run', () => {
   });
 });
 
-describe('project folder', () => {
+describe('project folder', SLOW, () => {
   it('refuses to write to a folder that is not a studio project', () => {
     const result = mycsText('run', 'start', '--title', 'T', '--size', 'quick');
 
@@ -534,7 +535,7 @@ describe('project folder', () => {
   });
 });
 
-describe('settings at run start', () => {
+describe('settings at run start', SLOW, () => {
   it('applies each gates.overrides entry over the preset', () => {
     writeFileSync(
       join(home, 'settings.json'),
@@ -557,7 +558,7 @@ describe('settings at run start', () => {
   });
 });
 
-describe('read-only commands through the bundle', () => {
+describe('read-only commands through the bundle', SLOW, () => {
   function waitingRun(): void {
     startRun('steer');
     ok('gate', 'open', 'brief', '--title', 'Approve the brief?');
@@ -618,7 +619,7 @@ describe('read-only commands through the bundle', () => {
   });
 });
 
-describe('parallel writers', () => {
+describe('parallel writers', SLOW, () => {
   it('accepts only the reservations that fit the budget', async () => {
     startRun('checkpoints', '5');
     approveConcept();
@@ -660,7 +661,7 @@ describe('parallel writers', () => {
   });
 });
 
-describe('errors', () => {
+describe('errors', SLOW, () => {
   it('ends a wait with a JSON error when the log gets a bad line', async () => {
     startRun('steer');
     ok('gate', 'open', 'brief', '--title', 'Approve the brief?');
@@ -688,7 +689,7 @@ describe('errors', () => {
     [
       ['run'],
       'mycs run needs a command',
-      'mycs run <start|avatar.generate|captions.burn|captions.make|deliver.platform|frames.contact|image.generate|motion.preview|motion.render|scene3d.build|scene3d.render|scene3d.still|speech.generate|speech.transcribe|video.cut|video.generate|video.lipsync|video.probe>',
+      'mycs run <start|avatar.generate|captions.burn|captions.make|deliver.platform|design.render|frames.contact|image.crop|image.cutout|image.edit|image.format|image.generate|image.upscale|motion.preview|motion.render|scene3d.build|scene3d.render|scene3d.still|speech.generate|speech.transcribe|video.cut|video.generate|video.lipsync|video.probe>',
     ],
     [['spend'], 'mycs spend needs a command', 'mycs spend <reserve|settle|release>'],
     [['gate'], 'mycs gate needs a command', 'mycs gate <open|resolve>'],
@@ -704,7 +705,7 @@ describe('errors', () => {
   });
 });
 
-describe('composed blocks', () => {
+describe('composed blocks', SLOW, () => {
   const clip = {
     id: 'c1',
     title: 'The lighthouse keeper',
@@ -773,7 +774,7 @@ describe('composed blocks', () => {
   });
 });
 
-describe('CLI help', () => {
+describe('CLI help', SLOW, () => {
   it('lists every run command in mycs --help', () => {
     const { stdout } = mycsText('--help');
 

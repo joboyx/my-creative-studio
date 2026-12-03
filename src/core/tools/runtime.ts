@@ -14,7 +14,7 @@ import { redactText } from '../secrets.js';
 import { releaseCall, reserveCall, settleCall } from '../spend-calls.js';
 import { addVersion } from '../versions.js';
 import { type Refused, type WriterContext, refused, writeEvent } from '../writer.js';
-import { addAsset, derivedRights, valid } from './assets.js';
+import { addAsset, derivedRights, findAsset, valid } from './assets.js';
 import {
   type ContractCheck,
   PaidCallError,
@@ -128,8 +128,13 @@ export async function runTool(
     const after = held();
     if (after !== null && paid === undefined) return after;
     const keepOnly = after !== null;
+    const named = (output.parents ?? []).map((id) => {
+      const record = findAsset(context.projectDir, id);
+      if (record === undefined) throw new Error(`tool ${entry.id} named no asset ${id}`);
+      return record;
+    });
     const parentRecords = [
-      ...new Map(Object.values(request.assets).map((r) => [r.id, r])).values(),
+      ...new Map([...Object.values(request.assets), ...named].map((r) => [r.id, r])).values(),
     ];
     const parents = parentRecords.map((record) => record.id);
     const assetId = newAssetId();

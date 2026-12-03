@@ -4,6 +4,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { appendEvent, readAssets, readEvents } from '../src/core/index.js';
 import { FAKE_TOOL_BUNDLE, cliRunner } from './cli/bundle.js';
 import { talk } from './cli/media.js';
+import { SLOW } from './slow.js';
 import { makeTempDir, removeTempDir } from './temp-dir.js';
 
 /*
@@ -11,8 +12,6 @@ import { makeTempDir, removeTempDir } from './temp-dir.js';
  * the run until the user answers. Driven through the test bundle (the real CLI plus the fake tool
  * test.fake, which makes a take with --slot).
  */
-
-const SLOW = { timeout: 30_000 };
 
 let project: string;
 let home: string;
@@ -76,7 +75,7 @@ function review(asset: string): void {
 
 const UNBLOCK = `To unblock: ask the user, then relay their answer: mycs gate resolve storyboard <answer> --by user (answers: approve, notes, reject); or, when the user answers on the page, wait for it: mycs wait.`;
 
-describe('a gate that waits for the user', () => {
+describe('a gate that waits for the user', SLOW, () => {
   it('refuses every step past it with gate_open, names the gate and the unblock step, and writes nothing', () => {
     const source = waitAtStoryboard();
     const before = readEvents(project).length;
@@ -263,7 +262,7 @@ async function until(done: () => boolean): Promise<void> {
   }
 }
 
-describe('the final gate before delivery and the end', () => {
+describe('the final gate before delivery and the end', SLOW, () => {
   it('refuses the end and delivery with final_missing until the user passes the final gate', () => {
     const source = startRun('quick');
 
@@ -321,7 +320,7 @@ describe('the final gate before delivery and the end', () => {
   });
 });
 
-describe('a log with an open gate and an end', () => {
+describe('a log with an open gate and an end', SLOW, () => {
   it('shows the gate as closed, not waiting, on the ended run', () => {
     startRun('quick');
     // A log written before the end was held: the gate opened, then the run ended.

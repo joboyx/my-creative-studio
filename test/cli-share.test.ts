@@ -7,6 +7,7 @@ import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { readEvents, readShares } from '../src/core/index.js';
 import { BUNDLE, approveFinal, cliRunner } from './cli/bundle.js';
+import { SLOW } from './slow.js';
 import { makeTempDir, removeTempDir } from './temp-dir.js';
 
 /*
@@ -15,7 +16,7 @@ import { makeTempDir, removeTempDir } from './temp-dir.js';
  * prune, doctor, the follower and the quick share on a local address.
  */
 
-const SLOW = { timeout: 60_000 };
+const LONG = { timeout: 60_000 };
 
 let root: string;
 let project: string;
@@ -121,7 +122,7 @@ async function until(check: () => boolean, ms = 10_000): Promise<void> {
   }
 }
 
-describe('mycs snapshot', () => {
+describe('mycs snapshot', SLOW, () => {
   it('writes the page, run.json without internals and the media, and a zip', () => {
     startRun();
 
@@ -137,7 +138,7 @@ describe('mycs snapshot', () => {
     expect(existsSync(`${dir}.zip`)).toBe(true);
   });
 
-  it('leaves out a large source unless --include-sources', SLOW, () => {
+  it('leaves out a large source unless --include-sources', LONG, () => {
     startRun();
     // A long talk: 32 MB that every follow push would send again.
     writeFileSync(join(project, 'sources', 'talk.mp4'), Buffer.alloc(32 * 1024 * 1024, 1));
@@ -197,8 +198,8 @@ describe('mycs snapshot', () => {
   });
 });
 
-describe('mycs share push', () => {
-  it('pushes to a dir target, sends each file once, and records the link once', SLOW, () => {
+describe('mycs share push', SLOW, () => {
+  it('pushes to a dir target, sends each file once, and records the link once', LONG, () => {
     startRun();
     settings({ target: 'dir', path: publicDir, url: 'https://shares.example.com/s' });
 
@@ -224,7 +225,7 @@ describe('mycs share push', () => {
     expect(Date.parse(share!.expires_at) - Date.parse(share!.created_at)).toBe(30 * 86_400_000);
   });
 
-  it('runs a command target with the snapshot folder and the share id', SLOW, () => {
+  it('runs a command target with the snapshot folder and the share id', LONG, () => {
     startRun();
     const script = join(root, 'upload.mjs');
     writeFileSync(
@@ -244,7 +245,7 @@ describe('mycs share push', () => {
     expect(runJson(join(publicDir, result.share as string)).events.length).toBe(3);
   });
 
-  it('reports a failed command target with its exit code, not its text', SLOW, () => {
+  it('reports a failed command target with its exit code, not its text', LONG, () => {
     startRun();
     settings({ target: 'command', command: `"${process.execPath}" -e "process.exit(4)"` });
 
@@ -282,7 +283,7 @@ describe('mycs share push', () => {
     });
   });
 
-  it('signs with the s3 keys that keys_command of the home settings prints', SLOW, async () => {
+  it('signs with the s3 keys that keys_command of the home settings prints', LONG, async () => {
     startRun();
     // An S3-compatible endpoint that takes every upload and records which key signed it.
     const signers = new Set<string>();
@@ -356,7 +357,7 @@ describe('mycs share push', () => {
     expect(existsSync(ran)).toBe(false);
   });
 
-  it('refuses a push that holds a private term and keeps the target copy', SLOW, () => {
+  it('refuses a push that holds a private term and keeps the target copy', LONG, () => {
     startRun();
     settings({ target: 'dir', path: publicDir, private_terms: ['zebra'] });
     const id = cli.ok('share', 'push').share as string;
@@ -370,8 +371,8 @@ describe('mycs share push', () => {
   });
 });
 
-describe('mycs share pause, resume, prune and doctor', () => {
-  it('holds a paused share until resume', SLOW, () => {
+describe('mycs share pause, resume, prune and doctor', SLOW, () => {
+  it('holds a paused share until resume', LONG, () => {
     startRun();
     settings({ target: 'dir', path: publicDir });
     const id = cli.ok('share', 'push').share as string;
@@ -391,7 +392,7 @@ describe('mycs share pause, resume, prune and doctor', () => {
     expect(JSON.parse(result.stderr)).toMatchObject({ hint: 'run mycs share push first' });
   });
 
-  it('removes expired links and keeps the others', SLOW, () => {
+  it('removes expired links and keeps the others', LONG, () => {
     startRun();
     settings({ target: 'dir', path: publicDir });
     const id = cli.ok('share', 'push').share as string;
@@ -409,7 +410,7 @@ describe('mycs share pause, resume, prune and doctor', () => {
     expect(readShares(project)).toEqual([]);
   });
 
-  it('checks a dir target with a round trip and deletes the test file', SLOW, () => {
+  it('checks a dir target with a round trip and deletes the test file', LONG, () => {
     startRun();
     settings({ target: 'dir', path: publicDir });
 
@@ -442,8 +443,8 @@ describe('mycs share pause, resume, prune and doctor', () => {
   });
 });
 
-describe('a followed share', () => {
-  it('pushes an urgent change at once and stops after the run ends', SLOW, async () => {
+describe('a followed share', SLOW, () => {
+  it('pushes an urgent change at once and stops after the run ends', LONG, async () => {
     startRun();
     settings({ target: 'dir', path: publicDir });
 
@@ -462,7 +463,7 @@ describe('a followed share', () => {
     expect(runJson(dir).events.at(-1)?.type).toBe('run.end');
   });
 
-  it('holds a change while paused and pushes it on resume', SLOW, async () => {
+  it('holds a change while paused and pushes it on resume', LONG, async () => {
     startRun();
     settings({ target: 'dir', path: publicDir });
     const first = await startLong('share', 'push', '--follow');
@@ -478,8 +479,8 @@ describe('a followed share', () => {
   });
 });
 
-describe('mycs share quick', () => {
-  it('serves the snapshot read-only on a local address and follows the run', SLOW, async () => {
+describe('mycs share quick', SLOW, () => {
+  it('serves the snapshot read-only on a local address and follows the run', LONG, async () => {
     startRun();
 
     const started = await startLong('share', 'quick', '--tunnel', 'none');
@@ -508,7 +509,7 @@ describe('mycs share quick', () => {
    */
   it.skipIf(process.platform === 'win32')(
     'stops the tunnel behind a launcher script and exits 0 on SIGTERM',
-    SLOW,
+    LONG,
     async () => {
       startRun();
       const bin = join(root, 'bin');

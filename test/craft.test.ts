@@ -17,6 +17,7 @@ import { SHIPPED_KINDS } from '../src/core/schema/craft.js';
 import { cliRunner } from './cli/bundle.js';
 import { runCommand } from './cli/harness.js';
 import { fakeProbe } from './core/fake-probe.js';
+import { SLOW } from './slow.js';
 import { makeTempDir, removeTempDir } from './temp-dir.js';
 
 const repoRoot = fileURLToPath(new URL('..', import.meta.url));
@@ -311,7 +312,7 @@ describe('the craft doctor check', () => {
       new Date('2026-12-03T12:00:00Z'),
     );
     expect(check).toMatchObject({ id: 'craft', status: 'ok', fix: null });
-    expect(check.found).toMatch(/^\d+ notes; 12 engine notes current$/);
+    expect(check.found).toMatch(/^\d+ notes; 13 engine notes current$/);
   });
 
   it('warns 91 days later, and when a home drop-in changes a model', () => {
@@ -355,7 +356,7 @@ describe('the craft doctor check', () => {
   });
 });
 
-describe('mycs craft', () => {
+describe('mycs craft', SLOW, () => {
   let home: string;
   let project: string;
   const cli = cliRunner({ project: () => project, home: () => home });

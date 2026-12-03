@@ -137,6 +137,12 @@ export interface ToolRunOutput {
    */
   settings?: Record<string, unknown>;
   /**
+   * The ids of more assets the output was made from, which the tool read from a file it was
+   * given rather than from an asset input (the images a `design.render` layout names). The
+   * runtime adds them to the parents and the rights of the record.
+   */
+  parents?: string[];
+  /**
    * Also record the output as the next version of this deliverable (`renders/<deliverable>/v<N>`
    * and `version.add`, as `mycs version add` does).
    */

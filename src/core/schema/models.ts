@@ -16,6 +16,7 @@ export type Provider = (typeof PROVIDERS)[number];
  */
 export const PAID_CAPABILITIES = [
   'image.generate',
+  'image.edit',
   'video.generate',
   'speech.generate',
   'avatar.generate',
@@ -30,13 +31,15 @@ export type PaidCapability = (typeof PAID_CAPABILITIES)[number];
 /**
  * The tool inputs a model can take. The tool turns each into a field of the provider request
  * (`param`, else the same name). `image` is an image asset, sent as a data URI; a model that
- * requires it is an image-to-video model. `audio` and `video` are assets too, which the adapter
- * uploads to the provider's file storage (or sends as a data URI) and sends as a URL.
+ * requires it is an image-to-video or an image edit model. `mask` is an image asset too: the area
+ * an inpaint model fills (white), the size of `image`. `audio` and `video` are assets too, which
+ * the adapter uploads to the provider's file storage (or sends as a data URI) and sends as a URL.
  */
 export const MODEL_INPUTS = [
   'prompt',
   'text',
   'image',
+  'mask',
   'seconds',
   'aspect',
   'size',
@@ -49,10 +52,10 @@ export const MODEL_INPUTS = [
 ] as const;
 
 /**
- * The model inputs that take an asset: `image` an image asset, `audio` an audio asset (or a
- * video asset with a sound track), `video` a video asset.
+ * The model inputs that take an asset: `image` and `mask` an image asset, `audio` an audio asset
+ * (or a video asset with a sound track), `video` a video asset.
  */
-export const ASSET_INPUTS = ['image', 'audio', 'video'] as const;
+export const ASSET_INPUTS = ['image', 'mask', 'audio', 'video'] as const;
 
 /**
  * A model input that takes an asset.
@@ -150,6 +153,17 @@ export const costModel = z.discriminatedUnion('per', [
       .describe('The least one call costs, for a model with a flat price up to some length.'),
     source,
     note: z.string().optional(),
+  }),
+  z.strictObject({
+    per: z.literal('input-megapixel'),
+    usd,
+    source,
+    note: z
+      .string()
+      .optional()
+      .describe(
+        'Priced per megapixel of the input image (the output has its size), rounded up to a whole megapixel.',
+      ),
   }),
   z.strictObject({
     per: z.literal('1k-characters'),
@@ -287,6 +301,9 @@ export function modelEntryProblems(entry: ModelEntry): string[] {
       if (inputs[name] === undefined) problems.push(`cost.length_of "${name}" is not an input`);
     }
   }
+  if (cost.per === 'input-megapixel' && inputs.image?.required !== true) {
+    problems.push('an input-megapixel cost needs a required image input');
+  }
   return problems;
 }
 
@@ -322,6 +339,10 @@ export interface CostBasis {
    * assets, measured before the call.
    */
   inputSeconds?: number;
+  /**
+   * The pixel count of the input image, read from its file; an `input-megapixel` cost needs it.
+   */
+  inputPixels?: number;
 }
 
 /**
@@ -370,6 +391,11 @@ export function estimateCost(
     case 'megapixel': {
       const pixels = cost.pixels[String(need(cost.by))];
       if (pixels === undefined) throw new Error(`model ${entry.id}: no pixels for the size`);
+      return round(Math.ceil(pixels / 1_000_000) * cost.usd);
+    }
+    case 'input-megapixel': {
+      const pixels = basis.inputPixels;
+      if (pixels === undefined) throw new Error(`model ${entry.id}: the cost needs the input size`);
       return round(Math.ceil(pixels / 1_000_000) * cost.usd);
     }
     case 'second': {

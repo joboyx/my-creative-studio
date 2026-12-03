@@ -42,7 +42,9 @@
             "enum": [
               "image.generate",
               "video.generate",
-              "speech.generate"
+              "speech.generate",
+              "avatar.generate",
+              "video.lipsync"
             ]
           },
           "description": {
@@ -63,7 +65,9 @@
                 "quality",
                 "resolution",
                 "voice",
-                "seed"
+                "seed",
+                "audio",
+                "video"
               ]
             },
             "additionalProperties": {
@@ -188,7 +192,9 @@
                         "quality",
                         "resolution",
                         "voice",
-                        "seed"
+                        "seed",
+                        "audio",
+                        "video"
                       ]
                     }
                   },
@@ -261,7 +267,9 @@
                       "quality",
                       "resolution",
                       "voice",
-                      "seed"
+                      "seed",
+                      "audio",
+                      "video"
                     ],
                     "description": "The input that sets the image size."
                   },
@@ -335,7 +343,9 @@
                         "quality",
                         "resolution",
                         "voice",
-                        "seed"
+                        "seed",
+                        "audio",
+                        "video"
                       ]
                     }
                   },
@@ -346,6 +356,24 @@
                   },
                   "extra_s": {
                     "description": "How much longer than asked the output can run; the reservation adds it.",
+                    "type": "number",
+                    "minimum": 0
+                  },
+                  "length_of": {
+                    "description": "For a model whose output runs as long as an input asset (a talking head as long as its audio): the inputs whose length sets the output length. The estimate measures them and takes the longest.",
+                    "minItems": 1,
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "enum": [
+                        "image",
+                        "audio",
+                        "video"
+                      ]
+                    }
+                  },
+                  "min_usd": {
+                    "description": "The least one call costs, for a model with a flat price up to some length.",
                     "type": "number",
                     "minimum": 0
                   },

@@ -311,7 +311,7 @@ describe('the craft doctor check', () => {
       new Date('2026-12-03T12:00:00Z'),
     );
     expect(check).toMatchObject({ id: 'craft', status: 'ok', fix: null });
-    expect(check.found).toMatch(/^\d+ notes; 8 engine notes current$/);
+    expect(check.found).toMatch(/^\d+ notes; 12 engine notes current$/);
   });
 
   it('warns 91 days later, and when a home drop-in changes a model', () => {

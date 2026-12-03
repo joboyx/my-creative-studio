@@ -17,6 +17,12 @@ export interface AdapterRequest {
    */
   fields: Record<string, unknown>;
   /**
+   * The input files that go out as a URL (audio and video), by request field: absolute paths.
+   * The adapter uploads each to the provider's file storage, or sends it as a data URI, and puts
+   * the URL in that field.
+   */
+  files: Record<string, string>;
+  /**
    * The provider key. An adapter sends it only in the auth header and never in a message.
    */
   key: string;

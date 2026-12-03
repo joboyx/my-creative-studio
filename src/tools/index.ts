@@ -28,6 +28,8 @@ export const TOOL_RUNS: Record<string, ToolRun> = {
   'image.generate': paidRun('image.generate'),
   'video.generate': paidRun('video.generate'),
   'speech.generate': paidRun('speech.generate'),
+  'avatar.generate': paidRun('avatar.generate'),
+  'video.lipsync': paidRun('video.lipsync'),
 };
 
 /**
@@ -38,4 +40,6 @@ export const TOOL_QUOTES: Record<string, ToolQuote> = {
   'image.generate': paidQuote('image.generate'),
   'video.generate': paidQuote('video.generate'),
   'speech.generate': paidQuote('speech.generate'),
+  'avatar.generate': paidQuote('avatar.generate'),
+  'video.lipsync': paidQuote('video.lipsync'),
 };

@@ -40,6 +40,7 @@
   ],
   "cost_usd": 0,
   "requires": ["ffmpeg", "ffprobe", "uv"],
+  "optional": ["swiftc", "vision-subjects"],
   "example": "mycs run video.reframe --source as_01JD0000000000000000000006 --aspect 9:16 --deliverable cut-9x16",
   "craft": ["techniques/reframe-9x16"]
 }

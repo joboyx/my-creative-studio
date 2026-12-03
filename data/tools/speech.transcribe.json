@@ -29,5 +29,7 @@
   "checks": [{ "name": "covers-source", "kind": "measured" }],
   "cost_usd": 0,
   "requires": ["uv", "whisper-small"],
+  "optional": ["whisper-turbo-mlx"],
+  "craft": ["techniques/speech-to-text"],
   "example": "mycs run speech.transcribe --source as_01JD0000000000000000000000 --language en"
 }

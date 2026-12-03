@@ -18,8 +18,8 @@ import {
   buildVisionHelper,
   readVisionLines,
   runVisionHelper,
-  visionHelperFile,
 } from '../src/tools/vision-subjects.js';
+import { visionHelperFile } from '../src/core/vision-helper.js';
 import { SLOW } from './slow.js';
 import { makeTempDir, removeTempDir } from './temp-dir.js';
 

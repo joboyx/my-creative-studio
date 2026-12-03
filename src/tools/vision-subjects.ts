@@ -1,17 +1,12 @@
-import { createHash } from 'node:crypto';
-import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
-import { dirname, join } from 'node:path';
+import { existsSync, mkdirSync, renameSync, writeFileSync } from 'node:fs';
+import { dirname } from 'node:path';
 import { z } from 'zod';
 import { findInstalledFile } from '../core/installed-file.js';
 import { ToolFailure } from '../core/tools/contract.js';
+import { VISION_SOURCE, visionHelperFile } from '../core/vision-helper.js';
 import { spawnTool } from './children.js';
 import { runHelper } from './helper.js';
 import { type SubjectFile, subjectBox, subjectFile } from './subject-path.js';
-
-/**
- * The Swift source of the Apple Vision subject finder, shipped with mycs.
- */
-export const VISION_SOURCE = join('swift', 'vision-subjects.swift');
 
 /**
  * Why the Apple Vision path cannot run here: no `swiftc`, a failed compile, or a helper that
@@ -22,15 +17,6 @@ export class VisionUnavailable extends ToolFailure {
   constructor(message: string) {
     super(message, 'run video.reframe with --device cpu to use the OpenCV subject finder');
   }
-}
-
-/**
- * The compiled helper in the studio home: one per version of the Swift source, so an update of
- * mycs compiles it again. It is never committed or shipped as a binary.
- */
-export function visionHelperFile(home: string, source: string): string {
-  const hash = createHash('sha256').update(readFileSync(source)).digest('hex').slice(0, 16);
-  return join(home, 'cache', 'vision-subjects', hash, 'mycs-vision-subjects');
 }
 
 /**

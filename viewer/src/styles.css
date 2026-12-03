@@ -479,7 +479,6 @@
   }
   /* The question on one line: it gives way (an ellipsis) before the answers do. */
   .banner .q {
-    position: relative;
     flex: 1 1 240px;
     min-width: 0;
     display: flex;
@@ -533,10 +532,11 @@
   .gmore > summary:focus-visible {
     box-shadow: var(--focus-ring);
   }
+  /* Hung from the dock itself, just under its bottom edge. */
   .gmore > .glines {
     position: absolute;
-    top: calc(100% + 12px);
-    left: 0;
+    top: calc(100% + 6px);
+    left: 14px;
     min-width: 360px;
     max-width: min(640px, 80vw);
     margin: 0;

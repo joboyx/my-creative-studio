@@ -1,4 +1,4 @@
-import { ArrowLeft, ImageOff, Search } from 'lucide-react';
+import { ArrowLeft, Command as CommandIcon, ImageOff, Search } from 'lucide-react';
 import { type RefObject, useEffect, useMemo, useRef, useState } from 'react';
 import {
   LIBRARY_STATES,
@@ -18,11 +18,18 @@ import {
 } from '../data/api.js';
 import { type DataStore, useLive } from '../data/live.js';
 import { clockText } from '../model/run-view.js';
+import { MAC, SINGLE_KEYS, keyLabel } from '../shell/commands.js';
+import { useCommandKeys, useStored } from '../shell/hooks.js';
+import { Palette } from '../shell/Palette.js';
 import { EmptyIcon } from '../shell/parts.js';
 import { ThemePicker } from '../shell/TopBar.js';
 import type { RunViewName } from '../shell/Workbench.js';
 import { setThemeChoice, useThemeChoice } from '../theme/theme.js';
+import { SINCE, libraryCommands } from './commands.js';
 import './library.css';
+
+// The search field, which `/` and the palette's search command focus.
+const SEARCH_ID = 'library-search';
 
 const STATE_TONE: Record<LibraryState, string> = {
   waiting: 'decide',
@@ -30,16 +37,6 @@ const STATE_TONE: Record<LibraryState, string> = {
   paused: 'warn',
   stopped: 'risk',
   ended: 'ok',
-};
-
-/*
- * The time choices of the date filter, as the first day a run may have started.
- */
-const SINCE: Record<string, { label: string; days: number | null }> = {
-  any: { label: 'Any time', days: null },
-  week: { label: 'Last 7 days', days: 7 },
-  month: { label: 'Last 30 days', days: 30 },
-  year: { label: 'Last 365 days', days: 365 },
 };
 
 // The day of a time on this device's clock, as YYYY-MM-DD, to sit next to its local clock time.
@@ -158,12 +155,13 @@ function resultText(result: ActionResult): string {
 /**
  * The library page: every run of every project the studio home knows, newest first, with
  * search and filters (workflow, state, date, AI-made). A card shows the run's poster from its
- * delivered files; a run of this project opens in the review room or at its wrap report, and any
- * run's files can be reused in this project's current run with their rights record.
+ * delivered files; a run of this project opens at its waiting gate, in the review room or at its
+ * wrap report, and any run's files can be reused in this project's current run with their rights
+ * record. Every action is also a command of the palette (Cmd K); `/` goes to the search.
  */
 export function LibraryPage(props: {
   store: DataStore;
-  onOpen: (run: string, view: RunViewName) => void;
+  onOpen: (run: string, view?: RunViewName) => void;
   onBack: () => void;
 }) {
   const { data: project } = useLive(props.store);
@@ -230,6 +228,26 @@ export function LibraryPage(props: {
       .finally(() => setPending(null));
   };
 
+  const [paletteOpen, setPaletteOpen] = useState(false);
+  const [singleKeys] = useStored(SINGLE_KEYS);
+  const commands = libraryCommands({
+    shown,
+    served: library?.served ?? null,
+    workflows,
+    filters: { text, workflow, state, since, aiMade },
+    set: { setText, setWorkflow, setState, setSince, setAiMade },
+    openFiles,
+    setOpenFiles,
+    pending,
+    reuse,
+    theme,
+    focusSearch: () => document.getElementById(SEARCH_ID)?.focus(),
+    togglePalette: () => setPaletteOpen((open) => !open),
+    onOpen: props.onOpen,
+    onBack: props.onBack,
+  });
+  useCommandKeys(commands, singleKeys !== 'off');
+
   return (
     <div className="wb lib">
       <header className="top">
@@ -248,13 +266,27 @@ export function LibraryPage(props: {
         <span className="meta num" data-testid="library-count">
           {library === null ? '' : `${shown.length} of ${runs.length} runs`}
         </span>
+        <button
+          type="button"
+          className="btn sm ghost lpal"
+          aria-label="Open the command palette"
+          aria-keyshortcuts={MAC ? 'Meta+K' : 'Control+K'}
+          onClick={() => setPaletteOpen(true)}
+        >
+          <CommandIcon size={14} aria-hidden="true" />
+          <span className="kbd" aria-hidden="true">
+            {keyLabel('mod+k', MAC)}
+          </span>
+        </button>
         <ThemePicker theme={theme} onTheme={setThemeChoice} everywhere />
       </header>
       <div className="lfilters" role="search">
         <label className="lsearch">
           <Search size={14} aria-hidden="true" />
           <input
+            id={SEARCH_ID}
             type="search"
+            aria-keyshortcuts="/"
             placeholder="Search titles, workflows, projects, files"
             aria-label="Search the library"
             value={text}
@@ -364,6 +396,15 @@ export function LibraryPage(props: {
                   <div className="row">
                     {here ? (
                       <>
+                        {entry.state === 'waiting' && (
+                          <button
+                            type="button"
+                            className="btn sm primary"
+                            onClick={() => props.onOpen(entry.run)}
+                          >
+                            Go to the waiting gate
+                          </button>
+                        )}
                         <button
                           type="button"
                           className="btn sm"
@@ -409,6 +450,13 @@ export function LibraryPage(props: {
           })}
         </div>
       </main>
+      <Palette
+        open={paletteOpen}
+        commands={commands}
+        mac={MAC}
+        onOpenChange={setPaletteOpen}
+        placeholder="Type a command, run or filter"
+      />
     </div>
   );
 }

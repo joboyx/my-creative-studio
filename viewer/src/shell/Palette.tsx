@@ -3,7 +3,7 @@ import { Command as Cmdk } from 'cmdk';
 import { useRef } from 'react';
 import { type Command, keyLabel } from './commands.js';
 
-const GROUPS: Command['group'][] = ['Gate', 'Review', 'Commands', 'Stages', 'Runs'];
+const GROUPS: Command['group'][] = ['Gate', 'Review', 'Library', 'Commands', 'Stages', 'Runs'];
 
 /**
  * The command palette: every page command by group, with its key, or the reason it cannot run
@@ -14,6 +14,7 @@ export function Palette(props: {
   commands: readonly Command[];
   mac: boolean;
   onOpenChange: (open: boolean) => void;
+  placeholder?: string;
 }) {
   const pending = useRef<Command | null>(null);
   return (
@@ -33,7 +34,7 @@ export function Palette(props: {
         >
           <Dialog.Title className="sr-only">Command palette</Dialog.Title>
           <Cmdk label="Command palette" loop>
-            <Cmdk.Input placeholder="Type a command, stage or run" />
+            <Cmdk.Input placeholder={props.placeholder ?? 'Type a command, stage or run'} />
             <Cmdk.List>
               <Cmdk.Empty>No command matches.</Cmdk.Empty>
               {GROUPS.map((group) => {

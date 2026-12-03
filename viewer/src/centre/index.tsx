@@ -301,11 +301,9 @@ function DocumentMode({ props, mark }: { props: CentreProps; mark: StageMark }) 
   }
   return (
     <article className="doc">
+      {/* The run above the stage's own heading; the heading names the stage once. */}
       <div className="crumb">
-        RUN /{' '}
-        <span>
-          {state.title ?? state.run} · {name.toLowerCase()}
-        </span>
+        RUN / <span>{state.title ?? state.run}</span>
       </div>
       <h3>{name}</h3>
       {items.map((item) =>

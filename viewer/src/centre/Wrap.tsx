@@ -141,7 +141,9 @@ export function WrapView({
               : `of ${usdText(spend.budget_usd)}`}
         </Stat>
         <Stat label="Time" value={report.seconds === null ? '—' : durationText(report.seconds)}>
-          {report.seconds === null ? report.state : `${report.stages.length} stages`}
+          {report.seconds === null
+            ? report.state
+            : `${report.stages.length} ${report.stages.length === 1 ? 'stage' : 'stages'}`}
         </Stat>
       </dl>
       <Part
@@ -170,7 +172,7 @@ export function WrapView({
           <p className="meta pad">
             Promise: {promise.locked.provider}/{promise.locked.model}, {promise.locked.length_s} s,{' '}
             {promise.locked.format}, {promise.locked.motion}
-            {promise.swaps > 0 && ` · ${promise.swaps} swaps`}
+            {promise.swaps > 0 && ` · ${promise.swaps} ${promise.swaps === 1 ? 'swap' : 'swaps'}`}
           </p>
         )}
         {promise.items.length > 0 && (
@@ -328,7 +330,7 @@ export function WrapView({
       <Part
         title="Rights"
         testId="wrap-rights"
-        summary={`${rights.files} files · ${rights.ai_made} AI-made`}
+        summary={`${rights.files} ${rights.files === 1 ? 'file' : 'files'} · ${rights.ai_made} AI-made`}
       >
         <p className="pad wrapline">
           Licences:{' '}

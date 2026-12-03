@@ -30,7 +30,7 @@ import { pinnedNotesText, roundNoteCount } from '../review/model.js';
 import { useReview } from '../review/useReview.js';
 import { THEME_CHOICES, THEME_LABEL, setThemeChoice, useThemeChoice } from '../theme/theme.js';
 import type { Selection } from './centre-slot.js';
-import { type Command, keyLabel } from './commands.js';
+import { type Command, MAC, SINGLE_KEYS, keyLabel } from './commands.js';
 import { FeedDrawer } from './FeedDrawer.js';
 import { SnapshotMark } from './SnapshotMark.js';
 import { GateBanner } from './GateBanner.js';
@@ -41,9 +41,7 @@ import { StageList } from './StageList.js';
 import { EmptyIcon } from './parts.js';
 import { ThemePicker, TopBar } from './TopBar.js';
 
-const MAC = /Mac|iPhone|iPad/.test(navigator.userAgent);
 const PALETTE_KEY = keyLabel('mod+k', MAC);
-const SINGLE_KEYS = 'mycs:single-keys';
 const SAFE_ZONES = 'mycs:safe-zones';
 const STAGE_ONLY = 'mycs:media-stage-only';
 

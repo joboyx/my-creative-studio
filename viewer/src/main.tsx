@@ -70,7 +70,9 @@ const libraryRoute = createRoute({
     return (
       <LazyLibrary
         store={store}
-        onOpen={(run, view) => void navigate({ to: '/', search: { run, view } })}
+        onOpen={(run, view) =>
+          void navigate({ to: '/', search: view === undefined ? { run } : { run, view } })
+        }
         onBack={() => void navigate({ to: '/', search: {} })}
       />
     );

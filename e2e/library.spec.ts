@@ -79,6 +79,55 @@ test('the library lists the runs of every known project and filters them', async
   await expect(page.getByTestId('library-none')).toContainText('No run matches');
 });
 
+test('Cmd K opens the library palette with its actions, / goes to the search, and a waiting gate is one command away', async ({
+  page,
+  studio,
+}) => {
+  otherProject(studio);
+  await page.goto(`${studio.url}/#/library`);
+  await expect(page.getByTestId('library-count')).toHaveText('2 of 2 runs');
+  const count = page.getByTestId('library-count');
+  const palette = page.getByRole('dialog');
+
+  // Every action of the page is a command; one of another project says why it cannot run here.
+  await page.keyboard.press('ControlOrMeta+k');
+  await expect(palette).toBeVisible();
+  // Each option's text: its title, then its key or the reason it cannot run.
+  const options = await palette.getByRole('option').allTextContents();
+  expect(options).toEqual(
+    expect.arrayContaining([
+      'Go to the waiting gate: Lecture clips',
+      'Search the library/',
+      'Show workflow: clips',
+      'Show state: waiting',
+      'Started: last 7 days',
+      'Show AI-made runs only',
+      'Open in the review room: Lecture clips',
+      'Open the wrap report: Lecture clips',
+      'Show the files of Spring promo',
+      'Reuse here: card from Spring promo',
+      'Open in the review room: Spring promoOpen with mycs serve in spring-promo',
+      'Back to the run page',
+    ]),
+  );
+  // A filter command sets the filter its control shows.
+  await page.keyboard.type('Show workflow: clips');
+  await page.keyboard.press('Enter');
+  await expect(palette).toHaveCount(0);
+  await expect(count).toHaveText('1 of 2 runs');
+  await expect(page.getByRole('combobox', { name: 'Workflow' })).toHaveValue('clips');
+
+  // `/` puts the focus in the search; the palette chord still works from there.
+  await page.keyboard.press('/');
+  await expect(page.getByRole('searchbox', { name: 'Search the library' })).toBeFocused();
+  await page.keyboard.press('ControlOrMeta+k');
+  await page.keyboard.type('Go to the waiting gate');
+  await page.keyboard.press('Enter');
+
+  await expect(page).toHaveURL(/#\/\?run=r1$/);
+  await expect(page.getByTestId('gate-banner')).toContainText('Ship the clips?');
+});
+
 test('the library opens a run of this project in the review room', async ({ page, studio }) => {
   await page.goto(studio.url);
   await page.getByRole('button', { name: 'Open the command palette' }).click();
@@ -127,9 +176,10 @@ test('the library reuses a file of an earlier job in the current run with its ri
 
 test('an ended run opens at its wrap report, also from the library', async ({ page, studio }) => {
   endRun(studio);
-  expect(readFileSync(join(studio.project, 'wrap', 'r1.md'), 'utf8')).toContain(
-    '# Wrap: Lecture clips',
-  );
+  const markdown = readFileSync(join(studio.project, 'wrap', 'r1.md'), 'utf8');
+  expect(markdown).toContain('# Wrap: Lecture clips');
+  // One delivered file reads in the singular, in the file as on the page.
+  expect(markdown).toContain('1 delivered file, 0 AI-made.');
 
   await page.goto(studio.url);
 
@@ -144,7 +194,7 @@ test('an ended run opens at its wrap report, also from the library', async ({ pa
   );
   await expect(wrap.getByTestId('wrap-stages')).toContainText('W0');
   await expect(wrap.getByTestId('wrap-tools')).toContainText('video.cut');
-  await expect(wrap.getByTestId('wrap-rights')).toContainText('1 files · 0 AI-made');
+  await expect(wrap.getByTestId('wrap-rights')).toContainText('1 file · 0 AI-made');
   await expect(wrap.getByTestId('wrap-files')).toContainText('1 file');
   await expect(wrap.getByTestId('wrap-lessons')).toContainText('0 written · 3 proposed');
   // The key numbers lead the report, each with its label.

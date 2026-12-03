@@ -525,15 +525,34 @@ test('the dock folds the gate details under one line, and opens them over the pa
     ).toHaveText(lines);
     return;
   }
+  // Measure once the dock's animations and those inside it (the list's fade in) have ended, so a
+  // frame mid-way does not count.
+  const settled = () =>
+    dock.evaluate((element) =>
+      Promise.all(
+        (
+          element as unknown as {
+            getAnimations(options: { subtree: boolean }): { finished: Promise<unknown> }[];
+          }
+        )
+          .getAnimations({ subtree: true })
+          .map((animation) => animation.finished),
+      ),
+    );
+  await settled();
+  const centre = page.getByTestId('centre');
   const before = (await dock.boundingBox())!;
+  const centreTop = (await centre.boundingBox())!.y;
   const summary = details.locator('summary');
   await expect(summary).toHaveText('3 details');
   const list = details.getByTestId('gate-detail');
   await expect(list).toBeHidden();
   await summary.click();
   await expect(list.locator('li')).toHaveText(lines);
+  await settled();
   // The list opens over the page: the dock keeps its height, and nothing under it moves.
-  expect((await dock.boundingBox())!.height).toBe(before.height);
+  expect((await dock.boundingBox())!.height).toBeCloseTo(before.height, 0);
+  expect((await centre.boundingBox())!.y).toBeCloseTo(centreTop, 0);
   expect((await list.boundingBox())!.y).toBeGreaterThanOrEqual(before.y + before.height - 1);
   await summary.click();
   await expect(list).toBeHidden();

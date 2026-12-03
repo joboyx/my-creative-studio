@@ -161,7 +161,7 @@ test('the final gate shows each deliverable playing in place, its checks and blo
   await expect(decision).toContainText('Ship the clips?');
   const banner = page.getByTestId('gate-banner');
   const detail = [
-    'clip-1 v1 (6.0 s), reviewed',
+    'clip-1 v1 (6.0 s), delivered to reels',
     'clip-2 v1 (5.5 s), the caption check failed',
     'No reviewer is set up for clip-2: it ships only when you answer accept-not-run',
   ];

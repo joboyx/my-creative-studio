@@ -42,6 +42,10 @@ function work(name, body) {
 }
 
 mycs('setup', '--yes', '--json');
+// Setup writes no budget (a budget is the user's call): the user sets a standing $10 budget.
+const settings = join(home, 'settings.json');
+const starter = JSON.parse(readFileSync(settings, 'utf8'));
+writeFileSync(settings, `${JSON.stringify({ ...starter, budget_usd: 10 }, null, 2)}\n`);
 mycs('init');
 // A made-up public-domain lecture: a test pattern with a tone.
 const ffmpeg = spawnSync('ffmpeg', [
@@ -198,8 +202,8 @@ const c1a = cut('--in', '2', '--out', '8', '--slot', 'c1');
 const c1b = cut('--in', '2.5', '--out', '8.5', '--crop-x', '0.4', '--slot', 'c1');
 const c2 = cut('--in', '13', '--out', '18.5', '--slot', 'c2');
 cut('--in', '20', '--out', '26', '--slot', 'c3');
+// One contact sheet is enough for the details pane; a second one only grows the bootstrap.
 mycs('run', 'frames.contact', '--source', c1a, '--count', '3');
-mycs('run', 'frames.contact', '--source', c2, '--count', '3');
 mycs(
   'check',
   'record',
@@ -242,9 +246,12 @@ mycs(
   'The hook lands in the first two seconds',
 );
 /*
- * A delivered file for the delivery table. Delivery refuses while any check blocks, so clip-1
- * ships before clip-2 gets its checks.
+ * A delivered file for the delivery table. Delivery needs the user's pass at the final gate and
+ * refuses while any check blocks, so the user passes a first final round and clip-1 ships before
+ * clip-2 gets its checks; the final gate then asks again for clip-2.
  */
+mycs('gate', 'open', 'final', '--title', 'Ship clip-1 now?');
+mycs('gate', 'resolve', 'final', 'approve', '--by', 'user');
 mycs(
   'run',
   'deliver.platform',
@@ -292,7 +299,7 @@ mycs(
   '--title',
   'Ship the clips?',
   '--detail',
-  'clip-1 v1 (6.0 s), reviewed; clip-2 v1 (5.5 s), the caption check failed; ' +
+  'clip-1 v1 (6.0 s), delivered to reels; clip-2 v1 (5.5 s), the caption check failed; ' +
     'No reviewer is set up for clip-2: it ships only when you answer accept-not-run',
 );
 

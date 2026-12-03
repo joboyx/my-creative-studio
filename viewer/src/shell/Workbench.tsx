@@ -3,7 +3,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import type { Stage } from '../../../src/core/pure.js';
 import { Centre } from '../centre/index.js';
 import { type Bootstrap, type ControlAction, postControl, postGateAnswer } from '../data/api.js';
-import { type Connection, type LiveStore, useLive } from '../data/live.js';
+import { type Connection, type DataStore, useLive } from '../data/live.js';
 import {
   type CentreMode,
   type RunSummary,
@@ -29,6 +29,7 @@ import { THEME_CHOICES, THEME_LABEL, setThemeChoice, useThemeChoice } from '../t
 import type { Selection } from './centre-slot.js';
 import { type Command, keyLabel } from './commands.js';
 import { FeedDrawer } from './FeedDrawer.js';
+import { SnapshotMark } from './SnapshotMark.js';
 import { GateBanner } from './GateBanner.js';
 import { useAction, useCommandKeys, useMedia, useStored } from './hooks.js';
 import { Inspector } from './Inspector.js';
@@ -47,7 +48,7 @@ const STAGE_ONLY = 'mycs:media-stage-only';
  * run) in the workbench. Switching runs starts the run view fresh.
  */
 export function Workbench(props: {
-  store: LiveStore;
+  store: DataStore;
   run: string | undefined;
   onRun: (run: string) => void;
 }) {
@@ -80,7 +81,7 @@ export function Workbench(props: {
   }
   const named = runs.some((entry) => entry.id === props.run) ? props.run : undefined;
   const run = named ?? defaultRun(runs);
-  if (run === null) return <NoRuns project={data.project.name} connection={connection} />;
+  if (run === null) return <NoRuns data={data} connection={connection} />;
   return (
     <RunView
       key={run}
@@ -93,7 +94,14 @@ export function Workbench(props: {
   );
 }
 
-function GoneStrip({ connection }: { connection: Connection }) {
+/*
+ * Under the top bar: the read-only mark of a snapshot, or the strip that says the studio server
+ * stopped answering.
+ */
+function GoneStrip({ connection, data }: { connection: Connection; data: Bootstrap }) {
+  if (data.snapshot !== undefined) {
+    return <SnapshotMark at={data.snapshot.at} connection={connection} />;
+  }
   if (connection.kind !== 'gone') return null;
   return (
     <div className="strip gone" role="alert" data-testid="server-gone">
@@ -106,13 +114,13 @@ function GoneStrip({ connection }: { connection: Connection }) {
   );
 }
 
-function NoRuns({ project, connection }: { project: string; connection: Connection }) {
+function NoRuns({ data, connection }: { data: Bootstrap; connection: Connection }) {
   return (
     <div className="wb">
       <header className="top">
-        <span className="proj">{project}</span>
+        <span className="proj">{data.project.name}</span>
       </header>
-      <GoneStrip connection={connection} />
+      <GoneStrip connection={connection} data={data} />
       <div className="empty" data-testid="no-runs">
         <span className="ico" aria-hidden="true" />
         <b>No runs yet</b>
@@ -177,7 +185,8 @@ function RunView(props: {
   const marks = stageMarks(state);
   const gate = gateView(state);
   const chip = stateChip(state);
-  const spend = spendRing(state);
+  // A snapshot without its internals holds no spend: no meter, rather than $0.
+  const spend = data.snapshot?.internals === false ? null : spendRing(state);
   const stage = stagePick ?? state.stage ?? 'W0';
   const mark = marks.find((entry) => entry.stage === stage) ?? marks[0]!;
   const mode = modePick?.stage === stage ? modePick.mode : defaultMode(stage);
@@ -208,9 +217,14 @@ function RunView(props: {
   const step = (delta: number) => setPosition(stepPosition(events.length, position, delta));
   const toggleDetails = () =>
     narrow ? setSheetOpen((open) => !open) : setInspectorOn((on) => !on);
+  // A snapshot is read-only: no gate answers and no run controls.
+  const readOnly = data.snapshot !== undefined ? 'This is a read-only snapshot' : undefined;
   const noGate =
-    gate === null ? 'No gate is open' : replaying ? 'Replaying a past event' : undefined;
-  const over = live.ended ? 'The run has ended' : live.stopped ? 'The run is stopped' : undefined;
+    readOnly ??
+    (gate === null ? 'No gate is open' : replaying ? 'Replaying a past event' : undefined);
+  const over =
+    readOnly ??
+    (live.ended ? 'The run has ended' : live.stopped ? 'The run is stopped' : undefined);
 
   const commands: Command[] = [
     {
@@ -446,7 +460,7 @@ function RunView(props: {
         onPalette={() => setPaletteOpen(true)}
         onTheme={setThemeChoice}
       />
-      <GoneStrip connection={connection} />
+      <GoneStrip connection={connection} data={data} />
       {controlAction.message !== null && (
         <div className="strip refusal" role="alert">
           <span className="grow">{controlAction.message}</span>
@@ -609,7 +623,7 @@ function RunView(props: {
         position={position}
         open={feedOpen}
         when={when}
-        controls={controls}
+        controls={readOnly === undefined ? controls : null}
         onToggle={() => setFeedOpen((open) => !open)}
         onScrub={setPosition}
         onLine={(line) => {

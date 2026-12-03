@@ -1,4 +1,5 @@
 import { type RefObject, useEffect, useRef, useState } from 'react';
+import { SNAPSHOT_MODE } from '../data/mode.js';
 import type { GateAnswer } from '../model/run-view.js';
 
 /**
@@ -34,6 +35,14 @@ export function GateAnswers(props: {
   useEffect(() => {
     if (notesOpen) notesRef.current?.focus();
   }, [notesOpen, notesRef]);
+
+  if (SNAPSHOT_MODE) {
+    return (
+      <span className="said meta" data-testid="read-only-answers">
+        Read-only snapshot: the gate is answered on the studio page.
+      </span>
+    );
+  }
 
   const sendNote = async () => {
     if (note.trim() === '') return;

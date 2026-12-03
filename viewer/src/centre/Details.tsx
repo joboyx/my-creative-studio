@@ -4,6 +4,7 @@ import {
   type StudioEvent,
   usdText,
 } from '../../../src/core/pure.js';
+import { SHOW_INTERNALS } from '../data/mode.js';
 import { authorName, clockText } from '../model/run-view.js';
 import type { Selection } from '../shell/centre-slot.js';
 import { Rows, VerdictChip } from '../shell/parts.js';
@@ -70,7 +71,7 @@ export function SelectionDetails(props: {
                     key,
                     settingText(value),
                   ]),
-                  ['Cost', usdText(record.cost_usd)],
+                  ...(SHOW_INTERNALS ? [['Cost', usdText(record.cost_usd)]] : []),
                 ] as [string, string][])),
           ]}
         />

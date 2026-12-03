@@ -1,3 +1,4 @@
+import { execFileSync } from 'node:child_process';
 import { readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import type { Page } from '@playwright/test';
@@ -28,6 +29,27 @@ function otherProject(studio: Studio): string {
   );
   const record = readFileSync(join(other, '.my-creative-studio', 'assets.jsonl'), 'utf8');
   run('version', 'add', 'card', '--asset', (JSON.parse(record) as { id: string }).id);
+  return other;
+}
+
+/**
+ * Makes a third studio project with one quick run that has a take (a still in the slot `cover`)
+ * and no version or delivered file yet. Returns its folder.
+ */
+function takeOnlyProject(studio: Studio): string {
+  const other = join(dirname(studio.project), 'poster-draft');
+  const run = (...args: string[]) => studio.mycs('--project', other, ...args);
+  run('init');
+  run(
+    ...['run', 'start', '--title', 'Poster draft', '--size', 'quick'],
+    ...['--workflow', 'still-image', '--budget', '0', '--gates', 'autopilot', '--by', 'user'],
+  );
+  const still = join(other, 'sources', 'cover.png');
+  execFileSync('ffmpeg', [
+    ...['-v', 'error', '-f', 'lavfi', '-i', 'testsrc2=size=320x180'],
+    ...['-frames:v', '1', '-update', '1', still],
+  ]);
+  run('asset', 'add', still, '--licence', 'CC0-1.0', '--source', 'made here', '--slot', 'cover');
   return other;
 }
 
@@ -77,6 +99,32 @@ test('the library lists the runs of every known project and filters them', async
   await page.getByRole('searchbox', { name: 'Search the library' }).fill('');
   await page.getByRole('combobox', { name: 'AI-made' }).selectOption('yes');
   await expect(page.getByTestId('library-none')).toContainText('No run matches');
+});
+
+test('a run with a take and no version shows its newest take as the poster', async ({
+  page,
+  studio,
+}) => {
+  takeOnlyProject(studio);
+  otherProject(studio);
+  await page.goto(`${studio.url}/#/library`);
+
+  await expect(page.getByTestId('library-count')).toHaveText('3 of 3 runs');
+  const draft = card(page, 'Poster draft');
+  // A card loads its poster once it comes near the screen.
+  await draft.scrollIntoViewIfNeeded();
+  const poster = draft.locator('.lposter img');
+  await expect(poster).toHaveAttribute('src', /^\/library\/media\/[0-9a-f]{12}\/assets\/.+\.png$/);
+  // The take is a real file the run made: the page loads it from the library media route.
+  await expect
+    .poll(() =>
+      poster.evaluate((node) => (node as unknown as { naturalWidth: number }).naturalWidth),
+    )
+    .toBe(320);
+  // A run whose only file is a text version still has no picture to show.
+  await expect(card(page, 'Spring promo').locator('.lposter')).toHaveText(
+    'No delivered picture yet',
+  );
 });
 
 test('Cmd K opens the library palette with its actions, / goes to the search, and a waiting gate is one command away', async ({

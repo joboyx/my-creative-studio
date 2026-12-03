@@ -1,7 +1,7 @@
 import { fold } from './projection.js';
 import type { RunState } from './run-state.js';
 import type { AssetRecord } from './schema/asset.js';
-import type { Size, Stage, StudioEvent } from './schema/event.js';
+import type { EventOf, Size, Stage, StudioEvent } from './schema/event.js';
 
 /**
  * The library view: one entry per run of every project the studio home knows, with what the
@@ -38,9 +38,10 @@ export interface LibraryAsset {
    */
   type: AssetRecord['type'];
   /**
-   * Why it is listed: `delivered`, `version` (the latest of a deliverable) or `picked`.
+   * Why it is listed: `delivered`, `version` (the latest of a deliverable) or `picked`. A poster
+   * can also be a `take`: the newest take of a slot, when the run has nothing else to show.
    */
-  role: 'delivered' | 'version' | 'picked';
+  role: 'delivered' | 'version' | 'picked' | 'take';
   /**
    * The deliverable or slot it belongs to, when it has one.
    */
@@ -105,7 +106,8 @@ export interface LibraryRun {
   delivered: number;
   /**
    * The file that stands for the run on its card: the first delivered image, else the first
-   * delivered video, else the latest version or picked take; null when it has none to show.
+   * delivered video, else the latest version or picked take, else the newest take of any slot
+   * that is not rejected (images and videos only); null when the run made none of these.
    */
   poster: LibraryAsset | null;
   /**
@@ -150,6 +152,32 @@ function reusable(state: RunState, byId: Map<string, AssetRecord>): LibraryAsset
 
 const SHOWN = new Set<AssetRecord['type']>(['image', 'video']);
 
+// The newest take of any slot that is an image or a video and is not rejected, in the order
+// the run added them.
+function newestTake(
+  own: readonly StudioEvent[],
+  state: RunState,
+  byId: Map<string, AssetRecord>,
+): LibraryAsset | null {
+  const rejected = new Set(state.rejected);
+  for (const event of [...own].reverse()) {
+    if (event.type !== 'asset.add') continue;
+    const { asset, slot } = (event as EventOf<'asset.add'>).data;
+    const record = byId.get(asset);
+    if (slot === undefined || record === undefined || rejected.has(asset)) continue;
+    if (!SHOWN.has(record.type)) continue;
+    return {
+      id: asset,
+      path: record.path,
+      type: record.type,
+      role: 'take',
+      label: slot,
+      rights: record.rights,
+    };
+  }
+  return null;
+}
+
 function posterOf(assets: readonly LibraryAsset[]): LibraryAsset | null {
   const delivered = assets.filter((asset) => asset.role === 'delivered');
   return (
@@ -191,7 +219,7 @@ export function libraryRuns(
         ai_made: judged.some((asset) => asset.rights.ai_made),
         settled_usd: state.spend.settledUsd,
         delivered: state.deliveries.length,
-        poster: posterOf(kept),
+        poster: posterOf(kept) ?? newestTake(own, state, byId),
         assets: kept,
       };
     })

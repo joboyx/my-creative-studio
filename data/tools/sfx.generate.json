@@ -1,0 +1,29 @@
+{
+  "id": "sfx.generate",
+  "capability": "sfx.generate",
+  "description": "Make a sound effect from a prompt, or foley in sync with a video clip, with a paid sound model (mycs models sfx.generate lists the models, their inputs and prices). The call is reserved at its worst-case cost first and settled after.",
+  "inputs": {
+    "model": {
+      "type": "string",
+      "required": true,
+      "help": "the model id from mycs models sfx.generate"
+    },
+    "prompt": { "type": "string", "required": true, "help": "the sound to make" },
+    "video": {
+      "type": "asset",
+      "help": "a video asset to make sound in sync with, when the model takes one"
+    },
+    "seconds": { "type": "number", "help": "the length in seconds" },
+    "seed": { "type": "number", "help": "the seed, when the model takes one" }
+  },
+  "output": "audio",
+  "deterministic": false,
+  "checks": [
+    { "name": "decodes", "kind": "measured" },
+    { "name": "duration", "kind": "measured" }
+  ],
+  "cost_usd": 0,
+  "paid": true,
+  "example": "mycs run sfx.generate --model elevenlabs-sfx-v2 --prompt \"a door creaks open slowly\" --seconds 3 --slot sfx-door",
+  "craft": ["principles/sound-design"]
+}

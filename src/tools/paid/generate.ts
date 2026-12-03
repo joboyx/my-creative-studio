@@ -1,6 +1,10 @@
+import { spawnSync } from 'node:child_process';
+import { join } from 'node:path';
 import { loadModels, promiseCapability } from '../../core/models.js';
 import { PROVIDER_KEY_ENV, providerKeys } from '../../core/provider-keys.js';
 import {
+  ASSET_MODEL_INPUTS,
+  AUDIO_CAPABILITIES,
   MODEL_INPUTS,
   type ModelEntry,
   type ModelInputName,
@@ -68,7 +72,7 @@ function pickModel(capability: PaidCapability, input: Base): ModelEntry {
 function resolveSettings(entry: ModelEntry, input: Base): ModelSettings {
   const settings: ModelSettings = {};
   const given = (name: ModelInputName): string | number | undefined => {
-    if (name === 'image') return input.assets['image']?.record.id;
+    if (ASSET_MODEL_INPUTS.has(name)) return input.assets[name]?.record.id;
     const value = input.values[name];
     return typeof value === 'boolean' ? undefined : value;
   };
@@ -135,6 +139,30 @@ function keyFor(provider: Provider, input: Base): string {
 }
 
 /**
+ * The length in seconds of the `source` input, for a model priced per minute of its input (read
+ * with ffprobe; the quote step runs before the call and cannot wait). Empty for any other cost
+ * model.
+ */
+function inputSeconds(entry: ModelEntry, input: Base): { inputSeconds?: number } {
+  if (entry.cost.per !== 'input-minute') return {};
+  const source = input.assets['source'];
+  if (source === undefined) throw new ToolFailure(`${entry.id} needs --source`, 'pass --source');
+  const probe = spawnSync(
+    'ffprobe',
+    ['-v', 'error', '-show_entries', 'format=duration', '-of', 'csv=p=0', source.file],
+    { encoding: 'utf8' },
+  );
+  const seconds = Number((probe.stdout ?? '').trim());
+  if (probe.status !== 0 || !(seconds > 0)) {
+    throw new ToolFailure(
+      `ffprobe could not read the length of ${source.record.id}`,
+      'pass an audio or video asset ffmpeg can read; mycs doctor checks ffprobe',
+    );
+  }
+  return { inputSeconds: seconds };
+}
+
+/**
  * Makes the quote step of a paid tool: the model, the resolved inputs, the key check and the
  * worst-case cost to reserve. It sends nothing.
  */
@@ -148,7 +176,7 @@ export function paidQuote(capability: PaidCapability): ToolQuote {
       model: entry.model,
       modelId: entry.id,
       capability,
-      usd: estimateCost(entry, settings, { worstCase: true }),
+      usd: estimateCost(entry, settings, { worstCase: true, ...inputSeconds(entry, input) }),
       promiseCapability: promiseCapability(loadModels(input.home), input.promise),
       settings: { ...settings, model: entry.id },
     };
@@ -207,34 +235,56 @@ async function runPaid(
   {
     const settings = resolveSettings(entry, input);
     const fields: Record<string, unknown> = {};
+    const files: Record<string, string> = {};
     for (const [name, value] of Object.entries(settings)) {
       const spec = entry.inputs[name as ModelInputName];
       const field = spec?.param ?? name;
-      const image = input.assets['image'];
-      if (name === 'image') {
-        if (image === undefined || image.record.type !== 'image') {
-          throw new ToolFailure('--image must be an image asset', 'pass the id of an image asset');
+      if (name === 'image' || name === 'video') {
+        const asset = input.assets[name];
+        if (asset === undefined || asset.record.type !== name) {
+          throw new ToolFailure(
+            `--${name} must be an ${name} asset`,
+            `pass the id of an ${name} asset`,
+          );
         }
-        fields[field] = dataUri(image.file);
+        fields[field] = dataUri(asset.file);
+      } else if (name === 'source') {
+        const asset = input.assets[name];
+        if (
+          asset === undefined ||
+          (asset.record.type !== 'audio' && asset.record.type !== 'video')
+        ) {
+          throw new ToolFailure(
+            '--source must be an audio or video asset',
+            'pass the id of an audio or video asset',
+          );
+        }
+        files[field] = asset.file;
       } else {
-        fields[field] = value;
+        fields[field] =
+          spec?.scale !== undefined && typeof value === 'number' ? value * spec.scale : value;
       }
     }
     Object.assign(fields, entry.fixed);
     const made = await ADAPTERS[entry.provider]({
       entry,
       fields,
+      files,
       key: keyFor(entry.provider, input),
       outDir: input.outDir,
       stage,
     });
-    const info = await probeMedia(made.file).catch(() => undefined);
-    const decoded = await decodesFirst(made.file, capability !== 'speech.generate');
-    const checks = measure(capability, entry, settings, decoded ? info : undefined);
+    const audio = AUDIO_CAPABILITIES.has(capability);
+    const file = audio ? await soundOnly(made.file, input.outDir) : made.file;
+    const info = await probeMedia(file).catch(() => undefined);
+    const decoded = await decodesFirst(file, !audio);
+    const inputLength = inputSeconds(entry, input);
+    const expected = expectedSeconds(capability, entry, settings, inputLength);
+    const checks = measure(capability, expected, decoded ? info : undefined);
     const prompt = settings.prompt ?? settings.text;
     const seed = made.seed ?? (typeof settings.seed === 'number' ? settings.seed : undefined);
     return {
-      file: made.file,
+      file,
       checks,
       made: {
         provider: entry.provider,
@@ -245,24 +295,79 @@ async function runPaid(
       settings: {
         model: entry.id,
         ...outputShape(entry, info),
+        ...(made.settings ?? {}),
         ...(made.usage === undefined ? {} : { provider_usage: made.usage }),
       },
-      cost: madeCost(entry, settings, made, info),
+      cost: madeCost(entry, settings, made, info, inputLength),
     };
   }
 }
 
 /*
+ * The sound of a made file for a capability that makes audio: a model that answers with a video
+ * (sound for a clip, a dub of a video) has its first audio stream copied out to a WAV, so the
+ * asset is audio. Any other file is returned as it is.
+ */
+async function soundOnly(file: string, outDir: string): Promise<string> {
+  const info = await probeMedia(file).catch(() => undefined);
+  if (info?.video === undefined || info.audio === undefined) return file;
+  const sound = join(outDir, 'sound.wav');
+  await runMedia('ffmpeg', [
+    '-v',
+    'error',
+    '-y',
+    '-i',
+    file,
+    '-map',
+    '0:a:0',
+    '-c:a',
+    'pcm_s16le',
+    sound,
+  ]);
+  return sound;
+}
+
+/*
+ * The length the made file should have, in seconds: the asked seconds (or the model's fixed
+ * length), or for a dub the length of its source; undefined when nothing sets it (speech, a
+ * sound effect whose length the model picks).
+ */
+function expectedSeconds(
+  capability: PaidCapability,
+  entry: ModelEntry,
+  settings: ModelSettings,
+  input: { inputSeconds?: number },
+): number | undefined {
+  if (capability === 'speech.dub') return input.inputSeconds;
+  if (capability === 'speech.generate' || capability === 'speech.design') return undefined;
+  const asked =
+    entry.cost.per === 'second'
+      ? (entry.cost.fixed_s ?? Number(settings.seconds))
+      : Number(settings.seconds);
+  return Number.isFinite(asked) ? asked : undefined;
+}
+
+/*
  * The cost of a made call: the provider's own cost when it reports one; else its billed units
- * (tokens, or seconds of output) at the list price; else the cost model on the measured file.
+ * (tokens, seconds of output, or seconds of run time) at the list price; else the cost model on
+ * the measured file (or, priced per input minute, on the measured input).
  */
 function madeCost(
   entry: ModelEntry,
   settings: ModelSettings,
   made: AdapterResult,
   info: MediaInfo | undefined,
+  input: { inputSeconds?: number },
 ): { usd: number; basis: 'provider' | 'cost_model' } {
   if (made.providerUsd !== undefined) return { usd: made.providerUsd, basis: 'provider' };
+  if (entry.cost.per === 'run-second') {
+    return made.runSeconds === undefined
+      ? { usd: estimateCost(entry, settings, { worstCase: true }), basis: 'cost_model' }
+      : { usd: estimateCost(entry, settings, { runSeconds: made.runSeconds }), basis: 'provider' };
+  }
+  if (entry.cost.per === 'input-minute') {
+    return { usd: estimateCost(entry, settings, input), basis: 'cost_model' };
+  }
   if (made.tokens !== undefined && entry.cost.per === 'image' && entry.cost.tokens !== undefined) {
     return { usd: estimateCost(entry, settings, { tokens: made.tokens }), basis: 'provider' };
   }
@@ -334,15 +439,15 @@ async function decodesFirst(file: string, picture: boolean): Promise<boolean> {
 
 /*
  * The measured checks of a made file: it decodes as the media the capability makes, and a video
- * or speech file has a length (for video, within DURATION_TOLERANCE_S of the asked length).
+ * or audio file has a length (within DURATION_TOLERANCE_S of the expected length when one is
+ * set).
  */
 function measure(
   capability: PaidCapability,
-  entry: ModelEntry,
-  settings: ModelSettings,
+  asked: number | undefined,
   info: MediaInfo | undefined,
 ): ToolCheckResult[] {
-  const wantsVideo = capability !== 'speech.generate';
+  const wantsVideo = !AUDIO_CAPABILITIES.has(capability);
   const stream = wantsVideo ? info?.video : info?.audio;
   const decodes: ToolCheckResult = {
     name: 'decodes',
@@ -355,14 +460,10 @@ function measure(
   };
   if (capability === 'image.generate') return [decodes];
   const seconds = info === undefined ? undefined : round3(info.duration_s);
-  const asked =
-    entry.cost.per === 'second'
-      ? (entry.cost.fixed_s ?? Number(settings.seconds))
-      : Number(settings.seconds);
   if (seconds === undefined || !Number.isFinite(seconds)) {
     return [decodes, { name: 'duration', verdict: 'fail', evidence: 'no length in the file' }];
   }
-  if (capability === 'speech.generate' || !Number.isFinite(asked)) {
+  if (asked === undefined) {
     return [
       decodes,
       {
@@ -380,7 +481,7 @@ function measure(
       name: 'duration',
       metric: 's',
       value: seconds,
-      threshold: `${asked} ± ${DURATION_TOLERANCE_S}`,
+      threshold: `${round3(asked)} ± ${DURATION_TOLERANCE_S}`,
       verdict: Math.abs(seconds - asked) <= DURATION_TOLERANCE_S ? 'pass' : 'fail',
     },
   ];

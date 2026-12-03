@@ -1,0 +1,28 @@
+{
+  "id": "music.generate",
+  "capability": "music.generate",
+  "description": "Make an instrumental music bed from a prompt with a paid music model (mycs models music.generate lists the models, their inputs and prices). The call is reserved at its worst-case cost first and settled after.",
+  "inputs": {
+    "model": {
+      "type": "string",
+      "required": true,
+      "help": "the model id from mycs models music.generate"
+    },
+    "prompt": {
+      "type": "string",
+      "required": true,
+      "help": "the genre, mood, tempo and instruments of the music"
+    },
+    "seconds": { "type": "number", "help": "the length in seconds" }
+  },
+  "output": "audio",
+  "deterministic": false,
+  "checks": [
+    { "name": "decodes", "kind": "measured" },
+    { "name": "duration", "kind": "measured" }
+  ],
+  "cost_usd": 0,
+  "paid": true,
+  "example": "mycs run music.generate --model replicate-elevenlabs-music --prompt \"warm lo-fi beat, 85 bpm, soft keys\" --seconds 30 --slot bed",
+  "craft": ["techniques/mixing-and-ducking", "principles/sound-design"]
+}

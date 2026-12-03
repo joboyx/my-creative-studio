@@ -1,4 +1,8 @@
 import type { ToolQuote, ToolRun } from '../core/tools/contract.js';
+import { audioBeats } from './audio/beats.js';
+import { audioClean } from './audio/clean.js';
+import { audioMix } from './audio/mix.js';
+import { audioSeparate } from './audio/separate.js';
 import { captionsBurn } from './captions-burn.js';
 import { paidQuote, paidRun } from './paid/generate.js';
 import { captionsMake } from './captions-make.js';
@@ -28,6 +32,14 @@ export const TOOL_RUNS: Record<string, ToolRun> = {
   'image.generate': paidRun('image.generate'),
   'video.generate': paidRun('video.generate'),
   'speech.generate': paidRun('speech.generate'),
+  'audio.clean': audioClean,
+  'audio.mix': audioMix,
+  'audio.separate': audioSeparate,
+  'audio.beats': audioBeats,
+  'music.generate': paidRun('music.generate'),
+  'sfx.generate': paidRun('sfx.generate'),
+  'speech.design': paidRun('speech.design'),
+  'speech.dub': paidRun('speech.dub'),
 };
 
 /**
@@ -38,4 +50,8 @@ export const TOOL_QUOTES: Record<string, ToolQuote> = {
   'image.generate': paidQuote('image.generate'),
   'video.generate': paidQuote('video.generate'),
   'speech.generate': paidQuote('speech.generate'),
+  'music.generate': paidQuote('music.generate'),
+  'sfx.generate': paidQuote('sfx.generate'),
+  'speech.design': paidQuote('speech.design'),
+  'speech.dub': paidQuote('speech.dub'),
 };

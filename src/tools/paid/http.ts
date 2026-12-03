@@ -162,7 +162,20 @@ export async function download(
   }, stage);
 }
 
-const MEDIA_EXTS = new Set(['png', 'jpg', 'jpeg', 'webp', 'mp4', 'mov', 'webm', 'mp3', 'wav']);
+const MEDIA_EXTS = new Set([
+  'png',
+  'jpg',
+  'jpeg',
+  'webp',
+  'mp4',
+  'mov',
+  'webm',
+  'mp3',
+  'wav',
+  'flac',
+  'm4a',
+  'ogg',
+]);
 
 function mediaExt(url: string): string | undefined {
   const ext = extname(new URL(url).pathname).slice(1).toLowerCase();
@@ -174,10 +187,15 @@ const MIME: Record<string, string> = {
   '.jpg': 'image/jpeg',
   '.jpeg': 'image/jpeg',
   '.webp': 'image/webp',
+  '.mp4': 'video/mp4',
+  '.mov': 'video/quicktime',
+  '.webm': 'video/webm',
+  '.wav': 'audio/wav',
+  '.mp3': 'audio/mpeg',
 };
 
 /**
- * Returns an image file as a `data:` URI, the form both gateways take for an input image.
+ * Returns a media file as a `data:` URI, the form both gateways take for an input image or clip.
  */
 export function dataUri(file: string): string {
   const mime = MIME[extname(file).toLowerCase()] ?? 'application/octet-stream';

@@ -13,14 +13,24 @@ interface Prediction {
 
 /**
  * The Replicate gateway: `POST /v1/models/<owner>/<name>/predictions` with
- * `{"input": fields}` and a Bearer token, then the prediction until it succeeds. The output is
+ * `{"input": fields}` (or `POST /v1/predictions` with the version of a model id
+ * `<owner>/<name>:<version>`) and a Bearer token, then the prediction until it succeeds. The output is
  * the file URL (the first one of a list). A failed or canceled prediction releases the money.
  */
 export const replicateAdapter: Adapter = async ({ entry, fields, key, outDir, stage }) => {
   const headers = { Authorization: `Bearer ${key}`, 'Content-Type': 'application/json' };
+  // A community model runs a pinned version (`owner/name:version`) through /v1/predictions; an
+  // official model runs its latest through its own path.
+  const [, version] = entry.model.split(':');
   const created = await sendJson<Prediction>(
-    `${PROVIDER_URLS.replicate}/v1/models/${entry.model}/predictions`,
-    { method: 'POST', headers, body: JSON.stringify({ input: fields }) },
+    version === undefined
+      ? `${PROVIDER_URLS.replicate}/v1/models/${entry.model}/predictions`
+      : `${PROVIDER_URLS.replicate}/v1/predictions`,
+    {
+      method: 'POST',
+      headers,
+      body: JSON.stringify(version === undefined ? { input: fields } : { version, input: fields }),
+    },
     stage,
   );
   stage.job = created.id;
@@ -49,12 +59,17 @@ export const replicateAdapter: Adapter = async ({ entry, fields, key, outDir, st
     );
   }
   const file = await download(output, outDir, entry.output.ext, stage);
-  // A video model billed per second reports the seconds it billed in its metrics.
-  const billed = done.metrics?.['video_output_duration_seconds'];
+  // A model billed per second of output reports the seconds it billed in its metrics; a model
+  // billed by run time reports the run time as predict_time.
+  const billed =
+    done.metrics?.['video_output_duration_seconds'] ??
+    done.metrics?.['audio_output_duration_seconds'];
+  const ran = done.metrics?.['predict_time'];
   return {
     file,
     ...(typeof fields['seed'] === 'number' ? { seed: fields['seed'] } : {}),
     usage: { prediction: done.id, ...(done.metrics ?? {}) },
     ...(typeof billed === 'number' && billed > 0 ? { billedSeconds: billed } : {}),
+    ...(typeof ran === 'number' && ran > 0 ? { runSeconds: ran } : {}),
   };
 };

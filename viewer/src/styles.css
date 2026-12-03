@@ -1505,26 +1505,25 @@
    * fades and a button says how many.
    */
   /*
-   * The scroll buttons sit in their own tracks beside the strip, so they never cover a card. While
-   * the strip overflows, both tracks keep their room, so the strip keeps its width as it scrolls
-   * and a take scrolled into view stays in view.
+   * The scroll buttons sit together in their own track after the strip, so they never cover a
+   * card. While the strip overflows, the track keeps room for both, so the strip keeps its width
+   * as it scrolls and a take scrolled into view stays in view.
    */
   .film {
-    --more-before: 48px;
-    --more-after: 84px;
+    --mores: 136px;
     flex: none;
     display: grid;
-    grid-template-columns: 0 minmax(0, 1fr) 0;
+    grid-template-columns: minmax(0, 1fr) 0;
     align-items: start;
   }
   .film[data-overflow] {
-    grid-template-columns:
-      minmax(var(--more-before), auto) minmax(0, 1fr)
-      minmax(var(--more-after), auto);
+    grid-template-columns: minmax(0, 1fr) minmax(var(--mores), auto);
   }
-  .film > .board {
-    grid-column: 2;
-    grid-row: 1;
+  .film > .mores {
+    display: flex;
+    justify-content: flex-end;
+    gap: 6px;
+    padding-left: 8px;
   }
   .board {
     --thumb: 60px;
@@ -1553,7 +1552,6 @@
   }
   /* Level with the middle of the first row of cards, however tall a stems card makes the strip. */
   .film .more {
-    grid-row: 1;
     margin-top: 42px;
     display: inline-flex;
     align-items: center;
@@ -1567,14 +1565,7 @@
     font: 500 var(--fs-sm) / 1 var(--f-body);
     cursor: pointer;
   }
-  .film .more.after {
-    grid-column: 3;
-    justify-self: end;
-    margin-left: 6px;
-  }
   .film .more.before {
-    grid-column: 1;
-    margin-right: 6px;
     padding: 0 9px 0 6px;
   }
   .film .more:hover {
@@ -2300,7 +2291,7 @@
     }
     /* On a phone a scroll button shows the count and the arrow only. */
     .film {
-      --more-after: 48px;
+      --mores: 92px;
     }
     .film .more .wd {
       display: none;

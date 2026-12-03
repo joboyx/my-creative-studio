@@ -748,17 +748,6 @@ function MediaMode({ props, mark }: { props: CentreProps; mark: StageMark }) {
         data-before={hidden.before > 0 || undefined}
         data-after={hidden.after > 0 || undefined}
       >
-        {hidden.before > 0 && (
-          <button
-            type="button"
-            className="more before"
-            aria-label={`Scroll the filmstrip back: ${hidden.before} more ${hidden.before === 1 ? 'take' : 'takes'}`}
-            onClick={() => scrollStrip(-1)}
-          >
-            <ChevronLeft size={14} aria-hidden="true" />
-            <span className="num">{hidden.before}</span>
-          </button>
-        )}
         <div className="board" role="group" aria-label="Filmstrip" ref={boardRef}>
           {columns.map((column) => (
             <section
@@ -795,18 +784,32 @@ function MediaMode({ props, mark }: { props: CentreProps; mark: StageMark }) {
             </section>
           ))}
         </div>
-        {hidden.after > 0 && (
-          <button
-            type="button"
-            className="more after"
-            aria-label={`Scroll the filmstrip on: ${hidden.after} more ${hidden.after === 1 ? 'take' : 'takes'}`}
-            onClick={() => scrollStrip(1)}
-          >
-            <span className="num">{hidden.after}</span>
-            <span className="wd"> more</span>
-            <ChevronRight size={14} aria-hidden="true" />
-          </button>
-        )}
+        {/* Both buttons sit together after the strip, so the strip starts at the pane's edge. */}
+        <div className="mores">
+          {hidden.before > 0 && (
+            <button
+              type="button"
+              className="more before"
+              aria-label={`Scroll the filmstrip back: ${hidden.before} more ${hidden.before === 1 ? 'take' : 'takes'}`}
+              onClick={() => scrollStrip(-1)}
+            >
+              <ChevronLeft size={14} aria-hidden="true" />
+              <span className="num">{hidden.before}</span>
+            </button>
+          )}
+          {hidden.after > 0 && (
+            <button
+              type="button"
+              className="more after"
+              aria-label={`Scroll the filmstrip on: ${hidden.after} more ${hidden.after === 1 ? 'take' : 'takes'}`}
+              onClick={() => scrollStrip(1)}
+            >
+              <span className="num">{hidden.after}</span>
+              <span className="wd"> more</span>
+              <ChevronRight size={14} aria-hidden="true" />
+            </button>
+          )}
+        </div>
       </div>
     </div>
   );

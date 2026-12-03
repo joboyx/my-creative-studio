@@ -177,12 +177,126 @@ export function breakLines(
   const lines = runs.flatMap((run, index) =>
     balanceRun(run, maxChars, minS, runs[index + 1]?.[0]?.start ?? duration),
   );
-  return fixShortLines(
+  const fixed = fixShortLines(
     lines.map((line) => ({ words: line, breaks: [] })),
     maxChars,
     minS,
     duration,
   );
+  return avoidWeakEnds(fixed, maxChars, minS, duration);
+}
+
+/*
+ * Articles, prepositions and conjunctions: a caption row that ends on one reads as cut off
+ * ("was the / wind"), so the line breaker moves one word across the row break when it can.
+ */
+const WEAK_WORDS = new Set([
+  'a',
+  'an',
+  'the',
+  'of',
+  'to',
+  'in',
+  'on',
+  'at',
+  'by',
+  'for',
+  'from',
+  'with',
+  'into',
+  'onto',
+  'about',
+  'as',
+  'than',
+  'and',
+  'or',
+  'but',
+  'nor',
+  'so',
+  'yet',
+  'if',
+  'because',
+]);
+
+/**
+ * Whether a caption row may not end on this word: an article, preposition or conjunction with
+ * no punctuation after it (`the,` ends a clause and may end a row).
+ */
+export function isWeakEnd(word: string): boolean {
+  return WEAK_WORDS.has(word.toLowerCase());
+}
+
+/**
+ * Moves one word across each row break that falls after an article, preposition or conjunction
+ * (`isWeakEnd`): the weak word moves down to the next row, else the next row's first word moves
+ * up, whichever leaves a row end that is not weak. A break inside a caption moves freely; a break
+ * between two captions moves only inside one run of speech (`sameRun`), so no word shows after a
+ * pause it was spoken before. A move counts only when every row still fits `maxChars`, each
+ * caption keeps at most two rows, and neither caption shows for less than `minS` (or less than it
+ * did, when it was already short).
+ */
+function avoidWeakEnds(
+  lines: readonly PlannedLine[],
+  maxChars: number,
+  minS: number,
+  duration: number,
+): PlannedLine[] {
+  const shown = (plan: readonly PlannedLine[]) =>
+    timeLines(
+      plan.map((line) => line.words),
+      minS,
+      duration,
+    ).map(({ start, end }) => end - start);
+  const rowsFit = (line: PlannedLine) =>
+    line.breaks.length <= 1 &&
+    captionRows(line.words, line.breaks).every((row) => joinText(row).length <= maxChars);
+  const lastWord = (words: readonly ClipWord[]) => words.at(-1)?.word ?? '';
+
+  let plan = [...lines];
+  for (let index = 0; index < plan.length; index++) {
+    const line = plan[index];
+    if (line === undefined) continue;
+    // The break inside a two-row caption: shift it by one word.
+    const split = line.breaks[0];
+    if (split !== undefined && isWeakEnd(lastWord(line.words.slice(0, split)))) {
+      const shifted = [split - 1, split + 1]
+        .filter((at) => at > 0 && at < line.words.length)
+        .map((at) => ({ words: line.words, breaks: [at] }))
+        .find(
+          (candidate) =>
+            rowsFit(candidate) &&
+            !isWeakEnd(lastWord(candidate.words.slice(0, candidate.breaks[0]))),
+        );
+      if (shifted !== undefined) plan[index] = shifted;
+    }
+    // The break between this caption and the next one in the same run of speech.
+    const current = plan[index];
+    const next = plan[index + 1];
+    const end = current?.words.at(-1);
+    const start = next?.words[0];
+    if (current === undefined || next === undefined || end === undefined || start === undefined) {
+      continue;
+    }
+    if (!isWeakEnd(end.word) || !sameRun(end, start)) continue;
+    const words = [...current.words, ...next.words];
+    const before = shown(plan);
+    const floor = (at: number) => Math.min(minS - 0.001, before[at] ?? 0);
+    for (const cut of [current.words.length - 1, current.words.length + 1]) {
+      if (cut <= 0 || cut >= words.length || isWeakEnd(words[cut - 1]?.word ?? '')) continue;
+      const top = asRows(words.slice(0, cut), maxChars);
+      const bottom = asRows(words.slice(cut), maxChars);
+      if (top === undefined || bottom === undefined) continue;
+      const candidate = [...plan.slice(0, index), top, bottom, ...plan.slice(index + 2)];
+      const after = shown(candidate);
+      if ((after[index] ?? 0) >= floor(index) && (after[index + 1] ?? 0) >= floor(index + 1)) {
+        plan = candidate;
+        // The new rows of this caption get the inside-break check again.
+        index--;
+        break;
+      }
+    }
+  }
+  return plan;
 }
 
 /**

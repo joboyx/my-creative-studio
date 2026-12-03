@@ -32,5 +32,6 @@
     { "name": "true_peak", "kind": "measured" }
   ],
   "cost_usd": 0,
-  "example": "mycs run deliver.platform --source as_01JD0000000000000000000003 --platform reels --deliverable clip-1"
+  "example": "mycs run deliver.platform --source as_01JD0000000000000000000003 --platform reels --deliverable clip-1",
+  "craft": ["techniques/two-pass-loudness", "stages/w6-delivery"]
 }

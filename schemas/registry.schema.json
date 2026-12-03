@@ -116,6 +116,15 @@
       "type": "string",
       "minLength": 1,
       "description": "One example command, shown in the tool help."
+    },
+    "craft": {
+      "description": "The craft notes to read before the tool is used (mycs craft show <id>); a paid model names its engine note in data/models.json.",
+      "minItems": 1,
+      "type": "array",
+      "items": {
+        "type": "string",
+        "pattern": "^[a-z0-9][a-z0-9.-]*(\\/[a-z0-9][a-z0-9.-]*)*$"
+      }
     }
   },
   "required": [

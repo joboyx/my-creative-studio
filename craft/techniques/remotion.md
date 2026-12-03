@@ -1,4 +1,18 @@
-<!-- Adapted from OpenMontage skills/core/remotion.md (AGPL-3.0); modified: rewritten for the mycs motion tools (motion.preview, motion.render, projectFile), with the 9:16 safe zones of the social-9x16 check profile and patterns for title cards, lower thirds, captions over video and kinetic type. -->
+---
+# Adapted from OpenMontage skills/core/remotion.md (AGPL-3.0); modified: rewritten for the mycs
+# motion tools (motion.preview, motion.render, projectFile), with the 9:16 safe zones of the
+# social-9x16 check profile and patterns for title cards, lower thirds, captions over video and
+# kinetic type.
+id: techniques/remotion
+kind: technique
+title: 'Remotion: motion from code'
+verified: 2026-12-03
+sources:
+  - https://www.remotion.dev/docs/
+  - https://www.remotion.dev/license
+  - OpenMontage skills/core/remotion.md
+  - mycs data/checks/social-9x16.json
+---
 
 # Remotion: motion from code
 

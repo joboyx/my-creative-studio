@@ -41,7 +41,8 @@
         "source": "https://fal.ai/models/fal-ai/flux/schnell",
         "note": "$0.003 per megapixel, billed by rounding up to the nearest megapixel."
       },
-      "checked": "2026-12-03"
+      "checked": "2026-12-03",
+      "craft": "engines/flux-schnell"
     },
     {
       "id": "replicate-flux-schnell",
@@ -78,7 +79,8 @@
         "source": "https://replicate.com/pricing",
         "note": "$3.00 per thousand output images."
       },
-      "checked": "2026-12-03"
+      "checked": "2026-12-03",
+      "craft": "engines/flux-schnell"
     },
     {
       "id": "openai-gpt-image-2",
@@ -113,7 +115,8 @@
         "source": "https://developers.openai.com/api/docs/guides/image-generation",
         "note": "The API bills tokens: $5 per 1M text input, $8 per 1M image input and $30 per 1M image output tokens (https://developers.openai.com/api/docs/pricing). The reservation is the guide's cost per image by quality and size plus the prompt at one token per UTF-8 byte (at most 32000 characters, from the API reference) and a margin of 200 text input tokens per request for tokens the API adds; the settlement prices the tokens in the answer's usage."
       },
-      "checked": "2026-12-03"
+      "checked": "2026-12-03",
+      "craft": "engines/gpt-image"
     },
     {
       "id": "google-gemini-3.1-flash-image",
@@ -137,7 +140,8 @@
         "source": "https://aistudio.google.com/docs/pricing",
         "note": "Standard tier, paid: 1,120 output tokens at 1K, 1,680 at 2K, 2,520 at 4K, at $60 per 1M image output tokens."
       },
-      "checked": "2026-12-03"
+      "checked": "2026-12-03",
+      "craft": "engines/gemini-image"
     },
     {
       "id": "fal-minimax-h3-max-turbo",
@@ -166,7 +170,8 @@
         "source": "https://fal.ai/models/minimax/h3-max-turbo/text-to-video/llms.txt",
         "note": "Standard price from November 16, 2026, per second of generated video; the output can run up to about 0.7 s longer than asked."
       },
-      "checked": "2026-12-03"
+      "checked": "2026-12-03",
+      "craft": "engines/minimax-h3"
     },
     {
       "id": "fal-wan-3.0-i2v",
@@ -195,7 +200,8 @@
         "source": "https://fal.ai/models/alibaba/wan-3.0/image-to-video/llms.txt",
         "note": "Per second of generated video. The page does not say how close the output keeps to the asked length, so the reservation allows 1 s over it; the settlement uses the measured length."
       },
-      "checked": "2026-12-03"
+      "checked": "2026-12-03",
+      "craft": "engines/wan"
     },
     {
       "id": "replicate-seedance-1-lite",
@@ -224,7 +230,8 @@
         "source": "https://replicate.com/bytedance/seedance-1-lite",
         "note": "Per second of output video, by target resolution. The aspect ratio is ignored when an image is given. The reservation allows 1 s over the asked length; the settlement uses the seconds Replicate reports it billed (video_output_duration_seconds), else the measured length."
       },
-      "checked": "2026-12-03"
+      "checked": "2026-12-03",
+      "craft": "engines/seedance"
     },
     {
       "id": "replicate-wan-2.1-i2v-480p",
@@ -248,7 +255,8 @@
         "source": "https://replicate.com/pricing",
         "note": "$0.09 per second of output video. The model has no length input; the reservation allows 1 s over the expected 81 frames at 16 fps, and the settlement uses the measured length."
       },
-      "checked": "2026-12-03"
+      "checked": "2026-12-03",
+      "craft": "engines/wan"
     },
     {
       "id": "elevenlabs-flash-v2.5",
@@ -269,7 +277,8 @@
         "source": "https://elevenlabs.io/pricing/api",
         "note": "List price per 1,000 characters for Flash and Turbo; plans include some characters."
       },
-      "checked": "2026-12-03"
+      "checked": "2026-12-03",
+      "craft": "engines/elevenlabs"
     },
     {
       "id": "elevenlabs-multilingual-v2",
@@ -290,7 +299,8 @@
         "source": "https://elevenlabs.io/pricing/api",
         "note": "List price per 1,000 characters; plans include some characters."
       },
-      "checked": "2026-12-03"
+      "checked": "2026-12-03",
+      "craft": "engines/elevenlabs"
     },
     {
       "id": "fal-kokoro-american-english",
@@ -310,7 +320,8 @@
         "source": "https://fal.ai/models/fal-ai/kokoro/american-english/llms.txt",
         "note": "$0.02 per 1000 characters. The page does not say how a part of 1000 is billed, so every started 1000 characters is priced as a full 1000 (at or above the bill)."
       },
-      "checked": "2026-12-03"
+      "checked": "2026-12-03",
+      "craft": "engines/kokoro"
     }
   ]
 }

@@ -10,5 +10,6 @@
   "deterministic": true,
   "checks": [],
   "cost_usd": 0,
-  "example": "mycs run frames.contact --source as_01JD0000000000000000000000 --count 3"
+  "example": "mycs run frames.contact --source as_01JD0000000000000000000000 --count 3",
+  "craft": ["techniques/contact-sheet-review"]
 }

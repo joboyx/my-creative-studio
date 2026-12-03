@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { craftNoteId } from './craft.js';
 
 /**
  * The providers the studio has an adapter for. A model entry names one of them.
@@ -186,6 +187,11 @@ export const modelEntry = z.strictObject({
     .describe('The file type of the output, used when the provider response does not name one.'),
   cost: costModel,
   checked: z.iso.date().describe('The day the entry was checked against the provider pages.'),
+  craft: craftNoteId
+    .optional()
+    .describe(
+      'The engine note to read before a call (mycs craft show <id>), such as engines/seedance.',
+    ),
 });
 
 /**

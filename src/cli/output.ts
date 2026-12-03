@@ -1,4 +1,5 @@
 import { type Command, CommanderError, InvalidArgumentError } from 'commander';
+import { CraftError } from '../core/craft.js';
 import { LogLockError } from '../core/log-lock.js';
 import { RunFormatError } from '../core/log.js';
 import { redactText } from '../core/secrets.js';
@@ -174,6 +175,7 @@ export function reportError(error: unknown, program: Command, args: readonly str
   if (
     error instanceof CliError ||
     error instanceof ToolFailure ||
+    error instanceof CraftError ||
     error instanceof ShareError ||
     error instanceof KeysError ||
     error instanceof TunnelError

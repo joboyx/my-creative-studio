@@ -47,7 +47,7 @@ Run every command in the project folder (or add `--project <dir>`). `--run <id>`
    ```
    It prints `{"run":"r1"}`. The gate preset and the budget come from the user's home settings. `mycs setup` writes no budget, so expect exit 1 `no budget` until the user sets one: ask the user for a budget, then run it again with `--budget <usd> --by user`. Never write `budget_usd` into the settings yourself.
 3. **Open the page.** `mycs serve` keeps running, so never run it in the foreground. Start it as a background command (your tool's background option, or `mycs serve > work/serve.log 2>&1 &` in a shell). Then run `mycs serve` once more: it finds the running server, prints `{"url":"http://127.0.0.1:<port>","reused":true}` and exits. Give that URL to the user: they watch the run there and can answer gates there. Leave the server running when the run ends; the user may still look.
-4. **Enter each stage** when you start its work: `mycs stage W0` (brief), `W1` concept, `W2` pre-production, `W3` production, `W4` post, `W5` review, `W6` delivery, `W7` wrap. A workflow names the stages it uses.
+4. **Enter each stage** when you start its work: `mycs stage W0` (brief), `W1` concept, `W2` pre-production, `W3` production, `W4` post, `W5` review, `W6` delivery, `W7` wrap. A workflow names the stages it uses. Then read the stage guide: `mycs craft show W0` (section 6).
 5. **Write the brief and the plan** as composed blocks, from JSON files you write:
    ```sh
    mycs doc put brief brief --file work/brief.json --title Brief
@@ -63,7 +63,7 @@ Run every command in the project folder (or add `--project <dir>`). `--run <id>`
    ```
 
    `mycs run <tool> …` makes one file and prints `{"asset_id","path","type","cost_usd","parents","checks"}`. Each tool records its own measured checks. Read `path` to open the file. A check with `"verdict":"fail"` on a take or a version blocks delivery: read its evidence (`mycs status` shows the value and the threshold), make a new take that fixes it, and reject the failed one (step 7). Workflows name the usual fix of each check.
-   **Paid generation** (`image.generate`, `video.generate`, `speech.generate`) costs the user money. `mycs tools` lists a paid tool only when a provider of it has a key; `mycs models <capability> --json` lists its models, with their inputs, price and price source (`hidden` names the key each missing provider needs). Before the first paid call: a `standard` or `full` run, the user's pass at `concept-and-budget` (with the cost in the question), and the promise locked on one model of the list:
+   **Paid generation** (`image.generate`, `video.generate`, `speech.generate`) costs the user money. `mycs tools` lists a paid tool only when a provider of it has a key; `mycs models <capability> --json` lists its models, with their inputs, price and price source (`hidden` names the key each missing provider needs). Before the first paid call of a model, read its engine note (the model's `craft` field; section 6). Before the first paid call: a `standard` or `full` run, the user's pass at `concept-and-budget` (with the cost in the question), and the promise locked on one model of the list:
 
    ```sh
    mycs promise lock --provider <provider> --model <model id> --length <s> --format <format> --motion <motion>
@@ -134,12 +134,26 @@ Never write share settings or keys yourself: `share` is read only from the user'
 
 ## 5. Motion from code (Remotion)
 
-For a title card, a lower third, captions drawn over a video or kinetic type, write Remotion code; read [techniques/remotion.md](techniques/remotion.md) first.
+For a title card, a lower third, captions drawn over a video or kinetic type, write Remotion code; read the technique note first: `mycs craft show techniques/remotion`.
 
 - **Write the code yourself.** `mycs motion init <name>` writes a 9:16 title card project to `work/motion/<name>/`. Edit its `src/*.tsx`, `src/compositions.tsx` and `props.json` directly; no command wraps that.
 - **Preview before a render.** `mycs run motion.preview --code work/motion/<name> --composition <id> --deliverable <name> --props work/motion/<name>/props.json` builds it in about a second and records it as the next version; the review room plays it live, and the user can pin notes on it. Preview again after each change.
 - **Render with the tool only.** `mycs run motion.render` with the same flags renders, encodes and checks the video (`duration`, `size`, `black_frames`, `audio`) and records it as the next version. Never run `npx remotion render` yourself. Render when the user is happy with the preview.
 - **Remotion is not installed by default.** When a motion command fails with `Remotion is not ready`, ask the user, then run `mycs motion install` (about 250 MB, once per machine). Tell them the licence: free for individuals and for companies of up to 3 people.
+
+## 6. Craft notes: read before you make
+
+The studio ships short notes on how to make good work ([craft/](craft/README.md)): **engine** notes per paid model family (prompt structure, limits, failures, cost tips), **technique** notes (loudness, captions, reframing, chaining clips, encoding, Remotion), **principles** (editing, pacing, shot variety, colour, type, composition, sound, the "AI look" mistakes) and **stage** guides (what good looks like at W0 to W7 and how to review it). `mycs craft show <note>` prints one note merged with what the user's studio home and this project add (their lessons come under "From your studio home" and "From this project"; follow them over the shipped text). It reads only; it never costs money.
+
+| When                                  | Read                                                                                                     |
+| ------------------------------------- | -------------------------------------------------------------------------------------------------------- |
+| You enter a stage (`mycs stage W2`)   | `mycs craft show W2` (the stage guide; review the stage's work against it before its gate)               |
+| Before the first paid call of a model | the note in the model's `craft` field: `mycs models <capability> --json`, then `mycs craft show <craft>` |
+| Before you use a tool the first time  | the notes in its `craft` field (`mycs tools --json`, or "Read first" in `mycs run <tool> --help`)        |
+| You plan, cut, mix or caption         | `mycs craft list --kind principle`, then the principle that fits                                         |
+
+- A note marked `! stale` has a model or date that changed since it was checked: trust the model list (`mycs models`) over the note for limits and prices, and tell the user once.
+- Never edit the shipped `craft/` folder. A lesson for this project goes in `.my-creative-studio/craft/` (for example `.my-creative-studio/craft/gotchas/<name>.md`); a lesson for every job of the user goes in their studio home's `craft/`, only when the user asks.
 
 ## Output contract
 

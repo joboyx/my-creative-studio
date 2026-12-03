@@ -1,10 +1,9 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { findInstalledFile } from '../core/installed-file.js';
 import { type Transcript, transcript } from '../core/schema/transcript.js';
 import { valid } from '../core/tools/assets.js';
 import { type ToolCheckResult, ToolFailure, type ToolRun } from '../core/tools/contract.js';
-import { spawnTool } from './children.js';
+import { runUvScript } from './uv.js';
 
 /**
  * The pinned Python packages and Python version of the speech-to-text helper. uv caches them, so
@@ -138,55 +137,23 @@ function coveredSeconds(text: Transcript): number {
  * line. A missing uv is a ToolFailure with the install hint. uv and the Python it starts stop
  * with mycs (see `spawnTool`).
  */
-export const uvRunner: TranscribeRunner = async ({ media, out, model, language }) => {
-  const script = findInstalledFile(import.meta.url, join('python', 'transcribe.py'));
-  const args = [
-    'run',
-    '--no-project',
-    '--python',
-    SPEECH_PYTHON.python,
-    ...SPEECH_PYTHON.packages.flatMap((pkg) => ['--with', pkg]),
-    'python',
-    script,
-    media,
-    '--out',
-    out,
-    '--model',
-    model,
-    ...(language === undefined ? [] : ['--language', language]),
-  ];
-  await new Promise<void>((resolve, reject) => {
-    const child = spawnTool('uv', args);
-    child.stdout.pipe(process.stderr, { end: false });
-    let tail = '';
-    child.stderr.on('data', (chunk: Buffer) => {
-      process.stderr.write(chunk);
-      tail = (tail + chunk.toString('utf8')).slice(-4000);
-    });
-    child.on('error', (error: NodeJS.ErrnoException) => {
-      reject(
-        error.code === 'ENOENT'
-          ? new ToolFailure(
-              'uv is not installed: speech.transcribe runs faster-whisper through uv',
-              'install uv (https://docs.astral.sh/uv/getting-started/installation/); mycs doctor prints the install command for this machine',
-            )
-          : error,
-      );
-    });
-    child.on('close', (code) => {
-      if (code === 0) resolve();
-      else {
-        const last = tail.trim().split('\n').at(-1) ?? '';
-        reject(
-          new ToolFailure(
-            `speech to text failed (exit ${String(code)}): ${last}`,
-            'check that the source has an audio track; the lines above on stderr show the full error',
-          ),
-        );
-      }
-    });
+export const uvRunner: TranscribeRunner = ({ media, out, model, language }) =>
+  runUvScript({
+    tool: 'speech.transcribe',
+    runs: 'faster-whisper',
+    script: 'transcribe.py',
+    env: SPEECH_PYTHON,
+    args: [
+      media,
+      '--out',
+      out,
+      '--model',
+      model,
+      ...(language === undefined ? [] : ['--language', language]),
+    ],
+    failureHint:
+      'check that the source has an audio track; the lines above on stderr show the full error',
   });
-};
 
 /**
  * The `speech.transcribe` tool users run.

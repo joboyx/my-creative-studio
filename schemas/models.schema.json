@@ -1,0 +1,396 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "properties": {
+    "$schema": {
+      "type": "string"
+    },
+    "description": {
+      "type": "string",
+      "minLength": 1
+    },
+    "models": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "$schema": {
+            "type": "string"
+          },
+          "id": {
+            "type": "string",
+            "pattern": "^[a-z0-9][a-z0-9.-]*$",
+            "description": "The id that mycs run <capability> --model takes; unique in the list."
+          },
+          "provider": {
+            "type": "string",
+            "enum": [
+              "fal",
+              "replicate",
+              "openai",
+              "elevenlabs",
+              "google"
+            ]
+          },
+          "model": {
+            "type": "string",
+            "minLength": 1,
+            "description": "The provider's own id of the model or endpoint."
+          },
+          "capability": {
+            "type": "string",
+            "enum": [
+              "image.generate",
+              "video.generate",
+              "speech.generate"
+            ]
+          },
+          "description": {
+            "type": "string",
+            "minLength": 1
+          },
+          "inputs": {
+            "type": "object",
+            "propertyNames": {
+              "type": "string",
+              "enum": [
+                "prompt",
+                "text",
+                "image",
+                "seconds",
+                "aspect",
+                "size",
+                "quality",
+                "resolution",
+                "voice",
+                "seed"
+              ]
+            },
+            "additionalProperties": {
+              "type": "object",
+              "properties": {
+                "param": {
+                  "description": "The provider field; defaults to the input name.",
+                  "type": "string",
+                  "minLength": 1
+                },
+                "required": {
+                  "type": "boolean"
+                },
+                "values": {
+                  "description": "The only values the model takes.",
+                  "minItems": 1,
+                  "type": "array",
+                  "items": {
+                    "type": [
+                      "string",
+                      "number"
+                    ]
+                  }
+                },
+                "min": {
+                  "type": "number"
+                },
+                "max": {
+                  "type": "number"
+                },
+                "default": {
+                  "description": "The value sent when the tool run gives none.",
+                  "type": [
+                    "string",
+                    "number"
+                  ]
+                }
+              },
+              "additionalProperties": false
+            }
+          },
+          "fixed": {
+            "description": "Request fields always sent, such as num_images: 1.",
+            "type": "object",
+            "propertyNames": {
+              "type": "string"
+            },
+            "additionalProperties": {}
+          },
+          "limits": {
+            "description": "max_chars: the longest prompt or text the model takes.",
+            "type": "object",
+            "properties": {
+              "max_chars": {
+                "type": "integer",
+                "exclusiveMinimum": 0,
+                "maximum": 9007199254740991
+              }
+            },
+            "additionalProperties": false
+          },
+          "output": {
+            "type": "object",
+            "properties": {
+              "ext": {
+                "type": "string",
+                "enum": [
+                  "png",
+                  "jpg",
+                  "webp",
+                  "mp4",
+                  "mp3",
+                  "wav"
+                ]
+              }
+            },
+            "required": [
+              "ext"
+            ],
+            "additionalProperties": false,
+            "description": "The file type of the output, used when the provider response does not name one."
+          },
+          "cost": {
+            "oneOf": [
+              {
+                "type": "object",
+                "properties": {
+                  "per": {
+                    "type": "string",
+                    "const": "image"
+                  },
+                  "usd": {
+                    "anyOf": [
+                      {
+                        "type": "number",
+                        "minimum": 0
+                      },
+                      {
+                        "type": "object",
+                        "propertyNames": {
+                          "type": "string"
+                        },
+                        "additionalProperties": {
+                          "type": "number",
+                          "minimum": 0
+                        }
+                      }
+                    ]
+                  },
+                  "by": {
+                    "minItems": 1,
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "enum": [
+                        "prompt",
+                        "text",
+                        "image",
+                        "seconds",
+                        "aspect",
+                        "size",
+                        "quality",
+                        "resolution",
+                        "voice",
+                        "seed"
+                      ]
+                    }
+                  },
+                  "source": {
+                    "type": "string",
+                    "format": "uri",
+                    "description": "The provider page the price was read from."
+                  },
+                  "note": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "per",
+                  "usd",
+                  "source"
+                ],
+                "additionalProperties": false
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "per": {
+                    "type": "string",
+                    "const": "megapixel"
+                  },
+                  "usd": {
+                    "type": "number",
+                    "minimum": 0
+                  },
+                  "by": {
+                    "type": "string",
+                    "enum": [
+                      "prompt",
+                      "text",
+                      "image",
+                      "seconds",
+                      "aspect",
+                      "size",
+                      "quality",
+                      "resolution",
+                      "voice",
+                      "seed"
+                    ],
+                    "description": "The input that sets the image size."
+                  },
+                  "pixels": {
+                    "type": "object",
+                    "propertyNames": {
+                      "type": "string"
+                    },
+                    "additionalProperties": {
+                      "type": "integer",
+                      "exclusiveMinimum": 0,
+                      "maximum": 9007199254740991
+                    },
+                    "description": "The pixel count of each value of the size input."
+                  },
+                  "source": {
+                    "type": "string",
+                    "format": "uri",
+                    "description": "The provider page the price was read from."
+                  },
+                  "note": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "per",
+                  "usd",
+                  "by",
+                  "pixels",
+                  "source"
+                ],
+                "additionalProperties": false
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "per": {
+                    "type": "string",
+                    "const": "second"
+                  },
+                  "usd": {
+                    "anyOf": [
+                      {
+                        "type": "number",
+                        "minimum": 0
+                      },
+                      {
+                        "type": "object",
+                        "propertyNames": {
+                          "type": "string"
+                        },
+                        "additionalProperties": {
+                          "type": "number",
+                          "minimum": 0
+                        }
+                      }
+                    ]
+                  },
+                  "by": {
+                    "minItems": 1,
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "enum": [
+                        "prompt",
+                        "text",
+                        "image",
+                        "seconds",
+                        "aspect",
+                        "size",
+                        "quality",
+                        "resolution",
+                        "voice",
+                        "seed"
+                      ]
+                    }
+                  },
+                  "fixed_s": {
+                    "description": "The output length of a model with no seconds input.",
+                    "type": "number",
+                    "exclusiveMinimum": 0
+                  },
+                  "extra_s": {
+                    "description": "How much longer than asked the output can run; the reservation adds it.",
+                    "type": "number",
+                    "minimum": 0
+                  },
+                  "source": {
+                    "type": "string",
+                    "format": "uri",
+                    "description": "The provider page the price was read from."
+                  },
+                  "note": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "per",
+                  "usd",
+                  "source"
+                ],
+                "additionalProperties": false
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "per": {
+                    "type": "string",
+                    "const": "1k-characters"
+                  },
+                  "usd": {
+                    "type": "number",
+                    "minimum": 0
+                  },
+                  "source": {
+                    "type": "string",
+                    "format": "uri",
+                    "description": "The provider page the price was read from."
+                  },
+                  "note": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "per",
+                  "usd",
+                  "source"
+                ],
+                "additionalProperties": false
+              }
+            ]
+          },
+          "checked": {
+            "type": "string",
+            "format": "date",
+            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))$",
+            "description": "The day the entry was checked against the provider pages."
+          }
+        },
+        "required": [
+          "id",
+          "provider",
+          "model",
+          "capability",
+          "description",
+          "inputs",
+          "output",
+          "cost",
+          "checked"
+        ],
+        "additionalProperties": false
+      }
+    }
+  },
+  "required": [
+    "description",
+    "models"
+  ],
+  "additionalProperties": false,
+  "title": "my-creative-studio paid model list",
+  "description": "data/models.json: the paid models, their inputs, limits and cost model, each price with its source and the day it was checked. A drop-in <home>/models/<id>.json holds one entry of models[]."
+}

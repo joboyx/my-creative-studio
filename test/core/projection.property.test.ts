@@ -86,7 +86,20 @@ const anyEvent: fc.Arbitrary<() => StudioEvent> = fc.oneof(
   fc
     .record({ call, usd })
     .map((data) => () => ev('spend.reserve', { ...data, provider: 'example' })),
+  fc.record({ call, usd }).map(
+    (data) => () =>
+      ev('spend.reserve', {
+        ...data,
+        provider: 'example',
+        model: 'video-1',
+        capability: 'video.generate',
+        owner: { pid: 4242, host: 'abc123' },
+      }),
+  ),
   fc.record({ call, usd }).map((data) => () => ev('spend.settle', data)),
+  fc
+    .record({ call, usd, basis: fc.constantFrom('provider', 'cost_model', 'reserved') })
+    .map((data) => () => ev('spend.settle', data)),
   call.map((id) => () => ev('spend.release', { call: id })),
   fc
     .record({ note: fc.constantFrom('nt_1', 'nt_2'), text: fc.string() })

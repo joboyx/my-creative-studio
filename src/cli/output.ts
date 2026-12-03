@@ -1,6 +1,7 @@
 import { type Command, CommanderError, InvalidArgumentError } from 'commander';
 import { LogLockError } from '../core/log-lock.js';
 import { RunFormatError } from '../core/log.js';
+import { redactText } from '../core/secrets.js';
 import { SettingsError } from '../core/settings/load.js';
 import { ToolFailure } from '../core/tools/contract.js';
 
@@ -50,10 +51,11 @@ export class Refusal extends Error {
 }
 
 /**
- * Prints one JSON object as one line on stdout: the result an agent parses.
+ * Prints one JSON object as one line on stdout: the result an agent parses. A provider key this
+ * process read is replaced (see `redactText`).
  */
 export function printJson(value: object): void {
-  process.stdout.write(`${JSON.stringify(value)}\n`);
+  process.stdout.write(`${redactText(JSON.stringify(value))}\n`);
 }
 
 /**
@@ -65,10 +67,11 @@ export function printEvent(event: { run: string; type: string; id: string }, ext
 }
 
 /**
- * Prints one JSON object as one line on stderr.
+ * Prints one JSON object as one line on stderr, with every provider key this process read
+ * replaced: an error from a provider can quote the request.
  */
 export function printJsonError(value: object): void {
-  process.stderr.write(`${JSON.stringify(value)}\n`);
+  process.stderr.write(`${redactText(JSON.stringify(value))}\n`);
 }
 
 /*

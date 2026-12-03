@@ -7,6 +7,7 @@ import {
   doctorLines,
   runDoctor,
 } from '../../src/core/doctor/checks.js';
+import type { SystemProbe } from '../../src/core/doctor/probe.js';
 import { REQUIREMENTS } from '../../src/core/doctor/requirements.js';
 import { STUDIO_DIR } from '../../src/core/index.js';
 import { tempProject } from './builders.js';
@@ -268,6 +269,39 @@ describe('runDoctor: requirements', () => {
 
     expect(byId('ffmpeg').fix).toBe(hint);
     expect(byId('uv').fix).toBe('curl -LsSf https://astral.sh/uv/install.sh | sh');
+  });
+
+  it('starts swiftc only on macOS, where Apple Vision runs', () => {
+    const swift = 'Swift version 6.1.2 (swift-6.1.2-RELEASE)';
+    const started: string[] = [];
+    const watched = (platform: NodeJS.Platform): SystemProbe => {
+      const probe = fakeProbe({
+        platform,
+        tools: { swiftc: swift },
+        env: { MY_CREATIVE_STUDIO_HOME: tempDir() },
+      });
+      return {
+        ...probe,
+        run: (command, args) => {
+          started.push(`${platform} ${command}`);
+          return probe.run(command, args);
+        },
+      };
+    };
+    const swiftcOn = (platform: NodeJS.Platform) =>
+      runDoctor({ probe: watched(platform), projectDir: tempDir(), tools: shippedTools() }).find(
+        (check) => check.id === 'swiftc',
+      );
+
+    expect([swiftcOn('linux'), swiftcOn('darwin')]).toMatchObject([
+      {
+        status: 'warn',
+        found: expect.stringContaining('Apple Vision runs on macOS only') as unknown,
+        fix: null,
+      },
+      { status: 'ok', found: '6.1.2' },
+    ]);
+    expect(started.filter((line) => line.endsWith(' swiftc'))).toEqual(['darwin swiftc']);
   });
 
   it('prints blocks: required, optional, models (· when not downloaded), machine, studio', () => {

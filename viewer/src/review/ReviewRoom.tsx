@@ -523,7 +523,12 @@ function NoteList(props: {
  * The round bar while the final gate waits: the round, how many notes this round has, and Send
  * notes, the `notes` answer. The gate bar above holds the gate's other answers.
  */
-function RoundBar(props: { centre: CentreProps; pinned: number; onSend: () => void }) {
+function RoundBar(props: {
+  centre: CentreProps;
+  pinned: number;
+  saving: boolean;
+  onSend: () => void;
+}) {
   const { centre, pinned } = props;
   const open = centre.state.openGates.find((gate) => gate.gate === 'final');
   if (open === undefined) return null;
@@ -543,7 +548,7 @@ function RoundBar(props: { centre: CentreProps; pinned: number; onSend: () => vo
         <button
           type="button"
           className="btn primary"
-          disabled={off || pinned === 0}
+          disabled={off || props.saving || pinned === 0}
           onClick={props.onSend}
         >
           Send {pinned} {pinned === 1 ? 'note' : 'notes'}
@@ -607,6 +612,13 @@ export function ReviewRoom({ centre, review }: { centre: CentreProps; review: Re
           ...(draft?.atS === undefined ? {} : { at_s: draft.atS }),
           ...(draft?.endS === undefined ? {} : { end_s: round2(draft.endS) }),
           ...(draft?.region === undefined ? {} : { region: draft.region }),
+        }).then((result) => {
+          // Send notes waits until this note's event reaches the page and counts it.
+          const note = (result.kind === 'done' ? result.event : null) as {
+            data?: { note?: unknown };
+          } | null;
+          if (typeof note?.data?.note === 'string') review.pinned(note.data.note);
+          return result;
         }),
       )
       .then((done) => {
@@ -751,6 +763,7 @@ export function ReviewRoom({ centre, review }: { centre: CentreProps; review: Re
       <RoundBar
         centre={centre}
         pinned={pinned}
+        saving={review.saving}
         onSend={() =>
           void centre.answer(
             'final',

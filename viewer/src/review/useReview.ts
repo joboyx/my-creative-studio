@@ -63,6 +63,15 @@ export interface ReviewControl {
    * The playhead of the shown video in seconds, or undefined when no video is shown.
    */
   playhead: () => number | undefined;
+  /**
+   * Marks a note the server just wrote; until its event reaches the page, `saving` is true.
+   */
+  pinned: (note: string) => void;
+  /**
+   * True while the last pinned note has not reached the page yet: the round's note count would
+   * miss it, so Send notes waits.
+   */
+  saving: boolean;
 }
 
 const COMPARE_TITLE: Record<CompareMode, string> = {
@@ -89,6 +98,8 @@ export function useReview(args: {
   const [seekS, setSeekS] = useState<number | null>(null);
   const [compareMode, setCompare] = useState<CompareMode>('single');
   const player = useRef<PlayerApi | null>(null);
+  const [lastPin, setLastPin] = useState<string | null>(null);
+  const saving = lastPin !== null && state.notes[lastPin] === undefined;
   const compare = narrow ? 'single' : compareMode;
 
   const deliverables = reviewDeliverables(state);
@@ -144,9 +155,11 @@ export function useReview(args: {
         ? 'The final gate is not open'
         : replaying
           ? 'Answers are off while you replay the run'
-          : pinned === 0
-            ? 'Pin a note first'
-            : undefined,
+          : saving
+            ? 'Your last note is still saving'
+            : pinned === 0
+              ? 'Pin a note first'
+              : undefined,
       run: () => args.sendNotes(pinned),
     },
     ...(['single', 'wipe', 'side'] as const).map((mode): Command => ({
@@ -193,6 +206,8 @@ export function useReview(args: {
         player.current = api;
       },
       playhead: () => player.current?.playhead(),
+      pinned: setLastPin,
+      saving,
     },
     commands,
   };

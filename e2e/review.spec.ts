@@ -207,14 +207,18 @@ test('Send notes answers the final gate with notes, as the user', async ({ page,
   const room = await openRoom(page, studio);
   const round = room.getByTestId('review-round');
   await expect(round.getByRole('button', { name: 'Send 0 notes' })).toBeDisabled();
-  await page.keyboard.press('p');
-  await room.getByLabel('Note for the agent').fill('End on the question');
-  await room.getByRole('button', { name: 'Pin note' }).click();
-  await round.getByRole('button', { name: 'Send 1 note' }).click();
+  for (const text of ['End on the question', 'Cut the cough']) {
+    await page.keyboard.press('p');
+    await room.getByLabel('Note for the agent').fill(text);
+    await room.getByRole('button', { name: 'Pin note' }).click();
+    await expect(room.getByTestId('note-form')).toHaveCount(0);
+  }
+  // Send waits for the last note to reach the page, so the answer counts both.
+  await round.getByRole('button', { name: /^Send \d+ notes?$/ }).click();
   await expect(page.getByTestId('gate-banner')).toHaveCount(0);
   expect(studio.events().at(-1)).toMatchObject({
     by: 'user',
     type: 'gate.resolve',
-    data: { gate: 'final', answer: 'notes', note: '1 pinned note' },
+    data: { gate: 'final', answer: 'notes', note: '2 pinned notes' },
   });
 });

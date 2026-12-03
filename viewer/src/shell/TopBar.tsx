@@ -1,5 +1,6 @@
 import type { CSSProperties } from 'react';
 import type { RunSummary, SpendRing, StateChip } from '../model/run-view.js';
+import { THEME_CHOICES, THEME_LABEL, type ThemeChoice, themeChoice } from '../theme/theme.js';
 
 /**
  * The top bar: project and run, the run picker, the run state, the palette button and the spend
@@ -14,8 +15,10 @@ export function TopBar(props: {
   replaying: boolean;
   spend: SpendRing | null;
   paletteKey: string;
+  theme: ThemeChoice;
   onRun: (run: string) => void;
   onPalette: () => void;
+  onTheme: (theme: ThemeChoice) => void;
 }) {
   const { project, runs, run, title, chip, replaying, spend, paletteKey } = props;
   return (
@@ -72,6 +75,19 @@ export function TopBar(props: {
         <span className="ph">Jump to a stage, run or command</span>
         <span className="kbd">{paletteKey}</span>
       </button>
+      {/* The theme picker; the palette has the same three commands (a phone shows only those). */}
+      <select
+        className="runpick hide-s"
+        aria-label="Theme"
+        value={props.theme}
+        onChange={(event) => props.onTheme(themeChoice(event.target.value))}
+      >
+        {THEME_CHOICES.map((entry) => (
+          <option key={entry} value={entry}>
+            {THEME_LABEL[entry]}
+          </option>
+        ))}
+      </select>
       {/*
        * The spend meter: a ring that fills with the settled (accent) and reserved (amber) share of
        * the budget, then the settled amount. It is one image with one name for screen readers,

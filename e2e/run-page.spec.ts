@@ -531,6 +531,39 @@ test('the gate bar and a mode switch fade in briefly, and not at all with reduce
   expect((await motion('[data-testid="centre"] > *')).name).toBe('none');
 });
 
+test('the page opens dark, and the palette switches it to light, which stays after a reload', async ({
+  page,
+  studio,
+  isMobile,
+}) => {
+  // Browser code goes in as text, because the repo type-checks without the DOM library.
+  const theme = () => page.evaluate('document.documentElement.dataset.theme');
+  const background = () => page.evaluate('getComputedStyle(document.body).backgroundColor');
+  await open(page, studio);
+  expect(await theme()).toBe('dark');
+  expect(await background()).toBe('rgb(12, 13, 19)');
+
+  await page.keyboard.press('ControlOrMeta+k');
+  await expect(page.getByRole('dialog')).toContainText('Theme: system');
+  await page.keyboard.type('Theme: light');
+  await page.keyboard.press('Enter');
+  await expect.poll(theme).toBe('light');
+  expect(await background()).toBe('rgb(233, 235, 241)');
+
+  await page.reload();
+  await expect(page.getByTestId('gate-banner')).toBeVisible();
+  expect(await theme()).toBe('light');
+  expect(await background()).toBe('rgb(233, 235, 241)');
+  // The top bar picker shows the choice on a desktop; a phone has the palette commands only.
+  const picker = page.getByRole('combobox', { name: 'Theme' });
+  if (isMobile) await expect(picker).toBeHidden();
+  else {
+    await expect(picker).toHaveValue('light');
+    await picker.selectOption('dark');
+    await expect.poll(theme).toBe('dark');
+  }
+});
+
 test('keyboard shortcuts switch the mode, open the feed and the palette', async ({
   page,
   studio,

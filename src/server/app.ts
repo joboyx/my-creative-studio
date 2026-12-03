@@ -10,6 +10,7 @@ import { findInstalledFile } from '../core/installed-file.js';
 import { LogLockError } from '../core/log-lock.js';
 import { CSP, FRAME_CSP_BODY } from '../core/page-csp.js';
 import { readAssets, readEvents } from '../core/log.js';
+import { playablePath } from '../core/playable.js';
 import { fold } from '../core/projection.js';
 import { GATES } from '../core/rules/gates.js';
 import type { EventOf, EventType, StudioEvent } from '../core/schema/event.js';
@@ -333,8 +334,10 @@ export function createApp(options: AppOptions): Hono {
   app.get('/media/*', (c) => {
     const path = decodeURIComponent(new URL(c.req.url).pathname.slice('/media/'.length));
     const notFound = problem(`no asset file "${path}"`, 'use the path of an asset record');
-    if (!readAssets(projectDir).some((asset) => asset.path === path)) return c.json(notFound, 404);
-    const file = join(projectDir, path);
+    const record = readAssets(projectDir).find((asset) => asset.path === path);
+    if (record === undefined) return c.json(notFound, 404);
+    // A ProRes intermediate plays as its H.264 preview: browsers other than Safari cannot play it.
+    const file = join(projectDir, playablePath(record));
     if (!existsSync(file)) return c.json(notFound, 404);
     if (!realpathSync(file).startsWith(realpathSync(projectDir) + sep)) {
       return c.json(notFound, 404);

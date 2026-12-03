@@ -8,7 +8,8 @@ import { findAsset } from '../core/tools/assets.js';
 import { type ToolCheckResult, ToolFailure, type ToolRun } from '../core/tools/contract.js';
 import { DELIVERABLE_NAME } from '../core/versions.js';
 import { type Interval, parseBlackdetect, probeMedia, runMedia } from './ffmpeg.js';
-import { encodeVideo, encoderSettings } from './encode.js';
+import { encodeVideo, encoderSettings, stepOutput } from './encode.js';
+import { makePreview } from './preview.js';
 import { notRun, round3 } from './measure.js';
 import { socialThresholds } from './profile.js';
 import { drawTitleCard } from './title-card.js';
@@ -102,7 +103,9 @@ function fitFilter(list: EditList): string {
  * the frame rate and cut to its exact length; the clips joined in order with `concat` (cut),
  * `xfade` fade (crossfade) or fadeblack (dip) and `acrossfade` for the sound; the overlays laid
  * over the picture between their times; the tracks mixed under the clips' sound at their levels.
- * The picture is encoded with `encode` (see `videoEncodeArgs`; libx264 CRF 18 by default).
+ * The picture is encoded with `encode` (see `videoEncodeArgs`; libx264 CRF 18 by default); its
+ * `decode` options (hardware decode to system memory, see `encodeVideo`) go before each video
+ * clip's input, and `audio` holds the audio codec options (AAC by default).
  */
 export function assembleArgs(
   list: EditList,
@@ -110,7 +113,8 @@ export function assembleArgs(
   overlays: readonly string[],
   tracks: readonly string[],
   out: string,
-  encode: EncodeArgs = videoEncodeArgs('libx264', { crf: 18 }),
+  encode: EncodeArgs & { decode?: string[] } = videoEncodeArgs('libx264', { crf: 18 }),
+  audioCodec: readonly string[] = ['-c:a', 'aac', '-b:a', '192k'],
 ): string[] {
   const timeline = editTimeline(list);
   const inputs: string[] = [];
@@ -119,7 +123,7 @@ export function assembleArgs(
   const fps = String(list.fps);
   clips.forEach((clip, at) => {
     const video = index++;
-    inputs.push(...clip.args);
+    inputs.push(...(clip.stretch === undefined ? [] : (encode.decode ?? [])), ...clip.args);
     let audio = `${video}:a`;
     if (!clip.sound) {
       audio = `${index++}:a`;
@@ -240,10 +244,7 @@ export function assembleArgs(
     ...encode.output,
     '-r',
     fps,
-    '-c:a',
-    'aac',
-    '-b:a',
-    '192k',
+    ...audioCodec,
     '-ar',
     String(AUDIO_RATE),
     '-map_metadata',
@@ -350,6 +351,8 @@ export const videoAssemble: ToolRun = async (input) => {
   const parents: AssetRecord[] = [];
   const fileOf = (record: AssetRecord) => join(input.projectDir, record.path);
   const clips: ClipInput[] = [];
+  // The codec of the first video clip picks the decoder; one ffmpeg decodes every clip the same way.
+  let firstCodec: string | undefined;
   for (const [at, clip] of list.clips.entries()) {
     const what = `clip ${at + 1}`;
     const length = timeline.clips[at]?.length ?? 0;
@@ -368,6 +371,7 @@ export const videoAssemble: ToolRun = async (input) => {
       parents.push(record);
       const file = fileOf(record);
       const info = await probeMedia(file);
+      firstCodec ??= info.video?.codec;
       if (clip.out > info.duration_s + 0.001) {
         throw new ToolFailure(
           `${what} ends at ${clip.out} s, past the end of ${record.id} (${round3(info.duration_s)} s)`,
@@ -416,12 +420,26 @@ export const videoAssemble: ToolRun = async (input) => {
     return fileOf(record);
   });
 
-  const out = join(input.outDir, `${deliverable}.mp4`);
-  const used = await encodeVideo(input, 'auto', { crf: 18 }, (args) =>
-    runMedia('ffmpeg', assembleArgs(list, clips, overlays, tracks, out, args)),
+  // The assembled version feeds the delivery: an intermediate (see proresIntermediates).
+  const out = stepOutput(input, input.outDir, deliverable, true);
+  // assembleArgs sets the sample rate; a ProRes intermediate carries PCM, else AAC.
+  const audioCodec = out.endsWith('.mov') ? ['-c:a', 'pcm_s16le'] : ['-c:a', 'aac', '-b:a', '192k'];
+  const used = await encodeVideo(
+    input,
+    'auto',
+    { crf: 18 },
+    (args) =>
+      runMedia('ffmpeg', assembleArgs(list, clips, overlays, tracks, out, args, audioCodec)),
+    {
+      codec: firstCodec,
+      intermediate: true,
+      // The edit graph (fit, fades, overlays) runs on the CPU: the frames come to system memory.
+      steps: [{ cpu: 'null' }],
+    },
   );
 
   const made = await probeMedia(out);
+  const previewing = makePreview(input, out, made, input.outDir);
   const limits = socialThresholds(input.settings);
   const frame = 1 / list.fps;
   const expected = round3(timeline.duration);
@@ -492,12 +510,13 @@ export const videoAssemble: ToolRun = async (input) => {
           value: round3(audioSpan),
           threshold: expected,
           verdict: Math.abs(audioSpan - expected) <= frame + 0.05 ? 'pass' : 'fail',
-          evidence:
-            'one AAC stream from the first to the last frame (silence where a clip has no sound)',
+          evidence: `one ${made.audio?.codec ?? 'sound'} stream from the first to the last frame (silence where a clip has no sound)`,
         },
   ];
+  const preview = await previewing;
   return {
     file: out,
+    ...(preview === undefined ? {} : { preview }),
     checks,
     parents: parents.map((record) => record.id),
     version: deliverable,

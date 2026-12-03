@@ -118,30 +118,23 @@ async function deliverVideo(input: ToolRunInput, out: string): Promise<Made> {
     copyFileSync(source.file, file);
   } else {
     file = `${out}.mp4`;
-    used = await encodeVideo(input, choice, { crf: 18 }, (args) =>
-      runMedia('ffmpeg', [
-        '-v',
-        'error',
-        '-y',
-        ...args.input,
-        '-i',
-        source.file,
-        '-map',
-        '0:v:0',
-        '-map',
-        '0:a:0?',
-        ...(args.filter === undefined ? [] : ['-vf', args.filter]),
-        ...args.output,
-        '-c:a',
-        'aac',
-        '-b:a',
-        '256k',
-        '-map_metadata',
-        '-1',
-        '-movflags',
-        '+faststart',
-        file,
-      ]),
+    used = await encodeVideo(
+      input,
+      choice,
+      { crf: 18 },
+      (args) =>
+        runMedia('ffmpeg', [
+          ...['-v', 'error', '-y', ...args.input, ...args.decode, '-i', source.file],
+          ...['-map', '0:v:0', '-map', '0:a:0?', '-vf', args.chain, ...args.output],
+          ...['-c:a', 'aac', '-b:a', '256k', '-map_metadata', '-1', '-movflags', '+faststart'],
+          file,
+        ]),
+      {
+        codec: info.video.codec,
+        rotated: info.video.rotation !== undefined,
+        // No filter: the frames go from the decoder to the encoder, on the GPU when they can.
+        steps: [{ cpu: 'null', gpu: 'null' }],
+      },
     );
   }
   const made = await probeMedia(file);

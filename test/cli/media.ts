@@ -90,9 +90,14 @@ export function ffprobe(project: string, path: string): Probe {
 
 /**
  * Writes the video encoder cache of this machine into a studio home, so the tools take `h264`
- * (null: none) as the machine's hardware H.264 encoder without a real test encode.
+ * (null: none) as the machine's hardware H.264 encoder and `prores` as its hardware ProRes
+ * encoder, with no hardware decode, without a real test encode.
  */
-export function seedMachineEncoder(home: string, h264: string | null): void {
+export function seedMachineEncoder(
+  home: string,
+  h264: string | null,
+  prores: string | null = null,
+): void {
   const version = execFileSync('ffmpeg', ['-hide_banner', '-version'], { encoding: 'utf8' });
   mkdirSync(join(home, 'cache'), { recursive: true });
   writeFileSync(
@@ -104,7 +109,9 @@ export function seedMachineEncoder(home: string, h264: string | null): void {
       checked_at: '2026-12-03T00:00:00.000Z',
       h264,
       hevc: null,
+      prores,
       tried: [],
+      decode: { hwaccel: null, codecs: [], filters: [], tried: [] },
     }),
   );
 }

@@ -1,9 +1,21 @@
 import type { Command } from 'commander';
 import { type RunAction, controlRun } from '../../core/actions/control.js';
+import {
+  type IntermediateFile,
+  removeIntermediates,
+  runIntermediates,
+} from '../../core/intermediates.js';
 import type { Author } from '../../core/schema/event.js';
 import { runContext, unwrap } from '../context.js';
 import { byOption, example } from '../help.js';
 import { printEvent } from '../output.js';
+
+/**
+ * The file count and bytes of a list of intermediate files.
+ */
+function sizeOf(files: readonly IntermediateFile[]): { files: number; bytes: number } {
+  return { files: files.length, bytes: files.reduce((sum, file) => sum + file.bytes, 0) };
+}
 
 interface ControlOptions {
   by: Author;
@@ -25,7 +37,7 @@ export function register(program: Command): void {
     {
       action: 'end',
       description:
-        'End the run when its work is done; refused while a gate waits for the user, checks block delivery, or the final gate has not passed',
+        "End the run when its work is done; refused while a gate waits for the user, checks block delivery, or the final gate has not passed. Removes the run's ProRes intermediate files (their previews stay) unless the setting keep_intermediates is true",
       reason: false,
     },
   ];
@@ -34,16 +46,33 @@ export function register(program: Command): void {
     if (reason) command.option('--reason <reason>', 'why, shown in the feed');
     command.action((options: ControlOptions, self: Command) => {
       const context = runContext(self);
-      printEvent(
-        unwrap(
-          controlRun(context, {
-            run: context.run,
-            action,
-            by: options.by,
-            reason: options.reason,
-          }),
-        ),
+      const event = unwrap(
+        controlRun(context, {
+          run: context.run,
+          action,
+          by: options.by,
+          reason: options.reason,
+        }),
       );
+      // An ended run needs its ProRes intermediates no more: the page plays their previews.
+      const kept = context.settings.keep_intermediates === true;
+      const extra =
+        action !== 'end'
+          ? {}
+          : kept
+            ? {
+                intermediates: {
+                  kept: true,
+                  ...sizeOf(runIntermediates(context.projectDir, context.run)),
+                },
+              }
+            : {
+                intermediates: {
+                  kept: false,
+                  ...removeIntermediates(context.projectDir, context.run),
+                },
+              };
+      printEvent(event, extra);
     });
     example(
       command,

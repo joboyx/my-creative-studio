@@ -4,6 +4,8 @@ import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 import {
   type CommandRunner,
+  type VideoEncoders,
+  chooseDecode,
   chooseH264,
   detectEncoders,
   encodersCacheFile,
@@ -28,24 +30,52 @@ function tempHome(): string {
 }
 
 /**
+ * What the fake ffmpeg decodes: the hwaccels it lists, and the test decodes (`decode h264`,
+ * `transpose_vt`) that fail, with ffmpeg's last error line.
+ */
+interface FakeDecode {
+  hwaccels?: string[];
+  failing?: Record<string, string>;
+}
+
+/**
  * A fake ffmpeg: its version line, its encoder list, and the encoders whose test encode fails.
- * It records every test encode it gets.
+ * It records every test encode it gets, and every test decode in `decoded`.
  */
 function fakeFfmpeg(
   listed: string[],
   failing: Record<string, string> = {},
   version = 'ffmpeg 8.0',
+  decode: FakeDecode = {},
 ) {
   const tested: string[] = [];
+  const decoded: string[] = [];
   const run: CommandRunner = (_command, args) => {
     if (args.includes('-version')) return { code: 0, stdout: `${version}\n` };
     if (args.includes('-encoders')) return { code: 0, stdout: encoderListing(listed) };
+    if (args.includes('-hwaccels')) {
+      return {
+        code: 0,
+        stdout: ['Hardware acceleration methods:', ...(decode.hwaccels ?? [])].join('\n'),
+      };
+    }
+    if (args.includes('-hwaccel')) {
+      const sample = args[args.indexOf('-i') + 1] ?? '';
+      const test = args.join(' ').includes('transpose_vt')
+        ? 'transpose_vt'
+        : `decode ${sample.split('/').at(-1)?.replace('.mov', '')}`;
+      decoded.push(test);
+      const error = decode.failing?.[test];
+      return error === undefined ? { code: 0, stdout: '' } : { code: 1, stdout: '', stderr: error };
+    }
+    // The few frames of a test decode sample: made by any encoder.
+    if (args.includes('8')) return { code: 0, stdout: '' };
     const encoder = args[args.indexOf('-c:v') + 1] ?? '';
     tested.push(encoder);
     const error = failing[encoder];
     return error === undefined ? { code: 0, stdout: '' } : { code: 1, stdout: '', stderr: error };
   };
-  return { run, tested };
+  return { run, tested, decoded };
 }
 
 describe('videoEncodeArgs', () => {
@@ -89,6 +119,24 @@ describe('videoEncodeArgs', () => {
     });
   });
 
+  it('encodes ProRes 422 on the engine as it comes from the GPU, else from 10-bit 4:2:2', () => {
+    expect(videoEncodeArgs('prores_videotoolbox', { crf: 18 }, true).output.join(' ')).toBe(
+      '-c:v prores_videotoolbox -profile:v standard',
+    );
+    expect(videoEncodeArgs('prores_videotoolbox', { crf: 18 }).output.join(' ')).toBe(
+      '-c:v prores_videotoolbox -profile:v standard -pix_fmt p210le',
+    );
+    expect(videoEncodeArgs('prores_ks', { crf: 18 }).output.join(' ')).toBe(
+      '-c:v prores_ks -profile:v 2 -vendor apl0 -pix_fmt yuv422p10le',
+    );
+  });
+
+  it('leaves the pixel format to GPU frames for a VideoToolbox H.264 encode', () => {
+    expect(videoEncodeArgs('h264_videotoolbox', { crf: 18 }, true).output).not.toContain(
+      '-pix_fmt',
+    );
+  });
+
   it('maps a CRF to the VideoToolbox quality between the measured points', () => {
     expect([10, 16, 17, 18, 21, 28, 35].map(videotoolboxQuality)).toEqual([
       90, 85, 83, 80, 73, 55, 55,
@@ -111,13 +159,53 @@ describe('detectEncoders', () => {
       checked_at: '2026-12-03T00:00:00.000Z',
       h264: 'h264_qsv',
       hevc: 'hevc_nvenc',
+      prores: null,
       tried: [
         { encoder: 'h264_nvenc', ok: false, error: 'Cannot load libcuda.so.1' },
         { encoder: 'hevc_nvenc', ok: true },
         { encoder: 'h264_qsv', ok: true },
       ],
+      decode: { hwaccel: null, codecs: [], filters: [], tried: [] },
     });
     expect(tested).toEqual(['h264_nvenc', 'hevc_nvenc', 'h264_qsv']);
+  });
+
+  it('on Apple Silicon also tests the ProRes engine and a GPU decode per codec', () => {
+    const { run, tested, decoded } = fakeFfmpeg(
+      ['h264_videotoolbox', 'hevc_videotoolbox', 'prores_videotoolbox', 'prores_ks'],
+      {},
+      'ffmpeg 8.0',
+      {
+        hwaccels: ['videotoolbox'],
+        failing: { 'decode prores': 'Failed setup for format videotoolbox_vld' },
+      },
+    );
+
+    const found = detectEncoders(run, 'darwin', 'arm64', new Date('2026-12-03T00:00:00Z'));
+
+    expect(found.prores).toBe('prores_videotoolbox');
+    expect(found.decode).toEqual({
+      hwaccel: 'videotoolbox',
+      codecs: ['h264', 'hevc'],
+      filters: ['scale_vt', 'transpose_vt'],
+      tried: [
+        { test: 'decode h264', ok: true },
+        { test: 'transpose_vt', ok: true },
+        { test: 'decode hevc', ok: true },
+        { test: 'decode prores', ok: false, error: 'Failed setup for format videotoolbox_vld' },
+      ],
+    });
+    expect(tested).toEqual(['h264_videotoolbox', 'hevc_videotoolbox', 'prores_videotoolbox']);
+    expect(decoded).toEqual(['decode h264', 'transpose_vt', 'decode hevc', 'decode prores']);
+  });
+
+  it('records no hardware decode when ffmpeg lists no videotoolbox hwaccel', () => {
+    const { run, decoded } = fakeFfmpeg(['h264_videotoolbox'], {}, 'ffmpeg 8.0', { hwaccels: [] });
+
+    const found = detectEncoders(run, 'darwin', 'arm64');
+
+    expect(found.decode).toEqual({ hwaccel: null, codecs: [], filters: [], tried: [] });
+    expect(decoded).toEqual([]);
   });
 
   it('falls back to libx264 when every listed encoder fails its test encode', () => {
@@ -146,6 +234,90 @@ describe('detectEncoders', () => {
       { name: 'libx264', reason: 'no hardware H.264 encoder on this machine' },
     );
     expect(tested).toEqual([]);
+  });
+});
+
+/**
+ * A detection result of a machine whose VideoToolbox decodes H.264 (and HEVC when `hevc`), with
+ * the given GPU filters.
+ */
+function machineWith(filters: string[], hevc = false): VideoEncoders {
+  return {
+    ffmpeg: 'ffmpeg 8.0',
+    platform: 'darwin',
+    arch: 'arm64',
+    checked_at: '2026-12-03T00:00:00.000Z',
+    h264: 'h264_videotoolbox',
+    hevc: null,
+    prores: 'prores_videotoolbox',
+    tried: [],
+    decode: {
+      hwaccel: 'videotoolbox',
+      codecs: hevc ? ['h264', 'hevc'] : ['h264'],
+      filters,
+      tried: [],
+    },
+  };
+}
+
+describe('chooseDecode', () => {
+  const gpuDecode = ['-hwaccel', 'videotoolbox', '-hwaccel_output_format', 'videotoolbox_vld'];
+
+  it('keeps frames on the GPU only when the chain and the encoder take GPU frames', () => {
+    const found = machineWith(['scale_vt']);
+    const h264 = { codec: 'h264', gpuChain: true };
+
+    expect(chooseDecode(found, undefined, h264, 'prores_videotoolbox')).toEqual({
+      decoder: 'videotoolbox',
+      gpu: true,
+      input: gpuDecode,
+    });
+    expect(
+      chooseDecode(found, undefined, { ...h264, gpuChain: false }, 'h264_videotoolbox'),
+    ).toEqual({
+      decoder: 'videotoolbox',
+      gpu: false,
+      input: ['-hwaccel', 'videotoolbox'],
+    });
+    expect(chooseDecode(found, undefined, h264, 'libx264').gpu).toBe(false);
+  });
+
+  it('copies a turned video to system memory unless transpose_vt passed its test', () => {
+    const turned = { codec: 'h264', rotated: true, gpuChain: true };
+
+    expect(
+      chooseDecode(machineWith(['scale_vt']), undefined, turned, 'h264_videotoolbox').gpu,
+    ).toBe(false);
+    expect(
+      chooseDecode(
+        machineWith(['scale_vt', 'transpose_vt']),
+        undefined,
+        turned,
+        'h264_videotoolbox',
+      ).gpu,
+    ).toBe(true);
+  });
+
+  it('decodes in software for a codec that failed its test, with no hardware, or when forced', () => {
+    const needs = { codec: 'hevc', gpuChain: true };
+
+    expect(chooseDecode(machineWith(['scale_vt']), undefined, needs, 'h264_videotoolbox')).toEqual({
+      decoder: 'software',
+      gpu: false,
+      input: [],
+      reason: 'videotoolbox did not decode hevc in its test',
+    });
+    expect(chooseDecode(undefined, undefined, needs, 'libx264').reason).toBe(
+      'no hardware decoder passed its test decode on this machine',
+    );
+    expect(
+      chooseDecode(
+        machineWith(['scale_vt'], true),
+        'MYCS_HW_VIDEO=0 is set',
+        needs,
+        'h264_videotoolbox',
+      ),
+    ).toEqual({ decoder: 'software', gpu: false, input: [], reason: 'MYCS_HW_VIDEO=0 is set' });
   });
 });
 

@@ -1,6 +1,7 @@
 import { writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import type { ToolCheckResult, ToolRun } from '../core/tools/contract.js';
+import { analysisDecode } from './encode.js';
 import { analyzeMedia, probeMedia } from './ffmpeg.js';
 import { sourceFile } from './inputs.js';
 import { detectPicture } from './picture.js';
@@ -26,11 +27,17 @@ export const videoProbe: ToolRun = async (input) => {
   const file = sourceFile(input);
   const limits = socialThresholds(input.settings);
   const info = await probeMedia(file);
+  const decode = analysisDecode(input, info.video?.codec);
   const [analysis, picture] = await Promise.all([
-    analyzeMedia(file, info, limits),
+    analyzeMedia(file, info, limits, decode),
     info.video === undefined
       ? undefined
-      : detectPicture(file, { start: 0, end: info.duration_s }, limits.black_pixel_threshold),
+      : detectPicture(
+          file,
+          { start: 0, end: info.duration_s },
+          limits.black_pixel_threshold,
+          decode,
+        ),
   ]);
 
   const duration = round3(info.duration_s);

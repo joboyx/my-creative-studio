@@ -2,7 +2,8 @@
 // beyond VideoToolbox, a one-frame test encode per encoder, a per-machine cache in the studio
 // home, and one set of encode arguments for every tool.
 import { spawnSync } from 'node:child_process';
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { z } from 'zod';
 
@@ -103,13 +104,18 @@ export function videotoolboxQuality(crf: number): number {
  * VA-API `-qp` at the CRF value (their scales follow the CRF scale; only the VideoToolbox map is
  * measured). H.264 gets the high profile.
  */
-export function videoEncodeArgs(encoder: string, target: VideoTarget): EncodeArgs {
+export function videoEncodeArgs(
+  encoder: string,
+  target: VideoTarget,
+  gpuFrames = false,
+): EncodeArgs {
   const cap =
     target.maxKbps === undefined
       ? []
       : ['-maxrate', `${target.maxKbps}k`, '-bufsize', `${target.maxKbps * 2}k`];
   const crf = String(target.crf);
   const [codec = '', family = ''] = encoder.split('_');
+  if (codec === 'prores') return proresArgs(encoder, gpuFrames);
   const high = codec === 'hevc' ? [] : ['-profile:v', 'high'];
   switch (HW_FAMILIES.includes(family as HwFamily) ? family : 'software') {
     case 'videotoolbox':
@@ -122,8 +128,8 @@ export function videoEncodeArgs(encoder: string, target: VideoTarget): EncodeArg
           String(videotoolboxQuality(target.crf)),
           ...cap,
           ...high,
-          '-pix_fmt',
-          'yuv420p',
+          // Frames that stay on the GPU are already in the encoder's format.
+          ...(gpuFrames ? [] : ['-pix_fmt', 'yuv420p']),
         ],
       };
     case 'nvenc':
@@ -193,6 +199,37 @@ export function videoEncodeArgs(encoder: string, target: VideoTarget): EncodeArg
 }
 
 /**
+ * The ProRes encoder of an intermediate file: the VideoToolbox ProRes engine, else ffmpeg's own
+ * `prores_ks`. Both write ProRes 422 (the `standard` profile), 10-bit 4:2:2, in a `.mov`.
+ */
+export const PRORES_ENCODERS = ['prores_videotoolbox', 'prores_ks'] as const;
+
+/**
+ * The ffmpeg arguments of a ProRes 422 encode. `prores_videotoolbox` takes GPU frames as they
+ * come; frames in system memory go in as 10-bit 4:2:2 (`p210le`): fed 8-bit `yuv420p`, it
+ * measured SSIM Y 0.972 against its source, fed `p210le` 0.99996 (ffmpeg 9.0.2, Apple M5 Pro).
+ * `prores_ks` needs 10-bit 4:2:2 too.
+ */
+function proresArgs(encoder: string, gpuFrames: boolean): EncodeArgs {
+  if (encoder === 'prores_videotoolbox') {
+    return {
+      input: [],
+      output: [
+        '-c:v',
+        encoder,
+        '-profile:v',
+        'standard',
+        ...(gpuFrames ? [] : ['-pix_fmt', 'p210le']),
+      ],
+    };
+  }
+  return {
+    input: [],
+    output: ['-c:v', encoder, '-profile:v', '2', '-vendor', 'apl0', '-pix_fmt', 'yuv422p10le'],
+  };
+}
+
+/**
  * Adds the `filter` of encode arguments to the end of a `-vf` chain.
  */
 export function withEncodeFilter(chain: string, args: EncodeArgs): string {
@@ -236,9 +273,27 @@ export const runCommand: CommandRunner = (command, args) => {
 const tried = z.object({ encoder: z.string(), ok: z.boolean(), error: z.string().optional() });
 
 /**
+ * What the decode detection found: the hardware decoder (`-hwaccel` name) when one decoded a test
+ * file into GPU frames, the source codecs it decoded that way, the GPU filters that passed a test
+ * on those frames (`scale_vt`, `transpose_vt`), and each test with its error.
+ */
+export const hardwareDecode = z.object({
+  hwaccel: z.string().nullable(),
+  codecs: z.array(z.string()),
+  filters: z.array(z.string()),
+  tried: z.array(z.object({ test: z.string(), ok: z.boolean(), error: z.string().optional() })),
+});
+
+/**
+ * What the decode detection found (see `hardwareDecode`).
+ */
+export type HardwareDecode = z.infer<typeof hardwareDecode>;
+
+/**
  * What the detection found on one machine: the ffmpeg version line it tested with, the platform
  * and CPU type, the H.264 and HEVC hardware encoders that passed a test encode (null for none),
- * and each test encode.
+ * the hardware ProRes encoder for intermediate files (null for none), each test encode, and the
+ * hardware decode.
  */
 export const videoEncoders = z.object({
   ffmpeg: z.string(),
@@ -247,7 +302,9 @@ export const videoEncoders = z.object({
   checked_at: z.string(),
   h264: z.string().nullable(),
   hevc: z.string().nullable(),
+  prores: z.string().nullable(),
   tried: z.array(tried),
+  decode: hardwareDecode,
 });
 
 /**
@@ -322,11 +379,14 @@ export function detectEncoders(
     checked_at: now.toISOString(),
     h264: null,
     hevc: null,
+    prores: null,
     tried: [],
+    decode: { hwaccel: null, codecs: [], filters: [], tried: [] },
   };
   if (ffmpeg === '') return found;
   const listing = run('ffmpeg', ['-hide_banner', '-encoders']).stdout;
-  for (const family of familiesFor(platform, arch)) {
+  const families = familiesFor(platform, arch);
+  for (const family of families) {
     for (const encoder of listedEncoders(listing, family)) {
       const codec = encoder.startsWith('h264_') ? 'h264' : 'hevc';
       if (found[codec] !== null) continue;
@@ -335,7 +395,108 @@ export function detectEncoders(
       if (result.ok) found[codec] = encoder;
     }
   }
+  if (families.includes('videotoolbox') && isListed(listing, 'prores_videotoolbox')) {
+    const result = testEncode(run, 'prores_videotoolbox');
+    found.tried.push({ encoder: 'prores_videotoolbox', ...result });
+    if (result.ok) found.prores = 'prores_videotoolbox';
+  }
+  if (families.includes('videotoolbox')) found.decode = detectDecode(run, listing, found);
   return found;
+}
+
+/**
+ * True when `ffmpeg -encoders` lists the video encoder `name`.
+ */
+function isListed(listing: string, name: string): boolean {
+  return new RegExp(`^\\s*V\\S*\\s+${name}\\s`, 'm').test(listing);
+}
+
+/**
+ * The GPU frames of VideoToolbox: decoded frames stay in GPU memory for the `_vt` filters and the
+ * VideoToolbox encoders.
+ */
+export const VT_GPU_DECODE = [
+  '-hwaccel',
+  'videotoolbox',
+  '-hwaccel_output_format',
+  'videotoolbox_vld',
+];
+
+/**
+ * VideoToolbox decode with the frames copied to system memory, for filters that run on the CPU.
+ * ffmpeg decodes in software when VideoToolbox cannot decode the stream.
+ */
+export const VT_SYSTEM_DECODE = ['-hwaccel', 'videotoolbox'];
+
+/**
+ * The last line of a failed command's stderr, or its exit code.
+ */
+function failure(result: CommandResult): string {
+  const reason = (result.stderr ?? '').trim().split('\n').at(-1) ?? '';
+  return reason === '' ? `exit ${String(result.code)}` : reason;
+}
+
+/**
+ * Finds the VideoToolbox decode of this machine: when `ffmpeg -hwaccels` lists it, a few frames of
+ * a test pattern are encoded per codec (H.264, HEVC, ProRes, with the encoder the machine has) and
+ * decoded into GPU frames through `scale_vt`. A codec that passes is decoded on the GPU; a frame
+ * that would land in system memory (ffmpeg's silent software fallback) makes `scale_vt` fail, so
+ * the test cannot pass by mistake. `transpose_vt` (the turn of a phone video) is tested on the
+ * H.264 frames.
+ */
+function detectDecode(run: CommandRunner, listing: string, found: VideoEncoders): HardwareDecode {
+  const decode: HardwareDecode = { hwaccel: null, codecs: [], filters: [], tried: [] };
+  const hwaccels = run('ffmpeg', ['-hide_banner', '-hwaccels']);
+  if (hwaccels.code !== 0 || !/^\s*videotoolbox\s*$/m.test(hwaccels.stdout)) return decode;
+  const sampleEncoders: Record<string, string | null> = {
+    h264: found.h264 ?? (isListed(listing, 'libx264') ? 'libx264' : null),
+    hevc: found.hevc ?? (isListed(listing, 'libx265') ? 'libx265' : null),
+    prores: found.prores ?? (isListed(listing, 'prores_ks') ? 'prores_ks' : null),
+  };
+  const dir = mkdtempSync(join(tmpdir(), 'mycs-decode-'));
+  try {
+    for (const [codec, encoder] of Object.entries(sampleEncoders)) {
+      if (encoder === null) continue;
+      const sample = join(dir, `${codec}.mov`);
+      const made = run('ffmpeg', [
+        ...['-hide_banner', '-v', 'error', '-y', '-f', 'lavfi'],
+        ...['-i', 'testsrc2=s=256x256:r=30', '-frames:v', '8', '-c:v', encoder, sample],
+      ]);
+      if (made.code !== 0) {
+        decode.tried.push({ test: `decode ${codec}`, ok: false, error: failure(made) });
+        continue;
+      }
+      const result = run('ffmpeg', [
+        ...['-hide_banner', '-v', 'error', ...VT_GPU_DECODE, '-i', sample],
+        ...['-vf', 'scale_vt=128:128', '-f', 'null', '-'],
+      ]);
+      decode.tried.push({
+        test: `decode ${codec}`,
+        ok: result.code === 0,
+        ...(result.code === 0 ? {} : { error: failure(result) }),
+      });
+      if (result.code !== 0) continue;
+      decode.codecs.push(codec);
+      if (codec !== 'h264') continue;
+      const turned = run('ffmpeg', [
+        ...['-hide_banner', '-v', 'error', ...VT_GPU_DECODE, '-i', sample],
+        ...['-vf', 'transpose_vt=dir=clock', '-f', 'null', '-'],
+      ]);
+      decode.tried.push({
+        test: 'transpose_vt',
+        ok: turned.code === 0,
+        ...(turned.code === 0 ? {} : { error: failure(turned) }),
+      });
+      if (turned.code === 0) decode.filters.push('transpose_vt');
+    }
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+  if (decode.codecs.length > 0) {
+    decode.hwaccel = 'videotoolbox';
+    decode.filters.unshift('scale_vt');
+  }
+  return decode;
 }
 
 /**
@@ -396,6 +557,69 @@ export function softwareForced(
   if (env[HW_VIDEO_ENV] === '0') return `${HW_VIDEO_ENV}=0 is set`;
   if (setting === 'software') return 'the setting video_encoder is software';
   return undefined;
+}
+
+/**
+ * How one encode decodes its video input: `videotoolbox` or `software`, whether the frames stay
+ * on the GPU from the decoder to the encoder (`gpu`), the ffmpeg options that go before that
+ * input's `-i`, and why software decodes when it does.
+ */
+export interface DecodeChoice {
+  decoder: 'videotoolbox' | 'software';
+  gpu: boolean;
+  input: string[];
+  reason?: string;
+}
+
+/**
+ * What an encode's video input needs from the decoder: the codec of the input stream, whether it
+ * carries a turn (a phone video; ffmpeg turns GPU frames with `transpose_vt`), and whether every
+ * filter of the chain has a GPU form (`gpuChain`).
+ */
+export interface DecodeNeeds {
+  codec?: string | undefined;
+  rotated?: boolean | undefined;
+  gpuChain: boolean;
+}
+
+/**
+ * Picks the decode of one encode. Software when hardware video is off (`forced`), when the machine
+ * has no tested hardware decoder, or when it did not decode `codec` in its test. Otherwise
+ * VideoToolbox, with the frames kept on the GPU when every filter has a GPU form, the encoder is a
+ * VideoToolbox encoder that takes GPU frames, and a turned input has `transpose_vt`; else the
+ * frames are copied to system memory for the CPU filters.
+ */
+export function chooseDecode(
+  found: VideoEncoders | undefined,
+  forced: string | undefined,
+  needs: DecodeNeeds,
+  encoder: string,
+): DecodeChoice {
+  const software = (reason: string): DecodeChoice => ({
+    decoder: 'software',
+    gpu: false,
+    input: [],
+    reason,
+  });
+  if (forced !== undefined) return software(forced);
+  if (found === undefined || found.decode.hwaccel === null) {
+    return software('no hardware decoder passed its test decode on this machine');
+  }
+  if (needs.codec === undefined || !found.decode.codecs.includes(needs.codec)) {
+    return software(
+      `${found.decode.hwaccel} did not decode ${needs.codec ?? 'this stream'} in its test`,
+    );
+  }
+  const gpu =
+    needs.gpuChain &&
+    encoder.endsWith('_videotoolbox') &&
+    found.decode.filters.includes('scale_vt') &&
+    (needs.rotated !== true || found.decode.filters.includes('transpose_vt'));
+  return {
+    decoder: 'videotoolbox',
+    gpu,
+    input: gpu ? [...VT_GPU_DECODE] : [...VT_SYSTEM_DECODE],
+  };
 }
 
 /**

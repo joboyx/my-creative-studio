@@ -47,6 +47,8 @@ const DYNAMIC: Record<string, readonly string[] | 'wrapper' | 'user'> = {
   'src/tools/vision-subjects.ts: swiftc': ['swiftc'],
   'src/tools/vision-subjects.ts: binary': ['vision-subjects'],
   'src/core/hooks/start.ts: process.execPath': ['node'],
+  'src/cli/commands/batch.ts: process.execPath': ['node'],
+  'src/tools/bench/video.ts: found.path': ['blender'],
   'src/core/hooks/runner.ts: job.command': 'user',
   'src/core/share/targets.ts: command': 'user',
   'src/core/keys.ts: sources.keysCommand': 'user',

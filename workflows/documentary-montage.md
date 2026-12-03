@@ -8,7 +8,7 @@ outputs: ['video:16x9']
 size: standard
 layout: edit-room
 gates: [brief, storyboard, version, final]
-sub-workflows: [transcribe, pick-moments, review-rounds]
+sub-workflows: [transcribe, pick-moments, review-rounds, wrap]
 capabilities:
   - speech.transcribe
   - frames.contact
@@ -89,6 +89,10 @@ The sub-workflow **review-rounds**. The reviewer checks: the beats read as a sto
 ## Delivery (W6)
 
 Deliver the approved version as the master (`mycs run deliver.file --kind video --source <version id> --deliverable <name>`), then the rights log of the footage and music, last (`mycs run deliver.file --kind rights --deliverable rights-log`). Check: length, loudness −16 LUFS (web) or −14 (social), no shot from outside the log.
+
+## Wrap (W7)
+
+The sub-workflow **wrap**: the wrap report, then the lessons. A source whose licence was hard to prove is a lesson for `gotchas/documentary-montage`.
 
 ## Sizes
 

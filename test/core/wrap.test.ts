@@ -1,0 +1,250 @@
+import { describe, expect, it } from 'vitest';
+import {
+  type AssetRecord,
+  type KnownEvent,
+  durationText,
+  filterLibrary,
+  fold,
+  libraryRuns,
+  wrapMarkdown,
+  wrapReport,
+} from '../../src/core/pure.js';
+import { ev } from './builders.js';
+
+/*
+ * The wrap report and the library view, computed from logs alone.
+ */
+
+function record(id: string, overrides: Partial<AssetRecord> = {}): AssetRecord {
+  return {
+    v: 1,
+    id,
+    path: `assets/test/${id}.mp4`,
+    type: 'video',
+    hash: `sha256:${'ab'.repeat(32)}`,
+    parents: [],
+    made: { tool: 'video.cut', deterministic: true, settings: { encoder: 'h264_videotoolbox' } },
+    cost_usd: 0,
+    rights: {
+      source: 'https://example.org/talk',
+      licence: 'CC-BY-4.0',
+      ai_made: false,
+      people: [],
+    },
+    ...overrides,
+  };
+}
+
+const at = (second: number) => ({ at: `2026-12-01T10:00:${String(second).padStart(2, '0')}.000Z` });
+
+/**
+ * An ended clips run: W3 for 10 s, W5 for 20 s, one paid take settled and one released, a
+ * version that failed a reviewer check and then passed, a user note, and one delivered file.
+ */
+function endedRun(): { events: KnownEvent[]; assets: AssetRecord[] } {
+  const events: KnownEvent[] = [
+    ev(
+      'run.start',
+      { title: 'Talk clips', size: 'standard', budget_usd: 5, gates: 'steer', workflow: 'clips' },
+      { by: 'user', ...at(0) },
+    ),
+    ev('stage.enter', { stage: 'W3' }, at(1)),
+    ev('spend.reserve', { call: 'c1', provider: 'fal', usd: 0.8 }, at(2)),
+    ev('spend.settle', { call: 'c1', usd: 0.5 }, at(3)),
+    ev('spend.reserve', { call: 'c2', provider: 'fal', usd: 0.8 }, at(4)),
+    ev('spend.release', { call: 'c2' }, at(5)),
+    ev('asset.add', { asset: 'as_take' }, { by: 'studio', ...at(6) }),
+    ev('version.add', { deliverable: 'clip-1', version: 1, asset: 'as_take' }, at(7)),
+    ev('stage.enter', { stage: 'W5' }, at(11)),
+    ev(
+      'check',
+      {
+        id: 'ck_review',
+        asset: 'as_take',
+        kind: 'reviewed',
+        name: 'reviewer',
+        verdict: 'fail',
+        evidence: 'Captions cover the face',
+      },
+      at(12),
+    ),
+    ev(
+      'note.add',
+      { note: 'nt_hook', asset: 'as_take', text: 'The hook is slow' },
+      {
+        by: 'user',
+        ...at(13),
+      },
+    ),
+    ev(
+      'check',
+      { id: 'ck_review', asset: 'as_take', kind: 'reviewed', name: 'reviewer', verdict: 'pass' },
+      at(20),
+    ),
+    ev('stage.enter', { stage: 'W6' }, at(31)),
+    ev(
+      'asset.add',
+      { asset: 'as_final', deliver: { platform: 'tiktok', deliverable: 'clip-1' } },
+      { by: 'studio', ...at(32) },
+    ),
+    ev('run.end', {}, at(40)),
+  ];
+  const assets = [
+    record('as_take', {
+      made: {
+        tool: 'video.generate',
+        provider: 'fal',
+        model: 'wan-2.2',
+        deterministic: false,
+        settings: { device: 'mps' },
+      },
+      rights: { source: null, licence: 'generated', ai_made: true, people: [] },
+    }),
+    // A delivered file keeps the rights of the take it was made from.
+    record('as_final', {
+      path: 'deliver/tiktok/clip-1.mp4',
+      parents: ['as_take'],
+      rights: { source: null, licence: 'generated', ai_made: true, people: [] },
+    }),
+  ];
+  return { events, assets };
+}
+
+describe('wrapReport', () => {
+  it('sums spend per provider, time per stage, tools, rights and the delivered files', () => {
+    const { events, assets } = endedRun();
+
+    const report = wrapReport({ state: fold(events), events, assets });
+
+    expect(report).toMatchObject({
+      run: 'r1',
+      title: 'Talk clips',
+      workflow: 'clips',
+      state: 'ended',
+      seconds: 40,
+      spend: {
+        budget_usd: 5,
+        reserved_usd: 1.6,
+        settled_usd: 0.5,
+        open_usd: 0,
+        providers: [
+          { provider: 'fal', calls: 2, reserved_usd: 1.6, settled_usd: 0.5, released: 1 },
+        ],
+      },
+      stages: [
+        { stage: 'W3', seconds: 10 },
+        { stage: 'W5', seconds: 20 },
+        { stage: 'W6', seconds: 9 },
+      ],
+      tools: [
+        { tool: 'video.cut', assets: 1, encoders: ['h264_videotoolbox'], devices: [] },
+        { tool: 'video.generate', assets: 1, devices: ['mps'], models: ['wan-2.2'] },
+      ],
+      checks: { pass: 1, fail: 0, not_run: 0, fixed: 1 },
+      review: { notes: 1, versions: { 'clip-1': 1 } },
+      rights: { files: 1, ai_made: 1, licences: [{ licence: 'generated', files: 1 }] },
+      delivered: [
+        {
+          deliverable: 'clip-1',
+          platform: 'tiktok',
+          path: 'deliver/tiktok/clip-1.mp4',
+          licence: 'generated',
+          ai_made: true,
+        },
+      ],
+      lessons: {
+        recorded: [],
+        proposed: [
+          { from: { kind: 'note', note: 'nt_hook' }, about: 'review note: The hook is slow' },
+          {
+            from: { kind: 'check', check: 'ck_review' },
+            about: 'reviewer finding, fixed later: reviewer: Captions cover the face',
+          },
+        ],
+      },
+    });
+  });
+
+  it('proposes nothing for a check that did not run, and drops a proposal once it is learned', () => {
+    const { events, assets } = endedRun();
+    events.splice(
+      -1,
+      0,
+      ev('check', { id: 'ck_spell', kind: 'measured', name: 'spelling', verdict: 'not_run' }),
+      ev('lesson.add', {
+        lesson: 'ls_0a1b2c3d',
+        note: 'gotchas/clips',
+        layer: 'project',
+        text: 'Open on the strongest line',
+        from: { kind: 'note', note: 'nt_hook' },
+      }),
+    );
+
+    const report = wrapReport({ state: fold(events), events, assets });
+
+    expect(report.lessons).toMatchObject({
+      recorded: [{ lesson: 'ls_0a1b2c3d', text: 'Open on the strongest line', promoted: false }],
+      proposed: [{ from: { kind: 'check', check: 'ck_review' } }],
+    });
+  });
+
+  it('renders the report as Markdown with a section per part', () => {
+    const { events, assets } = endedRun();
+
+    const markdown = wrapMarkdown(wrapReport({ state: fold(events), events, assets }));
+
+    expect(markdown).toContain('# Wrap: Talk clips');
+    expect(markdown).toContain('| fal | 2 | $1.60 | $0.50 |');
+    expect(markdown).toContain('- review note: The hook is slow (nt_hook)');
+  });
+});
+
+describe('durationText', () => {
+  it('shows tenths under 10 s and whole units above', () => {
+    expect([durationText(0.42), durationText(42), durationText(3725)]).toEqual([
+      '0.4 s',
+      '42 s',
+      '1 h 02 min',
+    ]);
+  });
+});
+
+describe('libraryRuns and filterLibrary', () => {
+  it('picks the delivered file as the poster and reads the AI-made flag from it', () => {
+    const { events, assets } = endedRun();
+
+    const [entry] = libraryRuns(events, assets, { key: 'k1', name: 'talks' });
+
+    expect(entry).toMatchObject({
+      project: { key: 'k1', name: 'talks' },
+      run: 'r1',
+      state: 'ended',
+      ended_at: '2026-12-01T10:00:40.000Z',
+      ai_made: true,
+      settled_usd: 0.5,
+      delivered: 1,
+      poster: { id: 'as_final', role: 'delivered' },
+      assets: [
+        { id: 'as_final', role: 'delivered', label: 'clip-1' },
+        { id: 'as_take', role: 'version', label: 'clip-1' },
+      ],
+    });
+  });
+
+  it('keeps the runs that match every filter field', () => {
+    const { events, assets } = endedRun();
+    const runs = libraryRuns(events, assets, { key: 'k1', name: 'talks' });
+    const count = (filter: Parameters<typeof filterLibrary>[1]) =>
+      filterLibrary(runs, filter).length;
+
+    expect([
+      count({ text: 'TALK clip-1' }),
+      count({ text: 'launch' }),
+      count({ workflow: 'clips' }),
+      count({ state: 'active' }),
+      count({ since: '2026-12-01', until: '2026-12-01' }),
+      count({ since: '2026-12-02' }),
+      count({ ai_made: false }),
+    ]).toEqual([1, 0, 1, 0, 1, 0, 0]);
+  });
+});

@@ -1,5 +1,6 @@
 import { type Command, CommanderError, InvalidArgumentError } from 'commander';
 import { CraftError } from '../core/craft.js';
+import { InputError } from '../core/input-error.js';
 import { WorkflowError } from '../core/workflows.js';
 import { LogLockError } from '../core/log-lock.js';
 import { RunFormatError } from '../core/log.js';
@@ -180,7 +181,8 @@ export function reportError(error: unknown, program: Command, args: readonly str
     error instanceof WorkflowError ||
     error instanceof ShareError ||
     error instanceof KeysError ||
-    error instanceof TunnelError
+    error instanceof TunnelError ||
+    error instanceof InputError
   ) {
     printJsonError({ error: error.message, hint: error.hint });
     return 1;

@@ -6,7 +6,7 @@ outputs: ['video:9x16', 'video:16x9', 'video:1x1']
 size: standard
 layout: storyboard
 gates: [brief, concept-and-budget, storyboard, pilot-take, final]
-sub-workflows: [paid-takes, voiceover, motion, review-rounds, platform-delivery]
+sub-workflows: [paid-takes, voiceover, motion, review-rounds, platform-delivery, wrap]
 capabilities:
   - image.generate
   - image.edit
@@ -93,6 +93,10 @@ The sub-workflow **review-rounds**. The reviewer checks: the hook in the first 3
 ## Delivery (W6)
 
 9:16 files through the sub-workflow **platform-delivery**. A 1:1 cut of the 16:9 master keeps the product in frame with `mycs run video.reframe --source <version id> --aspect 1:1 --deliverable <name>-1x1`; 16:9 and 1:1 files go out with `deliver.file --kind video`. Check per file: length, loudness, the end card fully inside the safe zone for its last 3 s.
+
+## Wrap (W7)
+
+The sub-workflow **wrap**: the wrap report, then the lessons. A take that lost the product's shape or label is a lesson for its engine note (`--note engines/<family>`).
 
 ## Sizes
 

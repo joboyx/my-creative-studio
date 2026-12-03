@@ -396,6 +396,7 @@ describe('mycs workflow', SLOW, () => {
       'captions',
       'review-rounds',
       'platform-delivery',
+      'wrap',
     ]);
     expect(clips.missing).toEqual([]);
 
@@ -494,6 +495,7 @@ describe('mycs workflow', SLOW, () => {
         { name: 'captions' },
         { name: 'review-rounds' },
         { name: 'platform-delivery' },
+        { name: 'wrap' },
       ],
       text: '# Talk recap\n\n## Steps\n\nCut, caption, recap card.',
     });

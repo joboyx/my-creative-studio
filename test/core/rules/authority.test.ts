@@ -88,3 +88,28 @@ describe('checkAuthority', () => {
     ).toEqual({ ok: true });
   });
 });
+
+describe('lessons', () => {
+  const lesson = (layer: 'project' | 'home') => ({
+    lesson: 'ls_0a1b2c3d',
+    note: 'gotchas/clips',
+    layer,
+    text: 'Open on the strongest line of the talk',
+    from: { kind: 'agent' as const },
+  });
+
+  it('let the agent write a project lesson, and only the user a home lesson or a promote', () => {
+    const state = fold([start('user')]);
+    const promote = { lesson: 'ls_0a1b2c3d', note: 'gotchas/clips', to: 'home' as const };
+
+    expect([
+      checkAuthority(state, { run: 'r1', by: 'agent', type: 'lesson.add', data: lesson('project') })
+        .ok,
+      checkAuthority(state, { run: 'r1', by: 'agent', type: 'lesson.add', data: lesson('home') })
+        .ok,
+      checkAuthority(state, { run: 'r1', by: 'user', type: 'lesson.add', data: lesson('home') }).ok,
+      checkAuthority(state, { run: 'r1', by: 'agent', type: 'lesson.promote', data: promote }).ok,
+      checkAuthority(state, { run: 'r1', by: 'user', type: 'lesson.promote', data: promote }).ok,
+    ]).toEqual([true, false, true, false, true]);
+  });
+});

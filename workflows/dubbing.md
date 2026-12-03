@@ -9,7 +9,7 @@ outputs: [video, audio]
 size: standard
 layout: batch
 gates: [brief, concept-and-budget, storyboard, version, final]
-sub-workflows: [transcribe, voiceover, paid-takes, captions, review-rounds, platform-delivery]
+sub-workflows: [transcribe, voiceover, paid-takes, captions, review-rounds, platform-delivery, wrap]
 capabilities:
   - speech.transcribe
   - speech.generate
@@ -98,6 +98,10 @@ Run the sub-workflow **review-rounds**, one reviewer pass per language. The revi
 ## Delivery (W6)
 
 Per language: the sub-workflow **platform-delivery** for 9:16 platform files; any other aspect through `deliver.file --kind video`, and the subtitles of each language as a file with `--kind subtitles` (`mycs craft show techniques/delivery-files`). Check per file: the language code in the name, captions or voice in the right language, loudness within 1 LU of the source's, the length of the source.
+
+## Wrap (W7)
+
+The sub-workflow **wrap**: the wrap report, then the lessons. A language whose timing or voice needed a second pass is a lesson for `gotchas/dubbing`.
 
 ## Sizes
 

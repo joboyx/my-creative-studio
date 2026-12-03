@@ -1,7 +1,9 @@
 import { z } from 'zod';
 import {
   type AssetRecord,
+  type LibraryRun,
   type StudioEvent,
+  type WrapReport,
   assetRecord,
   envelope,
   isEventType,
@@ -39,6 +41,11 @@ export interface Bootstrap {
    * the assets whose file it leaves out (`left_out`, the sources). The live server never sends it.
    */
   snapshot?: { run: string; at: string; internals: boolean; left_out: string[] };
+  /**
+   * Set only in a snapshot's `run.json`: the wrap report of its run, computed from the full logs
+   * when the snapshot was made.
+   */
+  wrap?: WrapReport;
 }
 
 const bootstrapWire = z.object({
@@ -55,6 +62,8 @@ const bootstrapWire = z.object({
       left_out: z.array(z.string()).default([]),
     })
     .optional(),
+  // Made by the same studio version as the snapshot's page, so it is read as it is.
+  wrap: z.object({ run: z.string() }).loose().optional(),
 });
 
 /**
@@ -85,6 +94,7 @@ export function parseBootstrap(raw: unknown): Bootstrap {
     workflows: wire.workflows,
     version: wire.version,
     ...(wire.snapshot === undefined ? {} : { snapshot: wire.snapshot }),
+    ...(wire.wrap === undefined ? {} : { wrap: wire.wrap as unknown as WrapReport }),
   };
 }
 
@@ -185,6 +195,59 @@ export interface NotePinBody {
  */
 export function postNote(run: string, body: NotePinBody): Promise<ActionResult> {
   return postAction(`/api/runs/${encodeURIComponent(run)}/notes`, body);
+}
+
+/**
+ * What `GET /api/library` returns: the runs of every project the studio home knows, the key of
+ * the project this server serves, and how many known folders are gone.
+ */
+export interface LibraryData {
+  /**
+   * The runs, newest first per project.
+   */
+  runs: LibraryRun[];
+  /**
+   * The project key of the served project.
+   */
+  served: string;
+  /**
+   * The known project folders that are no longer studio projects.
+   */
+  missing: number;
+}
+
+const libraryWire = z.object({
+  runs: z.array(
+    z.object({ run: z.string(), project: z.object({ key: z.string(), name: z.string() }) }).loose(),
+  ),
+  served: z.string(),
+  missing: z.number(),
+});
+
+/**
+ * Loads the library: `GET /api/library`. The server computes it with the same core code as
+ * `mycs library list`, so its shape is read as it is.
+ */
+export async function fetchLibrary(): Promise<LibraryData> {
+  const response = await fetch('/api/library', { headers: { accept: 'application/json' } });
+  if (!response.ok) throw await apiError(response);
+  const wire = libraryWire.parse(await response.json());
+  return { ...wire, runs: wire.runs as unknown as LibraryRun[] };
+}
+
+/**
+ * The address of a library file for its card: `/library/media/<project key>/<path>`.
+ */
+export function libraryMediaUrl(project: string, path: string): string {
+  return `/library/media/${encodeURIComponent(project)}/${path.split('/').map(encodeURIComponent).join('/')}`;
+}
+
+/**
+ * Reuses a file of a library run in the served project's latest run, as the user:
+ * `POST /api/library/reuse {project, asset}`.
+ */
+export function postReuse(project: string, asset: string): Promise<ActionResult> {
+  return postAction('/api/library/reuse', { project, asset });
 }
 
 async function postAction(url: string, body: unknown): Promise<ActionResult> {

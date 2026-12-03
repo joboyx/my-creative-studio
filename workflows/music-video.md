@@ -6,7 +6,7 @@ outputs: ['video:16x9', 'video:9x16']
 size: full
 layout: clock
 gates: [brief, concept-and-budget, storyboard, pilot-take, version, final]
-sub-workflows: [transcribe, paid-takes, motion, captions, review-rounds, platform-delivery]
+sub-workflows: [transcribe, paid-takes, motion, captions, review-rounds, platform-delivery, wrap]
 capabilities:
   - speech.transcribe
   - image.generate
@@ -92,6 +92,10 @@ The sub-workflow **review-rounds**. The reviewer checks: cuts on the beat (withi
 ## Delivery (W6)
 
 Teaser 9:16 through the sub-workflow **platform-delivery**; the 16:9 video through `deliver.file --kind video` (sub-workflow **platform-delivery**). Check: length matches the track, the audio is the track untouched (loudness as mastered, no re-normalising of a music master for the web file).
+
+## Wrap (W7)
+
+The sub-workflow **wrap**: the wrap report, then the lessons. A cut that drifted off the beat is a lesson for `gotchas/music-video`.
 
 ## Sizes
 

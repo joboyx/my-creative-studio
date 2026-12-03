@@ -1,6 +1,12 @@
 import { Fragment, Suspense, lazy } from 'react';
 import type { AssetRecord } from '../../../src/core/pure.js';
-import { type CheckResult, type Stage, deliveryBlockers } from '../../../src/core/pure.js';
+import {
+  type CheckResult,
+  type Stage,
+  deliveryBlockers,
+  wrapReport,
+} from '../../../src/core/pure.js';
+import { WrapView } from './Wrap.js';
 import {
   STAGES,
   type StageMark,
@@ -258,10 +264,18 @@ function DocumentMode({ props, mark }: { props: CentreProps; mark: StageMark }) 
   const name = STAGES.find((entry) => entry.stage === stage)?.name ?? stage;
   const delivery =
     stage === 'W6' && (mark.status !== 'todo' || Object.keys(state.versions).length > 0);
+  // The wrap report shows at W7 once the run ended or stopped, or entered the wrap stage.
+  const wrapped = stage === 'W7' && (state.ended || state.stopped || state.stages.includes('W7'));
   const changes = approvalChanges(props.events);
   const changed = changedBlocks(changes);
   const shown = new Set(items.flatMap((item) => (item.kind === 'block' ? [item.doc.id] : [])));
-  if (items.length === 0 && !delivery && mark.status !== 'signed' && mark.status !== 'waiting') {
+  if (
+    items.length === 0 &&
+    !delivery &&
+    !wrapped &&
+    mark.status !== 'signed' &&
+    mark.status !== 'waiting'
+  ) {
     return (
       <Empty
         title={emptyTitle(mark)}
@@ -301,6 +315,14 @@ function DocumentMode({ props, mark }: { props: CentreProps; mark: StageMark }) 
         ),
       )}
       {delivery && <DeliveryTable props={props} />}
+      {wrapped && (
+        <WrapView
+          report={
+            props.wrap ??
+            wrapReport({ state: props.state, events: props.events, assets: props.assets })
+          }
+        />
+      )}
       <InlineGate centre={props} mark={mark} changes={changes} shown={shown} />
     </article>
   );

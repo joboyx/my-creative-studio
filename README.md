@@ -50,6 +50,12 @@ The local audio tools cost nothing: `audio.clean` (denoise and loudness), `audio
 
 The agent reads short craft notes before it makes something: one per paid model family, techniques (loudness, captions, reframing, chaining clips), principles (editing, pacing, colour, type, sound) and a guide per stage. `mycs craft show <note>` prints a note with your own lessons from `~/.config/my-creative-studio/craft/` and the project's from `.my-creative-studio/craft/` appended; `mycs doctor` flags an engine note whose model changed or that is older than 90 days. Format and layers: [craft/README.md](craft/README.md).
 
+## Wrap, lessons and the library
+
+`mycs end` writes a wrap report of the run to `wrap/<run>.md`: promised against delivered, checks and review rounds, spend per provider, time per stage, tools with their devices and encoders, rights, and the delivered files. The agent then proposes lessons from your notes and the failed checks; `mycs learn add` keeps one for the project, and only you decide which go to your studio home for every job (`mycs learn promote <lesson> --by user`).
+
+The studio page's Library (`#/library`) lists the runs of every project your studio home knows, with search and filters; `mycs library list` prints the same list. `mycs library reuse <asset_id> --from <dir>` brings a file of an earlier run into the current one with its rights record.
+
 `mycs --help` lists every command and the run loop; each command's `--help` has an example.
 
 ## Hand off and upload

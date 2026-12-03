@@ -8,7 +8,7 @@ outputs: ['video:9x16']
 size: standard
 layout: batch
 gates: [brief, storyboard, pilot-take, version, final]
-sub-workflows: [transcribe, pick-moments, captions, review-rounds, platform-delivery]
+sub-workflows: [transcribe, pick-moments, captions, review-rounds, platform-delivery, wrap]
 capabilities:
   - speech.transcribe
   - frames.contact
@@ -214,6 +214,10 @@ Run the sub-workflow **review-rounds** ([sub/review-rounds.md](sub/review-rounds
 ### 6. Deliver and end (W6)
 
 Run the sub-workflow **platform-delivery** ([sub/platform-delivery.md](sub/platform-delivery.md)): `deliver.platform` once per clip and platform, then `mycs end`.
+
+### 7. Wrap (W7)
+
+Run the sub-workflow **wrap** ([sub/wrap.md](sub/wrap.md)): show the wrap report, then write the lessons. A clip that needed a second cut for its hook or crop is a lesson for `gotchas/clips`.
 
 ## Craft
 

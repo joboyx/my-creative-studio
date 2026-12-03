@@ -1,5 +1,6 @@
 import { join } from 'node:path';
 import { type Command, Option } from 'commander';
+import { rememberProject } from '../../core/library.js';
 import { readEvents } from '../../core/log.js';
 import { withLogLock } from '../../core/log-lock.js';
 import { DEFAULT_PRESET } from '../../core/rules/gates.js';
@@ -106,6 +107,8 @@ export function register(program: Command): Command {
       for (const [gate, mode] of Object.entries(context.settings.gates?.overrides ?? {})) {
         append(context, { run, by: 'studio', type: 'gates.set', data: { gate, mode } });
       }
+      // The library lists the runs of every project the studio home knows.
+      rememberProject(context.home, context.projectDir);
       printJson(settled.length === 0 ? { run } : { run, settled_dangling: settled });
     });
   example(

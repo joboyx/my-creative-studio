@@ -4,7 +4,7 @@ import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { captionPlan, readAssets, readEvents } from '../src/core/index.js';
 import { approveFinal, cliRunner } from './cli/bundle.js';
-import { ffprobe, makeSource, talk } from './cli/media.js';
+import { ffprobe, makeSource, seedMachineEncoder, talk } from './cli/media.js';
 import { makeTempDir, removeTempDir } from './temp-dir.js';
 
 /*
@@ -645,6 +645,22 @@ describe('the caption position', MEDIA, () => {
     const top = { x: 0, y: 268, w: 1080, h: 140 };
     expect(difference(clipPath, render, 1.0, top)).toBeGreaterThan(10);
     expect(difference(clipPath, render, 1.0, BAND)).toBeLessThan(2);
+  });
+});
+
+describe('the encoder of captions.burn', MEDIA, () => {
+  it('records libx264 and the reason when the hardware encoder of this machine fails', () => {
+    // An encoder ffmpeg cannot open here, so the hardware encode fails and libx264 runs.
+    seedMachineEncoder(home, 'h264_nvenc_missing');
+
+    const { contract } = burned();
+
+    expect(verdicts(contract)).toMatchObject({ duration: 'pass', captions_visible: 'pass' });
+    expect(settingsOf(contract['asset_id'] as string)).toMatchObject({
+      position: 'bottom',
+      encoder: 'libx264',
+      encoder_fallback: expect.stringMatching(/^the h264_nvenc_missing encode failed: /),
+    });
   });
 });
 

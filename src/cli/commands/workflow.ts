@@ -98,10 +98,10 @@ function machineStates(command: Command, tools: readonly Tool[], capabilities: s
   }
   const models = paid.length > 0 ? loadModels(studioHome()) : [];
   return capabilityStates(capabilities, known, ready).map((item) => {
-    const tools_ = tools
+    const ids = tools
       .filter((tool) => tool.entry.capability === item.capability)
       .map((tool) => tool.entry.id);
-    if (item.state !== 'no_key') return { ...item, tools: tools_ };
+    if (item.state !== 'no_key') return { ...item, tools: ids };
     const keys = [
       ...new Set(
         models
@@ -109,7 +109,7 @@ function machineStates(command: Command, tools: readonly Tool[], capabilities: s
           .map((model) => PROVIDER_KEY_ENV[model.provider]),
       ),
     ];
-    return { ...item, tools: tools_, keys };
+    return { ...item, tools: ids, keys };
   });
 }
 

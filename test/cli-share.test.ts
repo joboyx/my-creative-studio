@@ -85,9 +85,16 @@ function runJson(dir: string): { events: { type: string; data: Record<string, un
  * Starts a command that keeps running and resolves with its first JSON line.
  */
 async function startLong(...args: string[]): Promise<Record<string, unknown>> {
+  return startWith({}, ...args);
+}
+
+async function startWith(
+  env: Record<string, string>,
+  ...args: string[]
+): Promise<Record<string, unknown>> {
   const child = spawn(process.execPath, [BUNDLE, ...args], {
     cwd: project,
-    env: { ...process.env, MY_CREATIVE_STUDIO_HOME: home },
+    env: { ...process.env, MY_CREATIVE_STUDIO_HOME: home, ...env },
   });
   children.push(child);
   let out = '';
@@ -385,4 +392,56 @@ describe('mycs share quick', () => {
     const served = (await (await fetch(`${url}run.json`)).json()) as ReturnType<typeof runJson>;
     expect(served.events.at(-1)?.type).toBe('stage.enter');
   });
+
+  /*
+   * A tunnel launcher can be a shell script that starts the real tunnel as its child (as the
+   * macOS `tailscale` command does). Stopping the quick share must end that child too, so the
+   * link closes, and the open page's connections must not keep the command alive.
+   */
+  it.skipIf(process.platform === 'win32')(
+    'stops the tunnel behind a launcher script and exits 0 on SIGTERM',
+    SLOW,
+    async () => {
+      startRun();
+      const bin = join(root, 'bin');
+      mkdirSync(bin);
+      const pidFile = join(root, 'tunnel.pid');
+      writeFileSync(
+        join(bin, 'tunnel.mjs'),
+        "import { writeFileSync } from 'node:fs';\n" +
+          'writeFileSync(process.env.TUNNEL_PID_FILE, String(process.pid));\n' +
+          "console.log('ready at https://quick-test.trycloudflare.com');\n" +
+          'setInterval(() => {}, 1000);\n',
+      );
+      writeFileSync(
+        join(bin, 'cloudflared'),
+        `#!/bin/sh\n"${process.execPath}" "${join(bin, 'tunnel.mjs')}" "$@"\n`,
+        { mode: 0o755 },
+      );
+
+      const started = await startWith(
+        { PATH: `${bin}:${process.env.PATH ?? ''}`, TUNNEL_PID_FILE: pidFile },
+        ...['share', 'quick', '--tunnel', 'cloudflared'],
+      );
+
+      expect(started).toMatchObject({ url: 'https://quick-test.trycloudflare.com/' });
+      const tunnelPid = Number(readFileSync(pidFile, 'utf8'));
+      expect((await fetch(`${started.local as string}run.json`)).status).toBe(200);
+      const quick = children.at(-1)!;
+      const closed = once(quick, 'close');
+      quick.kill('SIGTERM');
+      const [code] = (await closed) as [number | null];
+      expect(code).toBe(0);
+      await until(() => !alive(tunnelPid));
+    },
+  );
 });
+
+function alive(pid: number): boolean {
+  try {
+    process.kill(pid, 0);
+    return true;
+  } catch {
+    return false;
+  }
+}

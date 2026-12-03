@@ -1,4 +1,5 @@
 import { existsSync, statSync } from 'node:fs';
+import type { Server as HttpServer } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { resolve, sep } from 'node:path';
 import { createAdaptorServer } from '@hono/node-server';
@@ -50,7 +51,7 @@ export async function serveStatic(
   port = 0,
 ): Promise<{ url: string; port: number; stop(): void }> {
   const app = createStaticApp(root);
-  const server = createAdaptorServer({ fetch: app.fetch });
+  const server = createAdaptorServer({ fetch: app.fetch }) as HttpServer;
   await new Promise<void>((done, fail) => {
     server.once('error', fail);
     server.listen(port, host, () => done());
@@ -59,6 +60,10 @@ export async function serveStatic(
   return {
     url: `http://${host}:${address.port}`,
     port: address.port,
-    stop: () => server.close(),
+    // A page that polls holds keep-alive connections, which would keep the process alive.
+    stop: () => {
+      server.close();
+      server.closeAllConnections();
+    },
   };
 }

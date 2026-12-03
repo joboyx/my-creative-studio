@@ -221,6 +221,8 @@ function registerQuick(share: Command): void {
         const ended = new Promise<void>((done) => {
           signal.addEventListener('abort', () => done(), { once: true });
           void tunnel?.exited.then(() => {
+            // A tunnel that ends after the user stopped the quick share is no failure.
+            if (signal.aborted) return;
             printJsonError({
               error: `the ${kind} tunnel stopped`,
               hint: 'run mycs share quick again for a new link',

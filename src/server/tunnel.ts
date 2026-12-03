@@ -1,4 +1,5 @@
 import { type ChildProcess, spawn, spawnSync } from 'node:child_process';
+import { killTree } from '../core/process-tree.js';
 
 /**
  * The tunnels a quick share can use: a Cloudflare quick tunnel (no account) or Tailscale Funnel.
@@ -14,6 +15,9 @@ export type TunnelKind = (typeof TUNNELS)[number];
  * How long a tunnel may take to print its public address, in milliseconds.
  */
 export const TUNNEL_START_MS = 45_000;
+
+// How long a stopped tunnel may take to end before its process tree is killed.
+const TUNNEL_STOP_GRACE_MS = 5_000;
 
 /**
  * The install or set-up step of each tunnel.
@@ -81,11 +85,38 @@ export function startTunnel(
     kind === 'cloudflared'
       ? ['tunnel', '--no-autoupdate', '--url', `http://127.0.0.1:${port}`]
       : ['funnel', String(port)];
-  const child: ChildProcess = spawn(kind, args, { stdio: ['ignore', 'pipe', 'pipe'] });
+  /*
+   * The tunnel leads its own process group: a launcher such as the macOS `tailscale` shell
+   * script starts the real binary as its child, and a signal to the launcher alone leaves that
+   * binary running (and the tunnel open).
+   */
+  const child: ChildProcess = spawn(kind, args, {
+    stdio: ['ignore', 'pipe', 'pipe'],
+    detached: process.platform !== 'win32',
+  });
+  let closed = false;
+  const exited = new Promise<void>((done) =>
+    child.once('close', () => {
+      closed = true;
+      done();
+    }),
+  );
+  // SIGTERM first, so Funnel removes its config; the whole tree goes after a grace period.
   const stop = () => {
-    if (child.exitCode === null) child.kill('SIGTERM');
+    if (closed || child.pid === undefined) return;
+    const force = setTimeout(() => killTree(child), TUNNEL_STOP_GRACE_MS);
+    void exited.then(() => clearTimeout(force));
+    if (process.platform === 'win32') {
+      child.kill('SIGTERM');
+      return;
+    }
+    try {
+      process.kill(-child.pid, 'SIGTERM');
+    } catch (error) {
+      // ESRCH: the group ended between its last event and this call; there is nothing to stop.
+      if ((error as NodeJS.ErrnoException).code !== 'ESRCH') throw error;
+    }
   };
-  const exited = new Promise<void>((done) => child.once('close', () => done()));
   return new Promise((resolve, reject) => {
     let output = '';
     const timer = setTimeout(() => {

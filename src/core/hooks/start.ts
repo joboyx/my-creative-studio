@@ -70,7 +70,10 @@ export function startHooks(options: StartHooksOptions): () => void {
       };
       const jobFile = join(tmpdir(), `mycs-hook-${randomUUID()}.json`);
       writeFileSync(jobFile, JSON.stringify(job), { mode: 0o600 });
-      const runner = spawn(process.execPath, [entry, HOOK_MODE, jobFile], {
+      const runner = spawn(process.execPath, [resolve(entry), HOOK_MODE, jobFile], {
+        // Not the caller's folder (often the project): on Windows a process's working folder
+        // cannot be removed or renamed while it runs, and the runner can outlive the command.
+        cwd: tmpdir(),
         detached: true,
         stdio: 'ignore',
         windowsHide: true,

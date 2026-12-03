@@ -32,6 +32,8 @@ The agent follows `SKILL.md` and [`workflows/clips.md`](workflows/clips.md): it 
 
 Only you change who decides or how much may be spent: the gate preset, a gate's mode and the budget. The agent gets exit 3 (`needs_user`) when it tries these without your answer. While a gate waits for you, the agent cannot go past it, deliver or end the run (`gate_open`), and it cannot deliver or end before you pass the final gate (`final_missing`).
 
+Motion (title cards, lower thirds, captions over video) is Remotion code the agent writes: the studio page plays it live before any render, and `mycs run motion.render` makes the checked video. Remotion is not bundled: `mycs motion install` adds it once per machine, after the agent asks you. Remotion is free for individuals and for companies of up to 3 people ([licence](https://www.remotion.dev/license)).
+
 ## Paid generation
 
 Image, video and speech generation go through fal, Replicate, OpenAI, ElevenLabs or Google. Set the provider's key in the environment (`FAL_KEY`, `REPLICATE_API_TOKEN`, `OPENAI_API_KEY`, `ELEVENLABS_API_KEY`, `GEMINI_API_KEY`), or set `keys_command` in the home `settings.json` to a command that prints `NAME=value` lines. `mycs models` lists the models you have keys for, with their prices. The agent makes no paid call before you approve the concept and budget; each call reserves its worst case first, and `spend_caps` in the home settings caps what one provider may spend in each run (`{"spend_caps":{"replicate":5}}`: at most $5 on Replicate per run; it is not a total across runs).
@@ -40,7 +42,7 @@ Image, video and speech generation go through fal, Replicate, OpenAI, ElevenLabs
 
 ## Share a run
 
-A snapshot is a read-only copy of the run page that opens with no studio server, on a phone too. Prompts, costs and local file paths stay out unless you ask for them (`--include-internals`), and so do the files of your sources, which can be large (`--include-sources`): the page lists a source as "Not in this snapshot".
+A snapshot is a read-only copy of the run page that opens with no studio server, on a phone too. Prompts, costs, local file paths and motion preview code stay out unless you ask for them (`--include-internals`; a motion preview shows as its render), and so do the files of your sources, which can be large (`--include-sources`): the page lists a source as "Not in this snapshot".
 
 - `mycs snapshot --zip`: Dailies, as a folder and a zip.
 - `mycs share quick`: a link served from your computer through cloudflared or Tailscale Funnel, while it runs.

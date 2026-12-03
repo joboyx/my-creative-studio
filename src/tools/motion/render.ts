@@ -1,0 +1,219 @@
+import { join } from 'node:path';
+import {
+  type ToolCheckResult,
+  ToolFailure,
+  type ToolRun,
+  type ToolRunInput,
+} from '../../core/tools/contract.js';
+import { DELIVERABLE_NAME } from '../../core/versions.js';
+import { analyzeMedia, probeMedia } from '../ffmpeg.js';
+import { notRun, round3, stretchCheck } from '../measure.js';
+import { socialThresholds } from '../profile.js';
+import { inMotionDir, loadMotionPackage, motionDir, requireMotion } from './cache.js';
+import { RENDER_ENTRY, motionCode, readProps, sourceHash } from './code.js';
+import { MEDIA_BASE_ENV, serveProjectMedia } from './media.js';
+
+/**
+ * A composition as Remotion's renderer selects it, as far as `motion.render` reads it.
+ */
+interface SelectedComposition {
+  id: string;
+  width: number;
+  height: number;
+  fps: number;
+  durationInFrames: number;
+}
+
+/**
+ * The parts of `@remotion/bundler` that `motion.render` calls.
+ */
+interface Bundler {
+  bundle: (options: Record<string, unknown>) => Promise<string>;
+}
+
+/**
+ * The parts of `@remotion/renderer` that `motion.render` calls.
+ */
+interface Renderer {
+  selectComposition: (options: Record<string, unknown>) => Promise<SelectedComposition>;
+  renderMedia: (options: Record<string, unknown>) => Promise<unknown>;
+}
+
+/**
+ * The quality of the H.264 encode (lower is better; 18 looks the same as the frames).
+ */
+const CRF = 18;
+
+function message(error: unknown): string {
+  return (error instanceof Error ? error.message : String(error)).split('\n')[0] ?? '';
+}
+
+/*
+ * Runs a Remotion step in the motion cache (`inMotionDir`: its headless browser) with console
+ * output on stderr: Remotion and webpack may log with console.log, and stdout must stay the one
+ * JSON line of the tool contract.
+ */
+async function remotionStep<T>(cacheDir: string, step: () => Promise<T>): Promise<T> {
+  const { log, info, warn } = console;
+  console.log = console.info = console.warn = console.error;
+  try {
+    return await inMotionDir(cacheDir, step);
+  } finally {
+    Object.assign(console, { log, info, warn });
+  }
+}
+
+function value(input: ToolRunInput, name: string): string | undefined {
+  const found = input.values[name];
+  return found === undefined ? undefined : String(found);
+}
+
+/**
+ * The `duration` check: the file is as long as the composition (`durationInFrames / fps`),
+ * within one frame.
+ */
+export function durationCheck(measured: number, composition: SelectedComposition): ToolCheckResult {
+  const expected = round3(composition.durationInFrames / composition.fps);
+  const frame = 1 / composition.fps;
+  return {
+    name: 'duration',
+    metric: 's',
+    value: round3(measured),
+    threshold: expected,
+    // A rounding margin of 1 ms on top of one frame.
+    verdict: Math.abs(measured - expected) <= frame + 0.001 ? 'pass' : 'fail',
+    evidence: `${composition.durationInFrames} frames at ${composition.fps} fps; within one frame (${round3(frame)} s)`,
+  };
+}
+
+/**
+ * `motion.render`: renders a composition of a motion project to a video and records it as the
+ * next version of `deliverable`. The steps are the brittle part of motion work, so the tool
+ * owns them: bundle `src/index.ts` with Remotion's bundler against the motion cache, select the
+ * composition with the props, render every frame in Remotion's headless browser and encode
+ * H.264 (CRF 18, yuv420p) with an AAC track (silent when the composition has no audio, since
+ * feeds expect one). Checks the file: duration within one frame of the composition, frame size
+ * equal to the composition's, no black stretch (the `social-9x16` black thresholds), audio
+ * present.
+ */
+export const motionRender: ToolRun = async (input) => {
+  const deliverable = String(input.values['deliverable']);
+  if (!DELIVERABLE_NAME.test(deliverable)) {
+    throw new ToolFailure(
+      `"${deliverable}" is not a deliverable name`,
+      'use lowercase letters, digits and -, such as title-card',
+    );
+  }
+  const cacheDir = motionDir();
+  requireMotion(cacheDir, 'render');
+  const code = motionCode(input.projectDir, String(input.values['code']));
+  const props = readProps(input.projectDir, value(input, 'props'));
+  const id = String(input.values['composition']);
+  const limits = socialThresholds(input.settings);
+  const bundler = await loadMotionPackage<Bundler>(cacheDir, '@remotion/bundler');
+  const renderer = await loadMotionPackage<Renderer>(cacheDir, '@remotion/renderer');
+
+  const serveUrl = await remotionStep(cacheDir, () =>
+    bundler
+      .bundle({
+        entryPoint: join(code.dir, RENDER_ENTRY),
+        rootDir: code.dir,
+        outDir: join(input.outDir, 'bundle'),
+        enableCaching: false,
+        onProgress: () => {},
+      })
+      .catch((error: unknown) => {
+        throw new ToolFailure(
+          `the motion code in ${code.path} does not bundle: ${message(error)}`,
+          `fix the code (the entry is ${RENDER_ENTRY}), then run the command again; mycs run motion.preview shows build errors faster`,
+        );
+      }),
+  );
+  const inputProps = props ?? {};
+  const composition = await remotionStep(cacheDir, () =>
+    renderer.selectComposition({ serveUrl, id, inputProps, logLevel: 'error' }),
+  ).catch((error: unknown) => {
+    throw new ToolFailure(
+      `no composition "${id}" to render in ${code.path}: ${message(error)}`,
+      'pass --composition with an id from src/compositions.tsx',
+    );
+  });
+  const out = join(input.outDir, 'motion.mp4');
+  let reported = -1;
+  const media = await serveProjectMedia(input.projectDir);
+  await remotionStep(cacheDir, () =>
+    renderer.renderMedia({
+      composition,
+      serveUrl,
+      inputProps,
+      envVariables: { [MEDIA_BASE_ENV]: media.base },
+      codec: 'h264',
+      crf: CRF,
+      pixelFormat: 'yuv420p',
+      enforceAudioTrack: true,
+      outputLocation: out,
+      logLevel: 'error',
+      onProgress: ({ progress }: { progress: number }) => {
+        // One stderr line per 10%, so a long render shows that it moves.
+        const step = Math.floor(progress * 10);
+        if (step > reported) {
+          reported = step;
+          process.stderr.write(`motion.render: ${step * 10}%\n`);
+        }
+      },
+    }),
+  )
+    .catch((error: unknown) => {
+      throw new ToolFailure(
+        `the render of "${id}" failed: ${message(error)}`,
+        'fix the composition (a frame threw, or a file did not load: give media as projectFile("<path of an asset record>")); mycs run motion.preview shows it on the studio page first',
+      );
+    })
+    .finally(() => media.stop());
+
+  const made = await probeMedia(out);
+  const analysis = await analyzeMedia(out, made, limits);
+  const size = `${composition.width}x${composition.height}`;
+  const found = made.video === undefined ? undefined : `${made.video.width}x${made.video.height}`;
+  const checks: ToolCheckResult[] = [
+    durationCheck(made.duration_s, composition),
+    found === undefined
+      ? notRun('size', 'no video stream')
+      : {
+          name: 'size',
+          metric: 'pixels',
+          value: found,
+          threshold: size,
+          verdict: found === size ? 'pass' : 'fail',
+        },
+    stretchCheck('black_frames', 'black', analysis.black, 'no video stream'),
+    made.audio === undefined
+      ? { name: 'audio', verdict: 'fail', evidence: 'no audio stream in the render' }
+      : {
+          name: 'audio',
+          value: `${made.audio.codec} ${made.audio.sample_rate} Hz`,
+          verdict: 'pass',
+          ...(analysis.loudness?.integrated_lufs === '-inf'
+            ? { evidence: 'a silent track: the composition has no sound' }
+            : {}),
+        },
+  ];
+  const source = sourceHash(code.dir);
+  return {
+    file: out,
+    settings: {
+      composition: id,
+      code: code.path,
+      props: props ?? null,
+      width: composition.width,
+      height: composition.height,
+      fps: composition.fps,
+      duration_in_frames: composition.durationInFrames,
+      source_hash: source.hash,
+      codec: 'h264',
+      crf: CRF,
+    },
+    checks,
+    version: deliverable,
+  };
+};

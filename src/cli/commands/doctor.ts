@@ -6,6 +6,7 @@ import {
   runDoctor,
 } from '../../core/doctor/checks.js';
 import { type SystemProbe, systemProbe } from '../../core/doctor/probe.js';
+import { motionDoctorCheck } from '../../tools/motion/cache.js';
 import { projectDirOf } from '../context.js';
 import { printJson, printJsonError } from '../output.js';
 
@@ -31,10 +32,11 @@ export function registerDoctor(program: Command, deps: MachineDeps = {}): void {
     .description('Check the tools, settings and keys this machine has for the studio')
     .option('--json', 'print the checks as JSON for agents and scripts')
     .action((options: { json?: boolean }, command: Command) => {
-      const checks = runDoctor({
-        probe: deps.probe ?? systemProbe(),
-        projectDir: projectDirOf(command),
-      });
+      const probe = deps.probe ?? systemProbe();
+      const checks = [
+        ...runDoctor({ probe, projectDir: projectDirOf(command) }),
+        motionDoctorCheck(probe.env),
+      ];
       if (options.json) printJson(checks);
       else process.stdout.write(`${doctorLines(checks).join('\n')}\n`);
       process.exitCode = reportMissing(checks);

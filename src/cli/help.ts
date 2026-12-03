@@ -47,7 +47,9 @@ Flow:
   3. Composed blocks: mycs doc put brief|storyboard <id> --file work/<file>.json.
   4. Sources and tools: mycs asset add <file> --licence <id> --source <url|text>;
      mycs tools lists the tools; mycs run <tool> makes one asset, records its checks and
-     prints {asset_id, path, type, cost_usd, parents, checks}.
+     prints {asset_id, path, type, cost_usd, parents, checks}. Motion: mycs motion init
+     <name> writes Remotion code to edit; mycs run motion.preview shows it on the page at
+     once; mycs run motion.render makes the checked video.
   5. Checks: mycs check record --kind looked after you look at a contact sheet. A standard
      or full run needs an independent review (--kind reviewed) before the final gate.
   6. Gates: mycs gate open <gate> --title <question>, then mycs wait (call again on

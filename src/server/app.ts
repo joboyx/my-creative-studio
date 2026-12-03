@@ -16,6 +16,7 @@ import type { EventOf, EventType, StudioEvent } from '../core/schema/event.js';
 import { workflowLayouts } from '../core/workflows.js';
 import type { WriteResult, WriterContext } from '../core/writer.js';
 import { fileResponse } from './files.js';
+import { isMotionPreview, motionFrameCsp, motionFrameDocument } from './motion-frame.js';
 import type { LogLine, LogTail } from './tail.js';
 
 /**
@@ -299,6 +300,29 @@ export function createApp(options: AppOptions): Hono {
       return c.json(problem('no html block with that id', 'use the id of an html block'), 404);
     }
     return c.html(frameDocument(doc.body), 200, { 'Content-Security-Policy': FRAME_CSP });
+  });
+
+  /*
+   * A motion preview as its own document, for `<iframe sandbox="allow-scripts"
+   * src="/motion/...">`: the preview bundle of a `motion.preview` asset of the run plays the
+   * composition with the props of its record. The agent wrote that code, so it gets the frame
+   * policy of `motionFrameCsp`: sandboxed, no eval, no way to send data.
+   */
+  app.get('/motion/:run/:asset', (c) => {
+    const notFound = problem(
+      'no motion preview with that id in this run',
+      'use the asset_id that mycs run motion.preview printed',
+    );
+    const state = fold(readEvents(projectDir), c.req.param('run'));
+    const record = readAssets(projectDir).find((asset) => asset.id === c.req.param('asset'));
+    if (record === undefined || state.assets[record.id] === undefined) {
+      return c.json(notFound, 404);
+    }
+    if (!isMotionPreview(record)) return c.json(notFound, 404);
+    const origin = new URL(c.req.url).origin;
+    return c.html(motionFrameDocument(record, origin), 200, {
+      'Content-Security-Policy': motionFrameCsp(origin),
+    });
   });
 
   /*

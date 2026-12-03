@@ -21,10 +21,17 @@ export interface SnapshotInfo {
   internals: boolean;
   /**
    * The asset ids whose file the snapshot leaves out: the sources the user brought in, unless
-   * `--include-sources`. The page shows them without a player.
+   * `--include-sources`, and the motion preview bundles, unless `--include-internals`. The page
+   * shows a source without a player, and a motion preview as the render that follows it.
    */
   left_out: string[];
 }
+
+/**
+ * The tool whose output is a motion preview bundle: code for the live preview on the studio
+ * page, which a snapshot leaves out.
+ */
+export const MOTION_PREVIEW_TOOL = 'motion.preview';
 
 /**
  * The content of a snapshot's `run.json`: the same shape as the page bootstrap of the studio
@@ -250,8 +257,14 @@ export function buildRunJson(input: RunJsonInput): { json: RunJson; media: Snaps
   const ids = runAssetIds(own, input.assets);
   const records = input.assets.filter((asset) => ids.has(asset.id));
   const sources = input.includeSources ? new Set<string>() : sourceIds(own, records);
+  // A motion preview bundle (about 1 MB of code) never runs in a snapshot: the page shows the
+  // render that follows it. It ships only with the internals, as the agent's own code.
+  const previews = input.internals
+    ? []
+    : records.filter((record) => record.made.tool === MOTION_PREVIEW_TOOL).map(({ id }) => id);
+  const leftOut = new Set([...sources, ...previews]);
   const media = records
-    .filter((record) => !sources.has(record.id))
+    .filter((record) => !leftOut.has(record.id))
     .map((record) => ({ asset: record.id, source: record.path, path: mediaPath(record) }));
   const assets = records.map((record) => {
     const moved = { ...record, path: mediaPath(record) };
@@ -271,7 +284,7 @@ export function buildRunJson(input: RunJsonInput): { json: RunJson; media: Snaps
         run: input.run,
         at: input.at,
         internals: input.internals,
-        left_out: [...sources],
+        left_out: [...leftOut],
       },
     },
     media,

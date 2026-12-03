@@ -12,7 +12,7 @@ import {
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { test as base, expect } from '@playwright/test';
+import { type Page, test as base, expect } from '@playwright/test';
 
 /*
  * The page tests replay a recorded clips run (fixtures/clips-run/, made by fixtures/record.mjs)
@@ -136,7 +136,11 @@ function cli(project: string, home: string, args: string[]): ChildProcess {
   });
 }
 
-async function serve(
+/**
+ * Starts `mycs serve` in a project with a studio home, as a user does, and returns its URL and a
+ * stop function.
+ */
+export async function serve(
   project: string,
   home: string,
 ): Promise<{ url: string; stop: () => Promise<void> }> {
@@ -223,15 +227,24 @@ export const test = base.extend<{ studio: Studio }, { media: string }>({
    */
   // eslint-disable-next-line @typescript-eslint/no-unused-vars
   page: async ({ page, studio }, use) => {
-    const problems: string[] = [];
-    await page.addInitScript({ content: WATCH_CSP });
-    page.on('pageerror', (error) => problems.push(`page error: ${error.message}`));
-    page.on('console', (message) => {
-      if (message.type() === 'error') problems.push(`console error: ${message.text()}`);
-    });
+    const problems = await watchProblems(page);
     await use(page);
     expect(problems, 'page errors, console errors and CSP violations').toEqual([]);
   },
 });
+
+/**
+ * Collects the page errors, console errors and CSP violations of a page and of each of its
+ * frames, from now on. A test expects the returned list to stay empty.
+ */
+export async function watchProblems(page: Page): Promise<string[]> {
+  const problems: string[] = [];
+  await page.addInitScript({ content: WATCH_CSP });
+  page.on('pageerror', (error) => problems.push(`page error: ${error.message}`));
+  page.on('console', (message) => {
+    if (message.type() === 'error') problems.push(`console error: ${message.text()}`);
+  });
+  return problems;
+}
 
 export { expect };

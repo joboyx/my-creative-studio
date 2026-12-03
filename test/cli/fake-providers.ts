@@ -116,6 +116,17 @@ export async function startFakeProviders(mediaDir: string): Promise<FakeProvider
       res.end(readFileSync(join(mediaDir, name)));
     };
     const first = req.method === 'POST';
+    if (first && behaviour.submitStatus === 401) {
+      // As OpenAI answers a wrong key: its start and end around asterisks.
+      const key = (req.headers.authorization ?? '').replace(/^\S+ /, '');
+      json(401, {
+        error: {
+          message: `Incorrect API key provided: ${key.slice(0, 8)}${'*'.repeat(20)}${key.slice(-4)}.`,
+          code: 'invalid_api_key',
+        },
+      });
+      return;
+    }
     if (first && behaviour.submitStatus !== 200) {
       json(behaviour.submitStatus, { error: 'provider error for the test' });
       return;

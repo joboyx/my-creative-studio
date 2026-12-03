@@ -48,6 +48,14 @@ describe('redaction of provider keys', () => {
     expect(assets).not.toContain(KEY);
   });
 
+  it('replaces the masked echo of a key that a provider puts in its error', () => {
+    expect(
+      redactText(
+        'Incorrect API key provided: sk-test0*****************************cdef. See docs.',
+      ),
+    ).toBe(`Incorrect API key provided: ${REDACTED}. See docs.`);
+  });
+
   it('ignores a value too short to be a key', () => {
     rememberSecret('abc');
 

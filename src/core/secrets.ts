@@ -32,13 +32,20 @@ export function rememberSecret(value: string): void {
   if (trimmed.length >= MIN_SECRET_LENGTH) secrets.add(trimmed);
 }
 
+/*
+ * A key that a provider echoes masked in its error, such as `sk-ab12****…****cd34`: the start
+ * and the end of the real key around four or more asterisks.
+ */
+const MASKED_KEY = /[\w-]*\*{4,}[\w-]*/g;
+
 /**
- * Replaces every registered key in a text with `REDACTED`.
+ * Replaces every registered key in a text, and every masked echo of a key, with `REDACTED`.
  */
 export function redactText(text: string): string {
+  if (secrets.size === 0) return text;
   let result = text;
   for (const secret of secrets) result = result.replaceAll(secret, REDACTED);
-  return result;
+  return result.replace(MASKED_KEY, REDACTED);
 }
 
 /**

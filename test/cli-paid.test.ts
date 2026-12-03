@@ -538,6 +538,24 @@ describe('paid tool refusals', () => {
 });
 
 describe('failed paid calls', () => {
+  it('releases a call whose key the provider refuses, and writes no part of the key', async () => {
+    approvedRun('openai', 'openai-gpt-image-2');
+    fake.behaviour.submitStatus = 401;
+
+    const result = await run('image.generate', '--model', 'openai-gpt-image-2', '--prompt', 'x');
+
+    expect(result.status).toBe(1);
+    expect(JSON.parse(result.stderr.trim().split('\n').at(-1) ?? '')).toEqual({
+      error:
+        'openai answered 401: {"error":{"message":"Incorrect API key provided: [redacted].","code":"invalid_api_key"}}',
+      hint: 'the openai key was refused: check it (the key itself is never printed)',
+    });
+    expect(spendEvents().map((event) => event.type)).toEqual(['spend.reserve', 'spend.release']);
+    const written = readFileSync(join(project, '.my-creative-studio', 'events.jsonl'), 'utf8');
+    expect(written).not.toContain(KEYS.OPENAI_API_KEY.slice(0, 8));
+    expect(written).not.toContain('****');
+  });
+
   it('releases the reservation when the provider refuses the job', async () => {
     approvedRun('fal', 'fal-flux-schnell');
     fake.behaviour.submitStatus = 500;

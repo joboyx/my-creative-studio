@@ -1,0 +1,37 @@
+{
+  "$schema": "../../schemas/registry.schema.json",
+  "id": "image.format",
+  "capability": "image.format",
+  "description": "Write an image as one member of a format set: a named format (web.jpg, web.webp, web.png, youtube.jpg, print.png, print.jpg) or png, jpg or webp, at a quality of 1 to 100, stepping the quality down to 50 while the file is over --max-kb. A JPEG is laid on --background, since it has no transparency. WebP needs an ffmpeg with libwebp.",
+  "inputs": {
+    "source": { "type": "asset", "required": true, "help": "the image to write" },
+    "format": {
+      "type": "string",
+      "required": true,
+      "help": "a named format such as web.jpg, or png, jpg or webp"
+    },
+    "quality": {
+      "type": "number",
+      "help": "1 to 100; the named format's quality, else 90"
+    },
+    "max_kb": {
+      "type": "number",
+      "help": "the largest file in kB (youtube.jpg: 2048)"
+    },
+    "background": {
+      "type": "string",
+      "default": "#ffffff",
+      "help": "the colour under transparent pixels in a JPEG, #rrggbb"
+    }
+  },
+  "output": "image",
+  "deterministic": true,
+  "checks": [
+    { "name": "size", "kind": "measured" },
+    { "name": "bytes", "kind": "measured" },
+    { "name": "not_blank", "kind": "measured" }
+  ],
+  "cost_usd": 0,
+  "craft": ["techniques/image-sets"],
+  "example": "mycs run image.format --source as_01JD0000000000000000000000 --format youtube.jpg --slot thumbnail-jpg"
+}

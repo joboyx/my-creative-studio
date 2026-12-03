@@ -223,6 +223,94 @@ describe('paid tools through each adapter', () => {
     expect(readAssets(project).at(-1)?.made).toMatchObject({ provider: 'fal', seed: 7 });
   });
 
+  /**
+   * Adds the fixture image as a source and returns its asset id.
+   */
+  function sourceImage(name: string): string {
+    writeFileSync(join(project, 'sources', name), readFileSync(join(media, 'image.png')));
+    return cli.ok('asset', 'add', `sources/${name}`, '--licence', 'own', '--source', 'the test')[
+      'asset_id'
+    ] as string;
+  }
+
+  it('fal image edit: sends the image as a data URI, settles the per-image price', async () => {
+    approvedRun('fal', 'fal-flux-kontext-pro');
+    const photo = sourceImage('photo.png');
+
+    const result = await run(
+      'image.edit',
+      '--model',
+      'fal-flux-kontext-pro',
+      '--image',
+      photo,
+      '--prompt',
+      'make the sky dusk',
+      '--slot',
+      'hero',
+    );
+
+    expect(result.status).toBe(0);
+    expect(fake.seen.map((request) => `${request.method} ${request.path}`)).toEqual([
+      'POST /fal/fal-ai/flux-pro/kontext',
+      'GET /fal/status/fal-ai%2Fflux-pro%2Fkontext',
+      'GET /fal/result/fal-ai%2Fflux-pro%2Fkontext',
+      'GET /files/image.png',
+    ]);
+    expect(fake.seen[0]?.body).toEqual({
+      prompt: 'make the sky dusk',
+      image_url: expect.stringMatching(/^data:image\/png;base64,/),
+      num_images: 1,
+      output_format: 'png',
+    });
+    expect(result.json).toMatchObject({
+      type: 'image',
+      parents: [photo],
+      checks: [{ name: 'decodes', verdict: 'pass' }],
+      spend: { reserved_usd: 0.04, settled_usd: 0.04 },
+    });
+  });
+
+  it('fal inpaint: sends image and mask, prices whole megapixels of the input', async () => {
+    approvedRun('fal', 'fal-flux-pro-fill');
+    const photo = sourceImage('photo.png');
+    const mask = sourceImage('mask.png');
+
+    const result = await run(
+      'image.edit',
+      '--model',
+      'fal-flux-pro-fill',
+      '--image',
+      photo,
+      '--mask',
+      mask,
+      '--prompt',
+      'a red kite',
+    );
+
+    expect(result.status).toBe(0);
+    expect(fake.seen[0]?.path).toBe('/fal/fal-ai/flux-pro/v1/fill');
+    expect(fake.seen[0]?.body).toMatchObject({
+      prompt: 'a red kite',
+      image_url: expect.stringMatching(/^data:image\/png;base64,/),
+      mask_url: expect.stringMatching(/^data:image\/png;base64,/),
+    });
+    // The 64x64 input rounds up to one megapixel: $0.05.
+    expect(result.json).toMatchObject({
+      parents: [photo, mask],
+      spend: { reserved_usd: 0.05, settled_usd: 0.05 },
+    });
+    const missing = await run(
+      'image.edit',
+      '--model',
+      'fal-flux-pro-fill',
+      '--image',
+      photo,
+      '--prompt',
+      'x',
+    );
+    expect(missing.status).toBe(1);
+  });
+
   it('fal text to video: reserves the overrun, settles the measured length', async () => {
     approvedRun('fal', 'fal-minimax-h3-max-turbo');
 

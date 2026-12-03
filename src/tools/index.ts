@@ -3,7 +3,12 @@ import { captionsBurn } from './captions-burn.js';
 import { paidQuote, paidRun } from './paid/generate.js';
 import { captionsMake } from './captions-make.js';
 import { deliverPlatform } from './deliver-platform.js';
+import { designRender } from './design/render.js';
 import { framesContact } from './frames-contact.js';
+import { imageCrop } from './image/crop.js';
+import { imageFormat } from './image/format.js';
+import { makeCutout, makeUpscale } from './image/local-edit.js';
+import { uvImageRunner } from './image/python.js';
 import { motionPreview } from './motion/preview.js';
 import { motionRender } from './motion/render.js';
 import { transcribeTool } from './transcribe.js';
@@ -19,13 +24,19 @@ export const TOOL_RUNS: Record<string, ToolRun> = {
   'captions.burn': captionsBurn,
   'captions.make': captionsMake,
   'deliver.platform': deliverPlatform,
+  'design.render': designRender,
   'frames.contact': framesContact,
+  'image.crop': imageCrop,
+  'image.cutout': makeCutout(uvImageRunner),
+  'image.format': imageFormat,
+  'image.upscale': makeUpscale(uvImageRunner),
   'motion.preview': motionPreview,
   'motion.render': motionRender,
   'speech.transcribe': transcribeTool,
   'video.cut': videoCut,
   'video.probe': videoProbe,
   'image.generate': paidRun('image.generate'),
+  'image.edit': paidRun('image.edit'),
   'video.generate': paidRun('video.generate'),
   'speech.generate': paidRun('speech.generate'),
 };
@@ -36,6 +47,7 @@ export const TOOL_RUNS: Record<string, ToolRun> = {
  */
 export const TOOL_QUOTES: Record<string, ToolQuote> = {
   'image.generate': paidQuote('image.generate'),
+  'image.edit': paidQuote('image.edit'),
   'video.generate': paidQuote('video.generate'),
   'speech.generate': paidQuote('speech.generate'),
 };

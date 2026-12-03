@@ -150,9 +150,14 @@ describe('spend ring', () => {
       committedPct: 15,
       over: false,
       amount: '$0.60',
+      held: '+$1.20',
       ofBudget: '/ $12.00',
       label: '$0.60 settled, $1.20 reserved of a $12.00 budget',
     });
+  });
+
+  it('shows no reserved amount when no call is open', () => {
+    expect(spendRing(emptyRunState()).held).toBeNull();
   });
 
   it('says so when the run has no budget', () => {

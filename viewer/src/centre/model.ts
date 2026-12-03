@@ -5,12 +5,32 @@ import {
   type DocState,
   type KnownEvent,
   type RunState,
+  SETTLE_BASIS_TEXT,
   type Stage,
   type StudioEvent,
   deliveredPath,
   deliveryBlockers,
   isKnownEvent,
+  usdText,
 } from '../../../src/core/pure.js';
+
+/**
+ * The cost rows of a take for the details pane: what it cost, and for a paid call (`made.call`)
+ * where the amount comes from and what was reserved for it, read from the spend log.
+ */
+export function costRows(record: AssetRecord, state: RunState): [string, string][] {
+  const call = record.made.call === undefined ? undefined : state.spend.byCall[record.made.call];
+  if (call === undefined) return [['Cost', usdText(record.cost_usd)]];
+  const basis = call.basis === undefined ? '' : ` · ${SETTLE_BASIS_TEXT[call.basis]}`;
+  const cost =
+    call.settledUsd === null
+      ? `not settled (${call.state})`
+      : `${usdText(call.settledUsd)}${basis}`;
+  return [
+    ['Cost', cost],
+    ['Reserved', usdText(call.reservedUsd)],
+  ];
+}
 
 /**
  * One item of a stage document, in the order the run wrote it: a `say` line of the agent, or a

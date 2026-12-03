@@ -3,6 +3,7 @@ import {
   DEFAULT_PRESET,
   type RunState,
   type StudioEvent,
+  usdText,
 } from '../../../src/core/pure.js';
 import { SelectionDetails } from '../centre/Details.js';
 import { ReviewDetails } from '../review/ReviewDetails.js';
@@ -73,6 +74,10 @@ export function Inspector(props: {
               promise === null
                 ? 'not locked'
                 : `${promise.model}, ${promise.lengthS} s, ${promise.format}`,
+            ],
+            [
+              'Spend',
+              `${usdText(state.spend.settledUsd)} settled · ${usdText(state.spend.reservedUsd)} reserved`,
             ],
             ['Assets', String(Object.keys(state.assets).length)],
             ['Events', String(state.lastIndex + 1)],

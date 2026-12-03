@@ -90,8 +90,9 @@ export function TopBar(props: {
       </select>
       {/*
        * The spend meter: a ring that fills with the settled (accent) and reserved (amber) share of
-       * the budget, then the settled amount. It is one image with one name for screen readers,
-       * and the same text as its tooltip.
+       * the budget, then the settled amount and, while calls are open, the reserved amount in the
+       * reserved colour. It is one image with one name for screen readers, and the same text as
+       * its tooltip.
        */}
       {spend !== null && (
         <span
@@ -110,6 +111,12 @@ export function TopBar(props: {
             style={{ '--p': spend.settledPct, '--q': spend.committedPct } as CSSProperties}
           />
           <b className="num">{spend.amount}</b>
+          {spend.held !== null && (
+            <span className="num held" data-testid="spend-held">
+              {spend.held}
+              <span className="hide-s"> reserved</span>
+            </span>
+          )}
           <span className="hide-s">{spend.ofBudget}</span>
         </span>
       )}

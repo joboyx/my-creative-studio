@@ -10,6 +10,10 @@
       "type": "string",
       "required": true,
       "help": "the deliverable this is a version of: lowercase letters, digits and -, such as clip-1"
+    },
+    "position": {
+      "type": "string",
+      "help": "move the captions of the plan: bottom, middle, top, or a number from 0 (top) to 1 (bottom) of the safe zone; default: where the plan put them"
     }
   },
   "output": "video",

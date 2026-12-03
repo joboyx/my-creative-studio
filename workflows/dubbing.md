@@ -1,0 +1,81 @@
+---
+# The scope checks (dub mode per language, glossary, language expansion, lip-sync only where the
+# shot allows it) are adapted from OpenMontage
+# skills/pipelines/localization-dub/executive-producer.md (AGPL-3.0); modified.
+name: dubbing
+summary: Localise a video into other languages, as translated captions, a dubbed voice, or a dub with lip-sync
+inputs: [video]
+outputs: [video, audio]
+size: standard
+layout: batch
+gates: [brief, concept-and-budget, storyboard, version, final]
+sub-workflows: [transcribe, voiceover, paid-takes, captions, review-rounds, platform-delivery]
+capabilities:
+  - speech.transcribe
+  - speech.generate
+  - frames.contact
+  - captions.plan
+  - video.captions
+  - deliver.platform
+needs: [audio.separate, audio.mix, video.lipsync, deliver.file]
+craft: [principles/pacing, principles/sound-design, techniques/word-highlight-captions]
+proven: 0 real runs
+---
+
+# Dubbing and localisation
+
+One source video, several languages. Per language the user picks a mode: **captions** (translated subtitles burned in), **dub** (a new voice in the target language over the original music and effects), or **dub with lip-sync**. One deliverable per language and output, named with the language code (`es-mx-reels`).
+
+Read [SKILL.md](../SKILL.md) first. `mycs workflow show dubbing` prints this with its sub-workflows and names the capabilities this machine lacks.
+
+## Brief (W0)
+
+```sh
+mycs run start --title "<title>" --size standard --workflow dubbing
+mycs stage W0
+```
+
+Ask:
+
+1. The source video, its rights, and the right to translate and re-voice it (a dub of someone else's voice needs their consent; a cloned voice needs the speaker's written yes).
+2. The target languages as locale codes (`es-MX`, not "Spanish"), and the mode per language.
+3. The glossary: names, brands, product terms and legal lines that stay as they are or have a fixed translation.
+4. The outputs: the same aspect as the source, or platform cuts too (then the `variants` workflow after this one).
+
+## Concept and budget (W1)
+
+A dub is paid speech: price it with the sub-workflow **paid-takes** (W1 part). Per language: the words of the translation times the voice model's price, plus one retake for every fifth line. Lip-sync, when the user asks for it, is priced per second of the shots it covers. Ask at `concept-and-budget` with the total per language.
+
+## Pre-production (W2): the translation script
+
+1. Run the sub-workflow **transcribe** on the source. Check names and numbers in the transcript first: every later language inherits its errors.
+2. Translate per segment, keeping the segment times. Write it as a script table (`work/script-<locale>.md`: segment id, start, end, source line, translated line) and `mycs doc put script script-<locale> --file work/script-<locale>.md --title "Script <locale>"`.
+3. Fit the time: many languages run 15 to 30% longer than English. Each translated line must be speakable inside its segment at the voice's pace (sub-workflow **voiceover**, words per minute). Shorten the wording; never speed the voice above 1.1×. Mark each line that does not fit and fix it before the gate.
+4. Protect the glossary: every glossary term appears as the glossary says in every language.
+5. Lip-sync only on shots that allow it: a face to the camera, the mouth clear, not too small. List those shots by time in the plan; the rest stay plain dub.
+
+```sh
+mycs gate open storyboard --title "Approve the <N> translations?" --detail "<per language: mode, lines, lines shortened to fit>"
+mycs wait
+```
+
+## Production (W3)
+
+- **Captions mode** runs today. Write the translation as a transcript file in the format of `speech.transcribe` (`language`, `duration_s`, `segments` with the source times and `words` spread evenly over each segment, `prob` 1), save it in `sources/`, bring it in with `mycs asset add sources/<locale>.json --licence own --source "translation of <source>"`, then the sub-workflow **captions** with it as `--transcript`. The highlight then moves at an even pace, not with the speech: tell the user.
+- **Dub mode**: the sub-workflow **voiceover** per line in the target language (`speech.generate`, one voice per speaker kept for every language), then its transcript proves each line. Putting the new voice over the original music and effects needs the voice taken out of the original mix (capability `audio.separate`) and a new mix (capability `audio.mix`): neither has a tool yet. Tell the user at the brief; the dubbed lines are still worth making and reviewing.
+- **Lip-sync** needs capability `video.lipsync`: no tool yet.
+- Dubbed captions: the transcript of the dubbed voice gives true word times, so captions on a dub highlight with the speech.
+
+## Review (W5)
+
+Run the sub-workflow **review-rounds**, one reviewer pass per language. The reviewer gets the source script and the translation side by side and checks: meaning kept, glossary terms right, calls to action and legal lines complete, each line inside its segment (drift under 0.5 s), voice gender and tone matching the original speaker, captions readable. A reviewer that does not read the language records `not_run` for meaning and says so.
+
+## Delivery (W6)
+
+Per language: the sub-workflow **platform-delivery** for 9:16 platform files; any other aspect stays in `renders/<deliverable>/` until `deliver.file` exists. Check per file: the language code in the name, captions or voice in the right language, loudness within 1 LU of the source's, the length of the source.
+
+## Sizes
+
+- **Quick**: captions mode only, one or two languages, no review; no paid voice.
+- **Standard** (default): any mode, the translation gate, the independent review.
+- **Full**: adds a voice concept round (two or three voice options per speaker as samples at W1).

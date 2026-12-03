@@ -1,11 +1,13 @@
 import { readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { z } from 'zod';
-import type {
-  CaptionLine,
-  CaptionPlan,
-  CaptionStyle,
-  PixelBox,
+import {
+  CAPTION_POSITIONS,
+  type CaptionLine,
+  type CaptionPlan,
+  type CaptionPosition,
+  type CaptionStyle,
+  type PixelBox,
 } from '../core/schema/caption-plan.js';
 import { type Transcript, transcript } from '../core/schema/transcript.js';
 import {
@@ -22,7 +24,8 @@ import { socialThresholds } from './profile.js';
 
 /*
  * The caption look: bold white text with a black outline (0.14 em), the spoken word in dark text
- * on a yellow pill, the baseline at 70% of the frame height. The font size makes the widest line
+ * on a yellow pill, the baseline at 70% of the frame height (the `bottom` position; see
+ * `placePlan` for the others). The font size makes the widest line
  * of the plan fill 92% of the safe width, from 56 to 96 pixels on a 1080-pixel-wide frame (scaled
  * to the clip width); a word too long for the safe zone at 56 pixels fails the safe-zone check.
  */
@@ -558,6 +561,7 @@ export function planChecks(plan: CaptionPlan): ToolCheckResult[] {
       undefined,
     );
   const unsafe = lines.filter((line) => !inside(line.box, plan.safe_zone));
+  const at = `captions at ${plan.position ?? 'bottom'}`;
   const shortestS = shortest === undefined ? 0 : round3(shortest.end - shortest.start);
   return [
     {
@@ -596,17 +600,62 @@ export function planChecks(plan: CaptionPlan): ToolCheckResult[] {
       verdict: unsafe.length === 0 ? 'pass' : 'fail',
       evidence:
         unsafe.length === 0
-          ? 'every line is drawn inside the safe zone'
-          : `drawn outside the safe zone: ${unsafe.map((l) => `"${l.text}" at x ${round3(l.box.x)}, width ${round3(l.box.width)}`).join(', ')}`,
+          ? `every line is drawn inside the safe zone (${at})`
+          : `drawn outside the safe zone (${at}): ${unsafe.map((l) => `"${l.text}" at x ${round3(l.box.x)}, y ${round3(l.box.y)}, ${round3(l.box.width)}x${round3(l.box.height)}`).join(', ')}`,
     },
   ];
+}
+
+/**
+ * Reads the `position` setting of `captions.make` and `captions.burn`: `top`, `middle`,
+ * `bottom`, or a number from 0 to 1 (see `captionPosition`). No value is `bottom`. Throws a
+ * ToolFailure for any other value.
+ */
+export function parsePosition(value: unknown): CaptionPosition {
+  if (value === undefined) return 'bottom';
+  const text = String(value).trim();
+  const named = CAPTION_POSITIONS.find((name) => name === text);
+  if (named !== undefined) return named;
+  if (/^(0|1|0?\.\d+|0\.\d*|1\.0*)$/.test(text)) return Number(text);
+  throw new ToolFailure(
+    `--position ${text} is not a caption position`,
+    'use top, middle, bottom, or a number from 0 (top) to 1 (bottom) of the safe zone',
+  );
+}
+
+/**
+ * Moves every caption of a plan to `position`. All captions share one baseline and their drawn
+ * boxes move with it, so this is one vertical shift of the baseline and of every box: `bottom`
+ * puts the baseline at 70% of the frame height; any other position puts the band that all the
+ * captions cover (the tallest one included) at its place in the safe zone. A band taller than
+ * the safe zone starts at the place and runs out of it, so the `safe_zone` check fails.
+ */
+export function placePlan(plan: CaptionPlan, position: CaptionPosition): CaptionPlan {
+  let shift = Math.round(plan.frame.height * BASELINE_Y) - plan.style.baseline_y;
+  if (position !== 'bottom' && plan.lines.length > 0) {
+    const top = Math.min(...plan.lines.map((line) => line.box.y));
+    const bottom = Math.max(...plan.lines.map((line) => line.box.y + line.box.height));
+    const fraction = position === 'top' ? 0 : position === 'middle' ? 0.5 : position;
+    const free = Math.max(0, plan.safe_zone.height - (bottom - top));
+    shift = plan.safe_zone.y + fraction * free - top;
+  }
+  return {
+    ...plan,
+    position,
+    style: { ...plan.style, baseline_y: round3(plan.style.baseline_y + shift) },
+    lines: plan.lines.map((line) => ({
+      ...line,
+      box: { ...line.box, y: round3(line.box.y + shift) },
+    })),
+  };
 }
 
 /**
  * `captions.make`: makes a caption plan for a clip from the transcript of its source. The words
  * inside the clip's stretch of the source move to the clip timeline and are grouped into short
  * lines; each line is drawn once with the bundled font to measure where it lands. The plan
- * (JSON, see `captionPlan`) is what `captions.burn` draws. Checks: every line inside the clip,
+ * (JSON, see `captionPlan`) is what `captions.burn` draws; `position` places the captions (see
+ * `placePlan`) and is recorded in the plan and the asset settings. Checks: every line inside the clip,
  * on screen at least `caption_min_s`, at most `caption_max_chars` characters, and inside the
  * safe zone of the `social-9x16` profile.
  */
@@ -614,6 +663,7 @@ export const captionsMake: ToolRun = async (input) => {
   const clip = asset(input, 'clip');
   const spoken = readTranscript(asset(input, 'transcript'));
   const range = clipRange(input, clip);
+  const position = parsePosition(input.values['position']);
   const info = await probeMedia(clip.file);
   if (info.video === undefined) {
     throw new ToolFailure(
@@ -690,7 +740,7 @@ export const captionsMake: ToolRun = async (input) => {
       },
     };
   });
-  const plan: CaptionPlan = {
+  const drawn: CaptionPlan = {
     clip: clip.record.id,
     transcript: asset(input, 'transcript').record.id,
     source_in_s: range.start,
@@ -703,6 +753,7 @@ export const captionsMake: ToolRun = async (input) => {
     min_on_screen_s: limits.caption_min_s,
     lines,
   };
+  const plan = placePlan(drawn, position);
   const file = join(input.outDir, 'captions.json');
   writeFileSync(file, `${JSON.stringify(plan, null, 2)}\n`);
   return { file, checks: planChecks(plan) };

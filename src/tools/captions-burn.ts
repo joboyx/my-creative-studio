@@ -17,7 +17,7 @@ import {
 import { DELIVERABLE_NAME } from '../core/versions.js';
 import { drawCaption } from './caption-render.js';
 import { probeMedia, runMedia, runMediaBytes } from './ffmpeg.js';
-import { planChecks } from './captions-make.js';
+import { parsePosition, placePlan, planChecks } from './captions-make.js';
 import { round3, sizeCheck } from './measure.js';
 import { socialThresholds } from './profile.js';
 
@@ -218,11 +218,15 @@ async function visibleCheck(
  * input and one filter for any number of words, with the timing exact to the frame. The video is
  * encoded again (H.264), the audio copied. Checks: duration within one frame of the clip, frame
  * size, captions visible in the line boxes, and the line checks of the plan (`planChecks`), which
- * on the plan itself are information only.
+ * on the plan itself are information only. `position` moves the plan's captions before they are
+ * drawn and checked (see `placePlan`); the position drawn is recorded in the asset settings.
  */
 export const captionsBurn: ToolRun = async (input) => {
   const clip = asset(input, 'clip');
-  const plan = readPlan(asset(input, 'plan'), clip);
+  const made = readPlan(asset(input, 'plan'), clip);
+  // --position moves the captions of the plan; without it they stay where the plan put them.
+  const asked = input.values['position'];
+  const plan = asked === undefined ? made : placePlan(made, parsePosition(asked));
   const deliverable = String(input.values['deliverable']);
   if (!DELIVERABLE_NAME.test(deliverable)) {
     throw new ToolFailure(
@@ -275,22 +279,27 @@ export const captionsBurn: ToolRun = async (input) => {
     out,
   ]);
 
-  const made = await probeMedia(out);
+  const result = await probeMedia(out);
   const frame = 1 / info.video.fps;
   const checks: ToolCheckResult[] = [
     {
       name: 'duration',
       metric: 's',
-      value: round3(made.duration_s),
+      value: round3(result.duration_s),
       threshold: round3(info.duration_s),
       // A rounding margin of 1 ms on top of one frame.
-      verdict: Math.abs(made.duration_s - info.duration_s) <= frame + 0.001 ? 'pass' : 'fail',
+      verdict: Math.abs(result.duration_s - info.duration_s) <= frame + 0.001 ? 'pass' : 'fail',
       evidence: `the clip is ${round3(info.duration_s)} s; within one frame (${round3(frame)} s)`,
     },
-    sizeCheck(made, limits),
+    sizeCheck(result, limits),
     await visibleCheck(clip.file, out, plan),
     // The plan's line checks again, on the version that ships, so a failed one blocks delivery.
     ...planChecks(plan),
   ];
-  return { file: out, checks, version: deliverable };
+  return {
+    file: out,
+    checks,
+    version: deliverable,
+    settings: { position: plan.position ?? 'bottom' },
+  };
 };

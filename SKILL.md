@@ -1,13 +1,13 @@
 ---
 name: my-creative-studio
-description: 'Runs a creative media job (first: short captioned clips from a long video) as a studio does, with the mycs CLI: brief, plan, local tools, checks, user gates, versions and delivery, watched on a live studio page. Use when the user asks to cut clips from a talk or film, or to run a video job with approvals.'
+description: 'Runs a creative media job (clips from a long video, promos, explainers, dubs, stills, motion graphics and more) as a studio does, with the mycs CLI: brief, a matching workflow, plan, tools, checks, user gates, versions and delivery, watched on a live studio page. Use when the user asks to cut clips from a talk or film, or to run a video, image or audio job with approvals.'
 ---
 
 # my-creative-studio
 
 You direct a creative job with the `mycs` CLI. Every step you take is a command; the command writes the record, and the studio page shows the user what happened from those records. You never report a result that a command did not print.
 
-**Use it** when the user wants short vertical clips with captions from a long video (a talk, an interview, a lecture, a film). Follow [workflows/clips.md](workflows/clips.md) for that job.
+**Use it** when the user wants a media job made with approvals: short vertical clips with captions from a long video (a talk, an interview, a lecture, a film; [workflows/clips.md](workflows/clips.md)), or any job a workflow covers (section 2).
 **Do not use it** for a one-off ffmpeg command with no approvals.
 
 ## Rules you never break
@@ -30,11 +30,19 @@ mycs doctor
 
 ## 2. Pick a workflow
 
-| Job                                   | Workflow                                 |
-| ------------------------------------- | ---------------------------------------- |
-| Short captioned clips from long video | [workflows/clips.md](workflows/clips.md) |
+A workflow is a ready plan for one kind of job (`mycs workflow list` shows them all: clips, platform variants, dubbing, product promo, explainer, short film, avatar spokesperson, music video, talking-head edit, screen demo, documentary montage, still image, motion graphics, 3D scene, voiceover or podcast). At the brief, find the one that fits what the user brings and what they ask for:
 
-Read the workflow file in full before step 3. It gives the exact commands of each stage. When no workflow fits, follow the run loop below with your own steps, and write `"workflow": "none"` in the brief.
+```sh
+mycs workflow find --inputs video --outputs video:9x16 --json
+mycs workflow show <name>
+```
+
+- `--inputs` is what the user brings: `video`, `audio`, `image`, `text`, `3d` (the brief itself counts as `text`). `--outputs` is what they ask for, with the aspect when it matters: `video:9x16`, `video:16x9`, `image:1x1`, `image`, `audio`. Add `--size` when you know it.
+- `pick` is the best fit; `matches` ranks every workflow that fits, each with its `score` and `why`. Take `pick` unless the user's words fit the next one better; `pick: null` means none fits.
+- Name your pick in the brief, `"workflow": "<name>"`, or `"workflow": "none"`, and start the run with `--workflow <name>`.
+- `mycs workflow show <name>` prints the workflow with its sub-workflows (shared parts such as transcribe and captions). Read it in full before step 3: it gives the commands of each stage. Its first lines name the capabilities this machine lacks (`no tool yet`, or `no provider key: <variable>`). Tell the user at the brief what the job can and cannot make here, before any work.
+- A workflow is a guide, not a track: adapt, mix or skip its steps when the brief asks; the rules below apply either way. With no fit, follow the run loop with your own steps.
+- At the wrap, when the user wants to reuse how you ran a job that no workflow fit (or that you changed a lot), write the steps to `work/workflow.md` and save them: `mycs workflow new <name> --from <closest workflow> --file work/workflow.md --summary "<one line>"`. It writes to the user's studio home only and starts at `0 real runs`; a name the studio ships replaces the shipped one for that user.
 
 ## 3. The run loop
 
@@ -46,7 +54,7 @@ Run every command in the project folder (or add `--project <dir>`). `--run <id>`
    mycs run start --title "<title>" --size standard --workflow clips
    ```
    It prints `{"run":"r1"}`. The gate preset and the budget come from the user's home settings. `mycs setup` writes no budget, so expect exit 1 `no budget` until the user sets one: ask the user for a budget, then run it again with `--budget <usd> --by user`. Never write `budget_usd` into the settings yourself.
-3. **Open the page.** `mycs serve` keeps running, so never run it in the foreground. Start it as a background command (your tool's background option, or `mycs serve > work/serve.log 2>&1 &` in a shell). Then run `mycs serve` once more: it finds the running server, prints `{"url":"http://127.0.0.1:<port>","reused":true}` and exits. Give that URL to the user: they watch the run there and can answer gates there. Leave the server running when the run ends; the user may still look.
+3. **Open the page.** `mycs serve` keeps running, so never run it in the foreground. Start it as a background command (your tool's background option, or `mycs serve > work/serve.log 2>&1 &` in a shell). Then run `mycs serve` once more: it finds the running server, prints `{"url":"http://127.0.0.1:<port>","reused":true}` and exits. Give that URL to the user: they watch the run there and can answer gates there. If the server stops while the run goes on, start it again the same way and give the user the new URL. After `mycs end`, never start or restart `mycs serve`: a server that still runs may stay, but when it stops (your tool's background time limit, for one), leave it stopped and tell the user that `mycs serve` in the project folder opens the page again.
 4. **Enter each stage** when you start its work: `mycs stage W0` (brief), `W1` concept, `W2` pre-production, `W3` production, `W4` post, `W5` review, `W6` delivery, `W7` wrap. A workflow names the stages it uses. Then read the stage guide: `mycs craft show W0` (section 6).
 5. **Write the brief and the plan** as composed blocks, from JSON files you write:
    ```sh

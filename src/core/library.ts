@@ -1,7 +1,8 @@
 import { createHash } from 'node:crypto';
-import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { basename, join, resolve } from 'node:path';
 import { z } from 'zod';
+import { replaceFile } from './fs-retry.js';
 import { type LibraryRun, libraryRuns } from './library-view.js';
 import { readAssets, readEvents } from './log.js';
 import { STUDIO_DIR } from './project-folder.js';
@@ -55,7 +56,8 @@ export function rememberProject(home: string, dir: string): boolean {
   const temp = `${file}.${process.pid}.tmp`;
   const next = [...projects, { dir: absolute, added_at: new Date().toISOString() }];
   writeFileSync(temp, `${JSON.stringify({ projects: next }, null, 2)}\n`);
-  renameSync(temp, file);
+  // The studio page server can be reading the list.
+  replaceFile(temp, file);
   return true;
 }
 

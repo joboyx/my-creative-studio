@@ -5,11 +5,11 @@ import {
   existsSync,
   linkSync,
   mkdirSync,
-  renameSync,
   rmSync,
   writeFileSync,
 } from 'node:fs';
 import { dirname, join } from 'node:path';
+import { replaceFile } from '../fs-retry.js';
 
 /**
  * The content of one snapshot file: a file to copy, or the bytes or text to write.
@@ -64,7 +64,8 @@ export class DirSink implements Sink {
     try {
       if ('data' in body) writeFileSync(temp, body.data);
       else this.copy(body.file, temp);
-      renameSync(temp, target);
+      // A viewer or a sync client can be reading the file this replaces.
+      replaceFile(temp, target);
     } finally {
       rmSync(temp, { force: true });
     }

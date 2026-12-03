@@ -87,15 +87,12 @@ export function Inspector(props: {
               : []),
             ['Assets', String(Object.keys(state.assets).length)],
             ['Events', String(state.lastIndex + 1)],
+            [
+              'Checks',
+              `${state.checkCounts.pass} pass · ${state.checkCounts.fail} fail · ${state.checkCounts.not_run} not run`,
+            ],
           ]}
         />
-        <div className="ck">
-          <span>Checks</span>
-          <span className="meta num">
-            {state.checkCounts.pass} pass · {state.checkCounts.fail} fail ·{' '}
-            {state.checkCounts.not_run} not run
-          </span>
-        </div>
       </div>
     </aside>
   );

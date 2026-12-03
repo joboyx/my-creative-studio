@@ -5,8 +5,20 @@ import type { Selection } from '../shell/centre-slot.js';
 import { Rows, VerdictChip } from '../shell/parts.js';
 import { blockHistory, costRows, framesOf, madeFrom, mediaUrl } from './model.js';
 
-const settingText = (value: unknown): string =>
-  typeof value === 'string' ? value : JSON.stringify(value);
+/*
+ * A tool setting as text: a flat object reads as `key value` pairs (`x 0 · width 1280`), not as
+ * JSON; anything deeper stays JSON.
+ */
+const settingText = (value: unknown): string => {
+  if (typeof value === 'string') return value;
+  if (value !== null && typeof value === 'object' && !Array.isArray(value)) {
+    const entries = Object.entries(value);
+    if (entries.every(([, entry]) => entry === null || typeof entry !== 'object')) {
+      return entries.map(([key, entry]) => `${key} ${String(entry)}`).join(' · ');
+    }
+  }
+  return JSON.stringify(value);
+};
 
 /**
  * The details pane part for the centre's selection: a take (its checks, what it was made from,

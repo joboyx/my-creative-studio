@@ -14,7 +14,7 @@ import {
 import { Model3D } from '../review/Model3D.js';
 import { ReviewRoom } from '../review/ReviewRoom.js';
 import type { CentreProps } from '../shell/centre-slot.js';
-import { VerdictChip } from '../shell/parts.js';
+import { CheckSummary } from '../shell/parts.js';
 import { Block, type ChangedBlock } from './blocks.js';
 import { type ApprovalChange, approvalChanges } from './decisions.js';
 import { GateDecision } from './GateDecision.js';
@@ -184,7 +184,7 @@ function DeliveryTable({ props }: { props: CentreProps }) {
                   {row.checks.length === 0 ? (
                     <span className="meta">no checks</span>
                   ) : (
-                    row.checks.map((check) => <VerdictChip key={check.id} check={check} named />)
+                    <CheckSummary checks={row.checks} />
                   )}
                 </td>
                 <td>
@@ -223,9 +223,7 @@ function DeliveryTable({ props }: { props: CentreProps }) {
                   </span>
                 </td>
                 <td>
-                  {row.checks.map((check) => (
-                    <VerdictChip key={check.id} check={check} named />
-                  ))}
+                  <CheckSummary checks={row.checks} />
                 </td>
                 <td>
                   <Blocks checks={row.blockers} />
@@ -310,7 +308,7 @@ function DocumentMode({ props, mark }: { props: CentreProps; mark: StageMark }) 
  * The waveform of an audio take, or, for a beats take, of the audio it was made from with its
  * beats as ticks; null for any other take.
  */
-function audioMedia(take: Take, assets: readonly AssetRecord[]) {
+function audioMedia(take: Take, assets: readonly AssetRecord[], compact = false) {
   const record = take.record;
   if (record === undefined) return null;
   let audio: AssetRecord | undefined;
@@ -329,6 +327,7 @@ function audioMedia(take: Take, assets: readonly AssetRecord[]) {
         src={mediaUrl(audio)}
         label={`take ${take.id}`}
         beatsSrc={beats === undefined ? undefined : mediaUrl(beats)}
+        compact={compact}
       />
     </Suspense>
   );
@@ -345,7 +344,7 @@ function Tile(props: {
   const { take, on } = props;
   const record = take.record;
   let media = <span className="meta">{record?.type ?? 'loading'}</span>;
-  const sound = audioMedia(take, props.assets);
+  const sound = audioMedia(take, props.assets, true);
   if (sound !== null) {
     return (
       <div className={`tk ${take.status}${on ? ' on' : ''}`} data-testid={`take-${take.id}`}>
@@ -357,19 +356,14 @@ function Tile(props: {
     );
   }
   if (record?.type === 'video') {
-    media = (
-      <video
-        src={videoUrl(record, take.durationS)}
-        preload="metadata"
-        muted
-        playsInline
-        controls={on}
-      />
-    );
+    // A frame of the take: it plays on the stage above the filmstrip.
+    media = <video src={videoUrl(record, take.durationS)} preload="metadata" muted playsInline />;
   } else if (record?.type === 'image') {
     media = <img src={mediaUrl(record)} alt={`Take ${props.n}`} />;
   } else if (record?.type === 'model3d') {
-    media = <Model3D src={mediaUrl(record)} alt={`Take ${props.n}, 3D model`} interactive={on} />;
+    media = (
+      <Model3D src={mediaUrl(record)} alt={`Take ${props.n}, 3D model`} interactive={false} />
+    );
   }
   // An image tile takes the aspect of its picture, on a checkerboard that shows transparency.
   const image = record?.type === 'image';
@@ -414,14 +408,101 @@ function TileFoot(props: {
           {take.status}
         </span>
       </div>
-      {take.checks.length > 0 && (
-        <div className="cks">
-          {take.checks.map((check) => (
-            <VerdictChip key={check.id} check={check} named />
-          ))}
-        </div>
-      )}
+      <CheckSummary checks={take.checks} />
     </>
+  );
+}
+
+/*
+ * The take on stage: the selected take (else the first picked one, else the first that is not
+ * rejected) at the size of the stage, playing with controls, with its name, status and checks.
+ */
+function Spotlight(props: {
+  take: Take;
+  slot: string;
+  n: number;
+  safe: boolean;
+  assets: readonly AssetRecord[];
+}) {
+  const { take } = props;
+  const record = take.record;
+  const sound = audioMedia(take, props.assets);
+  const picture = take.picture;
+  let media = <span className="meta">{record?.type ?? 'Loading the file…'}</span>;
+  if (sound !== null) {
+    media = sound;
+  } else if (record?.type === 'video') {
+    media = (
+      <video
+        key={take.id}
+        src={videoUrl(record, take.durationS)}
+        preload="metadata"
+        playsInline
+        controls
+      />
+    );
+  } else if (record?.type === 'image') {
+    media = <img key={take.id} src={mediaUrl(record)} alt={`${props.slot}, take ${props.n}`} />;
+  } else if (record?.type === 'model3d') {
+    media = (
+      <Model3D
+        key={take.id}
+        src={mediaUrl(record)}
+        alt={`${props.slot}, take ${props.n}, 3D model`}
+        interactive
+      />
+    );
+  }
+  const kind = sound !== null ? 'sound' : (record?.type ?? 'none');
+  return (
+    <section className={`spot ${kind}`} aria-label="On stage" data-testid="spotlight">
+      <div className="spot-media">
+        <div
+          className="spot-frame"
+          key={take.id}
+          style={
+            picture !== null && (kind === 'image' || kind === 'video')
+              ? { aspectRatio: `${picture.width} / ${picture.height}` }
+              : undefined
+          }
+        >
+          {media}
+          {props.safe && kind === 'video' && <span className="safe" aria-hidden="true" />}
+        </div>
+      </div>
+      <div className="spot-cap">
+        <b>{props.slot}</b>
+        <span className="mono">take {props.n}</span>
+        <span className="chip" data-tone={STATUS_TONE[take.status]}>
+          {take.status}
+        </span>
+        <CheckSummary checks={take.checks} />
+        <span className="grow" />
+        <span className="meta hint">
+          <span className="kbd">H</span> <span className="kbd">L</span> step through takes
+        </span>
+      </div>
+    </section>
+  );
+}
+
+/*
+ * The take the stage shows: the selected one when it is on the board, else the first picked,
+ * else the first that is not rejected, else the first.
+ */
+function stagedTake(
+  columns: readonly Column[],
+  selected: string | null,
+): { take: Take; slot: string; n: number } | null {
+  const all = columns.flatMap((column) =>
+    column.takes.map((take, index) => ({ take, slot: column.slot, n: index + 1 })),
+  );
+  return (
+    all.find((entry) => entry.take.id === selected) ??
+    all.find((entry) => entry.take.status === 'picked') ??
+    all.find((entry) => entry.take.status !== 'rejected') ??
+    all[0] ??
+    null
   );
 }
 
@@ -513,6 +594,7 @@ function MediaMode({ props, mark }: { props: CentreProps; mark: StageMark }) {
   );
   if (columns.length === 0) {
     let text = 'Takes show here as the agent adds them, one column per slot.';
+    if (mark.status === 'skipped') text = 'The agent skipped this stage.';
     if (stageOnly) text = 'No takes were made in this stage.';
     if (mark.status === 'todo') text = NOT_REACHED[stage];
     if (defaultMode(stage) === 'document') {
@@ -527,6 +609,7 @@ function MediaMode({ props, mark }: { props: CentreProps; mark: StageMark }) {
     );
   }
   const takes = columns.reduce((sum, column) => sum + column.takes.length, 0);
+  const staged = stagedTake(columns, selection?.kind === 'asset' ? selection.asset : null);
   return (
     <div className="media">
       {decision}
@@ -548,7 +631,16 @@ function MediaMode({ props, mark }: { props: CentreProps; mark: StageMark }) {
           Safe zones
         </button>
       </div>
-      <div className="board">
+      {staged !== null && (
+        <Spotlight
+          take={staged.take}
+          slot={staged.slot}
+          n={staged.n}
+          safe={props.safeZones}
+          assets={props.assets}
+        />
+      )}
+      <div className="board" role="group" aria-label="Filmstrip">
         {columns.map((column) => (
           <section
             className={isWide(column) ? 'col wide' : 'col'}
@@ -559,26 +651,28 @@ function MediaMode({ props, mark }: { props: CentreProps; mark: StageMark }) {
               {column.slot}
               {sizeLabel(column) !== null && <span className="sz num">{sizeLabel(column)}</span>}
             </span>
-            {boardItems(column.takes).map((item) =>
-              item.kind === 'stems' ? (
-                <StemsTile
-                  key={`stems-${item.source}`}
-                  item={item}
-                  selected={selection?.kind === 'asset' ? selection.asset : null}
-                  onSelect={(asset) => props.select({ kind: 'asset', asset })}
-                />
-              ) : (
-                <Tile
-                  key={item.take.id}
-                  take={item.take}
-                  n={item.n}
-                  on={selection?.kind === 'asset' && selection.asset === item.take.id}
-                  safe={props.safeZones}
-                  assets={props.assets}
-                  onSelect={() => props.select({ kind: 'asset', asset: item.take.id })}
-                />
-              ),
-            )}
+            <div className="reel">
+              {boardItems(column.takes).map((item) =>
+                item.kind === 'stems' ? (
+                  <StemsTile
+                    key={`stems-${item.source}`}
+                    item={item}
+                    selected={staged?.take.id ?? null}
+                    onSelect={(asset) => props.select({ kind: 'asset', asset })}
+                  />
+                ) : (
+                  <Tile
+                    key={item.take.id}
+                    take={item.take}
+                    n={item.n}
+                    on={staged?.take.id === item.take.id}
+                    safe={props.safeZones}
+                    assets={props.assets}
+                    onSelect={() => props.select({ kind: 'asset', asset: item.take.id })}
+                  />
+                ),
+              )}
+            </div>
           </section>
         ))}
       </div>

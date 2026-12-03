@@ -37,7 +37,7 @@ export function StageList(props: {
             onClick={() => onSelect(mark.stage)}
           >
             <span className="m" aria-hidden="true" />
-            {mark.name}
+            <span className="nm">{mark.name}</span>
             {mark.status === 'signed' && mark.signedAt !== null && (
               <span className="t num">{clockText(mark.signedAt)}</span>
             )}
@@ -54,16 +54,10 @@ export function StageList(props: {
       ))}
       <div className="keys">
         <span>
-          <span className="kbd">J</span> <span className="kbd">K</span> feed
+          <span className="kbd">{paletteKey}</span> every command
         </span>
         <span>
-          <span className="kbd">D</span> <span className="kbd">M</span> view
-        </span>
-        <span>
-          <span className="kbd">A</span> answer
-        </span>
-        <span>
-          <span className="kbd">{paletteKey}</span> all
+          <span className="kbd">J</span> <span className="kbd">K</span> step through events
         </span>
       </div>
     </nav>

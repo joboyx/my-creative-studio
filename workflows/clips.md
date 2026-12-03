@@ -35,6 +35,19 @@ Read [SKILL.md](../SKILL.md) first: it holds the rules, the output contract and 
 - The first `speech.transcribe` downloads the speech model once (about 500 MB for `small`). Tell the user before you start it.
 - `speech.transcribe` prints nothing until it ends; it takes about a tenth of the video's length on a laptop CPU (about 3 min for a 30 min talk). Give it a command timeout longer than that, or run it as a background command and wait for it to end: a tool that stops a command after 2 min stops the transcript too.
 
+### Craft notes for this job
+
+Read each note when its step starts (`mycs craft show <note>`, SKILL.md section 6). The Craft section at the end of this file holds the rules of this job; the notes hold the general craft behind them, plus the lessons the user and this project added.
+
+| Step                   | Read                                                                                                                     |
+| ---------------------- | ------------------------------------------------------------------------------------------------------------------------ |
+| 1. Start (W0)          | `mycs craft show W0`                                                                                                     |
+| 2. Transcript and plan | `mycs craft show W2`, then `principles/story-and-hooks` (standalone test, hooks)                                         |
+| 3. Pilot clip          | `mycs craft show W3`, `techniques/reframe-9x16`, `techniques/contact-sheet-review`, `techniques/word-highlight-captions` |
+| 4. The other clips     | `mycs craft show W4`                                                                                                     |
+| 5. Review              | `mycs craft show W5`: give the reviewer its "independent reviewer" part as the brief                                     |
+| 6. Deliver             | `mycs craft show W6`, `techniques/two-pass-loudness` (what a `loudness` fail means)                                      |
+
 ## Steps
 
 The gate modes come from the user's preset. With the default preset (`checkpoints`) the `storyboard` (plan) gate and the `final` gate ask the user; `brief`, `pilot-take` and `version` pass at once. Open every gate anyway: a gate that is `auto` prints `"waiting":false` and you go on.

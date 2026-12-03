@@ -22,6 +22,7 @@ import { register as registerAsset } from './commands/asset.js';
 import { register as registerCheck } from './commands/check.js';
 import { register as registerTools, registerToolRuns } from './commands/tools.js';
 import { register as registerVersion } from './commands/version.js';
+import { register as registerNote } from './commands/note.js';
 import { pairTools } from '../core/tools/runtime.js';
 import { TOOL_RUNS } from '../tools/index.js';
 import { addGlobalOptions } from './context.js';
@@ -80,6 +81,7 @@ if (mode === HOOK_MODE && jobFile !== undefined) {
   registerAsset(program);
   registerCheck(program);
   registerVersion(program);
+  registerNote(program);
   registerTools(program, tools);
   registerStatus(program);
   registerDoctor(program);

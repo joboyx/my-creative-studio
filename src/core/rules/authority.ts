@@ -38,6 +38,7 @@ export const AUTHORITY_TYPES: ReadonlySet<EventInput['type']> = new Set([
   'budget.set',
   'run.resume',
   'gate.resolve',
+  'note.add',
 ]);
 
 /**
@@ -51,12 +52,15 @@ export const AUTHORITY_TYPES: ReadonlySet<EventInput['type']> = new Set([
  *   agent made, the agent may resume.
  * - `gate.resolve` at a gate whose mode is `ask`. This also covers the approval again of the
  *   concept and budget after a promise swap, which is a `concept-and-budget` answer.
+ * - `note.add`: a review note is the user's judgement of the work; the agent answers notes
+ *   (`note.answer`), it does not write them.
  */
 export function needsUser(state: RunState, event: EventInput): boolean {
   switch (event.type) {
     case 'run.start':
     case 'gates.set':
     case 'budget.set':
+    case 'note.add':
       return true;
     case 'run.resume':
       return state.paused && state.pausedBy !== 'agent';
@@ -110,6 +114,8 @@ function refusalMessage(state: RunState, event: EventInput): string {
     }
     case 'gate.resolve':
       return `The ${event.data.gate} gate asks the user and stays open; never answer for the user: ${RELAY}: mycs gate resolve ${event.data.gate} <answer> --by user.`;
+    case 'note.add':
+      return `Review notes come from the user (on the studio page, or in chat); never write one for the user: ask the user, then relay their own words: mycs note add "<their words>" --asset <id> --at <seconds> --by user. To answer a note, use mycs note reply.`;
     default:
       return `Only the user can do this: ${RELAY}.`;
   }

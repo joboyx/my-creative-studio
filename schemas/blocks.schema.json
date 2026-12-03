@@ -121,6 +121,14 @@
           "type": "string",
           "minLength": 1
         },
+        "platforms": {
+          "description": "The platform presets the user picked (deliver.platform ids, such as reels). With the plan rows approved at the storyboard gate, they make the promise that the page holds against what was delivered.",
+          "type": "array",
+          "items": {
+            "type": "string",
+            "pattern": "^[a-z0-9][a-z0-9-]*$"
+          }
+        },
         "length": {
           "description": "The length or length range, as the user said it.",
           "type": "string",

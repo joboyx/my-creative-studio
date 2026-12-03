@@ -48,19 +48,20 @@ test('the run page shows its content within the first paint budget', async ({
   await page.request.get(`${studio.url}/api/bootstrap`);
   /*
    * The time from navigation to the first content in the centre: a composed block, the delivery
-   * table, or a waiting gate with what it decides (the recorded run opens at its final gate).
-   * Browser code goes in as text, because the repo type-checks without the DOM library.
+   * table, a waiting gate with what it decides, or the review room's player (the recorded run
+   * opens in Review rounds at its final gate). Browser code goes in as text, because the repo
+   * type-checks without the DOM library.
    */
   await page.addInitScript({
     content: `new MutationObserver((_, observer) => {
-      const shown = '[data-testid="centre"] :is([data-testid^="block-"], [data-testid="delivery"], [data-testid="gate-decision"])';
+      const shown = '[data-testid="centre"] :is([data-testid^="block-"], [data-testid="delivery"], [data-testid="gate-decision"], [data-testid="review-player"])';
       if (document.querySelector(shown) === null) return;
       window.shownAt = performance.now();
       observer.disconnect();
     }).observe(document, { childList: true, subtree: true });`,
   });
   await page.goto(studio.url);
-  await expect(page.getByTestId('gate-decision')).toBeVisible();
+  await expect(page.getByTestId('review-player')).toBeVisible();
   const ms = (await page.evaluate('window.shownAt')) as number;
   console.log(`first meaningful paint: ${ms.toFixed(0)} ms (budget ${FIRST_PAINT_MS} ms)`);
   testInfo.annotations.push({ type: 'first meaningful paint', description: `${ms.toFixed(0)} ms` });

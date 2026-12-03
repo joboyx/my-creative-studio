@@ -25,6 +25,7 @@ const repo = fileURLToPath(new URL('..', import.meta.url));
 const firstTake = recordedEvents.find(
   (event) => event.type === 'asset.add' && 'slot' in event.data,
 )!.data.asset as string;
+const firstNote = recordedEvents.find((event) => event.type === 'note.add')!.data.note as string;
 const FOLLOW_MS = 30_000;
 
 const TYPES: Record<string, string> = {
@@ -108,6 +109,22 @@ test('a snapshot opened on a phone follows the live run within 30 s', async ({
     );
     await expect(banner.getByRole('button')).toHaveCount(0);
     await expect(page.getByRole('button', { name: 'Pause' })).toHaveCount(0);
+
+    // The review room, read-only: the notes and their answers, the version toggle, and no way
+    // to pin or send a note.
+    const room = page.getByTestId('review-room');
+    await expect(room).toBeVisible();
+    const note = room.getByTestId(`note-${firstNote}`);
+    await expect(note.getByTestId('note-answer')).toContainText('agent:');
+    await room.getByRole('group', { name: 'Version' }).getByRole('button', { name: 'v1' }).click();
+    await expect(
+      room.getByRole('group', { name: 'Version' }).getByRole('button', { name: 'v1' }),
+    ).toHaveAttribute('aria-pressed', 'true');
+    await expect(room.getByTestId('review-read-only')).toBeVisible();
+    await expect(room.getByRole('button', { name: /^Send/ })).toHaveCount(0);
+    await room.getByTestId('review-hit').tap();
+    await expect(room.getByTestId('note-form')).toHaveCount(0);
+    await expect(room).toContainText('Read-only snapshot: notes are pinned on the studio page.');
 
     // A take plays from the snapshot's copy; the talk it was cut from is not in the snapshot.
     await page

@@ -5,6 +5,7 @@ import { streamSSE } from 'hono/streaming';
 import { z } from 'zod';
 import { controlRun } from '../core/actions/control.js';
 import { resolveGate } from '../core/actions/gate.js';
+import { addNote } from '../core/actions/note.js';
 import { findInstalledFile } from '../core/installed-file.js';
 import { LogLockError } from '../core/log-lock.js';
 import { CSP, FRAME_CSP_BODY } from '../core/page-csp.js';
@@ -90,6 +91,14 @@ export interface AppOptions extends WriterContext {
 }
 
 const gateBody = z.object({ answer: z.string().min(1), note: z.string().optional() });
+const fraction = z.number().min(0).max(1);
+const noteBody = z.object({
+  asset: z.string().min(1),
+  text: z.string().min(1),
+  at_s: z.number().nonnegative().optional(),
+  end_s: z.number().nonnegative().optional(),
+  region: z.object({ x: fraction, y: fraction, w: fraction, h: fraction }).optional(),
+});
 const controlBody = z.object({
   action: z.enum(['pause', 'resume', 'stop']),
   reason: z.string().optional(),
@@ -248,6 +257,20 @@ export function createApp(options: AppOptions): Hono {
     if (missing !== undefined) return c.json(missing, 400);
     const { answer, note } = body.value;
     return reply(c, () => resolveGate(options, { run, gate: gate.data, answer, note, by: 'user' }));
+  });
+
+  // A review note the user pins on the page; its rules are the CLI's (`addNote`).
+  app.post('/api/runs/:run/notes', async (c) => {
+    const run = c.req.param('run');
+    const body = await readBody(
+      c,
+      noteBody,
+      'send {"asset": "as_...", "text": "<note>", "at_s": <seconds>, "end_s": <optional>, "region": {"x","y","w","h"} <optional>}',
+    );
+    if ('problem' in body) return c.json(body.problem, 400);
+    const missing = unknownRun(run);
+    if (missing !== undefined) return c.json(missing, 400);
+    return reply(c, () => addNote(options, { run, ...body.value, by: 'user' }));
   });
 
   app.post('/api/runs/:run/control', async (c) => {

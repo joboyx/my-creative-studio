@@ -25,6 +25,7 @@ import {
   stateChip,
   stepPosition,
 } from '../model/run-view.js';
+import { useReview } from '../review/useReview.js';
 import { THEME_CHOICES, THEME_LABEL, setThemeChoice, useThemeChoice } from '../theme/theme.js';
 import type { Selection } from './centre-slot.js';
 import { type Command, keyLabel } from './commands.js';
@@ -223,6 +224,18 @@ function RunView(props: {
   const noGate =
     readOnly ??
     (gate === null ? 'No gate is open' : replaying ? 'Replaying a past event' : undefined);
+  const review = useReview({
+    state,
+    narrow,
+    shown: stage === 'W5' && mode === 'media',
+    replaying,
+    openRoom: () => {
+      setStagePick('W5');
+      setModePick({ stage: 'W5', mode: 'media' });
+    },
+    sendNotes: (count) =>
+      void answerGate('final', 'notes', `${count} pinned ${count === 1 ? 'note' : 'notes'}`),
+  });
   const over =
     readOnly ??
     (live.ended ? 'The run has ended' : live.stopped ? 'The run is stopped' : undefined);
@@ -253,6 +266,7 @@ function RunView(props: {
         unavailable: noGate,
         run: () => void answer(entry.answer),
       })),
+    ...review.commands,
     {
       id: 'palette',
       group: 'Commands',
@@ -604,6 +618,7 @@ function RunView(props: {
               }}
               answer={answerGate}
               answering={gateAction}
+              review={review.control}
             />
           </div>
         </main>
@@ -614,6 +629,7 @@ function RunView(props: {
           layout={layout}
           selection={selection}
           assets={data.assets}
+          review={review.control}
           onClose={() => setSheetOpen(false)}
         />
       </div>

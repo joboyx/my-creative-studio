@@ -49,3 +49,10 @@ export function newAssetId(): string {
 export function newCheckId(): string {
   return `ck_${nextUlid()}`;
 }
+
+/**
+ * Makes a new review note id.
+ */
+export function newNoteId(): string {
+  return `nt_${nextUlid()}`;
+}

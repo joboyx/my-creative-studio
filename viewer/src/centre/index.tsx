@@ -10,6 +10,7 @@ import {
   stageOfGate,
   statusText,
 } from '../model/run-view.js';
+import { ReviewRoom } from '../review/ReviewRoom.js';
 import type { CentreProps } from '../shell/centre-slot.js';
 import { VerdictChip } from '../shell/parts.js';
 import { Block, type ChangedBlock } from './blocks.js';
@@ -413,11 +414,15 @@ function MediaMode({ props, mark }: { props: CentreProps; mark: StageMark }) {
 /**
  * The centre of the workbench: the selected stage as a document (its `say` lines, composed
  * blocks, the delivery table at W6 and the stage gate) or as media (a batch board of the run's
- * takes, or of the stage's only). In both modes a gate that waits at the stage shows what it
+ * takes, or of the stage's only; the review room in W5). In both modes a gate that waits at the stage shows what it
  * decides, with its answers.
  */
 export function Centre(props: CentreProps) {
   const mark = stageMarks(props.state).find((entry) => entry.stage === props.stage)!;
+  // Review rounds in media mode take the rounds shape: the review room.
+  if (props.mode === 'media' && props.stage === 'W5' && props.review !== undefined) {
+    return <ReviewRoom centre={props} review={props.review} />;
+  }
   return props.mode === 'document' ? (
     <DocumentMode props={props} mark={mark} />
   ) : (

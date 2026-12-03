@@ -130,8 +130,9 @@ describe('paid tools through each adapter', () => {
         call: expect.stringMatching(/^sp_/),
         provider: 'openai',
         model: 'openai-gpt-image-2',
-        // $0.006 for a low 1024x1024 image, plus the 10-byte prompt at $5 per 1M tokens.
-        reserved_usd: 0.00605,
+        // $0.006 for a low 1024x1024 image, plus the 10-byte prompt and the 200-token margin
+        // per request at $5 per 1M tokens.
+        reserved_usd: 0.00705,
       },
     });
     const call = (result.json?.['spend'] as { call: string }).call;
@@ -140,7 +141,7 @@ describe('paid tools through each adapter', () => {
       type: 'image',
       cost_usd: 0.00594,
       checks: [{ name: 'decodes', verdict: 'pass' }],
-      spend: { call, reserved_usd: 0.00605, settled_usd: 0.00594, basis: 'provider' },
+      spend: { call, reserved_usd: 0.00705, settled_usd: 0.00594, basis: 'provider' },
     });
     const [request] = fake.seen;
     expect(request).toMatchObject({
@@ -165,7 +166,7 @@ describe('paid tools through each adapter', () => {
           model: 'gpt-image-2',
           capability: 'image.generate',
           owner: { pid: expect.any(Number), host: expect.any(String) },
-          usd: 0.00605,
+          usd: 0.00705,
         },
       ],
       ['spend.settle', { call, usd: 0.00594, basis: 'provider' }],

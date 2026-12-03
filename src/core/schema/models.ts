@@ -80,7 +80,15 @@ export const costModel = z.discriminatedUnion('per', [
       .strictObject({ text_input: usd, image_input: usd, image_output: usd })
       .optional()
       .describe(
-        'Token prices in US dollars per 1M tokens, for a provider that bills tokens. The estimate adds the prompt at one token per UTF-8 byte (a token holds at least one byte); the settlement prices the tokens the provider reports.',
+        'Token prices in US dollars per 1M tokens, for a provider that bills tokens. The estimate adds the prompt at one token per UTF-8 byte (a token holds at least one byte) plus `request_tokens`; the settlement prices the tokens the provider reports.',
+      ),
+    request_tokens: z
+      .number()
+      .int()
+      .nonnegative()
+      .optional()
+      .describe(
+        'A margin of text input tokens per request, on top of the prompt, that the estimate prices at the text input price: the provider can bill tokens of its own for each request.',
       ),
     source,
     note: z.string().optional(),
@@ -302,10 +310,11 @@ export function estimateCost(
             1_000_000,
         );
       }
-      // The image price, plus the prompt at its most tokens: one per UTF-8 byte.
+      // The image price, plus the prompt at its most tokens (one per UTF-8 byte) and the margin
+      // of tokens the provider can add to each request.
       const prompt = String(settings.prompt ?? settings.text ?? '');
-      const promptTokens = new TextEncoder().encode(prompt).length;
-      return round(rate(cost.usd, cost.by) + (promptTokens * tokens.text_input) / 1_000_000);
+      const inputTokens = new TextEncoder().encode(prompt).length + (cost.request_tokens ?? 0);
+      return round(rate(cost.usd, cost.by) + (inputTokens * tokens.text_input) / 1_000_000);
     }
     case 'megapixel': {
       const pixels = cost.pixels[String(need(cost.by))];

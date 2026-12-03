@@ -98,6 +98,7 @@
         "per": "image",
         "by": ["quality", "size"],
         "tokens": { "text_input": 5, "image_input": 8, "image_output": 30 },
+        "request_tokens": 200,
         "usd": {
           "low 1024x1024": 0.006,
           "low 1024x1536": 0.005,
@@ -110,7 +111,7 @@
           "high 1536x1024": 0.165
         },
         "source": "https://developers.openai.com/api/docs/guides/image-generation",
-        "note": "The API bills tokens: $5 per 1M text input, $8 per 1M image input and $30 per 1M image output tokens (https://developers.openai.com/api/docs/pricing). The reservation is the guide's cost per image by quality and size plus the prompt at one token per UTF-8 byte (at most 32000 characters, from the API reference); the settlement prices the tokens in the answer's usage."
+        "note": "The API bills tokens: $5 per 1M text input, $8 per 1M image input and $30 per 1M image output tokens (https://developers.openai.com/api/docs/pricing). The reservation is the guide's cost per image by quality and size plus the prompt at one token per UTF-8 byte (at most 32000 characters, from the API reference) and a margin of 200 text input tokens per request for tokens the API adds; the settlement prices the tokens in the answer's usage."
       },
       "checked": "2026-12-03"
     },

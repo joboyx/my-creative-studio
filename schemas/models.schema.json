@@ -193,7 +193,7 @@
                     }
                   },
                   "tokens": {
-                    "description": "Token prices in US dollars per 1M tokens, for a provider that bills tokens. The estimate adds the prompt at one token per UTF-8 byte (a token holds at least one byte); the settlement prices the tokens the provider reports.",
+                    "description": "Token prices in US dollars per 1M tokens, for a provider that bills tokens. The estimate adds the prompt at one token per UTF-8 byte (a token holds at least one byte) plus `request_tokens`; the settlement prices the tokens the provider reports.",
                     "type": "object",
                     "properties": {
                       "text_input": {
@@ -215,6 +215,12 @@
                       "image_output"
                     ],
                     "additionalProperties": false
+                  },
+                  "request_tokens": {
+                    "description": "A margin of text input tokens per request, on top of the prompt, that the estimate prices at the text input price: the provider can bill tokens of its own for each request.",
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 9007199254740991
                   },
                   "source": {
                     "type": "string",

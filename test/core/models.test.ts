@@ -50,15 +50,31 @@ describe('the shipped model list', () => {
 });
 
 describe('estimateCost', () => {
-  it('prices an image from a table by quality and size, plus the prompt tokens at one per byte', () => {
+  it('prices an image from a table by quality and size, plus the prompt tokens at one per byte and a margin per request', () => {
     const entry = model('openai-gpt-image-2');
 
-    expect(estimateCost(entry, { quality: 'low', size: '1024x1024' })).toBe(0.006);
-    expect(estimateCost(entry, { quality: 'high', size: '1536x1024' })).toBe(0.165);
-    // 16000 characters of 2 UTF-8 bytes each: 32000 tokens at most, at $5 per 1M.
+    // The table price, plus the 200 tokens of the margin at $5 per 1M.
+    expect(estimateCost(entry, { quality: 'low', size: '1024x1024' })).toBe(0.007);
+    expect(estimateCost(entry, { quality: 'high', size: '1536x1024' })).toBe(0.166);
+    // 16000 characters of 2 UTF-8 bytes each: 32000 tokens at most, plus the margin.
     expect(
       estimateCost(entry, { quality: 'low', size: '1024x1024', prompt: 'é'.repeat(16000) }),
-    ).toBe(0.166);
+    ).toBe(0.167);
+  });
+
+  it('reserves at least what a call settles when the API adds its own tokens to the prompt', () => {
+    const entry = model('openai-gpt-image-2');
+    const settings = { quality: 'low', size: '1024x1024', prompt: 'a red shoe' };
+
+    const reserved = estimateCost(entry, settings);
+    // The 10-byte prompt plus 190 tokens the API added, and the 200 output tokens of the table.
+    const settled = estimateCost(entry, settings, {
+      tokens: { text_input: 200, image_input: 0, image_output: 200 },
+    });
+
+    expect(reserved).toBe(0.00705);
+    expect(settled).toBe(0.007);
+    expect(settled).toBeLessThanOrEqual(reserved);
   });
 
   it('prices an OpenAI image from the tokens its answer reports', () => {

@@ -15,6 +15,8 @@ import {
   usdText,
 } from '../../../src/core/pure.js';
 import { Rows } from '../shell/parts.js';
+import { clockText } from '../model/run-view.js';
+import { type BlockChange, rowChanges } from './decisions.js';
 import { mediaUrl, pickedConcept, timeText } from './model.js';
 
 const BRIEF_FIELDS = [
@@ -162,9 +164,67 @@ function typedView(doc: DocState, state: RunState, assets: readonly AssetRecord[
 }
 
 /**
+ * A block changed after the user approved it at a gate, and the gate answer.
+ */
+export interface ChangedBlock {
+  /**
+   * What changed.
+   */
+  change: BlockChange;
+  /**
+   * The gate the user answered.
+   */
+  gate: string;
+  /**
+   * When the user answered.
+   */
+  answeredAt: string;
+}
+
+/*
+ * The mark of a block changed after approval: for a plan, the changed rows before and after;
+ * for another block, a line that the block shows its latest version.
+ */
+function ChangeMark({ changed, id }: { changed: ChangedBlock; id: string }) {
+  const rows = rowChanges(changed.change.before, changed.change.after);
+  return (
+    <div className="bchg" data-testid={`change-${id}`}>
+      <div className="row">
+        <span className="chip" data-tone="warn">
+          changed after you approved
+        </span>
+        <span className="meta num">
+          approved at the {changed.gate} gate {clockText(changed.answeredAt)} · changed{' '}
+          {clockText(changed.change.at)}
+        </span>
+      </div>
+      {rows === null ? (
+        <span className="meta">The block below is the latest version.</span>
+      ) : (
+        rows.map((row) => (
+          <div className="rd" key={row.id}>
+            <b>
+              {row.id} · {row.title}
+            </b>
+            {row.fields.map((field) => (
+              <div className="rf" key={field.field}>
+                <span className="meta">{field.field}</span>
+                <s className="num">{field.before}</s>
+                <span className="num">→ {field.after}</span>
+              </div>
+            ))}
+          </div>
+        ))
+      )}
+    </div>
+  );
+}
+
+/**
  * One composed block. A body that does not fit its schema, or a block type with no view of its
  * own, shows as a plain card with the raw JSON folded away. The header selects the block, so the
- * details pane shows its versions.
+ * details pane shows its versions. A block changed after the user approved it shows what
+ * changed.
  */
 export function Block(props: {
   doc: DocState;
@@ -172,13 +232,15 @@ export function Block(props: {
   assets: readonly AssetRecord[];
   selected: boolean;
   onSelect: () => void;
+  changed?: ChangedBlock;
 }) {
-  const { doc } = props;
+  const { doc, changed } = props;
   const view: ReactNode = typedView(doc, props.state, props.assets);
   const check = checkBlockBody(doc.block, doc.body);
+  const classes = ['block', props.selected ? 'on' : '', changed === undefined ? '' : 'changed'];
   return (
     <section
-      className={props.selected ? 'block on' : 'block'}
+      className={classes.filter(Boolean).join(' ')}
       data-block={doc.block}
       data-testid={`block-${doc.id}`}
     >
@@ -186,6 +248,7 @@ export function Block(props: {
         {doc.title ?? doc.id}
         {doc.title?.toLowerCase() !== doc.block && <span>{doc.block}</span>}
       </button>
+      {changed !== undefined && <ChangeMark changed={changed} id={doc.id} />}
       {view ?? (
         <div className="plain">
           <span className="meta">

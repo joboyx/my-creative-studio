@@ -22,15 +22,45 @@ export type DocItem =
 
 /*
  * The known events written while the run was in one stage: the stage of the latest
- * `stage.enter` before the event, or W0 before the first one.
+ * `stage.enter` before the event, or W0 before the first one. With no stage, every known event
+ * of the run except the stage changes.
  */
-function* inStage(events: readonly StudioEvent[], stage: Stage): Generator<KnownEvent> {
+function* inStage(events: readonly StudioEvent[], stage: Stage | null): Generator<KnownEvent> {
   let current: Stage = 'W0';
   for (const event of events) {
     if (!isKnownEvent(event)) continue;
     if (event.type === 'stage.enter') current = event.data.stage;
-    else if (current === stage) yield event;
+    else if (stage === null || current === stage) yield event;
   }
+}
+
+/**
+ * An image made from an asset (such as the contact sheet of a take), when one exists.
+ */
+export function framesOf(id: string, assets: readonly AssetRecord[]): AssetRecord | undefined {
+  return assets.find((asset) => asset.type === 'image' && asset.parents.includes(id));
+}
+
+/**
+ * The length of an asset in seconds from its latest `duration` check, or null when none was
+ * measured.
+ */
+export function durationOf(state: RunState, asset: string): number | null {
+  const value = Object.values(state.checks).findLast(
+    (check) => check.asset === asset && check.name === 'duration',
+  )?.value;
+  return typeof value === 'number' ? value : null;
+}
+
+/**
+ * The page URL of a video that opens on a frame from the middle of the clip (a media fragment,
+ * `#t=<s>`), so the player shows the clip itself, at its own size, before it plays. With no
+ * measured length the browser shows the first frame.
+ */
+export function videoUrl(record: AssetRecord, durationS: number | null): string {
+  return durationS === null || durationS <= 0
+    ? mediaUrl(record)
+    : `${mediaUrl(record)}#t=${Number((durationS / 2).toFixed(2))}`;
 }
 
 /**
@@ -73,9 +103,9 @@ export interface Take {
    */
   checks: CheckResult[];
   /**
-   * An image made from the take (a poster frame), when one exists.
+   * The length in seconds from its `duration` check, or null when none was measured.
    */
-  poster: AssetRecord | undefined;
+  durationS: number | null;
 }
 
 /**
@@ -93,13 +123,14 @@ export interface Column {
 }
 
 /**
- * The batch board of a stage: one column per slot, with the takes added to it in that stage.
+ * The batch board: one column per slot, with the takes added to it in one stage, or in the
+ * whole run when `stage` is null (a review stage judges takes that production made).
  */
 export function boardColumns(
   state: RunState,
   events: readonly StudioEvent[],
   assets: readonly AssetRecord[],
-  stage: Stage,
+  stage: Stage | null,
 ): Column[] {
   const checks = Object.values(state.checks);
   const columns = new Map<string, Take[]>();
@@ -112,7 +143,7 @@ export function boardColumns(
       record: assets.find((asset) => asset.id === id),
       status: state.assets[id] ?? 'draft',
       checks: checks.filter((check) => check.asset === id),
-      poster: assets.find((asset) => asset.type === 'image' && asset.parents.includes(id)),
+      durationS: durationOf(state, id),
     });
     columns.set(event.data.slot, takes);
   }
@@ -162,6 +193,10 @@ export interface DeliveryRow {
    */
   version: number;
   /**
+   * The asset of that version.
+   */
+  asset: string;
+  /**
    * The checks on the asset of that version.
    */
   checks: CheckResult[];
@@ -184,6 +219,7 @@ export function deliveryRows(state: RunState): DeliveryRow[] {
       {
         deliverable,
         version: latest.version,
+        asset: latest.asset,
         checks: checks.filter((check) => check.asset === latest.asset),
         blockers: blockers.filter((check) => check.asset === latest.asset),
       },

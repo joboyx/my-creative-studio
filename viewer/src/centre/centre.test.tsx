@@ -138,6 +138,11 @@ function centre(stage: Stage, over: Partial<CentreProps> = {}): HTMLElement {
     select: () => {},
     safeZones: false,
     toggleSafeZones: () => {},
+    stageOnly: false,
+    toggleStageOnly: () => {},
+    openStage: () => {},
+    answer: async () => true,
+    answering: { pending: false, message: null, retry: null },
     ...over,
   };
   return render(<Centre {...props} />);
@@ -159,7 +164,7 @@ describe('document mode', () => {
     expect(waiting.querySelectorAll('.card')).toHaveLength(2);
     expect(waiting.querySelector('.card.on')).toBeNull();
     expect(waiting.querySelector('.say')?.textContent).toBe('Two ways to cut the talk.');
-    expect(waiting.querySelector('[data-testid="inline-gate"]')?.textContent).toContain(
+    expect(waiting.querySelector('[data-testid="gate-decision"]')?.textContent).toContain(
       'Pick a concept',
     );
     const picked = centre('W1');
@@ -243,10 +248,15 @@ describe('media mode', () => {
     expect([...page.querySelectorAll('.col > .lbl')].map((n) => n.textContent)).toEqual(['c1']);
     const a = page.querySelector('[data-testid="take-as_a"]')!;
     const video = a.querySelector('video')!;
-    expect(video.getAttribute('src')).toBe('/media/assets/video/as_a.mp4');
+    // The tile opens on the middle of the 29.5 s take; the contact sheet is no poster.
+    expect(video.getAttribute('src')).toBe('/media/assets/video/as_a.mp4#t=14.75');
     expect(video.getAttribute('preload')).toBe('metadata');
-    expect(video.getAttribute('poster')).toBe('/media/assets/image/as_p.png');
+    expect(video.hasAttribute('poster')).toBe(false);
     expect(a.querySelector('.safe')).not.toBeNull();
+    // A take with no measured length opens on its first frame.
+    expect(page.querySelector('[data-testid="take-as_b"] video')?.getAttribute('src')).toBe(
+      '/media/assets/video/as_b.mp4',
+    );
     expect([...a.querySelectorAll('.cks .chip')].map((chip) => chip.textContent)).toEqual([
       'duration · pass',
       'review · not run',
@@ -264,9 +274,24 @@ describe('media mode', () => {
     expect(picked).toEqual({ kind: 'asset', asset: 'as_b' });
   });
 
-  it('says when a stage has no takes', () => {
-    expect(centre('W4', { mode: 'media' }).textContent).toContain('Takes show here');
-    expect(centre('W2', { mode: 'media' }).textContent).toContain('This stage has no media');
+  it('shows the takes of the whole run in a later stage, and of the stage only on request', () => {
+    const later = centre('W4', { mode: 'media' });
+    expect([...later.querySelectorAll('.col > .lbl')].map((n) => n.textContent)).toEqual(['c1']);
+    expect(later.querySelector('.mbar')?.textContent).toContain('1 slot · 2 takes · whole run');
+    const only = centre('W4', { mode: 'media', stageOnly: true });
+    expect(only.querySelector('.col')).toBeNull();
+    expect(only.textContent).toContain('No takes were made in this stage.');
+    expect(centre('W2', { mode: 'media', stageOnly: true }).textContent).toContain(
+      'This stage has no media',
+    );
+  });
+
+  it('says when the run has no takes yet', () => {
+    const events = clipsRun(false);
+    expect(centre('W0', { events, mode: 'media' }).textContent).toContain(
+      'This stage has no media',
+    );
+    expect(centre('W4', { events, mode: 'media' }).textContent).toContain('Not reached yet');
   });
 });
 
@@ -295,11 +320,181 @@ describe('selection details', () => {
       'duration 29.5pass',
       'reviewnot run',
     ]);
+    // The contact sheet made from the take shows here, not as the tile poster.
+    expect(page.querySelector('[data-testid="contact-sheet"] img')?.getAttribute('src')).toBe(
+      '/media/assets/image/as_p.png',
+    );
+    expect(details({ kind: 'asset', asset: 'as_b' }).querySelector('.sheet')).toBeNull();
   });
 
   it('shows the versions of a block', () => {
     const rows = [...details({ kind: 'block', block: 'notes' }).querySelectorAll('.lin div')];
     expect(rows).toHaveLength(2);
     expect(rows[1]?.textContent).toMatch(/^v2 · \d\d:\d\d · agent · Notes v2$/);
+  });
+});
+
+const PLAN_ROWS = [
+  { id: 'c1', title: 'The setup', in_s: 12, out_s: 41.5, hook: 'A question', why: 'Opens' },
+  { id: 'c2', title: 'The turn', in_s: 75, out_s: 98, hook: 'A twist', why: 'Peak' },
+];
+
+/*
+ * A clips run that waits at the final gate in Review rounds (W5): the plan approved at W2 and
+ * changed at W3 (c2 starts later), one take in c1 made at W3, its version, and a reviewer check
+ * that did not run. `upTo` cuts the log after that many events.
+ */
+function finalRun(upTo?: number) {
+  const events = new LogBuilder()
+    .add('run.start', 'user', {
+      title: 'Talk clips',
+      size: 'standard',
+      budget_usd: 0,
+      gates: 'checkpoints',
+    })
+    .add('stage.enter', 'agent', { stage: 'W2' })
+    .add('doc.put', 'agent', {
+      block: 'storyboard',
+      id: 'plan',
+      title: 'Clips plan',
+      body: { rows: PLAN_ROWS },
+    })
+    .add('gate.open', 'agent', { gate: 'storyboard', title: 'Cut these 2 clips?', options: [] })
+    .add('gate.resolve', 'user', { gate: 'storyboard', answer: 'approve' })
+    .add('stage.enter', 'agent', { stage: 'W3' })
+    .add('asset.add', 'studio', { asset: 'as_a', slot: 'c1' })
+    .add('check', 'studio', {
+      id: 'ck_len',
+      asset: 'as_a',
+      kind: 'measured',
+      name: 'duration',
+      value: 29.5,
+      verdict: 'pass',
+    })
+    .add('doc.put', 'agent', {
+      block: 'storyboard',
+      id: 'plan',
+      title: 'Clips plan',
+      body: { rows: [PLAN_ROWS[0], { ...PLAN_ROWS[1], in_s: 80 }] },
+    })
+    .add('version.add', 'studio', { deliverable: 'clip-1', version: 1, asset: 'as_a' })
+    .add('stage.enter', 'agent', { stage: 'W5' })
+    .add('check', 'agent', {
+      id: 'ck_rev',
+      asset: 'as_a',
+      kind: 'reviewed',
+      name: 'reviewer',
+      verdict: 'not_run',
+      evidence: 'No reviewer is set up',
+    })
+    .add('gate.open', 'agent', {
+      gate: 'final',
+      title: 'Deliver these clips?',
+      options: ['approve', 'accept-not-run'],
+    }).events;
+  return upTo === undefined ? events : events.slice(0, upTo);
+}
+
+describe('a gate that waits in the centre', () => {
+  it('shows each deliverable at the final gate with its video, checks and blockers, above the takes', () => {
+    const page = centre('W5', { events: finalRun() });
+    const decision = page.querySelector('[data-testid="gate-decision"]')!;
+    expect(decision.querySelector('.q')?.textContent).toContain('Deliver these clips?');
+    const card = decision.querySelector('[data-testid="deliverable-clip-1"]')!;
+    const video = card.querySelector('video')!;
+    // It opens on a frame from the middle of the version, not on a contact sheet poster.
+    expect(video.getAttribute('src')).toBe('/media/assets/video/as_a.mp4#t=14.75');
+    expect(video.hasAttribute('poster')).toBe(false);
+    expect(card.querySelector('.row')?.textContent).toBe('clip-1v1 · 29.5 s');
+    expect([...card.querySelectorAll('.chip')].map((chip) => chip.textContent)).toEqual([
+      'duration · pass',
+      'reviewer · not run',
+    ]);
+    expect(card.querySelector('.vblocks')?.textContent).toBe(
+      'reviewer did not run (No reviewer is set up): accept-not-run ships it without this check.',
+    );
+    // The takes production made still show under the gate.
+    expect([...page.querySelectorAll('.col > .lbl')].map((n) => n.textContent)).toEqual(['c1']);
+  });
+
+  it('answers the gate in place with the gate bar answers', async () => {
+    const sent: string[][] = [];
+    const page = centre('W5', {
+      events: finalRun(),
+      answer: async (...args) => {
+        sent.push(args.filter((arg) => arg !== undefined));
+        return true;
+      },
+    });
+    const buttons = [...page.querySelectorAll('[data-testid="gate-decision"] .answers button')];
+    expect(buttons.map((button) => button.textContent)).toEqual([
+      'Approve',
+      'Accept-not-run',
+      'Notes',
+      'Reject',
+    ]);
+    await act(async () => (buttons[1] as HTMLElement).click());
+    expect(sent).toEqual([['final', 'accept-not-run']]);
+  });
+
+  it('turns the answers off while the page replays the run', () => {
+    const page = centre('W5', { events: finalRun(), replaying: true });
+    const decision = page.querySelector('[data-testid="gate-decision"]')!;
+    const answers = [...decision.querySelectorAll('.answers button')] as HTMLButtonElement[];
+    expect(answers).toHaveLength(4);
+    expect(answers.every((button) => button.disabled)).toBe(true);
+    expect(decision.textContent).toContain('Answers are off while you replay the run.');
+  });
+
+  it('names a plan changed after the user approved it, with a link to its stage', () => {
+    let opened: string | null = null;
+    const page = centre('W5', { events: finalRun(), openStage: (stage) => (opened = stage) });
+    const note = page.querySelector('[data-testid="approval-changes"]')!;
+    expect(note.textContent).toContain('Clips plan changed after your storyboard answer');
+    act(() => note.querySelector('button')!.click());
+    expect(opened).toBe('W2');
+  });
+
+  it('shows the plan at a waiting plan gate once, with the answers under it', () => {
+    const page = centre('W2', { events: finalRun(4) });
+    expect(page.querySelectorAll('[data-testid="block-plan"]')).toHaveLength(1);
+    const decision = page.querySelector('[data-testid="gate-decision"]')!;
+    expect(decision.querySelector('[data-testid="block-plan"]')).toBeNull();
+    expect([...decision.querySelectorAll('.answers button')].map((b) => b.textContent)).toEqual([
+      'Approve',
+      'Notes',
+      'Reject',
+    ]);
+    // In media mode the gate still shows the plan it decides.
+    const media = centre('W2', { events: finalRun(4), mode: 'media' });
+    expect(
+      media.querySelector('[data-testid="gate-decision"] [data-testid="block-plan"]'),
+    ).not.toBeNull();
+  });
+});
+
+describe('an answered gate whose subject changed', () => {
+  it('marks the gate and the plan block, with the changed rows before and after', () => {
+    const page = centre('W2', { events: finalRun() });
+    const gate = page.querySelector('[data-testid="inline-gate"]')!;
+    expect([...gate.querySelectorAll('.chip')].map((chip) => chip.textContent)).toEqual([
+      expect.stringMatching(/^approved \d\d:\d\d$/),
+      'changed after you approved',
+    ]);
+    expect(gate.textContent).toContain('The agent changed Clips plan after your answer.');
+    const plan = block(page, 'plan');
+    expect(plan.classList.contains('changed')).toBe(true);
+    const rows = [...plan.querySelectorAll('[data-testid="change-plan"] .rd')];
+    expect(rows.map((row) => row.textContent)).toEqual([
+      'c2 · The turntime1:15.0–1:38.0 · 23.0 s→ 1:20.0–1:38.0 · 18.0 s',
+    ]);
+  });
+
+  it('shows no mark before the change', () => {
+    const page = centre('W2', { events: finalRun(8) });
+    expect(page.querySelector('[data-testid="inline-gate"]')?.textContent).not.toContain(
+      'changed after you approved',
+    );
+    expect(page.querySelector('[data-testid="change-plan"]')).toBeNull();
   });
 });

@@ -12,7 +12,9 @@ import {
 } from '../model/run-view.js';
 import type { CentreProps } from '../shell/centre-slot.js';
 import { VerdictChip } from '../shell/parts.js';
-import { Block } from './blocks.js';
+import { Block, type ChangedBlock } from './blocks.js';
+import { type ApprovalChange, approvalChanges } from './decisions.js';
+import { GateDecision } from './GateDecision.js';
 import {
   type Take,
   boardColumns,
@@ -21,6 +23,7 @@ import {
   deliveryRows,
   docItems,
   mediaUrl,
+  videoUrl,
 } from './model.js';
 
 const NOT_REACHED: Record<Stage, string> = {
@@ -52,42 +55,81 @@ function emptyTitle(mark: StageMark): string {
 }
 
 /*
- * The gate of the stage where it sits in the document: open (answered in the gate bar) or
- * signed off. Nothing while the stage has not reached its gate.
+ * The open gate that waits at the selected stage, if any.
  */
-function InlineGate({ props, mark }: { props: CentreProps; mark: StageMark }) {
-  const open = props.state.openGates.find((gate) => stageOfGate(gate) === props.stage);
-  if (open !== undefined) {
-    return (
-      <div className="gate" data-testid="inline-gate">
-        <div className="h">
-          <span className="lbl">Gate · {open.gate}</span>
-          <span className="chip" data-tone="decide">
-            needs you
-          </span>
-        </div>
-        <div className="q">
-          <b>{open.title}</b> {open.detail}
-        </div>
-        <span className="meta">
-          asked {clockText(open.at)} · answer in the gate bar above
-          {props.replaying ? '' : ' (A)'}
-        </span>
-      </div>
-    );
+function openGateHere(props: CentreProps) {
+  return props.state.openGates.find((gate) => stageOfGate(gate) === props.stage);
+}
+
+/*
+ * The blocks changed after the user approved them, by block id (the latest answer wins).
+ */
+function changedBlocks(changes: readonly ApprovalChange[]): Map<string, ChangedBlock> {
+  const byBlock = new Map<string, ChangedBlock>();
+  for (const change of changes) {
+    for (const block of change.blocks) {
+      byBlock.set(block.id, { change: block, gate: change.gate, answeredAt: change.at });
+    }
   }
+  return byBlock;
+}
+
+/*
+ * The gate of the stage where it sits in the document: open (what it decides and its answers)
+ * or signed off, marked when the agent changed what the user approved. Nothing while the stage
+ * has not reached its gate.
+ */
+function InlineGate(props: {
+  centre: CentreProps;
+  mark: StageMark;
+  changes: readonly ApprovalChange[];
+  shown: ReadonlySet<string>;
+}) {
+  const { centre, mark } = props;
+  const open = openGateHere(centre);
+  if (open !== undefined) return <GateDecision centre={centre} open={open} shown={props.shown} />;
   if (mark.status !== 'signed' || mark.gate === null) return null;
+  const change =
+    mark.signedBy === 'user'
+      ? props.changes.find((entry) => entry.gate === mark.gate && entry.at === mark.signedAt)
+      : undefined;
+  const first = change?.blocks[0];
   return (
-    <div className="gate done" data-testid="inline-gate">
+    <div
+      className={change === undefined ? 'gate done' : 'gate done changed'}
+      data-testid="inline-gate"
+    >
       <div className="h">
         <span className="lbl">Gate · {mark.gate}</span>
         <span className="chip" data-tone="ok">
           {mark.signedAt === null ? 'passed' : `approved ${clockText(mark.signedAt)}`}
         </span>
+        {change !== undefined && (
+          <span className="chip" data-tone="warn">
+            changed after you approved
+          </span>
+        )}
       </div>
       <span className="meta">
         {mark.signedBy === null ? statusText(mark) : `by ${authorName(mark.signedBy)}`}
       </span>
+      {change !== undefined && first !== undefined && (
+        <p className="meta">
+          The agent changed {change.blocks.map((block) => block.title).join(', ')} after your
+          answer.{' '}
+          <button
+            type="button"
+            className="btn sm"
+            onClick={() =>
+              [...document.querySelectorAll('[data-testid^="block-"]')]
+                .find((node) => node.getAttribute('data-testid') === `block-${first.id}`)
+                ?.scrollIntoView({ block: 'start' })
+            }
+          >
+            Show changes
+          </button>
+        </p>
+      )}
     </div>
   );
 }
@@ -200,6 +242,9 @@ function DocumentMode({ props, mark }: { props: CentreProps; mark: StageMark }) 
   const name = STAGES.find((entry) => entry.stage === stage)?.name ?? stage;
   const delivery =
     stage === 'W6' && (mark.status !== 'todo' || Object.keys(state.versions).length > 0);
+  const changes = approvalChanges(props.events);
+  const changed = changedBlocks(changes);
+  const shown = new Set(items.flatMap((item) => (item.kind === 'block' ? [item.doc.id] : [])));
   if (items.length === 0 && !delivery && mark.status !== 'signed' && mark.status !== 'waiting') {
     return (
       <Empty
@@ -238,11 +283,12 @@ function DocumentMode({ props, mark }: { props: CentreProps; mark: StageMark }) 
             assets={props.assets}
             selected={selection?.kind === 'block' && selection.block === item.doc.id}
             onSelect={() => props.select({ kind: 'block', block: item.doc.id })}
+            changed={changed.get(item.doc.id)}
           />
         ),
       )}
       {delivery && <DeliveryTable props={props} />}
-      <InlineGate props={props} mark={mark} />
+      <InlineGate centre={props} mark={mark} changes={changes} shown={shown} />
     </article>
   );
 }
@@ -254,8 +300,7 @@ function Tile(props: { take: Take; n: number; on: boolean; safe: boolean; onSele
   if (record?.type === 'video') {
     media = (
       <video
-        src={mediaUrl(record)}
-        poster={take.poster === undefined ? undefined : mediaUrl(take.poster)}
+        src={videoUrl(record, take.durationS)}
         preload="metadata"
         muted
         playsInline
@@ -291,27 +336,53 @@ function Tile(props: { take: Take; n: number; on: boolean; safe: boolean; onSele
 }
 
 function MediaMode({ props, mark }: { props: CentreProps; mark: StageMark }) {
-  const { stage, selection, layout } = props;
-  const columns = boardColumns(props.state, props.events, props.assets, stage);
+  const { stage, selection, layout, stageOnly } = props;
+  const open = openGateHere(props);
+  const decision =
+    open === undefined ? null : (
+      <div className="mdecide">
+        <GateDecision centre={props} open={open} shown={new Set()} />
+      </div>
+    );
+  const columns = boardColumns(props.state, props.events, props.assets, stageOnly ? stage : null);
+  const stageOnlyButton = (
+    <button
+      type="button"
+      className="btn sm"
+      aria-pressed={stageOnly}
+      onClick={props.toggleStageOnly}
+    >
+      This stage only
+    </button>
+  );
   if (columns.length === 0) {
-    const text =
-      defaultMode(stage) === 'document'
-        ? 'This stage has no media. Switch to document mode with D.'
-        : mark.status === 'todo'
-          ? NOT_REACHED[stage]
-          : 'Takes show here as the agent adds them, one column per slot.';
-    return <Empty title={emptyTitle(mark)} text={text} />;
+    let text = 'Takes show here as the agent adds them, one column per slot.';
+    if (stageOnly) text = 'No takes were made in this stage.';
+    if (mark.status === 'todo') text = NOT_REACHED[stage];
+    if (defaultMode(stage) === 'document') {
+      text = 'This stage has no media. Switch to document mode with D.';
+    }
+    return (
+      <>
+        {decision}
+        {(decision === null || stageOnly) && <Empty title={emptyTitle(mark)} text={text} />}
+        {stageOnly && <div className="mbar center">{stageOnlyButton}</div>}
+      </>
+    );
   }
   const takes = columns.reduce((sum, column) => sum + column.takes.length, 0);
   return (
     <div className="media">
+      {decision}
       <div className="mbar">
         <span className="meta num">
           {columns.length} {columns.length === 1 ? 'slot' : 'slots'} · {takes}{' '}
           {takes === 1 ? 'take' : 'takes'}
+          {stageOnly ? ' · this stage' : ' · whole run'}
           {layout !== null && !layout.includes('batch') && ` · drawn as a batch board (${layout})`}
         </span>
         <span className="grow" />
+        {stageOnlyButton}
         <button
           type="button"
           className="btn sm"
@@ -344,7 +415,9 @@ function MediaMode({ props, mark }: { props: CentreProps; mark: StageMark }) {
 
 /**
  * The centre of the workbench: the selected stage as a document (its `say` lines, composed
- * blocks, the delivery table at W6 and the stage gate) or as media (a batch board of takes).
+ * blocks, the delivery table at W6 and the stage gate) or as media (a batch board of the run's
+ * takes, or of the stage's only). In both modes a gate that waits at the stage shows what it
+ * decides, with its answers.
  */
 export function Centre(props: CentreProps) {
   const mark = stageMarks(props.state).find((entry) => entry.stage === props.stage)!;

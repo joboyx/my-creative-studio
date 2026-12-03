@@ -39,6 +39,7 @@ const MAC = /Mac|iPhone|iPad/.test(navigator.userAgent);
 const PALETTE_KEY = keyLabel('mod+k', MAC);
 const SINGLE_KEYS = 'mycs:single-keys';
 const SAFE_ZONES = 'mycs:safe-zones';
+const STAGE_ONLY = 'mycs:media-stage-only';
 
 /**
  * The studio page: loads the project, then shows the run named in the address (or the newest
@@ -152,6 +153,8 @@ function RunView(props: {
   const [singleKeys, setSingleKeys] = useStored(SINGLE_KEYS);
   const [safeZones, setSafeZones] = useStored(SAFE_ZONES);
   const toggleSafeZones = () => setSafeZones(safeZones === 'on' ? 'off' : 'on');
+  const [stageOnly, setStageOnly] = useStored(STAGE_ONLY);
+  const toggleStageOnly = () => setStageOnly(stageOnly === 'on' ? 'off' : 'on');
   const shown = useMemo(
     () => (position === null ? events : events.slice(0, position)),
     [events, position],
@@ -191,14 +194,13 @@ function RunView(props: {
   const controlAction = useAction();
 
   useEffect(() => {
-    if (notesOpen) notesRef.current?.focus();
-  }, [notesOpen]);
-  useEffect(() => {
     document.title = `${state.title ?? run} · ${data.project.name}`;
   }, [state.title, run, data.project.name]);
 
-  const answer = (value: string, note?: string) =>
-    gateAction.send(() => postGateAnswer(run, gate?.gate ?? '', value, note));
+  // The gate bar and the gate in the centre send answers through the same action.
+  const answerGate = (name: string, value: string, note?: string) =>
+    gateAction.send(() => postGateAnswer(run, name, value, note));
+  const answer = (value: string, note?: string) => answerGate(gate?.gate ?? '', value, note);
   const control = (action: ControlAction) =>
     void controlAction.send(() => postControl(run, action));
   const step = (delta: number) => setPosition(stepPosition(events.length, position, delta));
@@ -290,6 +292,15 @@ function RunView(props: {
       group: 'Commands',
       title: safeZones === 'on' ? 'Hide safe zones on takes' : 'Show safe zones on takes',
       run: toggleSafeZones,
+    },
+    {
+      id: 'media.stage-only',
+      group: 'Commands',
+      title:
+        stageOnly === 'on'
+          ? 'Show the takes of the whole run'
+          : 'Show the takes of this stage only',
+      run: toggleStageOnly,
     },
     {
       id: 'details.toggle',
@@ -558,6 +569,14 @@ function RunView(props: {
               }}
               safeZones={safeZones === 'on'}
               toggleSafeZones={toggleSafeZones}
+              stageOnly={stageOnly === 'on'}
+              toggleStageOnly={toggleStageOnly}
+              openStage={(entry) => {
+                setStagePick(entry);
+                setModePick({ stage: entry, mode: 'document' });
+              }}
+              answer={answerGate}
+              answering={gateAction}
             />
           </div>
         </main>

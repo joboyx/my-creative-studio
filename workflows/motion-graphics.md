@@ -1,0 +1,67 @@
+---
+name: motion-graphics
+summary: Motion graphics from code (kinetic type, animated charts, title sequences, logo stings), previewed live and rendered locally
+inputs: [text]
+outputs: [video]
+size: quick
+layout: rounds
+gates: [brief, storyboard, version, final]
+sub-workflows: [motion, review-rounds, platform-delivery]
+capabilities: [motion.preview, motion.render, frames.contact, deliver.platform]
+craft: [techniques/remotion, principles/typography, principles/pacing, principles/colour]
+checks: social-9x16
+proven: 0 real runs
+---
+
+# Motion graphics
+
+Animation written as Remotion code: kinetic type, an animated chart, a title sequence, a logo sting, a set of lower thirds. Everything is local and exact, so this job is the fastest to iterate: the user watches a live preview and pins notes, and the agent changes code or props.
+
+Read [SKILL.md](../SKILL.md) first. `mycs workflow show motion-graphics` prints this with its sub-workflows and names the capabilities this machine lacks.
+
+## Brief (W0)
+
+```sh
+mycs run start --title "<title>" --size quick --workflow motion-graphics
+mycs stage W0
+```
+
+Ask:
+
+1. What it is (a title card, a chart, a sequence of type) and what it must say, word for word; for a chart, the data and its source.
+2. Length, aspect and frame rate (30 fps unless the edit it goes into says otherwise).
+3. The look: brand kit (fonts, colours, logo files) or a direction; a transparent background when it goes over video.
+4. Sound: none, or a track the user supplies (mixing a generated one needs `audio.mix`, which has no tool yet).
+
+## Pre-production (W2): the animatic
+
+For motion, W2 is an animatic plan: one row per beat with its seconds, what is on screen, how it enters and leaves (ease, direction, duration), and the text. Text holds at least 0.3 s per word on screen (sub-workflow **motion**, type and timing). Keep to a few moves used again and again: a consistent system beats a new trick per beat.
+
+```sh
+mycs doc put storyboard plan --file work/plan.json --title Animatic
+mycs gate open storyboard --title "Animate these <N> beats?"
+mycs wait
+```
+
+On a quick run the storyboard gate is the user's only look before the final gate: show the plan and one preview there.
+
+## Production (W3)
+
+The sub-workflow **motion**: `mycs motion init <name>`, write the compositions, `motion.preview` after each change. Put all text, colours, data and timings in `props.json`. For a chart, compute every bar and label from the data in props, never by hand.
+
+## Post (W4)
+
+`motion.render` when the user is happy with the preview: it records the version with its checks (`duration`, `size`, `black_frames`, `audio`). A frame at a beat change can show a half-drawn state: make a contact sheet of the render (`mycs run frames.contact --source <version_id> --count 8`) and look at it.
+
+## Review (W5, standard and full only)
+
+The sub-workflow **review-rounds**. The reviewer checks: every word spelled right and on screen long enough to read twice, the data in the chart matches its source, easing smooth (no jumps, no linear moves unless intended), the type inside the safe zone, the colours the brand's.
+
+## Delivery (W6)
+
+A 9:16 render for a feed goes through the sub-workflow **platform-delivery**. Other aspects, and renders that go into another edit, stay in `renders/` (`deliver.file` has no tool yet).
+
+## Sizes
+
+- **Quick** (default): animatic, preview rounds, render. No paid call, no independent review.
+- **Standard**: adds the independent review; use it for anything over 60 s or for a public launch.

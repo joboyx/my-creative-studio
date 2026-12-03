@@ -1,0 +1,86 @@
+---
+name: product-promo
+summary: A short promo of a product from its photos: hook, hero shots in motion, benefit lines, offer and end card
+inputs: [image]
+outputs: ['video:9x16', 'video:16x9', 'video:1x1']
+size: standard
+layout: storyboard
+gates: [brief, concept-and-budget, storyboard, pilot-take, final]
+sub-workflows: [paid-takes, voiceover, motion, review-rounds, platform-delivery]
+capabilities:
+  - image.generate
+  - video.generate
+  - speech.generate
+  - motion.preview
+  - motion.render
+  - frames.contact
+  - deliver.platform
+needs: [image.edit, music.generate, video.assemble, audio.mix, deliver.file]
+craft:
+  - principles/story-and-hooks
+  - principles/shot-variety
+  - techniques/image-to-video-chaining
+  - techniques/video-prompting
+  - principles/ai-look
+checks: social-9x16
+proven: 0 real runs
+---
+
+# Product promo
+
+A 15 to 30 s promo built from the user's product photos: the product must look exactly like the real one in every shot. Generated scenes place it in use; motion graphics carry the benefit lines, the offer and the end card.
+
+Read [SKILL.md](../SKILL.md) first. `mycs workflow show product-promo` prints this with its sub-workflows and names the capabilities this machine lacks.
+
+## Brief (W0)
+
+```sh
+mycs run start --title "<title>" --size standard --workflow product-promo
+mycs stage W0
+```
+
+Ask:
+
+1. The product photos (front, side, detail, packshot on plain ground) and their rights; the brand kit (logo, colours, font) when there is one.
+2. The one thing the viewer must remember (a single benefit), the audience, and the offer or call to action, word for word.
+3. Platforms and lengths (one 9:16 at 15 s is the usual first deliverable).
+4. Claims and legal: which claims are approved, what must not be said, required disclaimers.
+5. Voice or no voice; music mood.
+
+## Concept (W1)
+
+Pitch 1 concept (standard) or 3 (full), each with the hook, the 4 to 6 beats, one style frame, the sound plan and the cost (sub-workflow **paid-takes**). A strong promo structure: **hook** (problem or surprise, 0–3 s) → **product in use** → **two benefits, one per shot** → **proof** (a detail, a number, a review line) → **offer and end card** (last 3 s). Lock the promise on the video model.
+
+## Pre-production (W2): storyboard
+
+One row per shot: id, seconds, what the frame shows, camera move, the text on screen, the line of voice. Keep the product's look fixed: the same colour, label and shape in every prompt, and the keyframe starts from the user's photo (image to video) whenever the product is in frame. Text that must be exact (price, offer, legal) is never generated inside a picture: it goes on with **motion**.
+
+```sh
+mycs doc put storyboard plan --file work/plan.json --title Storyboard
+mycs gate open storyboard --title "Shoot these <N> shots?" --detail "<one line per shot>"
+mycs wait
+```
+
+## Production (W3)
+
+- Make the pilot shot first (the hero product shot): `video.generate` from the product photo with `--image <photo_id>`, then a contact sheet. Check the product: label readable, shape and colour true, no extra parts. A product that drifts fails the take (`principles/ai-look`).
+- Placing the product into a new background without regenerating it needs capability `image.edit` (no tool yet); until then, generate the scene around the photo as the first frame and check the product in every take.
+- Voice: the sub-workflow **voiceover** (about 2 words per second for a promo).
+- Benefit lines, offer and end card: the sub-workflow **motion**; one Remotion composition per aspect, the texts in `props.json`.
+
+## Post (W4)
+
+Joining the shots, the motion cards, the voice and the music into one timeline needs capabilities `video.assemble`, `audio.mix` and, for generated music, `music.generate`: none has a tool yet. Until then, the route that renders end to end is a Remotion composition that places the takes and the voice on its timeline through `projectFile()` (`mycs craft show techniques/remotion`), rendered with `motion.render` (sub-workflow **motion**); say which route you take at the storyboard gate.
+
+## Review (W5)
+
+The sub-workflow **review-rounds**. The reviewer checks: the hook in the first 3 s, the product true to the photos in every shot, one benefit per shot, the offer and the call to action word for word as briefed, approved claims only, the logo and end card complete, text readable on a phone with the sound off.
+
+## Delivery (W6)
+
+9:16 files through the sub-workflow **platform-delivery**; 16:9 and 1:1 stay in `renders/` until `deliver.file` exists. Check per file: length, loudness, the end card fully inside the safe zone for its last 3 s.
+
+## Sizes
+
+- **Standard** (default): one concept, the storyboard gate, a pilot shot, the review.
+- **Full**: three concepts with style frames, review rounds per aspect.

@@ -1,0 +1,82 @@
+---
+# The pitfalls (transcript quality first, no processing for its own sake, trims checked against the
+# brief) are adapted from OpenMontage skills/pipelines/talking-head/executive-producer.md
+# (AGPL-3.0); modified.
+name: talking-head
+summary: Edit recorded talking-head footage into a tight piece: cut the fillers and false starts, add titles and captions
+inputs: [video]
+outputs: ['video:16x9', 'video:9x16']
+size: standard
+layout: edit-room
+gates: [brief, storyboard, version, final]
+sub-workflows: [transcribe, pick-moments, captions, motion, review-rounds, platform-delivery]
+capabilities:
+  - speech.transcribe
+  - video.edit
+  - frames.contact
+  - video.measure
+  - captions.plan
+  - video.captions
+  - motion.render
+  - deliver.platform
+needs: [video.assemble, audio.clean, video.reframe, deliver.file]
+craft:
+  - principles/editing-grammar
+  - principles/pacing
+  - techniques/word-highlight-captions
+  - techniques/two-pass-loudness
+checks: social-9x16
+proven: 0 real runs
+---
+
+# Talking-head edit
+
+The user recorded themselves (or a guest) speaking to camera. The edit keeps what they meant to say and removes the rest: false starts, repeated takes, long pauses, filler words. The result is one tight piece, with a title and captions.
+
+Read [SKILL.md](../SKILL.md) first. `mycs workflow show talking-head` prints this with its sub-workflows and names the capabilities this machine lacks.
+
+## Brief (W0)
+
+```sh
+mycs run start --title "<title>" --size standard --workflow talking-head
+mycs stage W0
+```
+
+Ask:
+
+1. The recording(s) and their rights; which take is the good one when they recorded several.
+2. The target length, or "as tight as it reads".
+3. How tight: remove only false starts and long pauses (natural), or every filler and breath (jump-cut style).
+4. Titles: name and role lower third, chapter cards; captions on or off; aspects (16:9 master, 9:16 cut).
+
+## Pre-production (W2): the paper edit
+
+1. The sub-workflow **transcribe** on each recording. Its quality sets the edit: check the words where the speaker restarts.
+2. Write the paper edit: the kept stretches in order, each with in and out on sentence bounds (sub-workflow **pick-moments**, the in and out rules), and what was cut and why (a false start, a repeat, a pause over 0.8 s, an off-topic aside the brief does not need). Never cut a part that the rest refers back to: check every cut against the brief before you drop it.
+3. A contact sheet of the recording (`mycs run frames.contact --source <source_id> --count 8`) shows framing, light changes between takes and what sits in the lower third.
+
+```sh
+mycs doc put storyboard plan --file work/plan.json --title "Paper edit"
+mycs gate open storyboard --title "Keep these <N> parts (<s> s of <total> s)?"
+mycs wait
+```
+
+## Production and post (W3, W4)
+
+- **One kept stretch** (a single take): `mycs run video.cut --source <source_id> --in <in_s> --out <out_s> --slot <part id>` makes a 9:16 part today, with the sub-workflow **captions** on it.
+- **Joining the kept stretches** into one piece needs capability `video.assemble`; the 16:9 master needs `video.reframe` (a cut at the source aspect); noise and room echo need `audio.clean`. None has a tool yet: the route today is a Remotion composition that plays the kept stretches of the source in order through `projectFile()` (`mycs craft show techniques/remotion`), rendered with `motion.render` at the master's aspect.
+- At a jump cut, hide it when the brief wants natural: a punch-in (scale the picture 110 to 120% for the next part) or a cutaway; leave it when the brief wants jump-cut style.
+- Name and role lower third, chapter cards: the sub-workflow **motion**. While a lower third shows, captions go to `top` (sub-workflow **captions**).
+
+## Review (W5)
+
+The sub-workflow **review-rounds**. The reviewer reads the paper edit and watches the version: no cut mid-word or mid-breath, no meaning lost, no reference to something cut, jump cuts as the brief asked, captions match the words, lower thirds spelled right and off the captions, sound level steady across cuts.
+
+## Delivery (W6)
+
+9:16 through the sub-workflow **platform-delivery** (it sets the loudness; `techniques/two-pass-loudness`); the 16:9 master stays in `renders/` until `deliver.file` exists.
+
+## Sizes
+
+- **Quick**: one take, cuts of false starts only, captions, no review.
+- **Standard** (default): the paper edit gate, titles, the review.

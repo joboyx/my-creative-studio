@@ -328,6 +328,60 @@ describe('page actions', () => {
     expect(readEvents(studio.dir)).toHaveLength(1);
   });
 
+  it('pins a review note as the user while the final gate waits', async () => {
+    const studio = await serve(
+      userStart,
+      { run: 'r1', by: 'studio', type: 'asset.add', data: { asset: 'as_v1' } },
+      {
+        run: 'r1',
+        by: 'agent',
+        type: 'version.add',
+        data: { deliverable: 'clip-1', version: 1, asset: 'as_v1' },
+      },
+      {
+        run: 'r1',
+        by: 'agent',
+        type: 'gate.open',
+        data: { gate: 'final', title: 'Ship?', options: [] },
+      },
+    );
+
+    const result = await post(studio.url, '/api/runs/r1/notes', {
+      asset: 'as_v1',
+      text: 'The logo comes in late',
+      at_s: 3.2,
+      region: { x: 0.5, y: 0.1, w: 0.4, h: 0.2 },
+    });
+
+    expect(result.status).toBe(200);
+    expect(lastEvent(studio.dir)).toMatchObject({
+      type: 'note.add',
+      by: 'user',
+      data: {
+        asset: 'as_v1',
+        text: 'The logo comes in late',
+        at_s: 3.2,
+        region: { x: 0.5, y: 0.1, w: 0.4, h: 0.2 },
+      },
+    });
+  });
+
+  it('refuses a note on an asset the run does not have with 409, and a bad body with 400', async () => {
+    const studio = await serve(userStart);
+
+    const missing = await post(studio.url, '/api/runs/r1/notes', { asset: 'as_x', text: 'Hm' });
+    const bad = await post(studio.url, '/api/runs/r1/notes', {
+      asset: 'as_x',
+      at_s: -1,
+      text: 'x',
+    });
+
+    expect(missing.status).toBe(409);
+    expect(JSON.parse(missing.body)).toMatchObject({ refused: true, code: 'asset_not_found' });
+    expect(bad.status).toBe(400);
+    expect(readEvents(studio.dir)).toHaveLength(1);
+  });
+
   it('returns 400 with a hint for a body that misses the answer', async () => {
     const studio = await serve(userStart, askGate);
 

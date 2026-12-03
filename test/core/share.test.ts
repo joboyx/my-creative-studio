@@ -297,6 +297,41 @@ describe('snapshot run.json', () => {
     expect(result.media).toEqual([]);
     expect(result.json.workflows).toEqual({});
   });
+
+  it('carries the wrap report, without spend or local paths unless internals are in', () => {
+    const input = {
+      events: [
+        ev(
+          'run.start',
+          {
+            title: 'Cut of /home/someone/talks/demo.mp4',
+            size: 'quick' as const,
+            budget_usd: 4,
+            gates: 'steer' as const,
+          },
+          { by: 'user' },
+        ),
+      ],
+      assets: [],
+      run: 'r1',
+      projectName: 'p',
+      includeSources: false,
+      localDirs: ['/home/someone/talks'],
+      workflows: {},
+      version: '1',
+      at: '2026-12-03T01:00:00.000Z',
+    };
+
+    const shared = buildRunJson({ ...input, internals: false }).json.wrap;
+    const internal = buildRunJson({ ...input, internals: true }).json.wrap;
+
+    expect(shared).toMatchObject({ run: 'r1', state: 'open', spend: null });
+    expect(shared.title).not.toContain('/home/someone');
+    expect(internal).toMatchObject({
+      title: 'Cut of /home/someone/talks/demo.mp4',
+      spend: { budget_usd: 4, reserved_usd: 0, settled_usd: 0, providers: [] },
+    });
+  });
 });
 
 describe('snapshot page files', () => {

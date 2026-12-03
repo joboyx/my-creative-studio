@@ -4,6 +4,7 @@ import { fold } from '../projection.js';
 import { checkDelivery, checkFinalGate, checkReview } from '../rules/delivery.js';
 import { checkEventHold } from '../rules/gate-hold.js';
 import type { Author } from '../schema/event.js';
+import { writeWrapFiles } from '../wrap-files.js';
 import { type WriteResult, type WriterContext, refused, writeEvent } from '../writer.js';
 
 /**
@@ -45,7 +46,7 @@ export interface RunControl {
  * full run with no `reviewed` check (see `checkReview`), with `delivery_blocked` while a check
  * blocks delivery (see `checkDelivery`), and with `final_missing` while the final gate asks and
  * the user has not passed it (see `checkFinalGate`); its checks and write are one step under the
- * log lock.
+ * log lock. After `run.end` it writes the run's wrap report (`writeWrapFiles`).
  */
 export function controlRun(
   context: WriterContext,
@@ -72,7 +73,10 @@ export function controlRun(
         if (!decision.ok) return refused(decision.code, decision.message);
         const final = checkFinalGate(state, 'end');
         if (!final.ok) return refused(final.code, final.message);
-        return writeEvent(context, { run, by, type: 'run.end', data: {} });
+        const ended = writeEvent(context, { run, by, type: 'run.end', data: {} });
+        // The wrap report (W7) of the run, as files in the project: wrap/<run>.md and .json.
+        if ('ok' in ended) writeWrapFiles(context.projectDir, run);
+        return ended;
       });
   }
 }

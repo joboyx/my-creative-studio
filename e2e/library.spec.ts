@@ -1,0 +1,165 @@
+import { readFileSync, writeFileSync } from 'node:fs';
+import { dirname, join } from 'node:path';
+import type { Page } from '@playwright/test';
+import { type Studio, expect, test } from './studio.js';
+
+/*
+ * The library page (`#/library`) and the wrap report (W7) against the recorded clips run, at a
+ * phone and a desktop size. A second project, made with the CLI, stands for an earlier job.
+ */
+
+/**
+ * Makes a second studio project next to the served one, with one quick run that keeps a text
+ * source as version 1 of `card`, as `mycs init`, `mycs run start`, `mycs asset add` and
+ * `mycs version add` do; init adds it to the studio home's list. Returns its folder.
+ */
+function otherProject(studio: Studio): string {
+  const other = join(dirname(studio.project), 'spring-promo');
+  const run = (...args: string[]) => studio.mycs('--project', other, ...args);
+  run('init');
+  run(
+    ...['run', 'start', '--title', 'Spring promo', '--size', 'quick'],
+    ...['--workflow', 'still-image', '--budget', '0', '--gates', 'autopilot', '--by', 'user'],
+  );
+  writeFileSync(join(other, 'sources', 'card.txt'), 'Spring promo: the end card text.');
+  run(
+    ...['asset', 'add', join(other, 'sources', 'card.txt'), '--licence', 'CC-BY-4.0'],
+    ...['--source', 'https://example.org/card'],
+  );
+  const record = readFileSync(join(other, '.my-creative-studio', 'assets.jsonl'), 'utf8');
+  run('version', 'add', 'card', '--asset', (JSON.parse(record) as { id: string }).id);
+  return other;
+}
+
+/**
+ * The user passes the final gate with the checks that did not run, then the agent ends the run.
+ */
+function endRun(studio: Studio): void {
+  studio.mycs('gate', 'resolve', 'final', 'accept-not-run', '--by', 'user');
+  studio.mycs('end');
+}
+
+const card = (page: Page, title: string) => page.locator('article.lcard', { hasText: title });
+
+test('the library lists the runs of every known project and filters them', async ({
+  page,
+  studio,
+}) => {
+  otherProject(studio);
+  await page.goto(`${studio.url}/#/library`);
+
+  await expect(page.getByTestId('library-count')).toHaveText('2 of 2 runs');
+  const lecture = card(page, 'Lecture clips');
+  await expect(lecture.locator('.chip').first()).toHaveText('waiting');
+  await expect(lecture).toContainText('project/r1 · clips');
+  // The poster is the newest version of the run, loaded from the library media route.
+  await expect(lecture.locator('.lposter video')).toHaveAttribute(
+    'src',
+    /^\/library\/media\/[0-9a-f]{12}\/assets\/.+\.mp4#t=0\.5$/,
+  );
+  await expect(card(page, 'Spring promo')).toContainText('Open with mycs serve in spring-promo');
+
+  await page.getByRole('combobox', { name: 'Workflow' }).selectOption('clips');
+  await expect(page.getByTestId('library-count')).toHaveText('1 of 2 runs');
+  await expect(card(page, 'Spring promo')).toHaveCount(0);
+
+  await page.getByRole('combobox', { name: 'Workflow' }).selectOption('');
+  await page.getByRole('searchbox', { name: 'Search the library' }).fill('spring');
+  await expect(page.getByTestId('library-count')).toHaveText('1 of 2 runs');
+  await expect(card(page, 'Lecture clips')).toHaveCount(0);
+
+  await page.getByRole('searchbox', { name: 'Search the library' }).fill('');
+  await page.getByRole('combobox', { name: 'AI-made' }).selectOption('yes');
+  await expect(page.getByTestId('library-none')).toContainText('No run matches');
+});
+
+test('the library opens a run of this project in the review room', async ({ page, studio }) => {
+  await page.goto(studio.url);
+  await page.getByRole('button', { name: 'Open the command palette' }).click();
+  await page.keyboard.type('Open the library');
+  await page.keyboard.press('Enter');
+  await expect(page).toHaveURL(/#\/library$/);
+
+  await card(page, 'Lecture clips').getByRole('button', { name: 'Review room' }).click();
+
+  await expect(page).toHaveURL(/#\/\?run=r1&view=review$/);
+  await expect(page.getByTestId('review-room')).toBeVisible();
+});
+
+test('the library reuses a file of an earlier job in the current run with its rights record', async ({
+  page,
+  studio,
+}) => {
+  otherProject(studio);
+  await page.goto(`${studio.url}/#/library`);
+  const promo = card(page, 'Spring promo');
+  await promo.getByRole('button', { name: 'Files (1)' }).click();
+  const file = promo.locator('.lfiles li');
+  await expect(file).toContainText('CC-BY-4.0 · https://example.org/card');
+
+  await file.getByRole('button', { name: 'Reuse here' }).click();
+
+  await expect(file.getByRole('status')).toHaveText(
+    /^Added to run r1 as as_[0-9A-Za-z]+, with its rights record\.$/,
+  );
+  const added = studio.events().at(-1);
+  expect(added).toMatchObject({ type: 'asset.add', run: 'r1' });
+  const records = readFileSync(join(studio.project, '.my-creative-studio', 'assets.jsonl'), 'utf8')
+    .trim()
+    .split('\n')
+    .map((line) => JSON.parse(line) as { id: string; path: string });
+  const copy = records.find((record) => record.id === added?.data['asset']);
+  expect(copy).toMatchObject({
+    made: { tool: 'library.reuse', settings: { from_project: 'spring-promo', reused_by: 'user' } },
+    cost_usd: 0,
+    rights: { licence: 'CC-BY-4.0', source: 'https://example.org/card', ai_made: false },
+  });
+  expect(readFileSync(join(studio.project, copy!.path), 'utf8')).toBe(
+    'Spring promo: the end card text.',
+  );
+});
+
+test('an ended run opens at its wrap report, also from the library', async ({ page, studio }) => {
+  endRun(studio);
+  expect(readFileSync(join(studio.project, 'wrap', 'r1.md'), 'utf8')).toContain(
+    '# Wrap: Lecture clips',
+  );
+
+  await page.goto(studio.url);
+
+  const wrap = page.getByTestId('wrap');
+  await expect(wrap).toBeVisible();
+  await expect(wrap.getByTestId('wrap-promise')).toContainText('1 delivered · 2 missing');
+  await expect(wrap.getByTestId('wrap-checks')).toContainText(
+    '24 pass · 1 fail · 2 not run · 3 rounds',
+  );
+  await expect(wrap.getByTestId('wrap-spend')).toContainText(
+    'settled $0.00 · reserved $0.00 · budget $10.00',
+  );
+  await expect(wrap.getByTestId('wrap-stages')).toContainText('W0');
+  await expect(wrap.getByTestId('wrap-tools')).toContainText('video.cut');
+  await expect(wrap.getByTestId('wrap-rights')).toContainText('1 files · 0 AI-made');
+  await expect(wrap.getByTestId('wrap-files')).toContainText('1 file');
+  await expect(wrap.getByTestId('wrap-lessons')).toContainText('0 written · 3 proposed');
+
+  await page.goto(`${studio.url}/#/library`);
+  await expect(card(page, 'Lecture clips').locator('.chip').first()).toHaveText('ended');
+  await card(page, 'Lecture clips').getByRole('button', { name: 'Wrap' }).click();
+  await expect(page).toHaveURL(/#\/\?run=r1&view=wrap$/);
+  await expect(page.getByTestId('wrap')).toBeVisible();
+});
+
+test('a lesson the agent writes shows in the wrap report', async ({ page, studio }) => {
+  endRun(studio);
+  studio.mycs(
+    ...['learn', 'add', 'Keep captions inside the safe zone before the first review'],
+    ...['--note', 'techniques/word-highlight-captions'],
+  );
+
+  await page.goto(`${studio.url}/#/?run=r1&view=wrap`);
+
+  const lessons = page.getByTestId('wrap-lessons');
+  await expect(lessons).toContainText('1 written · 3 proposed');
+  await expect(lessons).toContainText('Keep captions inside the safe zone before the first review');
+  await expect(lessons.locator('.chip', { hasText: 'this project' })).toHaveCount(1);
+});

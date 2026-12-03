@@ -230,6 +230,16 @@ function atLeast(version: string, min: { major: number; minor: number }): boolea
   return major > min.major || (major === min.major && minor >= min.minor);
 }
 
+/*
+ * How to find the Swift compiler. `swift-driver version: 1.168.6 Apple Swift version 6.4.2 (…)`:
+ * the Swift version.
+ */
+const SWIFTC_FIND: ProgramFind = {
+  command: 'swiftc',
+  versionArgs: ['--version'],
+  version: (output) => /Swift version (\d+\.\d+(?:\.\d+)?)/.exec(output)?.[1],
+};
+
 /**
  * Every program, model cache and package cache that a tool or feature of the studio can use, in
  * the order the doctor shows them. A tool names the ones it needs in its registry entry
@@ -436,12 +446,20 @@ export const REQUIREMENTS: readonly Requirement[] = [
     features: [],
     // Apple Vision runs on macOS only: no install line elsewhere.
     install: { macos: 'xcode-select --install' },
-    program: {
-      command: 'swiftc',
-      versionArgs: ['--version'],
-      // `swift-driver version: 1.168.6 Apple Swift version 6.4.2 (…)`: the Swift version.
-      version: (output) => /Swift version (\d+\.\d+(?:\.\d+)?)/.exec(output)?.[1],
-    },
+    program: SWIFTC_FIND,
+    /*
+     * Elsewhere the doctor does not start swiftc: a Swift toolchain on Linux has no Vision
+     * module, and the first start of its compiler on a fresh machine can take many seconds.
+     */
+    inspect: (probe) =>
+      probe.platform === 'darwin'
+        ? findProgram(SWIFTC_FIND, undefined, probe)
+        : {
+            state: 'missing',
+            version: null,
+            where: null,
+            detail: 'Apple Vision runs on macOS only; video.reframe uses OpenCV here',
+          },
   },
   {
     id: 'vision-subjects',

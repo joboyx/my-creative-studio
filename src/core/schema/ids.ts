@@ -30,6 +30,12 @@ export const checkId = z.string().regex(/^ck_[0-9A-Za-z]+$/, 'must be ck_ and le
 export const noteId = z.string().regex(/^nt_[0-9A-Za-z]+$/, 'must be nt_ and letters or digits');
 
 /**
+ * A lesson id: `ls_` and 8 lowercase hex digits of the hash of its craft note and its text, so
+ * the same lesson has the same id in every layer and every run.
+ */
+export const lessonId = z.string().regex(/^ls_[0-9a-f]{8}$/, 'must be ls_ and 8 hex digits');
+
+/**
  * Makes a new event id. Ids made in one process sort in the order they were made.
  */
 export function newEventId(): string {

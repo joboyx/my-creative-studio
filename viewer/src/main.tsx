@@ -10,9 +10,11 @@ import '@fontsource/jetbrains-mono/400.css';
 import '@fontsource/jetbrains-mono/500.css';
 import './styles.css';
 import {
+  Outlet,
   RouterProvider,
   createHashHistory,
   createRootRoute,
+  createRoute,
   createRouter,
   useNavigate,
 } from '@tanstack/react-router';
@@ -21,33 +23,64 @@ import { createRoot } from 'react-dom/client';
 import { type DataStore, LiveStore } from './data/live.js';
 import { SNAPSHOT_MODE } from './data/mode.js';
 import { SnapshotStore } from './data/snapshot.js';
-import { Workbench } from './shell/Workbench.js';
+import { LazyLibrary } from './library/LazyLibrary.js';
+import { type RunViewName, Workbench } from './shell/Workbench.js';
 
 // A snapshot reads its run.json; the live page follows the studio server.
 const store: DataStore = SNAPSHOT_MODE ? new SnapshotStore() : new LiveStore();
 void store.start();
 
 /*
- * One route; the run is a search parameter, so a link can open one run (`#/?run=r2`). Hash
- * history keeps the page working at any path the server serves it from.
+ * The run page at `/`: the run and the view are search parameters, so a link can open one run
+ * (`#/?run=r2`) in the review room (`view=review`) or at its wrap report (`view=wrap`). The
+ * library is `#/library`. Hash history keeps the page working at any path the server serves it
+ * from.
  */
-const rootRoute = createRootRoute({
-  validateSearch: (search: Record<string, unknown>): { run?: string } =>
-    typeof search.run === 'string' ? { run: search.run } : {},
+const rootRoute = createRootRoute({ component: Outlet });
+
+const runRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: '/',
+  validateSearch: (search: Record<string, unknown>): { run?: string; view?: RunViewName } => ({
+    ...(typeof search.run === 'string' ? { run: search.run } : {}),
+    ...(search.view === 'review' || search.view === 'wrap' ? { view: search.view } : {}),
+  }),
   component: function Page() {
-    const { run } = rootRoute.useSearch();
+    const { run, view } = runRoute.useSearch();
     const navigate = useNavigate();
     return (
       <Workbench
+        // A new view in the address opens the run page fresh at that view.
+        key={`${run ?? ''}:${view ?? ''}`}
         store={store}
         run={run}
+        view={view}
         onRun={(next) => void navigate({ to: '/', search: { run: next } })}
+        onLibrary={SNAPSHOT_MODE ? undefined : () => void navigate({ to: '/library' })}
       />
     );
   },
 });
 
-const router = createRouter({ routeTree: rootRoute, history: createHashHistory() });
+const libraryRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: '/library',
+  component: function Library() {
+    const navigate = useNavigate();
+    return (
+      <LazyLibrary
+        store={store}
+        onOpen={(run, view) => void navigate({ to: '/', search: { run, view } })}
+        onBack={() => void navigate({ to: '/', search: {} })}
+      />
+    );
+  },
+});
+
+const router = createRouter({
+  routeTree: rootRoute.addChildren([runRoute, libraryRoute]),
+  history: createHashHistory(),
+});
 
 declare module '@tanstack/react-router' {
   interface Register {

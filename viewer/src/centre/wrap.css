@@ -1,0 +1,30 @@
+/*
+ * The wrap report (W7), local to its view: blocks with a summary in the heading. It reads the
+ * shared design tokens and owns no shared class.
+ */
+.wrap {
+  display: grid;
+  gap: 12px;
+}
+.wrap .block > .bh {
+  cursor: default;
+  flex-wrap: wrap;
+  row-gap: 4px;
+}
+.wrap .wrapline {
+  font-size: 13px;
+  line-height: 1.55;
+  color: var(--ink-2);
+}
+.wrap .stagebar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.wrap .lessons {
+  list-style: none;
+  display: grid;
+  gap: 8px;
+  font-size: 13px;
+  line-height: 1.5;
+}

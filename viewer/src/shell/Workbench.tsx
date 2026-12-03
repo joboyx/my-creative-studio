@@ -48,13 +48,22 @@ const SAFE_ZONES = 'mycs:safe-zones';
 const STAGE_ONLY = 'mycs:media-stage-only';
 
 /**
+ * A view of the run page that an address can open: the review room (W5, media mode) or the wrap
+ * report (W7, document mode).
+ */
+export type RunViewName = 'review' | 'wrap';
+
+/**
  * The studio page: loads the project, then shows the run named in the address (or the newest
- * run) in the workbench. Switching runs starts the run view fresh.
+ * run) in the workbench, at the view the address names. Switching runs starts the run view fresh.
+ * `onLibrary` opens the library; a snapshot has none.
  */
 export function Workbench(props: {
   store: DataStore;
   run: string | undefined;
+  view?: RunViewName;
   onRun: (run: string) => void;
+  onLibrary?: () => void;
 }) {
   const { connection, data } = useLive(props.store);
   const runs = useMemo(() => (data === null ? [] : runSummaries(data.events)), [data]);
@@ -83,7 +92,9 @@ export function Workbench(props: {
   }
   const named = runs.some((entry) => entry.id === props.run) ? props.run : undefined;
   const run = named ?? defaultRun(runs);
-  if (run === null) return <NoRuns data={data} connection={connection} />;
+  if (run === null) {
+    return <NoRuns data={data} connection={connection} onLibrary={props.onLibrary} />;
+  }
   return (
     <RunView
       key={run}
@@ -91,7 +102,9 @@ export function Workbench(props: {
       connection={connection}
       runs={runs}
       run={run}
+      view={props.view}
       onRun={props.onRun}
+      onLibrary={props.onLibrary}
     />
   );
 }
@@ -117,23 +130,37 @@ function GoneStrip({ connection, data }: { connection: Connection; data: Bootstr
 }
 
 /*
- * The top bar of a page with no run yet: the project name and the theme picker.
+ * The top bar of a page with no run yet: the project name, the library when there is one, and
+ * the theme picker.
  */
-function PlainTopBar({ project }: { project: string }) {
+function PlainTopBar({ project, onLibrary }: { project: string; onLibrary?: () => void }) {
   const theme = useThemeChoice();
   return (
     <header className="top">
       <span className="proj">{project}</span>
       <span className="grow" />
+      {onLibrary !== undefined && (
+        <button type="button" className="btn sm" onClick={onLibrary}>
+          Library
+        </button>
+      )}
       <ThemePicker theme={theme} onTheme={setThemeChoice} everywhere />
     </header>
   );
 }
 
-function NoRuns({ data, connection }: { data: Bootstrap; connection: Connection }) {
+function NoRuns({
+  data,
+  connection,
+  onLibrary,
+}: {
+  data: Bootstrap;
+  connection: Connection;
+  onLibrary: (() => void) | undefined;
+}) {
   return (
     <div className="wb">
-      <PlainTopBar project={data.project.name} />
+      <PlainTopBar project={data.project.name} onLibrary={onLibrary} />
       <GoneStrip connection={connection} data={data} />
       <div className="empty" data-testid="no-runs">
         <EmptyIcon kind="media" />
@@ -153,7 +180,9 @@ function RunView(props: {
   connection: Connection;
   runs: readonly RunSummary[];
   run: string;
+  view: RunViewName | undefined;
   onRun: (run: string) => void;
+  onLibrary: (() => void) | undefined;
 }) {
   const { data, connection, runs, run } = props;
   const events = useMemo(() => runEvents(data.events, run), [data.events, run]);
@@ -165,8 +194,15 @@ function RunView(props: {
   );
   const replaying = position !== null;
 
-  const [stagePick, setStagePick] = useState<Stage | null>(null);
-  const [modePick, setModePick] = useState<{ stage: Stage; mode: CentreMode } | null>(null);
+  // An address with a view opens the run there: the review room or the wrap report.
+  const opened: { stage: Stage; mode: CentreMode } | null =
+    props.view === 'review'
+      ? { stage: 'W5', mode: 'media' }
+      : props.view === 'wrap'
+        ? { stage: 'W7', mode: 'document' }
+        : null;
+  const [stagePick, setStagePick] = useState<Stage | null>(opened?.stage ?? null);
+  const [modePick, setModePick] = useState<{ stage: Stage; mode: CentreMode } | null>(opened);
   const [inspectorOn, setInspectorOn] = useState(true);
   const [sheetOpen, setSheetOpen] = useState(false);
   const [feedOpen, setFeedOpen] = useState(false);
@@ -202,7 +238,8 @@ function RunView(props: {
   const chip = stateChip(state);
   // A snapshot without its internals holds no spend: no meter, rather than $0.
   const spend = data.snapshot?.internals === false ? null : spendRing(state);
-  const stage = stagePick ?? state.stage ?? 'W0';
+  // An ended run opens at its wrap report.
+  const stage = stagePick ?? (state.ended ? 'W7' : (state.stage ?? 'W0'));
   const mark = marks.find((entry) => entry.stage === stage) ?? marks[0]!;
   const mode = modePick?.stage === stage ? modePick.mode : defaultMode(stage);
   const layout = state.workflow === null ? null : (data.workflows[state.workflow]?.layout ?? null);
@@ -471,6 +508,22 @@ function RunView(props: {
         singleKeys === 'off' ? 'Turn single-key shortcuts on' : 'Turn single-key shortcuts off',
       run: () => setSingleKeys(singleKeys === 'off' ? 'on' : 'off'),
     },
+    {
+      id: 'library.open',
+      group: 'Commands',
+      title: 'Open the library',
+      unavailable: props.onLibrary === undefined ? 'A snapshot has no library' : undefined,
+      run: () => props.onLibrary?.(),
+    },
+    {
+      id: 'wrap.open',
+      group: 'Commands',
+      title: 'Show the wrap report',
+      run: () => {
+        setStagePick('W7');
+        setModePick({ stage: 'W7', mode: 'document' });
+      },
+    },
     ...STAGES.map(({ stage: entry, name }): Command => ({
       id: `stage.${entry}`,
       group: 'Stages',
@@ -700,6 +753,7 @@ function RunView(props: {
               answering={gateAction}
               offline={offline}
               review={review.control}
+              wrap={replaying ? undefined : data.wrap}
             />
           </div>
         </main>

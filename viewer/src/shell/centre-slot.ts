@@ -1,4 +1,10 @@
-import type { AssetRecord, RunState, Stage, StudioEvent } from '../../../src/core/pure.js';
+import type {
+  AssetRecord,
+  RunState,
+  Stage,
+  StudioEvent,
+  WrapReport,
+} from '../../../src/core/pure.js';
 import type { CentreMode } from '../model/run-view.js';
 import type { ReviewControl } from '../review/useReview.js';
 
@@ -88,4 +94,9 @@ export interface CentreProps {
    * review room when it is given.
    */
   review?: ReviewControl;
+  /**
+   * The wrap report a snapshot carries (computed from the full logs when it was made); the live
+   * page computes it from the run instead.
+   */
+  wrap?: WrapReport;
 }

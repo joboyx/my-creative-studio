@@ -1665,6 +1665,195 @@
             },
             "type": {
               "type": "string",
+              "const": "lesson.add"
+            },
+            "data": {
+              "type": "object",
+              "properties": {
+                "lesson": {
+                  "type": "string",
+                  "pattern": "^ls_[0-9a-f]{8}$"
+                },
+                "note": {
+                  "type": "string",
+                  "pattern": "^[a-z0-9][a-z0-9.-]*(\\/[a-z0-9][a-z0-9.-]*)*$"
+                },
+                "layer": {
+                  "type": "string",
+                  "enum": [
+                    "project",
+                    "home"
+                  ]
+                },
+                "text": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "from": {
+                  "oneOf": [
+                    {
+                      "type": "object",
+                      "properties": {
+                        "kind": {
+                          "type": "string",
+                          "const": "note"
+                        },
+                        "note": {
+                          "type": "string",
+                          "pattern": "^nt_[0-9A-Za-z]+$"
+                        }
+                      },
+                      "required": [
+                        "kind",
+                        "note"
+                      ]
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "kind": {
+                          "type": "string",
+                          "const": "check"
+                        },
+                        "check": {
+                          "type": "string",
+                          "pattern": "^ck_[0-9A-Za-z]+$"
+                        }
+                      },
+                      "required": [
+                        "kind",
+                        "check"
+                      ]
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "kind": {
+                          "type": "string",
+                          "const": "agent"
+                        }
+                      },
+                      "required": [
+                        "kind"
+                      ]
+                    }
+                  ]
+                }
+              },
+              "required": [
+                "lesson",
+                "note",
+                "layer",
+                "text",
+                "from"
+              ]
+            }
+          },
+          "required": [
+            "v",
+            "id",
+            "at",
+            "run",
+            "by",
+            "type",
+            "data"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "v": {
+              "type": "number",
+              "const": 1
+            },
+            "id": {
+              "type": "string",
+              "pattern": "^ev_[0-9A-HJKMNP-TV-Z]{26}$"
+            },
+            "at": {
+              "type": "string",
+              "format": "date-time",
+              "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+            },
+            "run": {
+              "type": "string",
+              "minLength": 1
+            },
+            "by": {
+              "type": "string",
+              "enum": [
+                "agent",
+                "user",
+                "studio"
+              ]
+            },
+            "type": {
+              "type": "string",
+              "const": "lesson.promote"
+            },
+            "data": {
+              "type": "object",
+              "properties": {
+                "lesson": {
+                  "type": "string",
+                  "pattern": "^ls_[0-9a-f]{8}$"
+                },
+                "note": {
+                  "type": "string",
+                  "pattern": "^[a-z0-9][a-z0-9.-]*(\\/[a-z0-9][a-z0-9.-]*)*$"
+                },
+                "to": {
+                  "type": "string",
+                  "const": "home"
+                }
+              },
+              "required": [
+                "lesson",
+                "note",
+                "to"
+              ]
+            }
+          },
+          "required": [
+            "v",
+            "id",
+            "at",
+            "run",
+            "by",
+            "type",
+            "data"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "v": {
+              "type": "number",
+              "const": 1
+            },
+            "id": {
+              "type": "string",
+              "pattern": "^ev_[0-9A-HJKMNP-TV-Z]{26}$"
+            },
+            "at": {
+              "type": "string",
+              "format": "date-time",
+              "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+            },
+            "run": {
+              "type": "string",
+              "minLength": 1
+            },
+            "by": {
+              "type": "string",
+              "enum": [
+                "agent",
+                "user",
+                "studio"
+              ]
+            },
+            "type": {
+              "type": "string",
               "const": "upload.start"
             },
             "data": {
@@ -1829,6 +2018,8 @@
               "note.add",
               "note.answer",
               "share.push",
+              "lesson.add",
+              "lesson.promote",
               "upload.start",
               "upload.done"
             ]

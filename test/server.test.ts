@@ -11,8 +11,10 @@ import {
   appendAsset,
   appendEvent,
   initProject,
+  readAssets,
   readEvents,
 } from '../src/core/index.js';
+import { projectKey } from '../src/core/library.js';
 import { SLOW } from './slow.js';
 import { makeTempDir, removeTempDir } from './temp-dir.js';
 
@@ -395,6 +397,85 @@ describe('page actions', SLOW, () => {
     expect(result.status).toBe(400);
     expect(Object.keys(JSON.parse(result.body) as object).sort()).toEqual(['error', 'hint']);
     expect(readEvents(studio.dir)).toHaveLength(2);
+  });
+});
+
+describe('library', SLOW, () => {
+  /**
+   * Serves a project with one run and one recorded file, and returns its project key.
+   */
+  async function servedLibrary(): Promise<{ studio: Studio; key: string }> {
+    const studio = await serve(userStart);
+    mkdirSync(join(studio.dir, 'assets', 'test'), { recursive: true });
+    writeFileSync(join(studio.dir, 'assets', 'test', 'clip.mp4'), 'not really a video');
+    addAsset(studio.dir, 'assets/test/clip.mp4', 'as_clip');
+    const key = (JSON.parse((await http(studio.url, '/api/library')).body) as { served: string })
+      .served;
+    return { studio, key };
+  }
+
+  it('lists the runs of the served project with its key', async () => {
+    const { studio, key } = await servedLibrary();
+
+    const result = await http(studio.url, '/api/library');
+
+    expect(result.status).toBe(200);
+    expect(key).toBe(projectKey(studio.dir));
+    expect(JSON.parse(result.body)).toEqual({
+      runs: [
+        expect.objectContaining({
+          project: { key, name: basename(studio.dir) },
+          run: 'r1',
+          title: 'Night drive',
+          state: 'active',
+        }),
+      ],
+      served: key,
+      missing: 0,
+    });
+  });
+
+  it('serves a recorded file by project key, and nothing else', async () => {
+    const { studio, key } = await servedLibrary();
+    writeFileSync(join(studio.dir, 'notes.txt'), 'not an asset');
+
+    const file = await http(studio.url, `/library/media/${key}/assets/test/clip.mp4`);
+    const unrecorded = await http(studio.url, `/library/media/${key}/notes.txt`);
+    const unknown = await http(studio.url, '/library/media/000000000000/assets/test/clip.mp4');
+
+    expect(file.status).toBe(200);
+    expect(file.body).toBe('not really a video');
+    expect(unrecorded.status).toBe(404);
+    expect(unknown.status).toBe(404);
+  });
+
+  it('reuses a library file in the latest run as the user', async () => {
+    const { studio, key } = await servedLibrary();
+
+    const result = await post(studio.url, '/api/library/reuse', { project: key, asset: 'as_clip' });
+    const unknown = await post(studio.url, '/api/library/reuse', {
+      project: '000000000000',
+      asset: 'as_clip',
+    });
+
+    expect(result.status).toBe(200);
+    const body = JSON.parse(result.body) as { asset: string };
+    // The studio writes every asset record; the record names who asked for the copy.
+    expect(body).toMatchObject({
+      event: { type: 'asset.add', by: 'studio', run: 'r1' },
+      asset: expect.stringMatching(/^as_/),
+      run: 'r1',
+    });
+    expect(readAssets(studio.dir).find((asset) => asset.id === body.asset)).toMatchObject({
+      parents: ['as_clip'],
+      made: { tool: 'library.reuse', settings: { from_asset: 'as_clip', reused_by: 'user' } },
+      rights: { licence: 'CC0-1.0', ai_made: false },
+    });
+    expect(unknown.status).toBe(400);
+    expect(JSON.parse(unknown.body)).toEqual({
+      error: 'no known project with that key',
+      hint: 'use a key from /api/library',
+    });
   });
 });
 

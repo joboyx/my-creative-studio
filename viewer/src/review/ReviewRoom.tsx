@@ -27,11 +27,14 @@ import {
   roundNoteCount,
   timelinePercent,
 } from './model.js';
+import { editSegments } from './edit-track.js';
 import { type MediaLike, isMotionPreview, motionMeta, renderAfter } from './motion.js';
 import type { CompareMode, ReviewControl } from './useReview.js';
 
 // The live motion preview loads only when a motion version is shown.
 const MotionFrame = lazy(() => import('./MotionFrame.js'));
+// The edit track loads only when an assembled version is shown.
+const EditTrack = lazy(() => import('./EditTrack.js'));
 
 /*
  * What the player shows for an asset: the asset itself, or on a static snapshot the render that
@@ -120,6 +123,7 @@ function Player(props: {
   const motion = motionMeta(record);
   // A video and a live motion preview both have a playhead, so notes pin to a time on both.
   const isVideo = record?.type === 'video' || motion !== null;
+  const segments = editSegments(record);
   const showBefore = compare !== 'single' && before?.record !== undefined;
 
   const seek = (seconds: number) => {
@@ -407,6 +411,11 @@ function Player(props: {
               })}
           </div>
         </div>
+      )}
+      {segments !== null && (
+        <Suspense fallback={null}>
+          <EditTrack segments={segments} durationS={durationS} timeS={time} onSeek={seek} />
+        </Suspense>
       )}
       <p className="meta rv-hint">
         {props.off

@@ -38,7 +38,7 @@ Motion (title cards, lower thirds, captions over video) is Remotion code the age
 
 ## Share a run
 
-A snapshot is a read-only copy of the run page that opens with no studio server, on a phone too. Prompts, costs and local file paths stay out unless you ask for them (`--include-internals`), and so do the files of your sources, which can be large (`--include-sources`): the page lists a source as "Not in this snapshot".
+A snapshot is a read-only copy of the run page that opens with no studio server, on a phone too. Prompts, costs, local file paths and motion preview code stay out unless you ask for them (`--include-internals`; a motion preview shows as its render), and so do the files of your sources, which can be large (`--include-sources`): the page lists a source as "Not in this snapshot".
 
 - `mycs snapshot --zip`: Dailies, as a folder and a zip.
 - `mycs share quick`: a link served from your computer through cloudflared or Tailscale Funnel, while it runs.

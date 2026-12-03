@@ -179,6 +179,10 @@ test('a static snapshot shows the render of a motion preview instead of the live
   motion.mycs('version', 'add', 'title-card', '--asset', String(render['asset_id']));
   // The user shares the run: a snapshot served from this computer, with no studio server.
   const share = await quickShare(motion);
+  const failed: string[] = [];
+  page.on('response', (response) => {
+    if (response.status() >= 400) failed.push(`${response.status()} ${response.url()}`);
+  });
   try {
     await page.goto(share.url);
     const room = page.getByTestId('review-room');
@@ -190,9 +194,14 @@ test('a static snapshot shows the render of a motion preview instead of the live
       .poll(() => video.evaluate((element) => (element as { readyState: number }).readyState))
       .toBeGreaterThan(0);
     await expect(room).toContainText('This snapshot shows the render of this preview, v2.');
+    // The preview bundle is not in the snapshot, and the page never asks for it.
+    const left = await page.request.get(`${share.url}/run.json`);
+    const run = (await left.json()) as { snapshot: { left_out: string[] } };
+    expect(run.snapshot.left_out).toContain(motion.preview);
   } finally {
     share.stop();
   }
+  expect(failed).toEqual([]);
   expect(problems).toEqual([]);
 });
 

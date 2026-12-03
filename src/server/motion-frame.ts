@@ -1,10 +1,6 @@
 import type { AssetRecord } from '../core/schema/asset.js';
+import { MOTION_PREVIEW_TOOL } from '../core/share/run-json.js';
 import { CONFIG_ELEMENT } from '../tools/motion/preview.js';
-
-/**
- * The tool whose output the studio page plays as a live motion preview.
- */
-export const MOTION_PREVIEW_TOOL = 'motion.preview';
 
 /**
  * The Content-Security-Policy of a motion preview frame (`/motion/:run/:asset`) served from

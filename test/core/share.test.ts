@@ -185,6 +185,54 @@ describe('snapshot run.json', () => {
     expect(withSources.json.snapshot.left_out).toEqual([]);
   });
 
+  it('leaves out a motion preview bundle unless the internals are kept, and ships its render', () => {
+    const p = project();
+    writeFileSync(join(p.dir, 'assets', 'video', 'preview.js'), 'preview bundle');
+    writeFileSync(join(p.dir, 'assets', 'video', 'render.mp4'), 'render bytes');
+    const preview = appendAsset(
+      p.dir,
+      assetInput({
+        path: 'assets/video/preview.js',
+        type: 'other',
+        hash: `sha256:${'b7'.repeat(32)}`,
+        made: { tool: 'motion.preview', deterministic: true, settings: { fps: 30 } },
+      }),
+    );
+    const render = appendAsset(
+      p.dir,
+      assetInput({
+        path: 'assets/video/render.mp4',
+        hash: `sha256:${'c8'.repeat(32)}`,
+        made: { tool: 'motion.render', deterministic: true },
+      }),
+    );
+    for (const [asset, version] of [
+      [preview.id, 1],
+      [render.id, 2],
+    ] as const) {
+      appendEvent(p.dir, { run: 'r1', by: 'agent', type: 'asset.add', data: { asset } });
+      appendEvent(p.dir, {
+        run: 'r1',
+        by: 'agent',
+        type: 'version.add',
+        data: { deliverable: 'title-card', version, asset },
+      });
+    }
+
+    const without = snapshotOf(p);
+    const withInternals = snapshotOf(p, true);
+
+    expect(without.media.map((entry) => entry.asset)).not.toContain(preview.id);
+    expect(without.media.map((entry) => entry.asset)).toContain(render.id);
+    expect(without.json.snapshot.left_out).toEqual([preview.id]);
+    // The record stays, so the page knows v1 was a preview and shows the render after it.
+    expect(without.json.assets.find((asset) => asset.id === preview.id)?.made.tool).toBe(
+      'motion.preview',
+    );
+    expect(withInternals.media.map((entry) => entry.asset)).toContain(preview.id);
+    expect(withInternals.json.snapshot.left_out).toEqual([]);
+  });
+
   it('ships a brought-in file that is a take of a slot or a version', () => {
     const p = project();
     writeFileSync(join(p.dir, 'assets', 'video', 'own.mp4'), 'own take');

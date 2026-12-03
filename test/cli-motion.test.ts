@@ -1,4 +1,4 @@
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
@@ -274,6 +274,25 @@ describe('mycs run motion.preview', () => {
     expect(message).toContain('Remotion is not ready for the motion preview');
     expect(hint).toContain('mycs motion install');
     expect(hint).toContain('companies of up to 3 people');
+  });
+});
+
+describe('mycs snapshot of a motion run', () => {
+  it('leaves the preview bundle out unless --include-internals, and ships the render', () => {
+    start();
+    cli.ok(...PREVIEW);
+    cache = fakeCache();
+    const v2 = render(cli)['asset_id'];
+    const { hash } = readAssets(project).find((asset) => asset.id === v2)!;
+    const media = (dir: string) => readdirSync(join(project, dir, 'media'));
+
+    const plain = cli.ok('snapshot', '--out', 'plain');
+    const full = cli.ok('snapshot', '--out', 'full', '--include-internals');
+
+    expect(plain).toMatchObject({ media: 1, previews_left_out: 1, sources_left_out: 0 });
+    expect(media('plain')).toEqual([`${hash.slice('sha256:'.length)}.mp4`]);
+    expect(full).toMatchObject({ media: 2, previews_left_out: 0 });
+    expect(media('full').filter((name) => name.endsWith('.js'))).toHaveLength(1);
   });
 });
 

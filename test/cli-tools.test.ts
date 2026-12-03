@@ -285,8 +285,6 @@ describe('mycs tools', SLOW, () => {
         output: 'video',
       }),
       expect.objectContaining({ id: 'scene.detect', capability: 'scene.detect', output: 'text' }),
-      expect.objectContaining({ id: 'source.get', capability: 'source.get', output: 'other' }),
-      expect.objectContaining({ id: 'source.search', capability: 'source.search' }),
       expect.objectContaining({
         id: 'scene3d.build',
         capability: 'scene3d.build',
@@ -302,6 +300,8 @@ describe('mycs tools', SLOW, () => {
         capability: 'scene3d.render',
         output: 'image',
       }),
+      expect.objectContaining({ id: 'source.get', capability: 'source.get', output: 'other' }),
+      expect.objectContaining({ id: 'source.search', capability: 'source.search' }),
       expect.objectContaining({
         id: 'speech.transcribe',
         capability: 'speech.transcribe',

@@ -54,7 +54,7 @@ describe('runDoctor', () => {
 
   it('shows the hardware encoder that passed its test encode, else libx264 and why', () => {
     const tools = { ffmpeg: FFMPEG, ffprobe: FFPROBE };
-    const mac = doctor({ tools, encoders: encoderListing(['h264_videotoolbox']) });
+    const mac = doctor({ arch: 'arm64', tools, encoders: encoderListing(['h264_videotoolbox']) });
     const broken = doctor({
       platform: 'linux',
       tools,

@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { GATES } from '../rules/gates.js';
+import { UPLOAD_PLATFORMS } from '../rules/upload.js';
 import { EVENT_TYPES, gateMode, gatePreset } from '../schema/event.js';
 import { shareSettings } from '../share/settings.js';
 
@@ -43,6 +44,16 @@ export const settingsSchema = z.strictObject({
   share: shareSettings.optional(),
   hooks: z.partialRecord(z.enum([...EVENT_TYPES, ALL_EVENTS]), z.string().min(1)).optional(),
   hook_timeout_s: z.number().positive().optional(),
+  upload: z
+    .strictObject({
+      platforms: z
+        .array(z.enum(UPLOAD_PLATFORMS))
+        .describe('The platforms mycs upload may post to; empty or missing turns the add-on off.'),
+    })
+    .optional()
+    .describe(
+      "The upload add-on: posting a delivered file to a platform in the user's name, each upload with the user's go (--by user). Read from the home settings only.",
+    ),
   video_encoder: z
     .enum(['auto', 'software'])
     .optional()

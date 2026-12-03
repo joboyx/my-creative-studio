@@ -28,6 +28,7 @@ import { register as registerCraft } from './commands/craft.js';
 import { register as registerWorkflow } from './commands/workflow.js';
 import { register as registerMotion } from './commands/motion.js';
 import { register as registerExport } from './commands/export.js';
+import { register as registerUpload } from './commands/upload.js';
 import { pairTools } from '../core/tools/runtime.js';
 import { TOOL_QUOTES, TOOL_RUNS } from '../tools/index.js';
 import { addGlobalOptions } from './context.js';
@@ -89,6 +90,7 @@ if (mode === HOOK_MODE && jobFile !== undefined) {
   registerNote(program);
   registerMotion(program);
   registerExport(program);
+  registerUpload(program);
   registerTools(program, tools);
   registerModels(program);
   registerCraft(program);

@@ -92,10 +92,12 @@
         "quality": { "values": ["low", "medium", "high"], "default": "low" }
       },
       "fixed": { "n": 1, "output_format": "png" },
+      "limits": { "max_chars": 32000 },
       "output": { "ext": "png" },
       "cost": {
         "per": "image",
         "by": ["quality", "size"],
+        "tokens": { "text_input": 5, "image_input": 8, "image_output": 30 },
         "usd": {
           "low 1024x1024": 0.006,
           "low 1024x1536": 0.005,
@@ -108,7 +110,7 @@
           "high 1536x1024": 0.165
         },
         "source": "https://developers.openai.com/api/docs/guides/image-generation",
-        "note": "Cost per image by quality and size from the guide's cost table; the API bills tokens ($30 per 1M image output tokens)."
+        "note": "The API bills tokens: $5 per 1M text input, $8 per 1M image input and $30 per 1M image output tokens (https://developers.openai.com/api/docs/pricing). The reservation is the guide's cost per image by quality and size plus the prompt at one token per UTF-8 byte (at most 32000 characters, from the API reference); the settlement prices the tokens in the answer's usage."
       },
       "checked": "2026-12-03"
     },
@@ -188,32 +190,9 @@
         "per": "second",
         "by": ["resolution"],
         "usd": { "480p": 0.05, "720p": 0.1, "1080p": 0.2 },
-        "source": "https://fal.ai/models/alibaba/wan-3.0/image-to-video/llms.txt",
-        "note": "Per second of generated video."
-      },
-      "checked": "2026-12-03"
-    },
-    {
-      "id": "replicate-wan-2.1-i2v-480p",
-      "provider": "replicate",
-      "model": "wavespeedai/wan-2.1-i2v-480p",
-      "capability": "video.generate",
-      "description": "Wan 2.1 image to video at 480p on Replicate: about 5 s (81 frames at 16 fps).",
-      "inputs": {
-        "prompt": { "required": true },
-        "image": { "required": true },
-        "aspect": { "param": "aspect_ratio", "values": ["16:9", "9:16"], "default": "16:9" },
-        "seed": {}
-      },
-      "fixed": { "fast_mode": "Balanced" },
-      "output": { "ext": "mp4" },
-      "cost": {
-        "per": "second",
-        "usd": 0.09,
-        "fixed_s": 5.0625,
         "extra_s": 1,
-        "source": "https://replicate.com/pricing",
-        "note": "$0.09 per second of output video. The model has no length input; the reservation allows 1 s over the expected 81 frames at 16 fps, and the settlement uses the measured length."
+        "source": "https://fal.ai/models/alibaba/wan-3.0/image-to-video/llms.txt",
+        "note": "Per second of generated video. The page does not say how close the output keeps to the asked length, so the reservation allows 1 s over it; the settlement uses the measured length."
       },
       "checked": "2026-12-03"
     },
@@ -242,7 +221,31 @@
         "usd": { "480p": 0.018, "720p": 0.036, "1080p": 0.072 },
         "extra_s": 1,
         "source": "https://replicate.com/bytedance/seedance-1-lite",
-        "note": "Per second of output video, by target resolution. The aspect ratio is ignored when an image is given. The reservation allows 1 s over the asked length; the settlement uses the measured length."
+        "note": "Per second of output video, by target resolution. The aspect ratio is ignored when an image is given. The reservation allows 1 s over the asked length; the settlement uses the seconds Replicate reports it billed (video_output_duration_seconds), else the measured length."
+      },
+      "checked": "2026-12-03"
+    },
+    {
+      "id": "replicate-wan-2.1-i2v-480p",
+      "provider": "replicate",
+      "model": "wavespeedai/wan-2.1-i2v-480p",
+      "capability": "video.generate",
+      "description": "Wan 2.1 image to video at 480p on Replicate: about 5 s (81 frames at 16 fps). Not preferred: its host's own moderation step failed every call on 2026-12-03 (error E002); use replicate-seedance-1-lite.",
+      "inputs": {
+        "prompt": { "required": true },
+        "image": { "required": true },
+        "aspect": { "param": "aspect_ratio", "values": ["16:9", "9:16"], "default": "16:9" },
+        "seed": {}
+      },
+      "fixed": { "fast_mode": "Balanced" },
+      "output": { "ext": "mp4" },
+      "cost": {
+        "per": "second",
+        "usd": 0.09,
+        "fixed_s": 5.0625,
+        "extra_s": 1,
+        "source": "https://replicate.com/pricing",
+        "note": "$0.09 per second of output video. The model has no length input; the reservation allows 1 s over the expected 81 frames at 16 fps, and the settlement uses the measured length."
       },
       "checked": "2026-12-03"
     },
@@ -302,8 +305,9 @@
       "cost": {
         "per": "1k-characters",
         "usd": 0.02,
+        "block": 1000,
         "source": "https://fal.ai/models/fal-ai/kokoro/american-english/llms.txt",
-        "note": "Per 1,000 characters."
+        "note": "$0.02 per 1000 characters. The page does not say how a part of 1000 is billed, so every started 1000 characters is priced as a full 1000 (at or above the bill)."
       },
       "checked": "2026-12-03"
     }

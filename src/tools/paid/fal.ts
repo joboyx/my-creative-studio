@@ -3,7 +3,7 @@
 // outcome unknown. Modified: TypeScript, the studio's request fields, PaidCallError.
 import { PaidCallError } from '../../core/tools/contract.js';
 import type { Adapter } from './adapter.js';
-import { type CallStage, PROVIDER_URLS, download, poll, sendJson } from './http.js';
+import { PROVIDER_URLS, download, poll, sendJson } from './http.js';
 
 interface Submitted {
   request_id: string;
@@ -27,15 +27,14 @@ interface FalResult {
  * until `COMPLETED`, then the response URL. The output is the first image, the video or the
  * audio of the result.
  */
-export const falAdapter: Adapter = async ({ entry, fields, key, outDir }) => {
+export const falAdapter: Adapter = async ({ entry, fields, key, outDir, stage }) => {
   const headers = { Authorization: `Key ${key}`, 'Content-Type': 'application/json' };
-  const stage: CallStage = { provider: 'fal', accepted: false };
   const job = await sendJson<Submitted>(
     `${PROVIDER_URLS.fal}/${entry.model}`,
     { method: 'POST', headers, body: JSON.stringify(fields) },
     stage,
   );
-  stage.accepted = true;
+  stage.job = job.request_id;
   await poll(async () => {
     const status = await sendJson<{ status: string; error?: string }>(
       job.status_url,
@@ -48,17 +47,19 @@ export const falAdapter: Adapter = async ({ entry, fields, key, outDir }) => {
         `fal job ${job.request_id} failed: ${status.error ?? status.status}`,
         'change the prompt or the inputs, then run the tool again',
         false,
+        job.request_id,
       );
     }
     return undefined;
   }, stage);
-  const result = await sendJson<FalResult>(job.response_url, { headers }, stage);
+  const result = await poll(() => sendJson<FalResult>(job.response_url, { headers }, stage), stage);
   const media = result.images?.[0] ?? result.video ?? result.audio;
   if (media === undefined) {
     throw new PaidCallError(
       `fal job ${job.request_id} returned no media`,
       'check the job on the fal dashboard',
       true,
+      job.request_id,
     );
   }
   const file = await download(media.url, outDir, entry.output.ext, stage);

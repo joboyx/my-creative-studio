@@ -50,11 +50,27 @@ describe('the shipped model list', () => {
 });
 
 describe('estimateCost', () => {
-  it('prices an image from a table by quality and size', () => {
+  it('prices an image from a table by quality and size, plus the prompt tokens at one per byte', () => {
     const entry = model('openai-gpt-image-2');
 
     expect(estimateCost(entry, { quality: 'low', size: '1024x1024' })).toBe(0.006);
     expect(estimateCost(entry, { quality: 'high', size: '1536x1024' })).toBe(0.165);
+    // 16000 characters of 2 UTF-8 bytes each: 32000 tokens at most, at $5 per 1M.
+    expect(
+      estimateCost(entry, { quality: 'low', size: '1024x1024', prompt: 'é'.repeat(16000) }),
+    ).toBe(0.166);
+  });
+
+  it('prices an OpenAI image from the tokens its answer reports', () => {
+    const entry = model('openai-gpt-image-2');
+
+    expect(
+      estimateCost(
+        entry,
+        { quality: 'low', size: '1024x1024', prompt: 'x' },
+        { tokens: { text_input: 40, image_input: 500, image_output: 272 } },
+      ),
+    ).toBe(0.01236);
   });
 
   it('prices megapixels rounded up to a whole megapixel', () => {
@@ -90,6 +106,20 @@ describe('estimateCost', () => {
 
     expect(estimateCost(entry, {})).toBe(0.455625);
     expect(estimateCost(entry, {}, { worstCase: true })).toBe(0.545625);
+  });
+
+  it('reserves one second of overrun for the fal image to video model', () => {
+    const entry = model('fal-wan-3.0-i2v');
+
+    expect(estimateCost(entry, { seconds: 5, resolution: '720p' }, { worstCase: true })).toBe(0.6);
+  });
+
+  it('prices every started block of characters as a full block when the page gives no rounding', () => {
+    const entry = model('fal-kokoro-american-english');
+
+    expect(estimateCost(entry, { text: 'a'.repeat(1) })).toBe(0.02);
+    expect(estimateCost(entry, { text: 'a'.repeat(1000) })).toBe(0.02);
+    expect(estimateCost(entry, { text: 'a'.repeat(1001) })).toBe(0.04);
   });
 
   it('prices characters per thousand, counting code points', () => {

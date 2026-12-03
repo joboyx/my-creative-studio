@@ -22,12 +22,22 @@ export interface SeenRequest {
  * - `falStatus`: what the fal status URL answers (`COMPLETED`, `FAILED`, or `HANG`: never ends).
  * - `replicateStatus`: the status of a polled Replicate prediction.
  * - `openaiImage`: the base64 image OpenAI returns (garbage makes the decodes check fail).
+ * - `pollFailures`: how many status polls (fal or Replicate) answer `pollFailureStatus` first,
+ *   as a gateway that has a bad moment does.
+ * - `falResultBody`: raw text that the fal result URL answers instead of its JSON.
+ * - `hangFiles`: output downloads never answer.
+ * - `billedSeconds`: the `video_output_duration_seconds` a Replicate prediction reports.
  */
 export interface FakeBehaviour {
   submitStatus: number;
   falStatus: 'COMPLETED' | 'FAILED' | 'HANG';
   replicateStatus: 'succeeded' | 'failed';
   openaiImage: string;
+  pollFailures: number;
+  pollFailureStatus: number;
+  falResultBody?: string;
+  hangFiles: boolean;
+  billedSeconds?: number;
 }
 
 /**
@@ -84,6 +94,9 @@ const DEFAULTS: FakeBehaviour = {
   falStatus: 'COMPLETED',
   replicateStatus: 'succeeded',
   openaiImage: '',
+  pollFailures: 0,
+  pollFailureStatus: 502,
+  hangFiles: false,
 };
 
 /**
@@ -132,8 +145,21 @@ export async function startFakeProviders(mediaDir: string): Promise<FakeProvider
       return;
     }
     if (path.startsWith('/files/')) {
+      // A hung download: the answer never comes (the client's timeout ends it).
+      if (behaviour.hangFiles) return;
       const name = path.slice('/files/'.length);
       file(name, name.endsWith('.png') ? 'image/png' : 'application/octet-stream');
+      return;
+    }
+    const isPoll = path.startsWith('/fal/status/') || path === '/replicate/v1/predictions/pred_1';
+    if (isPoll && behaviour.pollFailures > 0) {
+      behaviour.pollFailures -= 1;
+      json(behaviour.pollFailureStatus, { error: 'the gateway had a bad moment' });
+      return;
+    }
+    if (path.startsWith('/fal/result/') && behaviour.falResultBody !== undefined) {
+      res.writeHead(200, { 'content-type': 'application/json' });
+      res.end(behaviour.falResultBody);
       return;
     }
     if (path.startsWith('/fal/status/')) {
@@ -175,7 +201,12 @@ export async function startFakeProviders(mediaDir: string): Promise<FakeProvider
         status: behaviour.replicateStatus,
         output: behaviour.replicateStatus === 'succeeded' ? `${base}/files/video.mp4` : null,
         error: behaviour.replicateStatus === 'failed' ? 'the fake prediction failed' : null,
-        metrics: { predict_time: 41.2 },
+        metrics: {
+          predict_time: 41.2,
+          ...(behaviour.billedSeconds === undefined
+            ? {}
+            : { video_output_duration_seconds: behaviour.billedSeconds }),
+        },
       });
       return;
     }

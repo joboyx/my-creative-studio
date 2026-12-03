@@ -72,7 +72,19 @@ const by = z.array(z.enum(MODEL_INPUTS)).min(1).optional();
  * per second of output video, or per 1000 characters of text.
  */
 export const costModel = z.discriminatedUnion('per', [
-  z.strictObject({ per: z.literal('image'), usd: price, by, source, note: z.string().optional() }),
+  z.strictObject({
+    per: z.literal('image'),
+    usd: price,
+    by,
+    tokens: z
+      .strictObject({ text_input: usd, image_input: usd, image_output: usd })
+      .optional()
+      .describe(
+        'Token prices in US dollars per 1M tokens, for a provider that bills tokens. The estimate adds the prompt at one token per UTF-8 byte (a token holds at least one byte); the settlement prices the tokens the provider reports.',
+      ),
+    source,
+    note: z.string().optional(),
+  }),
   z.strictObject({
     per: z.literal('megapixel'),
     usd,
@@ -100,8 +112,37 @@ export const costModel = z.discriminatedUnion('per', [
     source,
     note: z.string().optional(),
   }),
-  z.strictObject({ per: z.literal('1k-characters'), usd, source, note: z.string().optional() }),
+  z.strictObject({
+    per: z.literal('1k-characters'),
+    usd,
+    block: z
+      .number()
+      .int()
+      .positive()
+      .optional()
+      .describe('Characters are billed per started block of this many (1000: 1 to 1000 cost one).'),
+    source,
+    note: z.string().optional(),
+  }),
 ]);
+
+/**
+ * The tokens a provider reports it billed for one call: text and image input, image output.
+ */
+export interface TokenUsage {
+  /**
+   * Text input tokens (the prompt).
+   */
+  text_input: number;
+  /**
+   * Image input tokens (an input image).
+   */
+  image_input: number;
+  /**
+   * Image output tokens (the made image).
+   */
+  image_output: number;
+}
 
 /**
  * A cost model.
@@ -217,6 +258,11 @@ export interface CostBasis {
    * True for the worst case: a per-second cost adds `extra_s`, the most the output can run over.
    */
   worstCase?: boolean;
+  /**
+   * The tokens the provider reports it billed; a cost with token prices is then priced from them
+   * alone.
+   */
+  tokens?: TokenUsage;
 }
 
 /**
@@ -244,8 +290,23 @@ export function estimateCost(
     return value;
   };
   switch (cost.per) {
-    case 'image':
-      return round(rate(cost.usd, cost.by));
+    case 'image': {
+      const { tokens } = cost;
+      if (tokens === undefined) return round(rate(cost.usd, cost.by));
+      const billed = basis.tokens;
+      if (billed !== undefined) {
+        return round(
+          (billed.text_input * tokens.text_input +
+            billed.image_input * tokens.image_input +
+            billed.image_output * tokens.image_output) /
+            1_000_000,
+        );
+      }
+      // The image price, plus the prompt at its most tokens: one per UTF-8 byte.
+      const prompt = String(settings.prompt ?? settings.text ?? '');
+      const promptTokens = new TextEncoder().encode(prompt).length;
+      return round(rate(cost.usd, cost.by) + (promptTokens * tokens.text_input) / 1_000_000);
+    }
     case 'megapixel': {
       const pixels = cost.pixels[String(need(cost.by))];
       if (pixels === undefined) throw new Error(`model ${entry.id}: no pixels for the size`);
@@ -259,7 +320,9 @@ export function estimateCost(
     }
     case '1k-characters': {
       const text = String(settings.text ?? settings.prompt ?? '');
-      return round(([...text].length / 1000) * cost.usd);
+      const chars = [...text].length;
+      const billed = cost.block === undefined ? chars : Math.ceil(chars / cost.block) * cost.block;
+      return round((billed / 1000) * cost.usd);
     }
   }
 }

@@ -9,7 +9,9 @@ import {
   type Provider,
   estimateCost,
 } from '../../core/schema/models.js';
+import { redactText } from '../../core/secrets.js';
 import {
+  PaidCallError,
   type ToolCheckResult,
   ToolFailure,
   type ToolQuote,
@@ -19,10 +21,10 @@ import {
 } from '../../core/tools/contract.js';
 import { type MediaInfo, probeMedia, runMedia } from '../ffmpeg.js';
 import { round3 } from '../measure.js';
-import type { Adapter } from './adapter.js';
+import type { Adapter, AdapterResult } from './adapter.js';
 import { elevenlabsAdapter, googleAdapter, openaiAdapter } from './direct.js';
 import { falAdapter } from './fal.js';
-import { dataUri } from './http.js';
+import { type CallStage, acceptedHint, dataUri } from './http.js';
 import { replicateAdapter } from './replicate.js';
 
 /**
@@ -156,11 +158,53 @@ export function paidQuote(capability: PaidCapability): ToolQuote {
 /**
  * Makes the run step of a paid tool: builds the provider request from the resolved inputs, calls
  * the adapter, measures the file, and returns it with its checks, how it was made, and its cost
- * (the provider's reported cost, else the cost model on what was made).
+ * (the provider's reported cost; else its billed units, tokens or seconds, at the list price;
+ * else the cost model on what was made).
+ *
+ * Once the provider took the job, every failure (a lost answer, a body that does not parse, a
+ * full disk) is thrown as an accepted PaidCallError with the job id: the provider can bill it, so
+ * the runtime settles it rather than releasing it.
  */
 export function paidRun(capability: PaidCapability): ToolRun {
   return async (input) => {
     const entry = pickModel(capability, input);
+    const stage: CallStage = { provider: entry.provider, accepted: false };
+    try {
+      return await runPaid(capability, entry, input, stage);
+    } catch (error) {
+      throw acceptedFailure(error, stage);
+    }
+  };
+}
+
+/*
+ * The error to throw for a paid call that failed: a PaidCallError keeps what it says (a provider
+ * that reported the job failed released it), with the job id added; any other error after the
+ * provider took the job becomes an accepted PaidCallError; an error before that stays as it is.
+ */
+function acceptedFailure(error: unknown, stage: CallStage): unknown {
+  if (error instanceof PaidCallError) {
+    if (error.job !== undefined || stage.job === undefined) return error;
+    return new PaidCallError(error.message, error.hint, error.accepted, stage.job);
+  }
+  if (!stage.accepted) return error;
+  const job = stage.job === undefined ? '' : ` job ${stage.job}`;
+  const reason = error instanceof Error ? error.message : String(error);
+  return new PaidCallError(
+    redactText(`${stage.provider}${job} failed after it took the job: ${reason}`),
+    acceptedHint(stage),
+    true,
+    stage.job,
+  );
+}
+
+async function runPaid(
+  capability: PaidCapability,
+  entry: ModelEntry,
+  input: Parameters<ToolRun>[0],
+  stage: CallStage,
+): ReturnType<ToolRun> {
+  {
     const settings = resolveSettings(entry, input);
     const fields: Record<string, unknown> = {};
     for (const [name, value] of Object.entries(settings)) {
@@ -182,23 +226,11 @@ export function paidRun(capability: PaidCapability): ToolRun {
       fields,
       key: keyFor(entry.provider, input),
       outDir: input.outDir,
+      stage,
     });
     const info = await probeMedia(made.file).catch(() => undefined);
     const decoded = await decodesFirst(made.file, capability !== 'speech.generate');
     const checks = measure(capability, entry, settings, decoded ? info : undefined);
-    const cost =
-      made.providerUsd !== undefined
-        ? { usd: made.providerUsd, basis: 'provider' as const }
-        : {
-            usd: estimateCost(
-              entry,
-              settings,
-              info !== undefined && entry.cost.per === 'second'
-                ? { measuredSeconds: round3(info.duration_s) }
-                : {},
-            ),
-            basis: 'cost_model' as const,
-          };
     const prompt = settings.prompt ?? settings.text;
     const seed = made.seed ?? (typeof settings.seed === 'number' ? settings.seed : undefined);
     return {
@@ -212,11 +244,77 @@ export function paidRun(capability: PaidCapability): ToolRun {
       },
       settings: {
         model: entry.id,
+        ...outputShape(entry, info),
         ...(made.usage === undefined ? {} : { provider_usage: made.usage }),
       },
-      cost,
+      cost: madeCost(entry, settings, made, info),
     };
+  }
+}
+
+/*
+ * The cost of a made call: the provider's own cost when it reports one; else its billed units
+ * (tokens, or seconds of output) at the list price; else the cost model on the measured file.
+ */
+function madeCost(
+  entry: ModelEntry,
+  settings: ModelSettings,
+  made: AdapterResult,
+  info: MediaInfo | undefined,
+): { usd: number; basis: 'provider' | 'cost_model' } {
+  if (made.providerUsd !== undefined) return { usd: made.providerUsd, basis: 'provider' };
+  if (made.tokens !== undefined && entry.cost.per === 'image' && entry.cost.tokens !== undefined) {
+    return { usd: estimateCost(entry, settings, { tokens: made.tokens }), basis: 'provider' };
+  }
+  if (entry.cost.per === 'second') {
+    if (made.billedSeconds !== undefined) {
+      const usd = estimateCost(entry, settings, { measuredSeconds: made.billedSeconds });
+      return { usd, basis: 'provider' };
+    }
+    if (info !== undefined && Number.isFinite(info.duration_s)) {
+      const usd = estimateCost(entry, settings, { measuredSeconds: round3(info.duration_s) });
+      return { usd, basis: 'cost_model' };
+    }
+  }
+  return { usd: estimateCost(entry, settings), basis: 'cost_model' };
+}
+
+/*
+ * The size and aspect of the made picture, from the file: a model can ignore the sent aspect (an
+ * image to video model takes the aspect of its image), so the record keeps what was made. The
+ * aspect is the nearest of the model's aspect values, or the reduced ratio when it has none.
+ */
+function outputShape(
+  entry: ModelEntry,
+  info: MediaInfo | undefined,
+): { output_size?: string; aspect?: string } {
+  const video = info?.video;
+  if (video === undefined || video.width <= 0 || video.height <= 0) return {};
+  const ratio = video.width / video.height;
+  const values = (entry.inputs.aspect?.values ?? [])
+    .map(String)
+    .filter((value) => /^\d+:\d+$/.test(value));
+  const ratioOf = (value: string) => {
+    const [w, h] = value.split(':').map(Number);
+    return (w ?? 1) / (h ?? 1);
   };
+  const nearest = values.reduce<string | undefined>(
+    (best, value) =>
+      best === undefined ||
+      Math.abs(Math.log(ratioOf(value) / ratio)) < Math.abs(Math.log(ratioOf(best) / ratio))
+        ? value
+        : best,
+    undefined,
+  );
+  const divisor = gcd(video.width, video.height);
+  return {
+    output_size: `${video.width}x${video.height}`,
+    aspect: nearest ?? `${video.width / divisor}:${video.height / divisor}`,
+  };
+}
+
+function gcd(a: number, b: number): number {
+  return b === 0 ? a : gcd(b, a % b);
 }
 
 /*

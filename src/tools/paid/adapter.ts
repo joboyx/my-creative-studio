@@ -1,4 +1,5 @@
-import type { ModelEntry } from '../../core/schema/models.js';
+import type { ModelEntry, TokenUsage } from '../../core/schema/models.js';
+import type { CallStage } from './http.js';
 
 /**
  * One request to a provider: the model entry, the request fields built from the resolved inputs
@@ -23,6 +24,11 @@ export interface AdapterRequest {
    * The folder for the output file.
    */
   outDir: string;
+  /**
+   * Where the call stands: `send` marks it accepted on the first 2xx answer, and the adapter sets
+   * its `job` id as soon as the provider gives one. The run step reads it when anything fails.
+   */
+  stage: CallStage;
 }
 
 /**
@@ -46,6 +52,14 @@ export interface AdapterResult {
    * Usage figures the provider reports (tokens, run time), for the record.
    */
   usage?: Record<string, unknown>;
+  /**
+   * The tokens the provider reports it billed, for a model priced in tokens.
+   */
+  tokens?: TokenUsage;
+  /**
+   * The seconds of output the provider reports it billed, for a model priced per second.
+   */
+  billedSeconds?: number;
 }
 
 /**

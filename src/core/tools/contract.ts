@@ -213,14 +213,20 @@ export class PaidCallError extends ToolFailure {
    * True when the provider took the job and did not report its end.
    */
   readonly accepted: boolean;
+  /**
+   * The provider's id of the job (fal request id, Replicate prediction id), when the provider
+   * gave one; the spend log keeps it, so the output can be found on the provider's dashboard.
+   */
+  readonly job: string | undefined;
 
   /**
    * Makes the error.
    */
-  constructor(message: string, hint: string, accepted: boolean) {
+  constructor(message: string, hint: string, accepted: boolean, job?: string) {
     super(message, hint);
     this.name = 'PaidCallError';
     this.accepted = accepted;
+    this.job = job;
   }
 }
 

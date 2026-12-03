@@ -1,6 +1,6 @@
 import { PaidCallError } from '../../core/tools/contract.js';
 import type { Adapter } from './adapter.js';
-import { type CallStage, PROVIDER_URLS, download, poll, sendJson } from './http.js';
+import { PROVIDER_URLS, download, poll, sendJson } from './http.js';
 
 interface Prediction {
   id: string;
@@ -16,15 +16,14 @@ interface Prediction {
  * `{"input": fields}` and a Bearer token, then the prediction until it succeeds. The output is
  * the file URL (the first one of a list). A failed or canceled prediction releases the money.
  */
-export const replicateAdapter: Adapter = async ({ entry, fields, key, outDir }) => {
+export const replicateAdapter: Adapter = async ({ entry, fields, key, outDir, stage }) => {
   const headers = { Authorization: `Bearer ${key}`, 'Content-Type': 'application/json' };
-  const stage: CallStage = { provider: 'replicate', accepted: false };
   const created = await sendJson<Prediction>(
     `${PROVIDER_URLS.replicate}/v1/models/${entry.model}/predictions`,
     { method: 'POST', headers, body: JSON.stringify({ input: fields }) },
     stage,
   );
-  stage.accepted = true;
+  stage.job = created.id;
   const url = created.urls?.get ?? `${PROVIDER_URLS.replicate}/v1/predictions/${created.id}`;
   let latest = created;
   const done = await poll(async () => {
@@ -34,6 +33,7 @@ export const replicateAdapter: Adapter = async ({ entry, fields, key, outDir }) 
         `replicate prediction ${latest.id} ${latest.status}: ${latest.error ?? 'no reason given'}`,
         'change the prompt or the inputs, then run the tool again',
         false,
+        latest.id,
       );
     }
     latest = await sendJson<Prediction>(url, { headers }, stage);
@@ -45,12 +45,16 @@ export const replicateAdapter: Adapter = async ({ entry, fields, key, outDir }) 
       `replicate prediction ${done.id} returned no file`,
       'check the prediction on the Replicate dashboard',
       true,
+      done.id,
     );
   }
   const file = await download(output, outDir, entry.output.ext, stage);
+  // A video model billed per second reports the seconds it billed in its metrics.
+  const billed = done.metrics?.['video_output_duration_seconds'];
   return {
     file,
     ...(typeof fields['seed'] === 'number' ? { seed: fields['seed'] } : {}),
     usage: { prediction: done.id, ...(done.metrics ?? {}) },
+    ...(typeof billed === 'number' && billed > 0 ? { billedSeconds: billed } : {}),
   };
 };

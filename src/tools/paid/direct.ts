@@ -1,8 +1,9 @@
 import { writeFileSync } from 'node:fs';
 import { join } from 'node:path';
+import type { TokenUsage } from '../../core/schema/models.js';
 import { PaidCallError } from '../../core/tools/contract.js';
 import type { Adapter } from './adapter.js';
-import { type CallStage, PROVIDER_URLS, send, sendJson } from './http.js';
+import { PROVIDER_URLS, send, sendJson } from './http.js';
 
 /*
  * The direct adapters, for providers the gateways do not carry: OpenAI images, ElevenLabs speech
@@ -16,11 +17,10 @@ const NO_FILE_HINT = 'run the tool again; if it repeats, check the provider dash
  * quality, n, output_format) and a Bearer key. The image is `data[0].b64_json`; `usage` (tokens)
  * goes to the record.
  */
-export const openaiAdapter: Adapter = async ({ entry, fields, key, outDir }) => {
-  const stage: CallStage = { provider: 'openai', accepted: false };
+export const openaiAdapter: Adapter = async ({ entry, fields, key, outDir, stage }) => {
   const body = await sendJson<{
     data?: { b64_json?: string }[];
-    usage?: Record<string, unknown>;
+    usage?: OpenAiUsage;
   }>(
     `${PROVIDER_URLS.openai}/v1/images/generations`,
     {
@@ -37,14 +37,41 @@ export const openaiAdapter: Adapter = async ({ entry, fields, key, outDir }) => 
   const ext = typeof fields['output_format'] === 'string' ? fields['output_format'] : 'png';
   const file = join(outDir, `output.${ext}`);
   writeFileSync(file, Buffer.from(image, 'base64'));
-  return { file, ...(body.usage === undefined ? {} : { usage: body.usage }) };
+  const tokens = body.usage === undefined ? undefined : openaiTokens(body.usage);
+  return {
+    file,
+    ...(body.usage === undefined ? {} : { usage: { ...body.usage } }),
+    ...(tokens === undefined ? {} : { tokens }),
+  };
 };
+
+/*
+ * The `usage` of an OpenAI image answer: input tokens (split into text and image tokens) and
+ * output tokens.
+ */
+interface OpenAiUsage {
+  input_tokens?: number;
+  input_tokens_details?: { text_tokens?: number; image_tokens?: number };
+  output_tokens?: number;
+}
+
+/*
+ * The billed tokens of an OpenAI answer, or undefined when it does not give the output tokens.
+ * Input tokens without a split count as text tokens.
+ */
+function openaiTokens(usage: OpenAiUsage): TokenUsage | undefined {
+  if (typeof usage.output_tokens !== 'number') return undefined;
+  const details = usage.input_tokens_details;
+  const imageInput = details?.image_tokens ?? 0;
+  const textInput = details?.text_tokens ?? (usage.input_tokens ?? 0) - imageInput;
+  return { text_input: textInput, image_input: imageInput, image_output: usage.output_tokens };
+}
 
 /**
  * ElevenLabs speech: `POST /v1/text-to-speech/<voice_id>?output_format=mp3_44100_128` with the
  * text, the model id and the seed, and the `xi-api-key` header. The answer is the audio file.
  */
-export const elevenlabsAdapter: Adapter = async ({ entry, fields, key, outDir }) => {
+export const elevenlabsAdapter: Adapter = async ({ entry, fields, key, outDir, stage }) => {
   const { voice_id: voice, ...rest } = fields;
   if (typeof voice !== 'string') {
     throw new PaidCallError('elevenlabs needs a voice id (--voice)', 'pass --voice', false);
@@ -56,7 +83,7 @@ export const elevenlabsAdapter: Adapter = async ({ entry, fields, key, outDir })
       headers: { 'xi-api-key': key, 'Content-Type': 'application/json' },
       body: JSON.stringify({ model_id: entry.model, ...rest }),
     },
-    { provider: 'elevenlabs', accepted: false },
+    stage,
   );
   const file = join(outDir, 'output.mp3');
   writeFileSync(file, Buffer.from(await response.arrayBuffer()));
@@ -82,7 +109,7 @@ const IMAGE_EXT: Record<string, string> = {
  * output only, and the aspect and resolution as `imageConfig`, and the `x-goog-api-key` header.
  * The image is the first `inlineData` part; `usageMetadata` goes to the record.
  */
-export const googleAdapter: Adapter = async ({ entry, fields, key, outDir }) => {
+export const googleAdapter: Adapter = async ({ entry, fields, key, outDir, stage }) => {
   const { prompt, aspect, resolution } = fields;
   const imageConfig = {
     ...(aspect === undefined ? {} : { aspectRatio: aspect }),
@@ -101,7 +128,7 @@ export const googleAdapter: Adapter = async ({ entry, fields, key, outDir }) => 
         generationConfig: { responseModalities: ['IMAGE'], imageConfig },
       }),
     },
-    { provider: 'google', accepted: false },
+    stage,
   );
   const parts = body.candidates?.[0]?.content?.parts ?? [];
   const inline = parts.find((part) => part.inlineData?.data !== undefined)?.inlineData;

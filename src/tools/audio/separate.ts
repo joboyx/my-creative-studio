@@ -1,4 +1,3 @@
-import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import {
   createReadStream,
@@ -10,7 +9,7 @@ import {
   writeFileSync,
 } from 'node:fs';
 import { join } from 'node:path';
-import { DEVICE_CHOICES, type Device, detectDevices, pickDevice } from '../../core/devices.js';
+import { DEVICE_CHOICES, type Device, devicesHere, pickDevice } from '../../core/devices.js';
 import { findInstalledFile } from '../../core/installed-file.js';
 import { type ToolRun, ToolFailure } from '../../core/tools/contract.js';
 import { probeMedia, runMedia } from '../ffmpeg.js';
@@ -87,22 +86,6 @@ interface DeviceUsed {
   asked: string;
   used: string;
   reason?: string;
-}
-
-/**
- * The devices of the machine the tool runs on (read once per process).
- */
-let machineDevices: Device[] | undefined;
-function devicesHere(): Device[] {
-  machineDevices ??= detectDevices({
-    platform: process.platform,
-    arch: process.arch,
-    run(command, args) {
-      const result = spawnSync(command, args, { encoding: 'utf8', timeout: 10_000 });
-      return { code: result.status, stdout: result.stdout ?? '' };
-    },
-  });
-  return machineDevices;
 }
 
 /**

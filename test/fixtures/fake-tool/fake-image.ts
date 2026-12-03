@@ -3,6 +3,7 @@ import { writeFileSync } from 'node:fs';
 import { TOOL_RUNS } from '../../../src/tools/index.js';
 import { makeCutout, makeUpscale } from '../../../src/tools/image/local-edit.js';
 import type { ImageRunner } from '../../../src/tools/image/python.js';
+import { fakeDevices, fakeEngine } from './fake-devices.js';
 
 /**
  * The environment variable that names a file where the fake image runner writes the request it
@@ -37,7 +38,8 @@ const fakeRunner: ImageRunner = async (request) => {
     '1',
     request.out,
   ]);
+  return fakeEngine(request.device);
 };
 
-TOOL_RUNS['image.cutout'] = makeCutout(fakeRunner);
-TOOL_RUNS['image.upscale'] = makeUpscale(fakeRunner);
+TOOL_RUNS['image.cutout'] = makeCutout(fakeRunner, fakeDevices);
+TOOL_RUNS['image.upscale'] = makeUpscale(fakeRunner, fakeDevices);

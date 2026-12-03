@@ -121,12 +121,17 @@ describe('mycs run speech.transcribe', SLOW, () => {
     expect(JSON.parse(readFileSync(join(scratch, 'request.json'), 'utf8'))).toEqual({
       media: join(project, `assets/source/${source}.wav`),
       out: expect.stringMatching(/transcript\.json$/),
-      model: 'small',
+      model: 'auto',
+      device: 'cpu',
     });
     expect(readAssets(project).at(-1)).toMatchObject({
       id: assetId,
       parents: [source],
-      made: { tool: 'speech.transcribe', settings: { model: 'small' }, deterministic: false },
+      made: {
+        tool: 'speech.transcribe',
+        settings: { model: 'small', device: 'cpu', backend: 'fake-cpu' },
+        deterministic: false,
+      },
       rights: { source: 'https://example.org/talk', licence: 'public-domain' },
     });
     expect(
@@ -164,7 +169,75 @@ describe('mycs run speech.transcribe', SLOW, () => {
       model: 'tiny',
       language: 'en',
     });
-    expect(readAssets(project).at(-1)?.made.settings).toEqual({ model: 'tiny', language: 'en' });
+    expect(readAssets(project).at(-1)?.made.settings).toEqual({
+      model: 'tiny',
+      language: 'en',
+      device: 'cpu',
+      backend: 'fake-cpu',
+    });
+  });
+
+  it('runs on the Apple GPU when the machine has one, and records the backend and device', () => {
+    const source = addSource('talk.wav');
+    helperReturns(TALK);
+    env = { ...env, MYCS_FAKE_DEVICES: 'mps,cpu' };
+
+    fake.ok('run', 'speech.transcribe', '--source', source);
+
+    expect(JSON.parse(readFileSync(join(scratch, 'request.json'), 'utf8'))).toMatchObject({
+      model: 'auto',
+      device: 'mps',
+    });
+    expect(readAssets(project).at(-1)?.made.settings).toEqual({
+      model: 'small',
+      device: 'mps',
+      backend: 'fake-mps',
+    });
+  });
+
+  it('records why it ran on the CPU when the GPU path cannot start', () => {
+    const source = addSource('talk.wav');
+    helperReturns(TALK);
+    env = { ...env, MYCS_FAKE_DEVICES: 'cuda,cpu', MYCS_FAKE_UNAVAILABLE: 'cuda' };
+
+    fake.ok('run', 'speech.transcribe', '--source', source);
+
+    expect(readAssets(project).at(-1)?.made.settings).toEqual({
+      model: 'small',
+      device: 'cpu',
+      backend: 'fake-cpu',
+      device_note: 'no cuda driver',
+    });
+  });
+
+  it('runs on the CPU with the reason when the asked GPU is not on the machine', () => {
+    const source = addSource('talk.wav');
+    helperReturns(TALK);
+
+    fake.ok('run', 'speech.transcribe', '--source', source, '--device', 'mps');
+
+    expect(JSON.parse(readFileSync(join(scratch, 'request.json'), 'utf8'))).toMatchObject({
+      device: 'cpu',
+    });
+    expect(readAssets(project).at(-1)?.made.settings).toMatchObject({
+      device: 'cpu',
+      device_note: 'no mps device on this machine',
+    });
+  });
+
+  it.each([
+    { flag: '--device', value: 'gpu', error: 'speech.transcribe has no device "gpu"' },
+    { flag: '--model', value: 'huge', error: 'speech.transcribe has no model "huge"' },
+  ])('refuses $flag $value and records nothing', ({ flag, value, error }) => {
+    const source = addSource('talk.wav');
+    helperReturns(TALK);
+    const eventsBefore = readEvents(project).length;
+
+    const result = fake.json('run', 'speech.transcribe', '--source', source, flag, value);
+
+    expect(result.status).toBe(1);
+    expect(JSON.parse(result.stderr)).toMatchObject({ error });
+    expect(readEvents(project)).toHaveLength(eventsBefore);
   });
 
   it.each([
@@ -240,7 +313,7 @@ describe('mycs run speech.transcribe', SLOW, () => {
 
     expect(result.status).toBe(1);
     expect(JSON.parse(result.stderr)).toEqual({
-      error: 'uv is not installed: speech.transcribe runs faster-whisper through uv',
+      error: 'uv is not installed: speech.transcribe runs Whisper through uv',
       hint: expect.stringContaining('mycs doctor'),
     });
     expect(readEvents(project)).toHaveLength(eventsBefore);
@@ -357,5 +430,66 @@ describe.skipIf(!slow)(
       );
       for (const w of words) expect(w.end).toBeLessThanOrEqual(text.duration_s + 0.1);
     }, 600_000);
+
+    /*
+     * The same clip and model on MLX Whisper and on faster-whisper: the same transcript shape,
+     * the same words, and word times within 0.3 s, so captions and moments do not change with the
+     * device.
+     */
+    it.runIf(process.platform === 'darwin' && process.arch === 'arm64')(
+      'gives the same words and word times on the Apple GPU as on the CPU',
+      () => {
+        cli.ok('init');
+        cli.ok('run', 'start', '--title', 'Speech', '--size', 'quick');
+        const spoken = 'The quick brown fox jumps over the lazy dog. Then it runs into the forest.';
+        spawnSync('say', ['-o', join(project, 'sources', 'speech.aiff'), spoken]);
+        const source = cli.ok(
+          'asset',
+          'add',
+          'sources/speech.aiff',
+          '--type',
+          'audio',
+          '--licence',
+          'public-domain',
+          '--source',
+          'made with say',
+        )['asset_id'] as string;
+        const run = (device: string) => {
+          // The helper writes its progress to stderr, so only the exit code is checked.
+          const made = cli.json(
+            'run',
+            'speech.transcribe',
+            '--source',
+            source,
+            '--language',
+            'en',
+            '--model',
+            'small',
+            '--device',
+            device,
+          );
+          expect(made.status, made.stderr).toBe(0);
+          const text = transcript.parse(
+            JSON.parse(readFileSync(join(project, String(made.json?.['path'])), 'utf8')),
+          );
+          return { text, settings: readAssets(project).at(-1)?.made.settings };
+        };
+
+        const gpu = run('mps');
+        const cpu = run('cpu');
+
+        expect(gpu.settings).toMatchObject({ backend: 'mlx-whisper', device: 'mps' });
+        expect(cpu.settings).toMatchObject({ backend: 'faster-whisper', device: 'cpu' });
+        const words = (text: typeof gpu.text) => text.segments.flatMap((segment) => segment.words);
+        const plain = (text: typeof gpu.text) =>
+          words(text).map((w) => w.word.replace(/[^a-z]/gi, '').toLowerCase());
+        expect(plain(gpu.text)).toEqual(plain(cpu.text));
+        words(gpu.text).forEach((w, index) => {
+          expect(Math.abs(w.start - (words(cpu.text)[index]?.start ?? -1))).toBeLessThan(0.3);
+        });
+        expect(gpu.text.duration_s).toBeCloseTo(cpu.text.duration_s, 2);
+      },
+      900_000,
+    );
   },
 );

@@ -1,4 +1,4 @@
-import { Fragment, Suspense, lazy } from 'react';
+import { type CSSProperties, Fragment, type ReactNode, Suspense, lazy } from 'react';
 import type { AssetRecord } from '../../../src/core/pure.js';
 import { type CheckResult, type Stage, deliveryBlockers } from '../../../src/core/pure.js';
 import {
@@ -415,7 +415,8 @@ function TileFoot(props: {
 
 /*
  * The take on stage: the selected take (else the first picked one, else the first that is not
- * rejected) at the size of the stage, playing with controls, with its name, status and checks.
+ * rejected) at the size of the stage, playing with controls, with its name, status and checks,
+ * and the board's toolbar at the end of that line.
  */
 function Spotlight(props: {
   take: Take;
@@ -423,6 +424,7 @@ function Spotlight(props: {
   n: number;
   safe: boolean;
   assets: readonly AssetRecord[];
+  toolbar: ReactNode;
 }) {
   const { take } = props;
   const record = take.record;
@@ -460,9 +462,10 @@ function Spotlight(props: {
         <div
           className="spot-frame"
           key={take.id}
+          // The frame's aspect, as a number the stylesheet fits into the stage both ways.
           style={
             picture !== null && (kind === 'image' || kind === 'video')
-              ? { aspectRatio: `${picture.width} / ${picture.height}` }
+              ? ({ '--ar': String(picture.width / picture.height) } as CSSProperties)
               : undefined
           }
         >
@@ -478,9 +481,7 @@ function Spotlight(props: {
         </span>
         <CheckSummary checks={take.checks} />
         <span className="grow" />
-        <span className="meta hint">
-          <span className="kbd">H</span> <span className="kbd">L</span> step through takes
-        </span>
+        {props.toolbar}
       </div>
     </section>
   );
@@ -610,27 +611,29 @@ function MediaMode({ props, mark }: { props: CentreProps; mark: StageMark }) {
   }
   const takes = columns.reduce((sum, column) => sum + column.takes.length, 0);
   const staged = stagedTake(columns, selection?.kind === 'asset' ? selection.asset : null);
+  const toolbar = (
+    <span className="mbar">
+      <span className="meta num">
+        {columns.length} {columns.length === 1 ? 'slot' : 'slots'} · {takes}{' '}
+        {takes === 1 ? 'take' : 'takes'}
+        {stageOnly ? ' · this stage' : ' · whole run'}
+        {layout !== null && !layout.includes('batch') && ` · drawn as a batch board (${layout})`}
+      </span>
+      {stageOnlyButton}
+      <button
+        type="button"
+        className="btn sm"
+        aria-pressed={props.safeZones}
+        onClick={props.toggleSafeZones}
+      >
+        Safe zones
+      </button>
+    </span>
+  );
   return (
     <div className="media">
       {decision}
-      <div className="mbar">
-        <span className="meta num">
-          {columns.length} {columns.length === 1 ? 'slot' : 'slots'} · {takes}{' '}
-          {takes === 1 ? 'take' : 'takes'}
-          {stageOnly ? ' · this stage' : ' · whole run'}
-          {layout !== null && !layout.includes('batch') && ` · drawn as a batch board (${layout})`}
-        </span>
-        <span className="grow" />
-        {stageOnlyButton}
-        <button
-          type="button"
-          className="btn sm"
-          aria-pressed={props.safeZones}
-          onClick={props.toggleSafeZones}
-        >
-          Safe zones
-        </button>
-      </div>
+      {/* The columns are never empty here, so a take is always on stage. */}
       {staged !== null && (
         <Spotlight
           take={staged.take}
@@ -638,6 +641,7 @@ function MediaMode({ props, mark }: { props: CentreProps; mark: StageMark }) {
           n={staged.n}
           safe={props.safeZones}
           assets={props.assets}
+          toolbar={toolbar}
         />
       )}
       <div className="board" role="group" aria-label="Filmstrip">

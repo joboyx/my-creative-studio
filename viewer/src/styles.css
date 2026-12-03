@@ -824,7 +824,7 @@
       display: none;
     }
   }
-  @container (max-width: 360px) {
+  @container (max-width: 420px) {
     .chead .shape {
       display: none;
     }
@@ -1299,7 +1299,7 @@
     flex-direction: column;
     gap: 12px;
     min-height: 100%;
-    padding: 12px 18px 16px;
+    padding: 12px 18px 8px;
     box-sizing: border-box;
   }
   .mbar {
@@ -1325,24 +1325,33 @@
     background: var(--stage);
     overflow: hidden;
   }
+  /* Tracks that never grow past the stage: a wide picture shrinks to fit, it never spills. */
   .spot-media {
     position: relative;
     min-height: 0;
     display: grid;
+    grid-template: minmax(0, 1fr) / minmax(0, 1fr);
     place-items: center;
     padding: 14px;
   }
+  /*
+   * The stage is a size container: the frame takes the largest box of its aspect (--ar, set per
+   * take) that fits both its width and its height.
+   */
+  .spot:not(.sound) .spot-media {
+    container-type: size;
+  }
   .spot-frame {
+    --ar: 0.5625;
     position: relative;
-    height: 100%;
-    max-width: 100%;
-    aspect-ratio: 9 / 16;
+    width: min(100cqw, 100cqh * var(--ar));
+    aspect-ratio: var(--ar);
     display: grid;
     place-items: center;
     color: var(--stage-ink);
   }
   .spot.model3d .spot-frame {
-    aspect-ratio: 4 / 3;
+    --ar: 1.3333;
   }
   .spot-frame > :is(video, img),
   .spot-frame > .mv3d {
@@ -1389,15 +1398,8 @@
   .spot-cap .mono {
     color: var(--ink-2);
   }
-  .spot-cap .hint {
-    display: none;
-    align-items: center;
-    gap: 4px;
-  }
-  @media (hover: hover) and (pointer: fine) {
-    .spot-cap .hint {
-      display: inline-flex;
-    }
+  .spot-cap .mbar {
+    flex-wrap: wrap;
   }
   .spot-cap .cks-sum[open] {
     flex-basis: 100%;
@@ -1405,12 +1407,13 @@
   }
 
   .board {
-    --thumb: 150px;
+    /* Small enough that the stage keeps most of the pane, large enough to tell takes apart. */
+    --thumb: 124px;
     display: flex;
     gap: 22px;
     flex: none;
     overflow-x: auto;
-    padding: 2px 2px 10px;
+    padding: 2px 2px 6px;
     align-items: flex-start;
   }
   .col {

@@ -59,6 +59,9 @@ export function StageList(props: {
         <span>
           <span className="kbd">J</span> <span className="kbd">K</span> step through events
         </span>
+        <span>
+          <span className="kbd">H</span> <span className="kbd">L</span> step through takes
+        </span>
       </div>
     </nav>
   );

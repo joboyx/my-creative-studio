@@ -1,0 +1,768 @@
+import { roundUsd, usdText } from './money.js';
+import { promiseItems } from './review.js';
+import { ACCEPT_NOT_RUN } from './rules/delivery.js';
+import { type RunState, deliveredPath } from './run-state.js';
+import type { AssetRecord } from './schema/asset.js';
+import type {
+  CheckVerdict,
+  CraftLayerName,
+  LessonSource,
+  Size,
+  Stage,
+  StudioEvent,
+} from './schema/event.js';
+
+/**
+ * The wrap report of a run (W7): what was promised against what was delivered, the checks, the
+ * review rounds, the spend per provider, the time per stage, the tools and the devices and
+ * encoders they ran on, the rights of the delivered files, the files, and the lessons. It is a
+ * derived view: computed from the run's events and asset records only, so the page, the static
+ * file `wrap/<run>.md` and a snapshot all show the same report. Browser-safe: `pure.ts` exports it.
+ *
+ * @module
+ */
+
+/**
+ * One promised deliverable against its delivered file.
+ */
+export interface WrapPromiseItem {
+  /**
+   * The deliverable: the plan row id.
+   */
+  deliverable: string;
+  /**
+   * The plan row title.
+   */
+  title: string;
+  /**
+   * The platform of the brief, or null when the brief names none.
+   */
+  platform: string | null;
+  /**
+   * The planned length in seconds.
+   */
+  promised_s: number;
+  /**
+   * The measured length of the delivered file, or null when it is missing or was not measured.
+   */
+  delivered_s: number | null;
+  /**
+   * The project path of the delivered file, or null when nothing was delivered for it.
+   */
+  delivered: string | null;
+}
+
+/**
+ * The spend of one provider in the run.
+ */
+export interface WrapProvider {
+  /**
+   * The provider, or `unknown` for a call settled with no reservation.
+   */
+  provider: string;
+  /**
+   * The paid calls.
+   */
+  calls: number;
+  /**
+   * The sum of the reservations (the worst cases) in US dollars.
+   */
+  reserved_usd: number;
+  /**
+   * The sum of the settled amounts in US dollars.
+   */
+  settled_usd: number;
+  /**
+   * The calls released without a charge.
+   */
+  released: number;
+}
+
+/**
+ * The time of one stage: from its `stage.enter` to the next one, or to the end of the run.
+ */
+export interface WrapStage {
+  /**
+   * The stage.
+   */
+  stage: Stage;
+  /**
+   * When the run entered it.
+   */
+  entered_at: string;
+  /**
+   * The seconds spent in it, or null while the run is still in it.
+   */
+  seconds: number | null;
+}
+
+/**
+ * One tool of the run: how many assets it made and what it ran on.
+ */
+export interface WrapTool {
+  /**
+   * The tool id (`video.cut`), or `asset.add` for files brought in.
+   */
+  tool: string;
+  /**
+   * The assets it made in the run.
+   */
+  assets: number;
+  /**
+   * The video encoders it used (`h264_videotoolbox`, `libx264`).
+   */
+  encoders: string[];
+  /**
+   * The devices its models ran on (`mps`, `cuda`, `cpu`).
+   */
+  devices: string[];
+  /**
+   * The model backends (`mlx-whisper`).
+   */
+  backends: string[];
+  /**
+   * The paid models it called.
+   */
+  models: string[];
+}
+
+/**
+ * One delivered file.
+ */
+export interface WrapFile {
+  /**
+   * The deliverable.
+   */
+  deliverable: string;
+  /**
+   * The platform preset, or the folder of a file with no preset.
+   */
+  platform: string;
+  /**
+   * The project path of the file (`deliver/<platform>/<deliverable><ext>`).
+   */
+  path: string;
+  /**
+   * The asset id.
+   */
+  asset: string;
+  /**
+   * The media type, or null when its record is missing.
+   */
+  type: AssetRecord['type'] | null;
+  /**
+   * The licence, or null when its record is missing.
+   */
+  licence: string | null;
+  /**
+   * True when AI made it or any file it was made from.
+   */
+  ai_made: boolean;
+  /**
+   * Its checks per latest verdict.
+   */
+  checks: Record<CheckVerdict, number>;
+}
+
+/**
+ * A lesson the wrap proposes: something that went wrong or that the user asked for, for the
+ * agent to write as a rule with `mycs learn add`.
+ */
+export interface ProposedLesson {
+  /**
+   * What it would be learned from; `mycs learn add --from-note` or `--from-check` takes its id.
+   */
+  from: Exclude<LessonSource, { kind: 'agent' }>;
+  /**
+   * What happened, in the words of the records.
+   */
+  about: string;
+}
+
+/**
+ * A lesson written in the run.
+ */
+export interface WrapLesson {
+  /**
+   * The lesson id.
+   */
+  lesson: string;
+  /**
+   * The craft note it joins.
+   */
+  note: string;
+  /**
+   * The layer it was written to.
+   */
+  layer: CraftLayerName;
+  /**
+   * The rule.
+   */
+  text: string;
+  /**
+   * True after the user moved it to the studio home.
+   */
+  promoted: boolean;
+}
+
+/**
+ * The wrap report of one run.
+ */
+export interface WrapReport {
+  /**
+   * The run id.
+   */
+  run: string;
+  /**
+   * The run title.
+   */
+  title: string | null;
+  /**
+   * The workflow, or null.
+   */
+  workflow: string | null;
+  /**
+   * The job size.
+   */
+  size: Size | null;
+  /**
+   * `ended` after `mycs end`, `stopped` after `mycs stop`, else `open`.
+   */
+  state: 'ended' | 'stopped' | 'open';
+  /**
+   * When the run started.
+   */
+  started_at: string | null;
+  /**
+   * When the run ended or stopped, or null while it is open.
+   */
+  ended_at: string | null;
+  /**
+   * The seconds from start to end, or null while it is open.
+   */
+  seconds: number | null;
+  /**
+   * The promise locked at W1 and the plan approved at the storyboard gate, against what was
+   * delivered. `items` is empty when no plan was approved.
+   */
+  promise: {
+    locked: {
+      provider: string;
+      model: string;
+      length_s: number;
+      format: string;
+      motion: string;
+    } | null;
+    swaps: number;
+    planned: boolean;
+    items: WrapPromiseItem[];
+    delivered: number;
+    missing: number;
+  };
+  /**
+   * The checks per latest verdict, the checks that failed on the way and passed later, and
+   * whether the user accepted checks that did not run.
+   */
+  checks: Record<CheckVerdict, number> & { fixed: number; accepted_not_run: boolean };
+  /**
+   * The review rounds (answers at the final gate), the notes and their answers, and the versions
+   * per deliverable.
+   */
+  review: {
+    rounds: number;
+    notes: number;
+    answered: number;
+    addressed: number;
+    versions: Record<string, number>;
+  };
+  /**
+   * The spend: the budget, the reserved worst cases and the settled amounts, in total and per
+   * provider; `open_usd` is what is still reserved and not settled. Null in a snapshot that
+   * leaves the costs out.
+   */
+  spend: {
+    budget_usd: number | null;
+    reserved_usd: number;
+    settled_usd: number;
+    open_usd: number;
+    providers: WrapProvider[];
+  } | null;
+  /**
+   * The time per stage, in the order the run entered them.
+   */
+  stages: WrapStage[];
+  /**
+   * The tools the run used, by tool id.
+   */
+  tools: WrapTool[];
+  /**
+   * The rights of the delivered files: how many, how many AI-made, their licences, and the people
+   * and sources they name.
+   */
+  rights: {
+    files: number;
+    ai_made: number;
+    licences: { licence: string; files: number }[];
+    people: string[];
+    sources: string[];
+  };
+  /**
+   * The delivered files.
+   */
+  delivered: WrapFile[];
+  /**
+   * The lessons written in the run, and the ones the wrap proposes from its records.
+   */
+  lessons: { recorded: WrapLesson[]; proposed: ProposedLesson[] };
+}
+
+/**
+ * What `wrapReport` reads.
+ */
+export interface WrapInput {
+  /**
+   * The state of the run.
+   */
+  state: RunState;
+  /**
+   * The events of the run, oldest first (events of other runs are skipped).
+   */
+  events: readonly StudioEvent[];
+  /**
+   * The asset records of the project.
+   */
+  assets: readonly AssetRecord[];
+}
+
+function seconds(from: string, to: string): number {
+  return Math.round((Date.parse(to) - Date.parse(from)) / 100) / 10;
+}
+
+function sorted(values: Iterable<string>): string[] {
+  return [...new Set(values)].sort();
+}
+
+function stringSetting(record: AssetRecord, key: string): string | null {
+  const value = record.made.settings?.[key];
+  return typeof value === 'string' && value !== '' ? value : null;
+}
+
+function stagesOf(events: readonly StudioEvent[], closedAt: string | null): WrapStage[] {
+  const entered = events.flatMap((event) =>
+    event.type === 'stage.enter'
+      ? [{ stage: (event.data as { stage: Stage }).stage, at: event.at }]
+      : [],
+  );
+  return entered.map((entry, index) => {
+    const next = entered[index + 1]?.at ?? closedAt;
+    return {
+      stage: entry.stage,
+      entered_at: entry.at,
+      seconds: next === null ? null : seconds(entry.at, next),
+    };
+  });
+}
+
+function toolsOf(state: RunState, byId: Map<string, AssetRecord>): WrapTool[] {
+  const tools = new Map<string, AssetRecord[]>();
+  for (const id of Object.keys(state.assets)) {
+    const record = byId.get(id);
+    if (record === undefined) continue;
+    tools.set(record.made.tool, [...(tools.get(record.made.tool) ?? []), record]);
+  }
+  return [...tools.entries()]
+    .sort(([a], [b]) => a.localeCompare(b))
+    .map(([tool, records]) => ({
+      tool,
+      assets: records.length,
+      encoders: sorted(records.flatMap((record) => stringSetting(record, 'encoder') ?? [])),
+      devices: sorted(records.flatMap((record) => stringSetting(record, 'device') ?? [])),
+      backends: sorted(records.flatMap((record) => stringSetting(record, 'backend') ?? [])),
+      models: sorted(records.flatMap((record) => record.made.model ?? [])),
+    }));
+}
+
+function spendOf(state: RunState): WrapReport['spend'] {
+  const providers = new Map<string, WrapProvider>();
+  for (const call of Object.values(state.spend.byCall)) {
+    const name = call.provider ?? 'unknown';
+    const entry = providers.get(name) ?? {
+      provider: name,
+      calls: 0,
+      reserved_usd: 0,
+      settled_usd: 0,
+      released: 0,
+    };
+    entry.calls += 1;
+    entry.reserved_usd = roundUsd(entry.reserved_usd + call.reservedUsd);
+    entry.settled_usd = roundUsd(entry.settled_usd + (call.settledUsd ?? 0));
+    if (call.state === 'released') entry.released += 1;
+    providers.set(name, entry);
+  }
+  const list = [...providers.values()].sort((a, b) => a.provider.localeCompare(b.provider));
+  return {
+    budget_usd: state.budgetUsd,
+    reserved_usd: roundUsd(list.reduce((sum, entry) => sum + entry.reserved_usd, 0)),
+    settled_usd: state.spend.settledUsd,
+    open_usd: state.spend.reservedUsd,
+    providers: list,
+  };
+}
+
+function countVerdicts(state: RunState, asset: string): Record<CheckVerdict, number> {
+  const counts: Record<CheckVerdict, number> = { pass: 0, fail: 0, not_run: 0 };
+  for (const check of Object.values(state.checks)) {
+    if (check.asset === asset) counts[check.verdict] += 1;
+  }
+  return counts;
+}
+
+/*
+ * The checks that failed at some point, by id, with the text of their first failure.
+ */
+function failures(events: readonly StudioEvent[]): Map<string, string> {
+  const failed = new Map<string, string>();
+  for (const event of events) {
+    if (event.type !== 'check') continue;
+    const data = event.data as { id: string; name: string; verdict: string; evidence?: string };
+    if (data.verdict !== 'fail' || failed.has(data.id)) continue;
+    failed.set(data.id, data.evidence === undefined ? data.name : `${data.name}: ${data.evidence}`);
+  }
+  return failed;
+}
+
+function proposedLessons(state: RunState, failed: Map<string, string>): ProposedLesson[] {
+  const learned = new Set(
+    state.lessons.map((lesson) =>
+      lesson.from.kind === 'note'
+        ? lesson.from.note
+        : lesson.from.kind === 'check'
+          ? lesson.from.check
+          : '',
+    ),
+  );
+  const proposed: ProposedLesson[] = [];
+  for (const note of Object.values(state.notes)) {
+    if (note.by !== 'user' || learned.has(note.note)) continue;
+    const answer = note.answers.at(-1);
+    proposed.push({
+      from: { kind: 'note', note: note.note },
+      about:
+        answer === undefined
+          ? `review note: ${note.text}`
+          : `review note: ${note.text} (answer: ${answer.text})`,
+    });
+  }
+  for (const check of Object.values(state.checks)) {
+    if (learned.has(check.id)) continue;
+    // A check that did not run found nothing; one that failed at any point did.
+    const first = failed.get(check.id);
+    if (first === undefined) continue;
+    const what = check.kind === 'reviewed' ? 'reviewer finding' : 'check failed';
+    proposed.push({
+      from: { kind: 'check', check: check.id },
+      about: check.verdict === 'pass' ? `${what}, fixed later: ${first}` : `${what}: ${first}`,
+    });
+  }
+  return proposed;
+}
+
+/**
+ * Computes the wrap report of a run from its state, events and the project's asset records.
+ */
+export function wrapReport(input: WrapInput): WrapReport {
+  const { state, assets } = input;
+  const run = state.run ?? '';
+  const events = input.events.filter((event) => event.run === run);
+  const byId = new Map(assets.map((asset) => [asset.id, asset]));
+  const start = events.find((event) => event.type === 'run.start');
+  const close = events.findLast((event) => event.type === 'run.end' || event.type === 'run.stop');
+  const closedAt = state.ended || state.stopped ? (close?.at ?? null) : null;
+  const items = promiseItems(state) ?? [];
+  const failed = failures(events);
+  const delivered = state.deliveries.map((entry): WrapFile => {
+    const record = byId.get(entry.asset);
+    const ext = record === undefined ? '' : (/\.[^./]+$/.exec(record.path)?.[0] ?? '');
+    return {
+      deliverable: entry.deliverable,
+      platform: entry.platform,
+      path: deliveredPath(entry, ext),
+      asset: entry.asset,
+      type: record?.type ?? null,
+      licence: record?.rights.licence ?? null,
+      ai_made: record?.rights.ai_made ?? false,
+      checks: countVerdicts(state, entry.asset),
+    };
+  });
+  const records = state.deliveries.flatMap((entry) => byId.get(entry.asset) ?? []);
+  const licences = new Map<string, number>();
+  for (const record of records) {
+    licences.set(record.rights.licence, (licences.get(record.rights.licence) ?? 0) + 1);
+  }
+  const notes = Object.values(state.notes);
+  const lock = state.promise;
+  return {
+    run,
+    title: state.title,
+    workflow: state.workflow,
+    size: state.size,
+    state: state.ended ? 'ended' : state.stopped ? 'stopped' : 'open',
+    started_at: start?.at ?? null,
+    ended_at: closedAt,
+    seconds: start === undefined || closedAt === null ? null : seconds(start.at, closedAt),
+    promise: {
+      locked:
+        lock === null
+          ? null
+          : {
+              provider: lock.provider,
+              model: lock.model,
+              length_s: lock.lengthS,
+              format: lock.format,
+              motion: lock.motion,
+            },
+      swaps: state.promiseSwaps,
+      planned: state.plan !== null,
+      items: items.map((item) => ({
+        deliverable: item.deliverable,
+        title: item.title,
+        platform: item.platform,
+        promised_s: item.promisedS,
+        delivered_s: item.deliveredS,
+        delivered:
+          item.delivery === null
+            ? null
+            : (delivered.find((file) => file.asset === item.delivery?.asset)?.path ?? null),
+      })),
+      delivered: items.filter((item) => item.delivery !== null).length,
+      missing: items.filter((item) => item.delivery === null).length,
+    },
+    checks: {
+      ...state.checkCounts,
+      fixed: [...failed.keys()].filter((id) => state.checks[id]?.verdict === 'pass').length,
+      accepted_not_run: state.resolvedGates.some(
+        (gate) => gate.gate === 'final' && gate.answer === ACCEPT_NOT_RUN,
+      ),
+    },
+    review: {
+      rounds: state.resolvedGates.filter((gate) => gate.gate === 'final').length,
+      notes: notes.length,
+      answered: notes.filter((note) => note.answers.length > 0).length,
+      addressed: notes.filter((note) => note.addressedIn !== undefined).length,
+      versions: Object.fromEntries(
+        Object.entries(state.versions).map(([deliverable, list]) => [deliverable, list.length]),
+      ),
+    },
+    spend: spendOf(state),
+    stages: stagesOf(events, closedAt),
+    tools: toolsOf(state, byId),
+    rights: {
+      files: records.length,
+      ai_made: records.filter((record) => record.rights.ai_made).length,
+      licences: [...licences.entries()]
+        .sort(([a], [b]) => a.localeCompare(b))
+        .map(([licence, files]) => ({ licence, files })),
+      people: sorted(records.flatMap((record) => record.rights.people)),
+      sources: sorted(records.flatMap((record) => record.rights.source ?? [])),
+    },
+    delivered,
+    lessons: {
+      recorded: state.lessons.map(({ lesson, note, layer, text, promoted }) => ({
+        lesson,
+        note,
+        layer,
+        text,
+        promoted,
+      })),
+      proposed: proposedLessons(state, failed),
+    },
+  };
+}
+
+/**
+ * A duration as `1 h 02 min`, `3 min 05 s`, `42 s`, or `0.4 s` under 10 seconds.
+ */
+export function durationText(total: number): string {
+  if (total < 10) return `${Math.round(total * 10) / 10} s`;
+  const whole = Math.round(total);
+  const h = Math.floor(whole / 3600);
+  const m = Math.floor((whole % 3600) / 60);
+  const s = whole % 60;
+  if (h > 0) return `${h} h ${String(m).padStart(2, '0')} min`;
+  if (m > 0) return `${m} min ${String(s).padStart(2, '0')} s`;
+  return `${s} s`;
+}
+
+function cell(text: string): string {
+  return text.replaceAll('|', '\\|').replaceAll('\n', ' ');
+}
+
+function table(head: string[], rows: string[][]): string[] {
+  return [
+    `| ${head.join(' | ')} |`,
+    `| ${head.map(() => '---').join(' | ')} |`,
+    ...rows.map((row) => `| ${row.map(cell).join(' | ')} |`),
+  ];
+}
+
+/**
+ * The wrap report as a Markdown page: the static file `wrap/<run>.md`.
+ */
+export function wrapMarkdown(report: WrapReport): string {
+  const lines: string[] = [
+    `# Wrap: ${report.title ?? report.run}`,
+    '',
+    `Run ${report.run} · ${report.workflow ?? 'no workflow'} · ${report.size ?? 'no size'} · ${report.state}` +
+      (report.seconds === null ? '' : ` · ${durationText(report.seconds)}`),
+    '',
+    '## Promised and delivered',
+    '',
+  ];
+  const lock = report.promise.locked;
+  if (lock !== null) {
+    lines.push(
+      `Promise: ${lock.provider}/${lock.model}, ${lock.length_s} s, ${lock.format}, ${lock.motion}` +
+        (report.promise.swaps === 0 ? '' : ` (${report.promise.swaps} swaps)`),
+      '',
+    );
+  }
+  if (!report.promise.planned) {
+    lines.push('No plan was approved at the storyboard gate.', '');
+  } else {
+    lines.push(
+      ...table(
+        ['Deliverable', 'Platform', 'Promised', 'Delivered'],
+        report.promise.items.map((item) => [
+          item.title,
+          item.platform ?? 'any',
+          `${item.promised_s} s`,
+          item.delivered === null
+            ? 'missing'
+            : `${item.delivered}${item.delivered_s === null ? '' : ` (${item.delivered_s} s)`}`,
+        ]),
+      ),
+      '',
+      `${report.promise.delivered} delivered, ${report.promise.missing} missing.`,
+      '',
+    );
+  }
+  const { checks, review } = report;
+  lines.push(
+    '## Checks and review',
+    '',
+    `Checks: ${checks.pass} pass, ${checks.fail} fail, ${checks.not_run} not run; ${checks.fixed} fixed after a failure` +
+      (checks.accepted_not_run ? '; the user accepted the checks that did not run.' : '.'),
+    '',
+    `Review: ${review.rounds} ${review.rounds === 1 ? 'round' : 'rounds'}, ${review.notes} notes (${review.answered} answered, ${review.addressed} addressed in a later version).` +
+      (Object.keys(review.versions).length === 0
+        ? ''
+        : ` Versions: ${Object.entries(review.versions)
+            .map(([deliverable, count]) => `${deliverable} ${count}`)
+            .join(', ')}.`),
+    '',
+    '## Spend',
+    '',
+  );
+  if (report.spend === null) {
+    lines.push('Not in this copy.', '');
+  } else {
+    const spend = report.spend;
+    lines.push(
+      `Budget ${spend.budget_usd === null ? 'none' : usdText(spend.budget_usd)} · reserved ${usdText(spend.reserved_usd)} · settled ${usdText(spend.settled_usd)}` +
+        (spend.open_usd > 0 ? ` · still reserved ${usdText(spend.open_usd)}` : ''),
+      '',
+    );
+    if (spend.providers.length > 0) {
+      lines.push(
+        ...table(
+          ['Provider', 'Calls', 'Reserved', 'Settled', 'Released'],
+          spend.providers.map((entry) => [
+            entry.provider,
+            String(entry.calls),
+            usdText(entry.reserved_usd),
+            usdText(entry.settled_usd),
+            String(entry.released),
+          ]),
+        ),
+        '',
+      );
+    }
+  }
+  lines.push('## Time per stage', '');
+  lines.push(
+    ...(report.stages.length === 0
+      ? ['No stage was entered.']
+      : table(
+          ['Stage', 'Entered', 'Time'],
+          report.stages.map((entry) => [
+            entry.stage,
+            entry.entered_at,
+            entry.seconds === null ? 'open' : durationText(entry.seconds),
+          ]),
+        )),
+    '',
+    '## Tools, devices and encoders',
+    '',
+  );
+  lines.push(
+    ...(report.tools.length === 0
+      ? ['No tool made an asset.']
+      : table(
+          ['Tool', 'Assets', 'Ran on'],
+          report.tools.map((tool) => [
+            tool.tool,
+            String(tool.assets),
+            [...tool.encoders, ...tool.devices, ...tool.backends, ...tool.models].join(', ') || '—',
+          ]),
+        )),
+    '',
+    '## Rights',
+    '',
+    `${report.rights.files} delivered files, ${report.rights.ai_made} AI-made. Licences: ${
+      report.rights.licences.map((entry) => `${entry.licence} (${entry.files})`).join(', ') ||
+      'none'
+    }.` +
+      (report.rights.people.length === 0 ? '' : ` People: ${report.rights.people.join(', ')}.`) +
+      (report.rights.sources.length === 0 ? '' : ` Sources: ${report.rights.sources.join(', ')}.`),
+    '',
+    '## Files delivered',
+    '',
+  );
+  lines.push(
+    ...(report.delivered.length === 0
+      ? ['Nothing was delivered.']
+      : table(
+          ['File', 'Type', 'Licence', 'AI-made', 'Checks'],
+          report.delivered.map((file) => [
+            file.path,
+            file.type ?? 'unknown',
+            file.licence ?? 'unknown',
+            file.ai_made ? 'yes' : 'no',
+            `${file.checks.pass} pass, ${file.checks.fail} fail, ${file.checks.not_run} not run`,
+          ]),
+        )),
+    '',
+    '## Lessons',
+    '',
+  );
+  const { recorded, proposed } = report.lessons;
+  if (recorded.length === 0 && proposed.length === 0) lines.push('No lessons yet.', '');
+  for (const lesson of recorded) {
+    const where = lesson.promoted
+      ? 'studio home'
+      : lesson.layer === 'home'
+        ? 'studio home'
+        : 'project';
+    lines.push(`- ${lesson.text} (${lesson.note}, ${where}, ${lesson.lesson})`);
+  }
+  if (recorded.length > 0) lines.push('');
+  if (proposed.length > 0) {
+    lines.push('Proposed from the records (write each as a rule with mycs learn add):', '');
+    for (const lesson of proposed) {
+      const id = lesson.from.kind === 'note' ? lesson.from.note : lesson.from.check;
+      lines.push(`- ${lesson.about} (${id})`);
+    }
+    lines.push('');
+  }
+  return `${lines.join('\n').trimEnd()}\n`;
+}

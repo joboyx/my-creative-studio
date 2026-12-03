@@ -178,6 +178,8 @@
           "note.add",
           "note.answer",
           "share.push",
+          "lesson.add",
+          "lesson.promote",
           "*"
         ]
       },

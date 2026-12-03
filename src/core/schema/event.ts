@@ -1,5 +1,6 @@
 import { z } from 'zod';
-import { assetId, checkId, eventId, noteId } from './ids.js';
+import { craftNoteId } from './craft.js';
+import { assetId, checkId, eventId, lessonId, noteId } from './ids.js';
 
 /**
  * The run format version. Every event and asset line carries it as `v`.
@@ -122,6 +123,32 @@ const gateName = z
 
 const fraction = z.number().min(0).max(1);
 const usd = z.number().nonnegative();
+
+/**
+ * A craft layer a lesson can be written to: the project (`.my-creative-studio/craft/`) or the
+ * studio home (`<home>/craft/`). The shipped notes change only by pull request.
+ */
+export const craftLayer = z.enum(['project', 'home']);
+
+/**
+ * A craft layer a lesson can be written to.
+ */
+export type CraftLayerName = z.infer<typeof craftLayer>;
+
+/**
+ * What a lesson was learned from: a review note of the run, a check of the run (a reviewer
+ * finding is a `reviewed` check), or the agent's own finding in the run.
+ */
+export const lessonSource = z.discriminatedUnion('kind', [
+  z.object({ kind: z.literal('note'), note: noteId }),
+  z.object({ kind: z.literal('check'), check: checkId }),
+  z.object({ kind: z.literal('agent') }),
+]);
+
+/**
+ * What a lesson was learned from.
+ */
+export type LessonSource = z.infer<typeof lessonSource>;
 
 /**
  * The `data` schema of each known event type, by type.
@@ -250,6 +277,21 @@ export const eventData = {
     addressed_in: z.number().int().positive().optional(),
   }),
   'share.push': z.object({ target: z.string(), url: z.string().optional() }),
+  /*
+   * A lesson written to a craft layer (`mycs learn add`): the craft note it joins, the layer
+   * (`project` is `.my-creative-studio/craft/`, `home` the studio home's `craft/`), the rule, and
+   * what it was learned from: a review note, a check (a reviewer finding is a `reviewed` check),
+   * or the agent's own finding in this run.
+   */
+  'lesson.add': z.object({
+    lesson: lessonId,
+    note: craftNoteId,
+    layer: craftLayer,
+    text: z.string().min(1),
+    from: lessonSource,
+  }),
+  // A project lesson moved to the studio home's craft layer (`mycs learn promote`).
+  'lesson.promote': z.object({ lesson: lessonId, note: craftNoteId, to: z.literal('home') }),
 } as const;
 
 /**

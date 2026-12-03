@@ -359,6 +359,25 @@ export function deliveredPath(
 }
 
 /**
+ * A lesson written to a craft layer in the run (`lesson.add`), and whether the user moved it to
+ * the studio home later (`lesson.promote`).
+ */
+export type LessonState = EventDataOf<'lesson.add'> & {
+  /**
+   * Who wrote it.
+   */
+  by: Author;
+  /**
+   * When it was written.
+   */
+  at: string;
+  /**
+   * True after the user moved the project lesson to the studio home.
+   */
+  promoted: boolean;
+};
+
+/**
  * The state of a run, computed from its events only.
  */
 export interface RunState {
@@ -468,6 +487,10 @@ export interface RunState {
    */
   docs: Record<string, DocState>;
   /**
+   * The lessons written in the run, oldest first.
+   */
+  lessons: LessonState[];
+  /**
    * The feed, oldest first.
    */
   feed: FeedItem[];
@@ -534,6 +557,7 @@ export function emptyRunState(): RunState {
     reviewRound: 1,
     plan: null,
     docs: {},
+    lessons: [],
     feed: [],
     paused: false,
     pausedBy: null,

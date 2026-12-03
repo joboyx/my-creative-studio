@@ -39,6 +39,8 @@ export const AUTHORITY_TYPES: ReadonlySet<EventInput['type']> = new Set([
   'run.resume',
   'gate.resolve',
   'note.add',
+  'lesson.add',
+  'lesson.promote',
 ]);
 
 /**
@@ -54,6 +56,9 @@ export const AUTHORITY_TYPES: ReadonlySet<EventInput['type']> = new Set([
  *   concept and budget after a promise swap, which is a `concept-and-budget` answer.
  * - `note.add`: a review note is the user's judgement of the work; the agent answers notes
  *   (`note.answer`), it does not write them.
+ * - `lesson.add` to the studio home: a home lesson changes every later job of the user, so the
+ *   user decides it. The agent may write a lesson to the project it works in.
+ * - `lesson.promote`: it moves a project lesson to the studio home, for the same reason.
  */
 export function needsUser(state: RunState, event: EventInput): boolean {
   switch (event.type) {
@@ -61,7 +66,10 @@ export function needsUser(state: RunState, event: EventInput): boolean {
     case 'gates.set':
     case 'budget.set':
     case 'note.add':
+    case 'lesson.promote':
       return true;
+    case 'lesson.add':
+      return event.data.layer === 'home';
     case 'run.resume':
       return state.paused && state.pausedBy !== 'agent';
     case 'gate.resolve':
@@ -116,6 +124,10 @@ function refusalMessage(state: RunState, event: EventInput): string {
       return `The ${event.data.gate} gate asks the user and stays open; never answer for the user: ${RELAY}: mycs gate resolve ${event.data.gate} <answer> --by user.`;
     case 'note.add':
       return `Review notes come from the user (on the studio page, or in chat); never write one for the user: ask the user, then relay their own words: mycs note add "<their words>" --asset <id> --at <seconds> --by user. To answer a note, use mycs note reply.`;
+    case 'lesson.add':
+      return `A lesson in the studio home changes every later job of the user, so only the user puts one there: write it to this project (leave out --layer home), or ${RELAY}: mycs learn add "<rule>" --layer home --by user.`;
+    case 'lesson.promote':
+      return `Only the user moves a project lesson to the studio home, where it changes every later job: ${RELAY}: mycs learn promote ${event.data.lesson} --by user.`;
     default:
       return `Only the user can do this: ${RELAY}.`;
   }

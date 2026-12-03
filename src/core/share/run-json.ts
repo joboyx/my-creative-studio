@@ -1,6 +1,8 @@
 import { extname } from 'node:path';
 import type { AssetRecord } from '../schema/asset.js';
 import type { StudioEvent } from '../schema/event.js';
+import { fold } from '../projection.js';
+import { type WrapReport, wrapReport } from '../wrap.js';
 
 /**
  * What a snapshot says about itself in `run.json`: the run it shows, when it was made, and whether
@@ -62,6 +64,12 @@ export interface RunJson {
    * What the snapshot is.
    */
   snapshot: SnapshotInfo;
+  /**
+   * The wrap report of the run, computed from the full logs when the snapshot was made (the
+   * tools' settings that a snapshot leaves out still name their encoders and devices here).
+   * Without internals it has no spend and no local path.
+   */
+  wrap: WrapReport;
 }
 
 /**
@@ -270,6 +278,10 @@ export function buildRunJson(input: RunJsonInput): { json: RunJson; media: Snaps
     const moved = { ...record, path: mediaPath(record) };
     return input.internals ? moved : stripAsset(moved, input.localDirs);
   });
+  const full = wrapReport({ state: fold(own), events: own, assets: input.assets });
+  const wrap = input.internals
+    ? full
+    : (scrubValue({ ...full, spend: null }, input.localDirs) as WrapReport);
   const start = own.find((event) => event.type === 'run.start');
   const workflow = (start?.data as { workflow?: string } | undefined)?.workflow;
   const layout = workflow === undefined ? undefined : input.workflows[workflow];
@@ -286,6 +298,7 @@ export function buildRunJson(input: RunJsonInput): { json: RunJson; media: Snaps
         internals: input.internals,
         left_out: [...leftOut],
       },
+      wrap,
     },
     media,
   };

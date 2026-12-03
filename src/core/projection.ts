@@ -274,6 +274,16 @@ function applyKnown(draft: RunState, event: KnownEvent): void {
       target.answers.push(answer);
       return;
     }
+    case 'lesson.add':
+      draft.lessons.push({ ...event.data, by: event.by, at: event.at, promoted: false });
+      return;
+    case 'lesson.promote':
+      for (const lesson of draft.lessons) {
+        if (lesson.lesson === event.data.lesson && lesson.layer === 'project') {
+          lesson.promoted = true;
+        }
+      }
+      return;
   }
 }
 
@@ -425,6 +435,10 @@ function feedText(event: KnownEvent, before: RunState): string | null {
         : `Released reservation: ${event.data.reason}`;
     case 'share.push':
       return `Shared to ${event.data.target}`;
+    case 'lesson.add':
+      return `Lesson for ${event.data.note} (${event.data.layer === 'home' ? 'studio home' : 'this project'}): ${event.data.text}`;
+    case 'lesson.promote':
+      return `Lesson ${event.data.lesson} moved to the studio home (${event.data.note})`;
     case 'doc.put':
       return null;
   }

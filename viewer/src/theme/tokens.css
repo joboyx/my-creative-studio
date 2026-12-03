@@ -45,14 +45,45 @@
   --shadow-lg: 0 2px 6px rgba(0, 0, 0, 0.35), 0 32px 72px -24px rgba(0, 0, 0, 0.85);
   --overlay: rgba(4, 5, 9, 0.68);
 
-  /* Theme-independent tokens. */
+  /* The stage behind media: darker than the page in both themes, so pictures read first. */
+  --stage: #07080c;
+  --stage-ink: #b2b7d2;
+
+  /*
+   * Theme-independent tokens. Type: Plex Sans for every word, JetBrains Mono only for data
+   * (ids, times, counts, versions, paths). Five sizes, no more.
+   */
   --f-body: 'IBM Plex Sans', 'Segoe UI', system-ui, sans-serif;
   --f-mono: 'JetBrains Mono', ui-monospace, 'SFMono-Regular', Menlo, monospace;
+  --fs-xs: 11px;
+  --fs-sm: 12px;
+  --fs-ui: 13px;
+  --fs-md: 15px;
+  --fs-lg: 20px;
+
+  --sp-1: 4px;
+  --sp-2: 8px;
+  --sp-3: 12px;
+  --sp-4: 16px;
+  --sp-5: 24px;
+  --sp-6: 32px;
+
+  /* Radii: controls small, panels a step up; pills only for status. */
   --r-xs: 4px;
   --r-sm: 6px;
-  --r: 10px;
-  --r-lg: 14px;
+  --r: 8px;
+  --r-lg: 12px;
   --focus-ring: 0 0 0 2px var(--bg), 0 0 0 4px var(--accent);
+
+  /*
+   * Motion: feedback (a press, a hover, a selection) is fast; a layout change (a dock, a sheet)
+   * takes longer. Things that enter ease out; things that move between places ease in and out.
+   */
+  --dur-fast: 140ms;
+  --dur: 200ms;
+  --dur-layout: 280ms;
+  --ease-out: cubic-bezier(0.2, 0.7, 0.2, 1);
+  --ease-in-out: cubic-bezier(0.65, 0, 0.35, 1);
 }
 
 :root[data-theme='light'] {
@@ -81,6 +112,8 @@
   --warn-bg: #f5e7d4;
   --ok: #4a6532;
   --ok-bg: #e1ebd8;
+  --stage: #1c2030;
+  --stage-ink: #d6daef;
   --shadow-sm: 0 1px 2px rgba(28, 32, 48, 0.06);
   --shadow: 0 1px 0 rgba(28, 32, 48, 0.04), 0 12px 32px -18px rgba(28, 32, 48, 0.3);
   --shadow-lg: 0 2px 4px rgba(28, 32, 48, 0.05), 0 28px 64px -24px rgba(28, 32, 48, 0.42);

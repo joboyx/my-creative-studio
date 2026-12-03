@@ -2,11 +2,12 @@
 import './zod-config.js';
 // Second: the theme sets data-theme on <html> before anything renders.
 import './theme/theme.js';
+// Plex Sans sets every word; JetBrains Mono only data (ids, times, counts, versions).
 import '@fontsource/ibm-plex-sans/400.css';
+import '@fontsource/ibm-plex-sans/500.css';
 import '@fontsource/ibm-plex-sans/600.css';
 import '@fontsource/jetbrains-mono/400.css';
 import '@fontsource/jetbrains-mono/500.css';
-import '@fontsource/jetbrains-mono/600.css';
 import './styles.css';
 import {
   RouterProvider,

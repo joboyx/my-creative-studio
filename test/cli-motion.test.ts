@@ -1,0 +1,389 @@
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { readAssets, readEvents } from '../src/core/index.js';
+import { REMOTION_VERSION, motionStatus } from '../src/tools/motion/cache.js';
+import { cliRunner } from './cli/bundle.js';
+import { makeTempDir, removeTempDir } from './temp-dir.js';
+
+/*
+ * Motion from code through the bundle users run: mycs motion init writes a Remotion project,
+ * motion.preview bundles it for the live preview, motion.render renders and checks it. The
+ * preview runs for real against the repo's own node_modules, which hold the Remotion Player and
+ * esbuild as dev dependencies. The render's steps run against a fake motion cache (a bundler and
+ * a renderer that make a test video with ffmpeg), so the wrapper's checks and records are tested
+ * in a second; one real render runs where a full motion cache is installed (not on CI).
+ */
+
+const repo = fileURLToPath(new URL('..', import.meta.url));
+let project: string;
+let home: string;
+let cache: string;
+let made: string[];
+
+beforeEach(() => {
+  project = makeTempDir('mycs-motion-');
+  home = makeTempDir('mycs-home-');
+  cache = repo;
+  made = [];
+});
+
+afterEach(() => {
+  for (const dir of [project, home, ...made]) removeTempDir(dir);
+});
+
+function tempCache(): string {
+  const dir = makeTempDir('mycs-cache-');
+  made.push(dir);
+  return dir;
+}
+
+/**
+ * Runs a render and expects exit 0; stderr may hold its progress lines. Returns the contract.
+ */
+function render(runner: typeof cli, ...args: string[]): Record<string, unknown> {
+  const result = runner.json(...RENDER, ...args);
+  expect(result.status, result.stderr).toBe(0);
+  return result.json!;
+}
+
+const cli = cliRunner({
+  project: () => project,
+  home: () => home,
+  env: () => ({ MYCS_REMOTION_DIR: cache }),
+});
+
+const PREVIEW = [
+  ...['run', 'motion.preview', '--code', 'work/motion/title-card'],
+  ...['--composition', 'TitleCard', '--deliverable', 'title-card'],
+];
+const RENDER = [
+  ...['run', 'motion.render', '--code', 'work/motion/title-card'],
+  ...['--composition', 'TitleCard', '--deliverable', 'title-card'],
+];
+
+function start(): void {
+  cli.ok('init');
+  cli.ok('run', 'start', '--title', 'Title card', '--size', 'quick');
+  cli.ok('motion', 'init', 'title-card');
+}
+
+function error(stderr: string): { error: string; hint: string } {
+  return JSON.parse(stderr.trim().split('\n').at(-1)!) as { error: string; hint: string };
+}
+
+/**
+ * Writes a fake motion cache: the packages a render needs, where `@remotion/bundler` returns its
+ * folder and `@remotion/renderer` makes the composition's size and length as a test video with
+ * ffmpeg. `FAKE_RENDER` in the environment changes what it makes: `short` drops the last second,
+ * `silent` leaves out the audio track, `black` draws black frames.
+ */
+function fakeCache(): string {
+  const dir = tempCache();
+  const write = (name: string, version: string, code: string) => {
+    const folder = join(dir, 'node_modules', ...name.split('/'));
+    mkdirSync(folder, { recursive: true });
+    writeFileSync(
+      join(folder, 'package.json'),
+      JSON.stringify({ name, version, main: 'index.mjs' }),
+    );
+    writeFileSync(join(folder, 'index.mjs'), code);
+  };
+  for (const name of ['remotion', 'react', 'react-dom']) {
+    write(name, name === 'remotion' ? REMOTION_VERSION : '19.3.1', 'export {};\n');
+  }
+  write(
+    '@remotion/bundler',
+    REMOTION_VERSION,
+    `import { mkdirSync } from 'node:fs';
+export async function bundle({ outDir }) { mkdirSync(outDir, { recursive: true }); return outDir; }
+`,
+  );
+  write(
+    '@remotion/renderer',
+    REMOTION_VERSION,
+    `import { spawnSync } from 'node:child_process';
+const composition = { id: 'TitleCard', width: 1080, height: 1920, fps: 30, durationInFrames: 90 };
+export async function selectComposition({ id }) {
+  if (id !== composition.id) throw new Error('Could not find composition with ID ' + id);
+  return composition;
+}
+export async function renderMedia({ outputLocation, composition: c, onProgress, inputProps, envVariables }) {
+  const mode = process.env.FAKE_RENDER ?? '';
+  // As a composition's projectFile() does: load each file the props name from the media base.
+  for (const path of inputProps.files ?? []) {
+    const response = await fetch(envVariables.MYCS_MEDIA_BASE + path);
+    if (!response.ok) throw new Error('could not load ' + path + ': ' + response.status);
+    await response.arrayBuffer();
+  }
+  const seconds = c.durationInFrames / c.fps - (mode === 'short' ? 1 : 0);
+  const colour = mode === 'black' ? 'black' : '0x1d3a5f';
+  const video = ['-f', 'lavfi', '-i', 'color=c=' + colour + ':s=' + c.width + 'x' + c.height + ':r=' + c.fps + ':d=' + seconds];
+  const audio = mode === 'silent' ? [] : ['-f', 'lavfi', '-i', 'anullsrc=r=48000:cl=stereo', '-shortest', '-c:a', 'aac'];
+  const result = spawnSync('ffmpeg', ['-v', 'error', '-y', ...video, ...audio, '-c:v', 'libx264', '-pix_fmt', 'yuv420p', outputLocation]);
+  if (result.status !== 0) throw new Error(String(result.stderr));
+  onProgress({ progress: 1 });
+}
+export async function ensureBrowser() {}
+`,
+  );
+  return dir;
+}
+
+describe('mycs motion init', () => {
+  it('writes a Remotion project with a title card, its props and the bundled font', () => {
+    cli.ok('init');
+    const made = cli.ok('motion', 'init', 'title-card');
+    expect(made).toEqual({
+      code: 'work/motion/title-card',
+      compositions: 'work/motion/title-card/src/compositions.tsx',
+      props: 'work/motion/title-card/props.json',
+      remotion: REMOTION_VERSION,
+    });
+    const dir = join(project, 'work', 'motion', 'title-card');
+    for (const file of [
+      'src/compositions.tsx',
+      'src/Root.tsx',
+      'src/index.ts',
+      'src/TitleCard.tsx',
+      'src/font.ts',
+      'src/media.ts',
+      'props.json',
+      'fonts/IBMPlexSans-Bold.ttf',
+      'fonts/OFL.txt',
+    ]) {
+      expect(existsSync(join(dir, file)), file).toBe(true);
+    }
+    expect(readEvents(project)).toEqual([]);
+  });
+
+  it('never writes over a motion project, and takes only a plain name', () => {
+    cli.ok('init');
+    cli.ok('motion', 'init', 'title-card');
+    const again = cli.text('motion', 'init', 'title-card');
+    expect(again.status).toBe(1);
+    expect(error(again.stderr).error).toBe('work/motion/title-card exists');
+    const bad = cli.text('motion', 'init', '../escape');
+    expect(bad.status).toBe(1);
+    expect(error(bad.stderr).error).toBe('"../escape" is not a motion project name');
+  });
+
+  it('says that Remotion is not installed yet', () => {
+    cache = tempCache();
+    cli.ok('init');
+    expect(cli.ok('motion', 'init', 'title-card')['remotion']).toBeNull();
+  });
+});
+
+describe('mycs run motion.preview', () => {
+  it('bundles the composition for the page and records it as the next version, with its size, length and props', () => {
+    start();
+    const contract = cli.ok(...PREVIEW, '--props', 'work/motion/title-card/props.json');
+    const id = contract['asset_id'] as string;
+    expect(contract).toMatchObject({
+      path: `assets/motion.preview/${id}.js`,
+      type: 'other',
+      cost_usd: 0,
+      parents: [],
+      checks: [],
+      version: { deliverable: 'title-card', version: 1, path: 'renders/title-card/v1.js' },
+    });
+    const record = readAssets(project).find((asset) => asset.id === id)!;
+    expect(record.made).toEqual({
+      tool: 'motion.preview',
+      deterministic: true,
+      settings: {
+        code: 'work/motion/title-card',
+        composition: 'TitleCard',
+        deliverable: 'title-card',
+        props: JSON.parse(
+          readFileSync(join(project, 'work/motion/title-card/props.json'), 'utf8'),
+        ) as unknown,
+        width: 1080,
+        height: 1920,
+        fps: 30,
+        duration_in_frames: 90,
+        source_hash: expect.stringMatching(/^sha256:[0-9a-f]{64}$/),
+        bytes: expect.any(Number),
+      },
+    });
+    // The bundle mounts the Remotion Player; it is a classic script, not a module.
+    const bundle = readFileSync(join(project, record.path), 'utf8');
+    expect(bundle).toContain('mycs-motion-config');
+    expect(bundle).not.toMatch(/^\s*(import|export)\s/m);
+  });
+
+  it('records a new source hash when the code changes, and null props without a props file', () => {
+    start();
+    const first = cli.ok(...PREVIEW);
+    const titleCard = join(project, 'work/motion/title-card/src/TitleCard.tsx');
+    writeFileSync(
+      titleCard,
+      readFileSync(titleCard, 'utf8').replace('fontSize: 120', 'fontSize: 96'),
+    );
+    const second = cli.ok(...PREVIEW);
+    const [a, b] = [first, second].map(
+      (contract) =>
+        readAssets(project).find((asset) => asset.id === contract['asset_id'])!.made.settings!,
+    );
+    expect(a!['props']).toBeNull();
+    expect(a!['source_hash']).not.toBe(b!['source_hash']);
+    expect((second['version'] as { version: number }).version).toBe(2);
+  });
+
+  it('names the ids when the composition does not exist', () => {
+    start();
+    const result = cli.text(...PREVIEW.slice(0, 4), '--composition', 'Outro', '--deliverable', 'x');
+    expect(result.status).toBe(1);
+    expect(error(result.stderr)).toEqual({
+      error: 'no composition "Outro" in work/motion/title-card/src/compositions.tsx',
+      hint: 'pass --composition with one of: TitleCard',
+    });
+  });
+
+  it('names the file and line of a build error and records nothing', () => {
+    start();
+    const titleCard = join(project, 'work/motion/title-card/src/TitleCard.tsx');
+    writeFileSync(titleCard, `${readFileSync(titleCard, 'utf8')}\nexport const broken = ;\n`);
+    const before = readEvents(project).length;
+    const result = cli.text(...PREVIEW);
+    expect(result.status).toBe(1);
+    expect(error(result.stderr).error).toMatch(
+      /^the motion code in work\/motion\/title-card does not build: .* at src\/TitleCard\.tsx:\d+:\d+$/,
+    );
+    expect(readEvents(project)).toHaveLength(before);
+  });
+
+  it('takes code only from a folder inside work/', () => {
+    start();
+    const result = cli.text(...PREVIEW.slice(0, 2), '--code', 'sources', ...PREVIEW.slice(4));
+    expect(result.status).toBe(1);
+    expect(error(result.stderr)).toEqual({
+      error: '--code sources is not a folder inside work/ of the project',
+      hint: 'make one with mycs motion init <name>, then pass --code work/motion/<name>',
+    });
+  });
+
+  it('asks for mycs motion install, with the licence, when the cache lacks Remotion', () => {
+    start();
+    cache = tempCache();
+    const result = cli.text(...PREVIEW);
+    expect(result.status).toBe(1);
+    const { error: message, hint } = error(result.stderr);
+    expect(message).toContain('Remotion is not ready for the motion preview');
+    expect(hint).toContain('mycs motion install');
+    expect(hint).toContain('companies of up to 3 people');
+  });
+});
+
+describe('mycs run motion.render (fake renderer)', () => {
+  it('records the render as the next version with passing checks on duration, size, black frames and audio', () => {
+    start();
+    cache = fakeCache();
+    const contract = render(cli, '--props', 'work/motion/title-card/props.json');
+    expect(contract).toMatchObject({
+      type: 'video',
+      version: { deliverable: 'title-card', version: 1, path: 'renders/title-card/v1.mp4' },
+    });
+    const checks = contract['checks'] as { name: string; verdict: string }[];
+    expect(checks.map(({ name, verdict }) => [name, verdict])).toEqual([
+      ['duration', 'pass'],
+      ['size', 'pass'],
+      ['black_frames', 'pass'],
+      ['audio', 'pass'],
+    ]);
+    const record = readAssets(project).find((asset) => asset.id === contract['asset_id'])!;
+    expect(record.made.settings).toMatchObject({
+      composition: 'TitleCard',
+      width: 1080,
+      height: 1920,
+      fps: 30,
+      duration_in_frames: 90,
+      codec: 'h264',
+      crf: 18,
+    });
+    expect(existsSync(join(project, 'renders/title-card/v1.mp4'))).toBe(true);
+  });
+
+  it.each([
+    ['short', 'duration'],
+    ['silent', 'audio'],
+    ['black', 'black_frames'],
+  ])('fails the %s render on its %s check', (mode, failed) => {
+    start();
+    cache = fakeCache();
+    const result = render(
+      cliRunner({
+        project: () => project,
+        home: () => home,
+        env: () => ({ MYCS_REMOTION_DIR: cache, FAKE_RENDER: mode }),
+      }),
+    );
+    const checks = result['checks'] as { name: string; verdict: string }[];
+    expect(checks.filter((check) => check.verdict !== 'pass').map((check) => check.name)).toEqual([
+      failed,
+    ]);
+  });
+
+  it('serves the project files of asset records to the render, and no other file', () => {
+    start();
+    cache = fakeCache();
+    writeFileSync(join(project, 'sources', 'still.png'), 'not really a png');
+    const still = cli.ok(
+      ...['asset', 'add', 'sources/still.png', '--licence', 'own', '--source', 'test'],
+    );
+    const props = (files: string[]) => {
+      writeFileSync(join(project, 'work', 'props.json'), JSON.stringify({ files }));
+      return cli.text(...RENDER, '--props', 'work/props.json');
+    };
+
+    expect(props([String(still['path'])]).status).toBe(0);
+    const outside = props(['.my-creative-studio/events.jsonl']);
+    expect(outside.status).toBe(1);
+    expect(error(outside.stderr).error).toBe(
+      'the render of "TitleCard" failed: could not load .my-creative-studio/events.jsonl: 404',
+    );
+  });
+
+  it('names the composition the renderer did not find and records nothing', () => {
+    start();
+    cache = fakeCache();
+    const result = cli.text(...RENDER.slice(0, 4), '--composition', 'Outro', '--deliverable', 'x');
+    expect(result.status).toBe(1);
+    expect(error(result.stderr).error).toBe(
+      'no composition "Outro" to render in work/motion/title-card: Could not find composition with ID Outro',
+    );
+    expect(readAssets(project)).toEqual([]);
+  });
+});
+
+/*
+ * One real render, where a full motion cache is installed: set MYCS_REMOTION_DIR to it (mycs
+ * motion install fills one). CI has none, since the install is about 250 MB and a headless
+ * browser; the fake renderer above covers the wrapper there.
+ */
+const realCache = process.env['MYCS_REMOTION_DIR'];
+const canRender =
+  !process.env['CI'] &&
+  realCache !== undefined &&
+  motionStatus(realCache).missing.render.length === 0;
+
+describe.skipIf(!canRender)('mycs run motion.render (real Remotion)', () => {
+  it('renders the scaffold title card to a checked 1080x1920 version', { timeout: 180_000 }, () => {
+    start();
+    cache = realCache!;
+    const contract = render(cli, '--props', 'work/motion/title-card/props.json');
+    const checks = contract['checks'] as { name: string; verdict: string; value?: unknown }[];
+    expect(checks.map(({ name, verdict }) => [name, verdict])).toEqual([
+      ['duration', 'pass'],
+      ['size', 'pass'],
+      ['black_frames', 'pass'],
+      ['audio', 'pass'],
+    ]);
+    const size = readEvents(project).find(
+      (event) => event.type === 'check' && (event.data as { name?: string }).name === 'size',
+    );
+    expect(size?.data).toMatchObject({ value: '1080x1920', threshold: '1080x1920' });
+  });
+});

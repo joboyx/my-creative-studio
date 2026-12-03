@@ -11,6 +11,7 @@ import {
   findSettingsSchema,
   writeStarterSettings,
 } from '../../core/starter-settings.js';
+import { motionDoctorCheck } from '../../tools/motion/cache.js';
 import { projectDirOf } from '../context.js';
 import { printJson } from '../output.js';
 import { type MachineDeps, reportMissing } from './doctor.js';
@@ -49,7 +50,10 @@ export function registerSetup(program: Command, deps: MachineDeps = {}): void {
           (options.json !== true && (!process.stdin.isTTY || (await confirm(file)))));
       if (write) writeStarterSettings(home);
 
-      const checks = runDoctor({ probe, projectDir: projectDirOf(command) });
+      const checks = [
+        ...runDoctor({ probe, projectDir: projectDirOf(command) }),
+        motionDoctorCheck(probe.env),
+      ];
       process.exitCode = reportMissing(checks);
       if (options.json) {
         const missing = checks

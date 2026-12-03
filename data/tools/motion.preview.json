@@ -1,0 +1,32 @@
+{
+  "$schema": "../../schemas/registry.schema.json",
+  "id": "motion.preview",
+  "capability": "motion.preview",
+  "description": "Bundle a Remotion composition of a motion project (mycs motion init) for the live preview on the studio page, in about a second, and record it as the next version of a deliverable. Renders no frame: motion.render makes the video.",
+  "inputs": {
+    "code": {
+      "type": "string",
+      "required": true,
+      "help": "the motion project folder inside work/, such as work/motion/title-card"
+    },
+    "composition": {
+      "type": "string",
+      "required": true,
+      "help": "the composition id from src/compositions.tsx, such as TitleCard"
+    },
+    "deliverable": {
+      "type": "string",
+      "required": true,
+      "help": "the deliverable this is a version of: lowercase letters, digits and -, such as title-card"
+    },
+    "props": {
+      "type": "string",
+      "help": "a JSON file with the input props, relative to the project; without it the composition's defaultProps apply"
+    }
+  },
+  "output": "other",
+  "deterministic": true,
+  "checks": [],
+  "cost_usd": 0,
+  "example": "mycs run motion.preview --code work/motion/title-card --composition TitleCard --deliverable title-card --props work/motion/title-card/props.json"
+}

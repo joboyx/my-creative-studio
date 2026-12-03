@@ -162,6 +162,16 @@ export interface ToolRunOutput {
    * that gives none settles at the reserved worst case.
    */
   cost?: { usd: number; basis: 'provider' | 'cost_model' };
+  /**
+   * The rights of the output when the tool knows them (the licence record of a file fetched
+   * from an archive, `source.get`). Without it the runtime derives them from the parents.
+   */
+  rights?: AssetRecord['rights'];
+  /**
+   * The media type of the output when it depends on the input (a fetched archive file is a
+   * video or an image); without it the registry entry's `output` applies.
+   */
+  type?: AssetType;
 }
 
 /**

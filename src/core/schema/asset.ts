@@ -40,6 +40,10 @@ export const assetRecord = z.object({
     licence: z.string(),
     ai_made: z.boolean(),
     people: z.array(z.string()),
+    // The creator the archive names, for a file fetched from a stock or archive source.
+    author: z.string().min(1).optional(),
+    // The credit line the licence asks for, as the delivery rights log prints it.
+    attribution: z.string().min(1).optional(),
   }),
 });
 

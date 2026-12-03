@@ -18,10 +18,11 @@ Masters plus one file per platform, each checked against its spec, with a rights
 
 ## Good delivery
 
-- **One master** per deliverable (the approved version, at full quality), then one file per platform made from it with `mycs run deliver.platform`: size, frame rate, codec, loudness and true peak set and checked.
+- **One master** per deliverable (the approved version, at full quality, `mycs run deliver.file --kind video`), then one file per platform made from it with `mycs run deliver.platform`: size, frame rate, codec, loudness and true peak set and checked.
 - **Every file passes its checks.** A file that fails ships nowhere; tell the user which file, platform, check and value. Never loosen a threshold to pass; that is the user's call.
-- **Subtitles** as a separate file where the platform takes one, besides any burned-in captions.
-- **A rights log:** each source and asset with its licence and origin, each paid model used, and each generated asset marked as generated: `rights.ai_made` of its asset record, true for every output of a generative tool and every file made from one (some models embed a watermark or provenance data, such as SynthID or C2PA; say which).
+- **Subtitles** as a separate file where the platform takes one, besides any burned-in captions (`deliver.file --kind subtitles`, SRT or VTT).
+- **A rights log**, delivered last (`deliver.file --kind rights`): each source with its licence, author, origin and credit line, each paid model used, and each generated asset marked as generated: `rights.ai_made` of its asset record, true for every output of a generative tool and every file made from one (some models embed a watermark or provenance data, such as SynthID or C2PA; say which). With `c2patool` installed, delivered media carry a C2PA label; without it, say that the label was skipped.
+- Kinds, order and checks: `techniques/delivery-files`.
 - **No flashes:** no more than three bright flashes in any second, for viewers with photosensitive epilepsy.
 
 ## Review it

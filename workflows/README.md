@@ -18,7 +18,7 @@ layout: batch # the page layout of W3 to W5: batch, storyboard, clock, edit-room
 gates: [brief, storyboard, final] # the gates it opens
 sub-workflows: [transcribe, captions] # files in sub/
 capabilities: [speech.transcribe, video.edit] # registry capabilities (data/tools/*.json) it uses
-needs: [video.assemble] # capabilities with no tool yet
+needs: [video.stabilize] # capabilities with no tool yet
 craft: [principles/story-and-hooks] # craft note ids its steps link
 checks: social-9x16 # the check profile of its deliverables, when one fits
 proven: 0 real runs # raised only when a real run with it passed

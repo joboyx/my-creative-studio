@@ -2,7 +2,7 @@
   "$schema": "../../schemas/registry.schema.json",
   "id": "deliver.platform",
   "capability": "deliver.platform",
-  "description": "Encode a finished video for a platform preset (data/platforms.json: reels, shorts, tiktok) with two-pass loudness normalisation, to deliver/<platform>/<deliverable>.mp4. Refused with delivery_blocked while a check blocks delivery.",
+  "description": "Encode a finished video for a platform preset (data/platforms.json: reels, shorts, tiktok) with two-pass loudness normalisation, to deliver/<platform>/<deliverable>.mp4: H.264 in hardware (VideoToolbox) when this machine has it, else in software, with a C2PA label when c2patool is installed. Refused with delivery_blocked while a check blocks delivery.",
   "inputs": {
     "source": {
       "type": "asset",
@@ -18,10 +18,15 @@
       "type": "string",
       "required": true,
       "help": "the deliverable name of the file: lowercase letters, digits and -, such as clip-1"
+    },
+    "encoder": {
+      "type": "string",
+      "default": "auto",
+      "help": "auto (hardware when present, else software), hardware or software"
     }
   },
   "output": "video",
-  "deterministic": true,
+  "deterministic": false,
   "checks": [
     { "name": "size", "kind": "measured" },
     { "name": "duration", "kind": "measured" },
@@ -29,9 +34,10 @@
     { "name": "video", "kind": "measured" },
     { "name": "audio", "kind": "measured" },
     { "name": "loudness", "kind": "measured" },
-    { "name": "true_peak", "kind": "measured" }
+    { "name": "true_peak", "kind": "measured" },
+    { "name": "encoder", "kind": "measured" }
   ],
   "cost_usd": 0,
   "example": "mycs run deliver.platform --source as_01JD0000000000000000000003 --platform reels --deliverable clip-1",
-  "craft": ["techniques/two-pass-loudness", "stages/w6-delivery"]
+  "craft": ["techniques/two-pass-loudness", "techniques/hardware-encode", "stages/w6-delivery"]
 }

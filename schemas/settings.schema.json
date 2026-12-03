@@ -189,6 +189,14 @@
     "hook_timeout_s": {
       "type": "number",
       "exclusiveMinimum": 0
+    },
+    "video_encoder": {
+      "description": "auto (the default): every video encode uses the hardware H.264 encoder of this machine when its test encode works, else libx264; software: always libx264.",
+      "type": "string",
+      "enum": [
+        "auto",
+        "software"
+      ]
     }
   },
   "additionalProperties": false,

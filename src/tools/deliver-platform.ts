@@ -1,13 +1,16 @@
-import { existsSync } from 'node:fs';
 import { join } from 'node:path';
-import { readEvents } from '../core/log.js';
-import { fold } from '../core/projection.js';
-import { checkDelivery, checkFinalGate, checkSourceDelivery } from '../core/rules/delivery.js';
-import { deliveredPath } from '../core/run-state.js';
 import { type ToolCheckResult, ToolFailure, type ToolRun } from '../core/tools/contract.js';
 import type { LoadedSettings } from '../core/settings/schema.js';
-import { DELIVERABLE_NAME } from '../core/versions.js';
-import { refused } from '../core/writer.js';
+import { labelC2pa } from './c2pa.js';
+import { deliveryPreflight, freeTarget } from './delivery-rules.js';
+import { type EncodeArgs, videoEncodeArgs, withEncodeFilter } from '../core/accel.js';
+import {
+  type EncoderUsed,
+  encodeVideo,
+  encoderCheck,
+  encoderChoice,
+  encoderSettings,
+} from './encode.js';
 import { type MediaInfo, analyzeMedia, probeMedia, runMedia } from './ffmpeg.js';
 import { sourceFile } from './inputs.js';
 import { loudnessFilter } from './loudness.js';
@@ -20,6 +23,11 @@ import { socialThresholds } from './profile.js';
  * a few tenths of a dB of peak.
  */
 const TRUE_PEAK_MARGIN_DB = 0.5;
+
+/**
+ * The share of the preset's audio bit rate cap the AAC encode aims at.
+ */
+const AAC_TARGET_SHARE = 0.95;
 
 function choosePreset(name: string, settings: LoadedSettings): PlatformPreset {
   const preset = platformPreset(name, settings);
@@ -104,38 +112,26 @@ function specChecks(made: MediaInfo, source: MediaInfo, preset: PlatformPreset):
  * every check of the encoded file passes. It refuses with `delivery_blocked`, before any work,
  * while a check blocks delivery (the rule of `mycs end`) and when the source is rejected or one of
  * its own checks blocks (`checkSourceDelivery`), and with `final_missing` when the final gate
- * asks the user and the user has not passed it (`checkFinalGate`). The video is scaled and padded to the preset size, its frame rate capped, and encoded as
- * H.264 under the bit rate cap; the audio gets two-pass loudness normalisation (measure, then a
- * linear gain to the target) and AAC. Checks on the delivered file: size, duration, frame rate,
- * video codec and bit rate, audio codec, sample rate and bit rate, loudness and true peak.
+ * asks the user and the user has not passed it (`checkFinalGate`). The video is scaled and padded
+ * to the preset size, its frame rate capped, and encoded as H.264 under the bit rate cap: with
+ * VideoToolbox when this machine has it (`encoder` auto; a failed or over-cap hardware encode goes
+ * again in software), else libx264. The audio gets two-pass loudness normalisation (measure,
+ * then a linear gain to the target) and AAC. When `c2patool` is installed the file gets a C2PA
+ * label; the outcome, or the reason it was skipped, is recorded as `c2pa` in the settings.
+ * Checks on the delivered file: size, duration, frame rate, video codec and bit rate, audio
+ * codec, sample rate and bit rate, loudness, true peak and the encoder.
  */
 export const deliverPlatform: ToolRun = async (input) => {
-  const state = fold(readEvents(input.projectDir), input.run);
-  const decision = checkDelivery(state, 'deliver');
-  if (!decision.ok) return refused(decision.code, decision.message);
   const source = input.assets['source'];
   if (source === undefined) throw new Error('the source input is required');
-  const own = checkSourceDelivery(state, source.record.id);
-  if (!own.ok) return refused(own.code, own.message);
-  const final = checkFinalGate(state, 'deliver');
-  if (!final.ok) return refused(final.code, final.message);
+  const preflight = deliveryPreflight(input, source.record.id);
+  if ('refused' in preflight) return preflight;
 
   const platform = String(input.values['platform']);
   const preset = choosePreset(platform, input.settings);
   const deliverable = String(input.values['deliverable']);
-  if (!DELIVERABLE_NAME.test(deliverable)) {
-    throw new ToolFailure(
-      `"${deliverable}" is not a deliverable name`,
-      'use lowercase letters, digits and -, such as clip-1',
-    );
-  }
-  const target = deliveredPath({ platform, deliverable }, '.mp4');
-  if (existsSync(join(input.projectDir, target))) {
-    throw new ToolFailure(
-      `${target} exists: a delivered file is never replaced`,
-      `move or delete ${target} to deliver this version, or deliver it under another --deliverable name`,
-    );
-  }
+  freeTarget(input.projectDir, platform, deliverable, '.mp4');
+  const choice = encoderChoice(input);
   const file = sourceFile(input);
   const info = await probeMedia(file);
   if (info.video === undefined) {
@@ -170,43 +166,53 @@ export const deliverPlatform: ToolRun = async (input) => {
           '-c:a',
           'aac',
           '-b:a',
-          `${preset.audio_bitrate_max_kbps}k`,
+          // ffmpeg's AAC encoder overshoots its target by about 1% on dense sound (measured:
+          // 193 kbit/s at -b:a 192k), so it aims 5% under the cap the audio check measures.
+          `${Math.floor(preset.audio_bitrate_max_kbps * AAC_TARGET_SHARE)}k`,
           '-ar',
           String(preset.audio_sample_rate),
         ];
   const out = join(input.outDir, `${deliverable}.mp4`);
-  await runMedia('ffmpeg', [
-    '-v',
-    'error',
-    '-i',
-    file,
-    '-map',
-    '0:v:0',
-    '-vf',
-    filters.join(','),
-    '-c:v',
-    'libx264',
-    '-preset',
-    'medium',
-    '-crf',
-    '20',
-    '-maxrate',
-    `${preset.video_bitrate_max_kbps}k`,
-    '-bufsize',
-    `${preset.video_bitrate_max_kbps * 2}k`,
-    '-profile:v',
-    'high',
-    '-pix_fmt',
-    'yuv420p',
-    ...audio,
-    '-map_metadata',
-    '-1',
-    '-movflags',
-    '+faststart',
+  const target = { crf: 20, maxKbps: preset.video_bitrate_max_kbps };
+  const encode = (args: EncodeArgs) =>
+    runMedia('ffmpeg', [
+      '-v',
+      'error',
+      '-y',
+      ...args.input,
+      '-i',
+      file,
+      '-map',
+      '0:v:0',
+      '-vf',
+      withEncodeFilter(filters.join(','), args),
+      ...args.output,
+      ...audio,
+      '-map_metadata',
+      '-1',
+      '-movflags',
+      '+faststart',
+      out,
+    ]);
+  let used: EncoderUsed = await encodeVideo(input, choice, target, encode);
+  let encoded = await probeMedia(out);
+  const kbps = (encoded.video?.bit_rate ?? 0) / 1000;
+  // The hardware encoder has no CRF; a file over the cap goes again in software when allowed.
+  if (choice === 'auto' && used.name !== 'libx264' && kbps > preset.video_bitrate_max_kbps) {
+    await encode(videoEncodeArgs('libx264', target));
+    used = {
+      name: 'libx264',
+      fallback: `the hardware encode was ${round3(kbps)} kbit/s, over the ${preset.video_bitrate_max_kbps} cap`,
+    };
+    encoded = await probeMedia(out);
+  }
+  const label = await labelC2pa(
     out,
-  ]);
-
-  const made = await probeMedia(out);
+    input.outDir,
+    `${deliverable} for ${preset.label}`,
+    source.record.rights,
+  );
+  const made = label.file === out ? encoded : await probeMedia(label.file);
   const limits = {
     ...socialThresholds(input.settings),
     width,
@@ -215,15 +221,17 @@ export const deliverPlatform: ToolRun = async (input) => {
     loudness_tolerance_lu: preset.loudness_tolerance_lu,
     true_peak_max_dbtp: preset.true_peak_max_dbtp,
   };
-  const analysis = await analyzeMedia(out, made, limits);
+  const analysis = await analyzeMedia(label.file, made, limits);
   return {
-    file: out,
+    file: label.file,
     checks: [
       sizeCheck(made, limits),
       ...specChecks(made, info, preset),
       loudnessCheck(analysis.loudness, limits),
       truePeakCheck(analysis.loudness, limits),
+      encoderCheck(used, made.video?.codec),
     ],
+    settings: { ...encoderSettings(used), c2pa: label.c2pa },
     deliver: { platform, deliverable },
   };
 };

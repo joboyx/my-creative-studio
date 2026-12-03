@@ -1,5 +1,7 @@
 import { join } from 'node:path';
+import { withEncodeFilter } from '../core/accel.js';
 import { ToolFailure, type ToolRun } from '../core/tools/contract.js';
+import { encodeVideo, encoderSettings } from './encode.js';
 import { type MediaInfo, analyzeMedia, probeMedia, runMedia } from './ffmpeg.js';
 import { numberValue, sourceFile } from './inputs.js';
 import { barsCheck, notRun, round3, sizeCheck, stretchCheck } from './measure.js';
@@ -128,42 +130,42 @@ export const videoCut: ToolRun = async (input) => {
   );
   const out = join(input.outDir, 'clip.mp4');
   // -ss before -i seeks the input; with a re-encode the first frame is the one at --in.
-  await runMedia('ffmpeg', [
-    '-v',
-    'error',
-    '-ss',
-    String(start),
-    '-i',
-    file,
-    '-t',
-    String(end - start),
-    '-map',
-    '0:v:0',
-    '-map',
-    '0:a:0?',
-    '-vf',
-    `crop=${crop.w}:${crop.h}:${crop.x}:${crop.y},scale=${limits.width}:${limits.height}:flags=lanczos,setsar=1`,
-    '-c:v',
-    'libx264',
-    '-preset',
-    'medium',
-    '-crf',
-    '18',
-    '-pix_fmt',
-    'yuv420p',
-    '-c:a',
-    'aac',
-    '-b:a',
-    '192k',
-    '-ar',
-    '48000',
-    // No source metadata (titles, dates) in the clip, so the same cut makes the same file.
-    '-map_metadata',
-    '-1',
-    '-movflags',
-    '+faststart',
-    out,
-  ]);
+  const used = await encodeVideo(input, 'auto', { crf: 18 }, (args) =>
+    runMedia('ffmpeg', [
+      '-v',
+      'error',
+      '-y',
+      ...args.input,
+      '-ss',
+      String(start),
+      '-i',
+      file,
+      '-t',
+      String(end - start),
+      '-map',
+      '0:v:0',
+      '-map',
+      '0:a:0?',
+      '-vf',
+      withEncodeFilter(
+        `crop=${crop.w}:${crop.h}:${crop.x}:${crop.y},scale=${limits.width}:${limits.height}:flags=lanczos,setsar=1`,
+        args,
+      ),
+      ...args.output,
+      '-c:a',
+      'aac',
+      '-b:a',
+      '192k',
+      '-ar',
+      '48000',
+      // No source metadata (titles, dates) in the clip, so the same cut makes the same file.
+      '-map_metadata',
+      '-1',
+      '-movflags',
+      '+faststart',
+      out,
+    ]),
+  );
 
   const clip = await probeMedia(out);
   const [analysis, clipPicture] = await Promise.all([
@@ -175,7 +177,7 @@ export const videoCut: ToolRun = async (input) => {
   const measured = round3(clip.duration_s);
   return {
     file: out,
-    settings: { picture },
+    settings: { picture, ...encoderSettings(used) },
     checks: [
       {
         name: 'duration',

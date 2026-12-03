@@ -12,6 +12,7 @@ capabilities:
   - motion.render
   - frames.contact
   - deliver.platform
+  - deliver.file
   - music.generate
   - sfx.generate
   - audio.mix
@@ -71,7 +72,7 @@ The sub-workflow **review-rounds**. The reviewer checks: every word spelled righ
 
 ## Delivery (W6)
 
-A 9:16 render for a feed goes through the sub-workflow **platform-delivery**. Other aspects, and renders that go into another edit, stay in `renders/` (`deliver.file` has no tool yet).
+A 9:16 render for a feed goes through the sub-workflow **platform-delivery**. Other aspects go out with `mycs run deliver.file --kind video --source <version id> --deliverable <name>`; a render that goes into another edit is placed as a clip in that edit's list (`video.assemble`) and is not delivered on its own.
 
 ## Sizes
 

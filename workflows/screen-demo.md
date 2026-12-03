@@ -19,12 +19,16 @@ capabilities:
   - captions.plan
   - video.captions
   - audio.clean
-needs: [video.zoom, video.assemble, deliver.file]
+  - video.zoom
+  - video.assemble
+  - deliver.file
 craft:
   - principles/typography
   - principles/pacing
   - techniques/contact-sheet-review
   - techniques/voice-cleanup
+  - techniques/screen-zoom
+  - techniques/assemble-edit-list
 proven: 0 real runs
 ---
 
@@ -69,7 +73,8 @@ mycs wait
 mycs run audio.clean --source <recording_id> --lufs -16 --slot narration
 ```
 
-- Zooms to the action region need capability `video.zoom` (a timed crop and scale), and joining the steps needs `video.assemble`: no tool yet. The route today: a Remotion composition that plays the recording (muted, with the cleaned narration on its timeline) through `projectFile()` and zooms with a `scale` and `translate` on its container per step (`mycs craft show techniques/remotion`), with callouts drawn in code, rendered with `motion.render` (sub-workflow **motion**).
+- Zooms: write the timed zooms of each step to a file (a `region` box or a click point, with its start and end) and run `mycs run video.zoom --source <recording id> --zooms work/zooms.json` (`mycs craft show techniques/screen-zoom`). Its `zoom_targets` check proves each zoom shows its whole region; keep to the zoom rules below.
+- Join the zoomed steps and title cards with an edit list, the clips' own sound at `level_db` −60 and the cleaned narration as the one track (`mycs craft show techniques/assemble-edit-list`), rendered with `mycs run video.assemble --list <list id> --deliverable <name>`. Callouts drawn in code stay a Remotion composition (sub-workflow **motion**), placed in the list as a clip.
 - Zoom rules: never crop to less than half the recording's width (text goes soft); ease in and out over 0.3 to 0.5 s; hold the zoom while the viewer reads.
 - Callouts: at most 2 on screen at a time; an arrow or a box on the clicked element, in for the click and 1 s after.
 
@@ -83,7 +88,7 @@ The sub-workflow **review-rounds**. The reviewer checks at the final size: every
 
 ## Delivery (W6)
 
-A 16:9 file has no delivery preset yet (`deliver.file`): the approved version in `renders/` is the file. Check: 1920×1080 or the recording's own size (never upscaled), length, loudness −16 LUFS, no frame with private data.
+Deliver the approved version with `mycs run deliver.file --kind video --source <version id> --deliverable <name>`, and the narration's subtitles with `--kind subtitles` when asked (`mycs craft show techniques/delivery-files`). Check: 1920×1080 or the recording's own size (never upscaled), length, loudness −16 LUFS, no frame with private data.
 
 ## Sizes
 

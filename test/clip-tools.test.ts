@@ -168,6 +168,8 @@ describe('mycs run video.cut', SLOW, () => {
           crop_x: 0.5,
           // A source with no black band is cropped from the whole frame, as before.
           picture: { x: 0, y: 0, width: 1280, height: 720 },
+          // The machine's hardware H.264 encoder, else libx264.
+          encoder: expect.stringMatching(/^(h264_\w+|libx264)$/),
         },
       },
       rights: { licence: 'public-domain', source: 'lavfi' },

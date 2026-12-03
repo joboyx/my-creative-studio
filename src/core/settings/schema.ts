@@ -43,6 +43,12 @@ export const settingsSchema = z.strictObject({
   share: shareSettings.optional(),
   hooks: z.partialRecord(z.enum([...EVENT_TYPES, ALL_EVENTS]), z.string().min(1)).optional(),
   hook_timeout_s: z.number().positive().optional(),
+  video_encoder: z
+    .enum(['auto', 'software'])
+    .optional()
+    .describe(
+      'auto (the default): every video encode uses the hardware H.264 encoder of this machine when its test encode works, else libx264; software: always libx264.',
+    ),
 });
 
 /**

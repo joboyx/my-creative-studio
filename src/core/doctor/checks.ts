@@ -1,5 +1,6 @@
 import { existsSync } from 'node:fs';
 import { join } from 'node:path';
+import { chooseH264, softwareForced } from '../accel.js';
 import { DEVICE_NAMES, detectDevices, pickDevice } from '../devices.js';
 import { PROVIDER_KEY_ENV } from '../provider-keys.js';
 import { SETTINGS_FILE, SettingsError, loadSettings } from '../settings/load.js';
@@ -121,7 +122,9 @@ export interface DoctorOptions {
 
 /**
  * Runs every doctor check and returns them in a fixed order. It reads files and runs `--version`
- * style commands only; it changes nothing and never runs a command from the settings.
+ * style commands only (and a one-frame test encode per hardware encoder, to nothing, when the
+ * studio home has no valid encoder cache); it changes nothing and never runs a command from the
+ * settings.
  */
 export function runDoctor({ probe, projectDir }: DoctorOptions): DoctorCheck[] {
   const target = installTarget(probe.platform, probe.osRelease());
@@ -140,6 +143,8 @@ export function runDoctor({ probe, projectDir }: DoctorOptions): DoctorCheck[] {
       probe.platform,
     ),
     encodersCheck(probe, ffmpeg.status === 'ok'),
+    videoEncoderCheck(probe, ffmpeg.status === 'ok', home, loaded?.video_encoder),
+    c2paCheck(probe, target),
     deviceCheck(probe),
     homeCheck(home),
     settings.check,
@@ -234,11 +239,53 @@ function optional(check: DoctorCheck): DoctorCheck {
   return check.status === 'missing' ? { ...check, status: 'warn' } : check;
 }
 
+/*
+ * The encoder every video encode uses: the hardware encoder that passed its one-frame test
+ * encode (read from the cache in the studio home, or tested now; the doctor writes no cache),
+ * else libx264 with the reason.
+ */
+function videoEncoderCheck(
+  probe: SystemProbe,
+  hasFfmpeg: boolean,
+  home: string,
+  setting: 'auto' | 'software' | undefined,
+): DoctorCheck {
+  const base = {
+    id: 'video-encoder',
+    label: 'Video encoder',
+    need: 'optional: a hardware H.264 encoder that passes a test encode (faster renders)',
+  };
+  if (!hasFfmpeg) {
+    return { ...base, status: 'warn', found: 'not checked: ffmpeg not found', fix: null };
+  }
+  const chosen = chooseH264({
+    home,
+    setting,
+    env: probe.env,
+    platform: probe.platform,
+    arch: probe.arch,
+    run: (command, args) => probe.run(command, args),
+    readOnly: true,
+  });
+  if (chosen.reason === undefined) {
+    return { ...base, status: 'ok', found: `${chosen.name} (its test encode works)`, fix: null };
+  }
+  const forced = softwareForced(setting, probe.env) !== undefined;
+  return {
+    ...base,
+    status: forced ? 'ok' : 'warn',
+    found: `libx264 (software): ${chosen.reason}`,
+    fix: forced
+      ? null
+      : 'update the GPU driver or ffmpeg, then delete the cache file cache/video-encoders.json in the studio home',
+  };
+}
+
 function encodersCheck(probe: SystemProbe, hasFfmpeg: boolean): DoctorCheck {
   const base = {
     id: 'hardware-encoders',
     label: 'Hardware encoders',
-    need: 'optional: faster renders',
+    need: 'optional: faster renders (listed is not enough; see Video encoder for the tested one)',
     fix: null,
   };
   if (!hasFfmpeg) return { ...base, status: 'warn', found: 'not checked: ffmpeg not found' };
@@ -253,6 +300,32 @@ function encodersCheck(probe: SystemProbe, hasFfmpeg: boolean): DoctorCheck {
       found.length === 0
         ? 'none listed by ffmpeg: software encoding only'
         : `listed by ffmpeg: ${found.join(', ')}`,
+  };
+}
+
+/**
+ * How to install `c2patool` (the C2PA command-line tool of the Content Authenticity Initiative):
+ * Homebrew on macOS, else its Rust crate (releases: https://github.com/contentauth/c2pa-rs).
+ */
+const C2PATOOL_INSTALL: Record<InstallTarget, string> = {
+  macos: 'brew install c2patool',
+  windows: 'cargo install c2patool',
+  debian: 'cargo install c2patool',
+  linux: 'cargo install c2patool',
+};
+
+function c2paCheck(probe: SystemProbe, target: InstallTarget): DoctorCheck {
+  const result = probe.run('c2patool', ['--version']);
+  const ok = result.code === 0;
+  return {
+    id: 'c2patool',
+    label: 'c2patool',
+    status: ok ? 'ok' : 'warn',
+    found: ok
+      ? (result.stdout.split('\n')[0]?.trim() ?? '')
+      : 'not found on PATH: delivered files get no C2PA label (the skip is recorded)',
+    need: 'optional: a C2PA content label on delivered video, audio and images',
+    fix: ok ? null : C2PATOOL_INSTALL[target],
   };
 }
 

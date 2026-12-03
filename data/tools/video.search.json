@@ -1,0 +1,29 @@
+{
+  "$schema": "../../schemas/registry.schema.json",
+  "id": "video.search",
+  "capability": "video.search",
+  "description": "Search one video for a text query and write the hits, best first: JSON {query, source, searched, hits[{start, end, score, by, match}]}. By speech: the query's words in a transcript (--transcript). By picture: a frame per shot scored against the query with CLIP (local, through uv; the first run downloads about 150 MB once). Finds things and scenes, not names of people or small text on screen.",
+  "inputs": {
+    "source": { "type": "asset", "required": true, "help": "the video to search" },
+    "query": {
+      "type": "string",
+      "required": true,
+      "help": "what to find, such as \"rocket on the pad\""
+    },
+    "transcript": {
+      "type": "asset",
+      "help": "a speech.transcribe transcript of the video, to search what is said"
+    },
+    "shots": {
+      "type": "asset",
+      "help": "a scene.detect shot list of the video; found again when not given"
+    },
+    "limit": { "type": "number", "default": 10, "help": "the most hits to keep" }
+  },
+  "output": "text",
+  "deterministic": true,
+  "checks": [],
+  "cost_usd": 0,
+  "example": "mycs run video.search --source as_01JD0000000000000000000000 --query \"rocket on the pad\" --transcript as_01JD0000000000000000000002",
+  "craft": ["techniques/footage-search"]
+}

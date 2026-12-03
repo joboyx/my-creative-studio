@@ -27,7 +27,7 @@ export interface FakeMachine {
   /**
    * The version line of each tool on PATH; a tool not listed is not on PATH.
    */
-  tools?: Partial<Record<'ffmpeg' | 'ffprobe' | 'uv', string>>;
+  tools?: Partial<Record<'ffmpeg' | 'ffprobe' | 'uv' | 'c2patool', string>>;
   /**
    * What `ffmpeg -hide_banner -encoders` prints.
    */
@@ -36,10 +36,15 @@ export interface FakeMachine {
    * The text of `/etc/os-release`.
    */
   osRelease?: string;
+  /**
+   * The listed encoders whose one-frame test encode fails, with ffmpeg's last error line.
+   */
+  failingEncoders?: Record<string, string>;
 }
 
 /**
- * Builds a probe that answers from `machine` and runs nothing.
+ * Builds a probe that answers from `machine` and runs nothing. A test encode (`-f null`) of a
+ * listed encoder works unless `failingEncoders` names it.
  */
 export function fakeProbe(machine: FakeMachine = {}): SystemProbe {
   const tools: Record<string, string | undefined> = machine.tools ?? {};
@@ -59,6 +64,13 @@ export function fakeProbe(machine: FakeMachine = {}): SystemProbe {
       if (version === undefined) return { code: null, stdout: '' };
       if (command === 'ffmpeg' && args.includes('-encoders')) {
         return { code: 0, stdout: machine.encoders ?? '' };
+      }
+      if (command === 'ffmpeg' && args.includes('null')) {
+        const encoder = args[args.indexOf('-c:v') + 1] ?? '';
+        const error = machine.failingEncoders?.[encoder];
+        return error === undefined
+          ? { code: 0, stdout: '' }
+          : { code: 1, stdout: '', stderr: `${error}\n` };
       }
       return { code: 0, stdout: `${version}\n` };
     },

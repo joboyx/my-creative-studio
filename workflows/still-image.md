@@ -15,7 +15,7 @@ capabilities:
   - image.design
   - image.crop
   - image.format
-needs: [deliver.file]
+  - deliver.file
 craft:
   - principles/composition
   - principles/colour
@@ -94,7 +94,7 @@ The sub-workflow **review-rounds**: notes pin to a region of the image. The revi
 
 ## Delivery (W6)
 
-Write each approved version in the format of its use, as a format set: `mycs run image.format --source <version asset_id> --format <web.jpg|web.webp|youtube.jpg|print.png> --slot <image id>-<format>`. It steps the quality down until the file fits the platform's limit and records the size checks. Images have no delivery step into `deliver/` yet (`deliver.file`): tell the user the paths of the formatted files in `assets/`.
+Write each approved version in the format of its use, as a format set: `mycs run image.format --source <version asset_id> --format <web.jpg|web.webp|youtube.jpg|print.png> --slot <image id>-<format>`. It steps the quality down until the file fits the platform's limit and records the size checks. Then deliver each formatted file into `deliver/images/`: `mycs run deliver.file --kind image --source <formatted asset_id> --deliverable <image id>-<format>` (`mycs craft show techniques/delivery-files`), and the rights log last (`mycs run deliver.file --kind rights --deliverable rights-log`).
 
 ## Sizes
 

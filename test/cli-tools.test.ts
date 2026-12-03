@@ -258,6 +258,7 @@ describe('mycs tools', SLOW, () => {
       }),
       expect.objectContaining({ id: 'captions.burn', capability: 'video.captions' }),
       expect.objectContaining({ id: 'captions.make', capability: 'captions.plan' }),
+      expect.objectContaining({ id: 'deliver.file', capability: 'deliver.file' }),
       expect.objectContaining({ id: 'deliver.platform', capability: 'deliver.platform' }),
       expect.objectContaining({ id: 'design.render', capability: 'image.design', output: 'image' }),
       expect.objectContaining({
@@ -283,6 +284,7 @@ describe('mycs tools', SLOW, () => {
         capability: 'motion.render',
         output: 'video',
       }),
+      expect.objectContaining({ id: 'scene.detect', capability: 'scene.detect', output: 'text' }),
       expect.objectContaining({
         id: 'scene3d.build',
         capability: 'scene3d.build',
@@ -298,13 +300,19 @@ describe('mycs tools', SLOW, () => {
         capability: 'scene3d.render',
         output: 'image',
       }),
+      expect.objectContaining({ id: 'source.get', capability: 'source.get', output: 'other' }),
+      expect.objectContaining({ id: 'source.search', capability: 'source.search' }),
       expect.objectContaining({
         id: 'speech.transcribe',
         capability: 'speech.transcribe',
         output: 'text',
       }),
+      expect.objectContaining({ id: 'video.assemble', capability: 'video.assemble' }),
       expect.objectContaining({ id: 'video.cut', capability: 'video.edit', output: 'video' }),
       expect.objectContaining({ id: 'video.probe', capability: 'video.measure', output: 'text' }),
+      expect.objectContaining({ id: 'video.reframe', capability: 'video.reframe' }),
+      expect.objectContaining({ id: 'video.search', capability: 'video.search', output: 'text' }),
+      expect.objectContaining({ id: 'video.zoom', capability: 'video.zoom', output: 'video' }),
     ]);
     expect(withFake).toEqual([
       ...shipped,
@@ -323,6 +331,7 @@ describe('mycs tools', SLOW, () => {
       'audio.separate',
       'captions.burn',
       'captions.make',
+      'deliver.file',
       'deliver.platform',
       'design.render',
       'frames.contact',
@@ -332,12 +341,19 @@ describe('mycs tools', SLOW, () => {
       'image.upscale',
       'motion.preview',
       'motion.render',
+      'scene.detect',
       'scene3d.build',
       'scene3d.render',
       'scene3d.still',
+      'source.get',
+      'source.search',
       'speech.transcribe',
+      'video.assemble',
       'video.cut',
       'video.probe',
+      'video.reframe',
+      'video.search',
+      'video.zoom',
     ]);
     expect(fake.text('tools').stdout).toMatch(/^test\.fake {2}test\.fake {2}A fake tool/m);
   });

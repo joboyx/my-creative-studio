@@ -16,13 +16,14 @@ capabilities:
   - music.generate
   - audio.clean
   - audio.mix
-needs: [deliver.file]
+  - deliver.file
 craft:
   - principles/sound-design
   - principles/pacing
   - techniques/two-pass-loudness
   - techniques/voice-cleanup
   - techniques/mixing-and-ducking
+  - techniques/delivery-files
 proven: 0 real runs
 ---
 
@@ -91,7 +92,7 @@ The sub-workflow **review-rounds**: notes pin to a time. The reviewer listens th
 
 ## Delivery (W6)
 
-Audio has no delivery preset yet (`deliver.file`): the approved versions in `renders/` are the files. `audio.mix` writes a 48 kHz stereo WAV master and has measured its loudness, true peak and dead air. Check per file: silence under 1 s at head and tail, chapter marks when asked.
+Deliver each approved version with `mycs run deliver.file --kind audio --source <version id> --deliverable <name>` (`mycs craft show techniques/delivery-files`). `audio.mix` writes a 48 kHz stereo WAV master and has measured its loudness, true peak and dead air. Check per file: silence under 1 s at head and tail, chapter marks when asked.
 
 ## Sizes
 

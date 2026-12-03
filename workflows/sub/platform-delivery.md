@@ -1,8 +1,9 @@
 ---
 name: platform-delivery
-summary: Deliver each approved 9:16 version per platform preset with its spec checks, then end the run
-capabilities: [deliver.platform]
-craft: [stages/w6-delivery, techniques/two-pass-loudness, techniques/encoding]
+summary: Deliver each approved 9:16 version per platform preset with its spec checks, any other file and the rights log, then end the run
+capabilities: [deliver.platform, deliver.file]
+craft:
+  [stages/w6-delivery, techniques/two-pass-loudness, techniques/encoding, techniques/delivery-files]
 ---
 
 # Platform delivery
@@ -21,4 +22,4 @@ mycs end
 - Exit 3 `final_missing`: the user has not passed the final gate. Go back to it: `mycs gate open final --title "<question>"`, then `mycs wait`. Exit 3 `gate_open`: a gate still waits for the user; ask them, or `mycs wait`.
 - `mycs end` exit 0 closes the run. Tell the user where the files are: `deliver/<platform>/`.
 
-An output that is not a 9:16 platform file (a 16:9 master, a still, an audio file) has no delivery preset yet (capability `deliver.file`): the approved version in `renders/<deliverable>/` is the file. Say so in the final gate's `--detail` and tell the user its path when the run ends.
+An output that is not a 9:16 platform file goes through `deliver.file` under the same rules (`mycs craft show techniques/delivery-files`): a master at any aspect (`mycs run deliver.file --kind video --source <version_id> --deliverable <deliverable>`), a still (`--kind image`), an audio file (`--kind audio`), subtitles of a cut (`--kind subtitles --source <transcript_id> --video <version_id>`). Deliver the rights log last, before `mycs end`: `mycs run deliver.file --kind rights --deliverable rights-log`.

@@ -21,13 +21,15 @@ capabilities:
   - deliver.platform
   - music.generate
   - audio.mix
-needs: [video.assemble, deliver.file]
+  - video.assemble
+  - deliver.file
 craft:
   - principles/pacing
   - principles/typography
   - principles/composition
   - techniques/remotion
   - techniques/mixing-and-ducking
+  - techniques/assemble-edit-list
 proven: 0 real runs
 ---
 
@@ -80,7 +82,7 @@ mycs wait
 mycs run audio.mix --spec work/mix.json --slot soundtrack
 ```
 
-- The soundtrack placed on the composition's timeline (`projectFile()`, `mycs craft show techniques/remotion`) renders the whole explainer with `motion.render`. Joining separate renders needs capability `video.assemble` (no tool yet).
+- The soundtrack placed on the composition's timeline (`projectFile()`, `mycs craft show techniques/remotion`) renders the whole explainer with `motion.render`. Separate renders join with an edit list, the soundtrack as its one track (`mycs craft show techniques/assemble-edit-list`), rendered with `mycs run video.assemble --list <list id> --deliverable <name>`.
 - Captions: the sub-workflow **captions** on the render, with the transcript of the voice and `--in 0 --out <length>`; put them at `top` when the scenes carry text in the lower third.
 
 ## Review (W5)
@@ -89,7 +91,7 @@ The sub-workflow **review-rounds**. The reviewer checks: every claim matches the
 
 ## Delivery (W6)
 
-9:16 through the sub-workflow **platform-delivery**; the 16:9 master stays in `renders/` until `deliver.file` exists. Check: length, loudness (−14 LUFS for social, −16 for the web), captions inside the safe zone.
+9:16 through the sub-workflow **platform-delivery**; the 16:9 master through `deliver.file --kind video` (same sub-workflow). Check: length, loudness (−14 LUFS for social, −16 for the web), captions inside the safe zone.
 
 ## Sizes
 

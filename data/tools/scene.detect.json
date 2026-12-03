@@ -1,0 +1,25 @@
+{
+  "$schema": "../../schemas/registry.schema.json",
+  "id": "scene.detect",
+  "capability": "scene.detect",
+  "description": "Find the hard cuts of a video with ffmpeg's scene score and write its shot list: JSON {source, duration_s, threshold, shots[{index, start, end, score}]}. Soft transitions (crossfades, dips) are not cuts. frames.contact --shots makes a sheet with one frame per shot.",
+  "inputs": {
+    "source": { "type": "asset", "required": true, "help": "the video to split into shots" },
+    "threshold": {
+      "type": "number",
+      "default": 0.3,
+      "help": "the scene score (0 to 1) above which a frame starts a new shot; lower finds more cuts"
+    },
+    "min_shot": {
+      "type": "number",
+      "default": 0.5,
+      "help": "the shortest shot in seconds; a cut sooner after the one before is ignored"
+    }
+  },
+  "output": "text",
+  "deterministic": true,
+  "checks": [],
+  "cost_usd": 0,
+  "example": "mycs run scene.detect --source as_01JD0000000000000000000000",
+  "craft": ["techniques/footage-search"]
+}

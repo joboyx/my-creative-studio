@@ -14,6 +14,10 @@ export interface RunResult {
    * What the command wrote to stdout.
    */
   stdout: string;
+  /**
+   * What the command wrote to stderr, when known.
+   */
+  stderr?: string;
 }
 
 /**
@@ -66,7 +70,7 @@ export function systemProbe(): SystemProbe {
     run(command, args) {
       // A tool that hangs must not hang the doctor.
       const result = spawnSync(command, args, { encoding: 'utf8', timeout: 15_000 });
-      return { code: result.status, stdout: result.stdout ?? '' };
+      return { code: result.status, stdout: result.stdout ?? '', stderr: result.stderr ?? '' };
     },
     osRelease() {
       return existsSync(OS_RELEASE) ? readFileSync(OS_RELEASE, 'utf8') : null;

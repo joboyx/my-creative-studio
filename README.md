@@ -18,7 +18,7 @@ mycs setup
 mycs doctor
 ```
 
-`mycs setup` writes a starter `settings.json` (the gate preset, no budget: each run asks you for one, until you set `budget_usd` there) and prints install commands for any missing tool. `mycs doctor` must show `✓` for ffmpeg, ffprobe and uv.
+`mycs setup` writes a starter `settings.json` (the gate preset, no budget: each run asks you for one, until you set `budget_usd` there) and prints install commands for any missing tool. `mycs doctor` must show `✓` for ffmpeg, ffprobe and uv. It also shows the video encoder the tools use: the GPU's H.264 encoder when its test encode works (VideoToolbox, NVENC, Quick Sync, VA-API or AMF), else libx264. Set `"video_encoder": "software"` in `settings.json` (or `MYCS_HW_VIDEO=0`) to force libx264. With [`c2patool`](https://github.com/contentauth/c2pa-rs) installed, delivered files get a C2PA label.
 
 On Windows, install Node, ffmpeg and uv with `winget install OpenJS.NodeJS.LTS Gyan.FFmpeg astral-sh.uv`, then run the same steps and call `bin\mycs.cmd` (put `bin\` on your PATH).
 

@@ -288,7 +288,7 @@ describe('the final gate before delivery and the end', SLOW, () => {
       json: {
         code: 'final_missing',
         message: expect.stringContaining(
-          'so no file can be delivered to a platform. To unblock: open the final gate (mycs gate open final',
+          'so no file can be delivered. To unblock: open the final gate (mycs gate open final',
         ),
       },
     });

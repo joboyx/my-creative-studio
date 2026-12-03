@@ -9,8 +9,16 @@ size: standard
 layout: edit-room
 gates: [brief, storyboard, version, final]
 sub-workflows: [transcribe, pick-moments, review-rounds]
-capabilities: [speech.transcribe, frames.contact, video.measure, audio.beats, audio.mix]
-needs: [scene.detect, video.search, video.assemble, deliver.file]
+capabilities:
+  - speech.transcribe
+  - frames.contact
+  - video.measure
+  - audio.beats
+  - audio.mix
+  - scene.detect
+  - video.search
+  - video.assemble
+  - deliver.file
 craft:
   - principles/editing-grammar
   - principles/shot-variety
@@ -18,6 +26,9 @@ craft:
   - principles/sound-design
   - techniques/cut-on-beats
   - techniques/mixing-and-ducking
+  - techniques/footage-search
+  - techniques/assemble-edit-list
+  - techniques/delivery-files
 proven: 0 real runs
 ---
 
@@ -43,8 +54,8 @@ Ask:
 
 ## Pre-production (W2): log the footage, then the beat sheet
 
-1. **Log**: bring each clip in (`mycs asset add`), make a contact sheet per clip (`mycs run frames.contact --source <clip_id> --count 6`), and run the sub-workflow **transcribe** on clips with speech. Write a log row per usable shot: clip, in and out, what it shows, shot size, motion, light, mood. Splitting long clips into shots needs capability `scene.detect`, and searching the log by content needs `video.search`: no tool yet; log by hand from the contact sheets.
-2. **Beat sheet**: 5 to 8 beats (opening image, setting, people, the build, the peak, the close). Per beat, query the log for candidates, then pick by fit to the beat first and visual quality second.
+1. **Log**: bring each clip in (`mycs asset add`), split it into shots (`mycs run scene.detect --source <clip_id>`), make a contact sheet with one frame per shot (`mycs run frames.contact --source <clip_id> --shots <shot list id>`), and run the sub-workflow **transcribe** on clips with speech. Write a log row per usable shot: clip, in and out, what it shows, shot size, motion, light, mood (`mycs craft show techniques/footage-search`).
+2. **Beat sheet**: 5 to 8 beats (opening image, setting, people, the build, the peak, the close). Per beat, search the footage for candidates (`mycs run video.search --source <clip_id> --query "<what the beat shows>" --shots <shot list id> --transcript <transcript id>`), look at each hit on the contact sheet, then pick by fit to the beat first and visual quality second.
 3. **Diversity**: no two adjacent shots with the same size, subject and motion; vary wide, medium and close (`principles/shot-variety`).
 4. **Interview audio** as the spine, when there is some: pick the lines with the sub-workflow **pick-moments**, then lay shots over them.
 5. **Beat map** of the music, when there is a track: its tempo, beats and downbeats, so the beat sheet puts cuts on real beat times (`techniques/cut-on-beats`):
@@ -69,7 +80,7 @@ mycs wait
 mycs run audio.mix --spec work/mix.json --slot soundtrack
 ```
 
-- Placing the shots on the music needs `video.assemble`: no tool yet. The route today: a Remotion composition with the shots (muted) and the mixed soundtrack on its timeline through `projectFile()` (`mycs craft show techniques/remotion`), rendered with `motion.render`.
+- **Picture**: write the cut as an edit list (`mycs craft show techniques/assemble-edit-list`): the shots in beat order with their in and out, crossfades or dips where the beats change, title cards, every clip at `level_db` −60 (the soundtrack carries their sound), and the soundtrack as the one track from 0 s. Bring it in and render it: `mycs asset add work/cut.json --licence own-work --source "edit list" --type text`, then `mycs run video.assemble --list <list id> --deliverable <name>`. Each change is a new list and a new version.
 
 ## Review (W5)
 
@@ -77,7 +88,7 @@ The sub-workflow **review-rounds**. The reviewer checks: the beats read as a sto
 
 ## Delivery (W6)
 
-A 16:9 file has no delivery preset yet (`deliver.file`): the approved version in `renders/` is the file. Check: length, loudness −16 LUFS (web) or −14 (social), no shot from outside the log.
+Deliver the approved version as the master (`mycs run deliver.file --kind video --source <version id> --deliverable <name>`), then the rights log of the footage and music, last (`mycs run deliver.file --kind rights --deliverable rights-log`). Check: length, loudness −16 LUFS (web) or −14 (social), no shot from outside the log.
 
 ## Sizes
 

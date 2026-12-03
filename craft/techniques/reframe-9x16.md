@@ -17,7 +17,8 @@ A 16:9 frame holds about a third of its width in a 9:16 crop. The crop decides w
 
 ## In mycs
 
-`video.cut --crop-x <0..1>` takes the largest 9:16 window inside the picture (it finds and drops black bars), centred at `crop_x` of the width. Find the subject's x on a contact sheet of the source (`frames.contact`) before the cut, and look at a contact sheet of the clip after it.
+- `video.cut --crop-x <0..1>` takes the largest 9:16 window inside the picture (it finds and drops black bars), centred at `crop_x` of the width: one fixed crop per clip. Find the subject's x on a contact sheet of the source (`frames.contact`) before the cut, and look at a contact sheet of the clip after it.
+- `video.reframe --aspect 9:16` (or `1:1`, `4:5`) moves the crop with the subject over a whole cut: the largest face, else a person, else the most eye-catching area, sampled 4 times a second. The path is smoothed (`--smooth`, seconds), its speed capped (`--max-pan`, frame widths per second), restarted at each hard cut, and it keeps the subject in the safe zone. Its `subject_in_frame` check passes when the subject's centre is in the safe zone in at least 90% of the samples. Use it for an assembled cut; title cards made by `video.assemble` stay whole.
 
 ## Rules
 

@@ -368,7 +368,7 @@ describe('mycs workflow', SLOW, () => {
       capabilities: { capability: string; state: string; keys?: string[] }[];
       missing: string[];
     };
-    expect(still.missing).toEqual(['image.generate', 'image.edit', 'deliver.file']);
+    expect(still.missing).toEqual(['image.generate', 'image.edit']);
     expect(still.capabilities[0]).toMatchObject({
       capability: 'image.generate',
       state: 'no_key',
@@ -378,11 +378,44 @@ describe('mycs workflow', SLOW, () => {
       still.capabilities.find((c) => c.capability === capability)?.state;
     expect(state('image.upscale')).toBe('ready');
     expect(state('image.edit')).toBe('no_key');
-    expect(state('deliver.file')).toBe('no_tool');
+    expect(state('deliver.file')).toBe('ready');
 
     const text = cli.text('workflow', 'show', 'still-image');
     expect(text.stdout.split('\n')[1]).toBe(
-      `Missing on this machine: image.generate (no provider key: ${still.capabilities[0]?.keys?.join(' or ')}); image.edit (no provider key: FAL_KEY); deliver.file (no tool yet)`,
+      `Missing on this machine: image.generate (no provider key: ${still.capabilities[0]?.keys?.join(' or ')}); image.edit (no provider key: FAL_KEY)`,
+    );
+
+    // A needed capability with no tool in the registry, in a workflow of the studio home.
+    write(
+      join(home, 'workflows', 'shaky-walk.md'),
+      [
+        '---',
+        'name: shaky-walk',
+        'summary: Steady a handheld walk and cut it short',
+        'inputs: [video]',
+        "outputs: ['video:16x9']",
+        'size: quick',
+        'layout: batch',
+        'gates: [final]',
+        'capabilities: [video.edit]',
+        'needs: [video.stabilize]',
+        'proven: 0 real runs',
+        '---',
+        '',
+        '# Shaky walk',
+        '',
+      ].join('\n'),
+    );
+    const shaky = cli.ok('workflow', 'show', 'shaky-walk', '--json') as {
+      capabilities: { capability: string; state: string }[];
+      missing: string[];
+    };
+    expect(shaky.missing).toEqual(['video.stabilize']);
+    expect(shaky.capabilities.find((c) => c.capability === 'video.stabilize')?.state).toBe(
+      'no_tool',
+    );
+    expect(cli.text('workflow', 'show', 'shaky-walk').stdout.split('\n')[1]).toBe(
+      'Missing on this machine: video.stabilize (no tool yet)',
     );
     expect(cli.text('workflow', 'show', 'clips').stdout).toContain('# Sub-workflow: captions');
     expect(cli.ok('workflow', 'show', 'sub/captions', '--json')).toMatchObject({

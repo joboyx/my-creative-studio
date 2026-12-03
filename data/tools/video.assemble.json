@@ -1,0 +1,30 @@
+{
+  "$schema": "../../schemas/registry.schema.json",
+  "id": "video.assemble",
+  "capability": "video.assemble",
+  "description": "Render an edit list (an asset, schemas/edit-list.schema.json: clips with in and out, cuts, crossfades and dips to black, title cards, overlays, music and voice tracks with levels, one frame size and rate) into the next version of a deliverable (H.264 and AAC, faststart). Every asset the list names becomes a parent of the version.",
+  "inputs": {
+    "list": {
+      "type": "asset",
+      "required": true,
+      "help": "the edit list JSON, brought in with mycs asset add; it stays an asset of the run"
+    },
+    "deliverable": {
+      "type": "string",
+      "required": true,
+      "help": "the deliverable the render is the next version of: lowercase letters, digits and -, such as cut-16x9"
+    }
+  },
+  "output": "video",
+  "deterministic": true,
+  "checks": [
+    { "name": "duration", "kind": "measured" },
+    { "name": "size", "kind": "measured" },
+    { "name": "fps", "kind": "measured" },
+    { "name": "black_gaps", "kind": "measured" },
+    { "name": "audio", "kind": "measured" }
+  ],
+  "cost_usd": 0,
+  "example": "mycs run video.assemble --list as_01JD0000000000000000000005 --deliverable cut-16x9",
+  "craft": ["techniques/assemble-edit-list", "principles/editing-grammar"]
+}

@@ -1,0 +1,26 @@
+{
+  "$schema": "../../schemas/registry.schema.json",
+  "id": "source.search",
+  "capability": "source.search",
+  "description": "Search public archives for footage or stills and write the results, each with its licence record (licence, licence URL, author, page, credit line): JSON {query, kind, archives, skipped, results[]}. NASA Image and Video Library and Wikimedia Commons need no key; Pexels and Pixabay only with PEXELS_API_KEY or PIXABAY_API_KEY.",
+  "inputs": {
+    "query": {
+      "type": "string",
+      "required": true,
+      "help": "what to look for, such as \"rocket launch\""
+    },
+    "kind": { "type": "string", "default": "video", "help": "video, image or any" },
+    "archive": {
+      "type": "string",
+      "default": "all",
+      "help": "all, or a comma-separated list of nasa, wikimedia, pexels, pixabay"
+    },
+    "limit": { "type": "number", "default": 10, "help": "the most results per archive, 1 to 50" }
+  },
+  "output": "text",
+  "deterministic": false,
+  "checks": [],
+  "cost_usd": 0,
+  "example": "mycs run source.search --query \"rocket launch\" --kind video --archive nasa,wikimedia",
+  "craft": ["techniques/sourcing-licences"]
+}

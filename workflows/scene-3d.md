@@ -8,7 +8,13 @@ layout: storyboard
 gates: [brief, concept-and-budget, storyboard, pilot-take, final]
 sub-workflows: [paid-takes, review-rounds]
 capabilities:
-  [image.generate, frames.contact, video.measure, scene3d.build, scene3d.render, deliver.platform]
+  - image.generate
+  - frames.contact
+  - video.measure
+  - scene3d.build
+  - scene3d.render
+  - deliver.platform
+  - deliver.file
 craft:
   [techniques/blender-scenes, principles/composition, principles/colour, principles/shot-variety]
 proven: 0 real runs
@@ -90,7 +96,7 @@ The sub-workflow **review-rounds**. The reviewer checks: scale reads right (a do
 
 ## Delivery (W6)
 
-The approved versions in `renders/` are the files: the videos, the stills and the `.glb` when asked. A vertical turntable (1080×1920) for Reels, Shorts or TikTok goes through `mycs run deliver.platform --source <render asset> --platform reels --deliverable product`. Check: resolution, frame rate, a loop that loops, the GLB opens in a standard viewer.
+Deliver each approved version with `mycs run deliver.file --kind <video|image> --source <version id> --deliverable <name>`, and the `.glb` when asked as an archive (`--kind archive`, a zip you made of it; `mycs craft show techniques/delivery-files`). A vertical turntable (1080×1920) for Reels, Shorts or TikTok goes through `mycs run deliver.platform --source <render asset> --platform reels --deliverable product`. Check: resolution, frame rate, a loop that loops, the GLB opens in a standard viewer.
 
 ## Sizes
 

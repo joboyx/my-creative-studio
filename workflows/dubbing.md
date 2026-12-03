@@ -21,13 +21,16 @@ capabilities:
   - audio.separate
   - audio.mix
   - video.lipsync
-needs: [deliver.file]
+  - video.assemble
+  - deliver.file
 craft:
   - principles/pacing
   - principles/sound-design
   - techniques/word-highlight-captions
   - techniques/stems
   - techniques/mixing-and-ducking
+  - techniques/assemble-edit-list
+  - techniques/delivery-files
 proven: 0 real runs
 ---
 
@@ -84,7 +87,7 @@ mycs run audio.mix --spec work/mix-<locale>.json --slot dub-<locale>
 mycs run speech.dub --model <model id> --source <source_id> --language <code> --slot dub-<locale>
 ```
 
-- Either way the dub is an audio track: put it on the picture in a Remotion composition, the source video muted and the dub on its timeline through `projectFile()` (`mycs craft show techniques/remotion`), rendered with `motion.render`.
+- Either way the dub is an audio track: put it on the picture with an edit list (`mycs craft show techniques/assemble-edit-list`): the source video as the clip (lip-synced shots as their own clips at their times) at `level_db` −60, and the dub as the one track from 0 s, rendered with `mycs run video.assemble --list <list id> --deliverable <name>-<locale>`.
 - **Lip-sync**: a paid take per shot with one face in frame (sub-workflow **paid-takes**; read `mycs craft show techniques/avatar-lipsync`): `mycs run video.lipsync --model <model id> --video <shot asset> --audio <dubbed line asset> --slot es-mx-line-1`. Its `av_sync` check measures the mouth against the new voice; shots with no face, or several, stay unsynced.
 - Dubbed captions: the transcript of the dubbed voice gives true word times, so captions on a dub highlight with the speech.
 
@@ -94,7 +97,7 @@ Run the sub-workflow **review-rounds**, one reviewer pass per language. The revi
 
 ## Delivery (W6)
 
-Per language: the sub-workflow **platform-delivery** for 9:16 platform files; any other aspect stays in `renders/<deliverable>/` until `deliver.file` exists. Check per file: the language code in the name, captions or voice in the right language, loudness within 1 LU of the source's, the length of the source.
+Per language: the sub-workflow **platform-delivery** for 9:16 platform files; any other aspect through `deliver.file --kind video`, and the subtitles of each language as a file with `--kind subtitles` (`mycs craft show techniques/delivery-files`). Check per file: the language code in the name, captions or voice in the right language, loudness within 1 LU of the source's, the length of the source.
 
 ## Sizes
 

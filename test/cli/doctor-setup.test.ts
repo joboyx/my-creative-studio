@@ -203,6 +203,7 @@ describe('mycs setup', () => {
       '  winget install --id Gyan.FFmpeg -e',
       '  winget install --id astral-sh.uv -e',
       '  winget install --id BlenderFoundation.Blender -e, then put blender.exe on PATH or set MYCS_BLENDER to its path',
+      '  cargo install c2patool',
       '  Set a provider key in the environment, or set keys_command in ' +
         join(home, 'settings.json'),
     ]);

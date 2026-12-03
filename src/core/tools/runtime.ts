@@ -173,7 +173,7 @@ export async function runTool(
       run: request.run,
       file: output.file,
       capability: entry.capability,
-      type: entry.output,
+      type: output.type ?? entry.output,
       parents,
       made: {
         tool: entry.id,
@@ -183,7 +183,7 @@ export async function runTool(
         ...(paid === undefined ? {} : { call: paid.call }),
       },
       cost_usd: spend?.settled_usd ?? entry.cost_usd,
-      rights: derivedRights(parentRecords, entry.generative),
+      rights: output.rights ?? derivedRights(parentRecords, entry.generative),
       ...(request.slot === undefined || keepOnly ? {} : { slot: request.slot }),
       ...(deliver === undefined ? {} : { deliver }),
     });
@@ -206,7 +206,7 @@ export async function runTool(
       );
     }
     if (output.deliver !== undefined && deliver === undefined) {
-      return undeliveredRefusal(record.id, output.file, output.deliver, checks);
+      return undeliveredRefusal(record.id, entry.id, output.file, output.deliver, checks);
     }
     let version: ToolContract['version'];
     if (output.version !== undefined) {
@@ -330,11 +330,12 @@ function deliverCopy(
 }
 
 /**
- * The `delivery_blocked` refusal for a platform file that failed its own checks: it names the
- * recorded asset and the checks, and says that nothing went to the platform folder.
+ * The `delivery_blocked` refusal for a file to deliver that failed its own checks: it names the
+ * recorded asset and the checks, and says that nothing went to the `deliver/` folder.
  */
 function undeliveredRefusal(
   asset: string,
+  tool: string,
   file: string,
   deliver: NonNullable<ToolRunOutput['deliver']>,
   checks: readonly ContractCheck[],
@@ -345,9 +346,13 @@ function undeliveredRefusal(
     .map((check) => `${check.name} ${check.id} (${check.verdict})`)
     .join(', ');
   const path = deliveredPath(deliver, extname(file));
+  const fix =
+    tool === 'deliver.platform'
+      ? `the source, or a platform.${platform}.<field> override in the checks setting`
+      : 'the source';
   return refused(
     'delivery_blocked',
-    `The file made for ${platform} failed its checks, so it was not delivered to ${path}: ${failed}. It is recorded as ${asset}, which ships nowhere. Fix what a check found (the source, or a platform.${platform}.<field> override in the checks setting) and run deliver.platform again.`,
+    `The file made for ${platform} failed its checks, so it was not delivered to ${path}: ${failed}. It is recorded as ${asset}, which ships nowhere. Fix what a check found (${fix}) and run ${tool} again.`,
   );
 }
 

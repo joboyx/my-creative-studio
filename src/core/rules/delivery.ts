@@ -169,12 +169,13 @@ export type DeliveryDecision =
  */
 const DELIVERY_STEPS = {
   end: 'the run cannot end',
-  deliver: 'no file can be delivered to a platform',
+  deliver: 'no file can be delivered',
 } as const;
 
 /**
- * Decides whether the run may end (`end`) or a file may be delivered to a platform
- * (`deliver`): not while a check blocks delivery (see `deliveryBlockers`).
+ * Decides whether the run may end (`end`) or a file may be delivered (`deliver`, by
+ * `deliver.platform` or `deliver.file`): not while a check blocks delivery (see
+ * `deliveryBlockers`).
  */
 export function checkDelivery(
   state: RunState,
@@ -212,13 +213,13 @@ export type FinalDecision = { ok: true } | { ok: false; code: 'final_missing'; m
 const FINAL_STEPS = {
   end: { what: 'the run cannot end', retry: 'end the run again (mycs end)' },
   deliver: {
-    what: 'no file can be delivered to a platform',
-    retry: 'run deliver.platform again',
+    what: 'no file can be delivered',
+    retry: 'run the delivery (deliver.platform or deliver.file) again',
   },
 } as const;
 
 /**
- * Decides whether a file may be delivered to a platform or the run may end: when the `final` gate
+ * Decides whether a file may be delivered or the run may end: when the `final` gate
  * asks the user (Steer and Checkpoints), the user must have passed it (`approve`, another option
  * or `accept-not-run`; see `isGatePassed`). With the final gate `auto`, the run needs no answer.
  * A final gate that is open and waits is the `gate_open` rule's (see `checkEventHold`).
@@ -240,7 +241,7 @@ export function checkFinalGate(state: RunState, step: keyof typeof FINAL_STEPS):
 }
 
 /**
- * Decides whether one asset may be delivered to a platform: not when it is rejected, and not
+ * Decides whether one asset may be delivered: not when it is rejected, and not
  * while one of its own checks blocks (see `assetBlockers`). Rejecting an asset takes its checks
  * out of the run's blockers, so this rule keeps a rejected or failed asset from shipping anyway.
  */

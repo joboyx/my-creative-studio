@@ -4,7 +4,7 @@ import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { captionPlan, readAssets, readEvents } from '../src/core/index.js';
 import { approveFinal, cliRunner } from './cli/bundle.js';
-import { ffprobe, makeSource, talk } from './cli/media.js';
+import { ffprobe, makeSource, seedMachineEncoder, talk } from './cli/media.js';
 import { makeTempDir, removeTempDir } from './temp-dir.js';
 
 /*
@@ -648,6 +648,22 @@ describe('the caption position', MEDIA, () => {
   });
 });
 
+describe('the encoder of captions.burn', MEDIA, () => {
+  it('records libx264 and the reason when the hardware encoder of this machine fails', () => {
+    // An encoder ffmpeg cannot open here, so the hardware encode fails and libx264 runs.
+    seedMachineEncoder(home, 'h264_nvenc_missing');
+
+    const { contract } = burned();
+
+    expect(verdicts(contract)).toMatchObject({ duration: 'pass', captions_visible: 'pass' });
+    expect(settingsOf(contract['asset_id'] as string)).toMatchObject({
+      position: 'bottom',
+      encoder: 'libx264',
+      encoder_fallback: expect.stringMatching(/^the h264_nvenc_missing encode failed: /),
+    });
+  });
+});
+
 /**
  * The integrated loudness (LUFS) and true peak (dBTP) of a project file, as ffmpeg's EBU R128
  * meter reads them.
@@ -711,7 +727,7 @@ describe('mycs run deliver.platform', MEDIA, () => {
         refused: true,
         code: 'delivery_blocked',
         message: expect.stringContaining(
-          `Checks block delivery, so no file can be delivered to a platform: framing ${String(failed['check'])} (fail).`,
+          `Checks block delivery, so no file can be delivered: framing ${String(failed['check'])} (fail).`,
         ),
       },
     });
@@ -756,6 +772,7 @@ describe('mycs run deliver.platform', MEDIA, () => {
       audio: 'pass',
       loudness: 'pass',
       true_peak: 'pass',
+      encoder: 'pass',
     });
     const file = 'deliver/reels/clip-1.mp4';
     const probe = ffprobe(project, file);

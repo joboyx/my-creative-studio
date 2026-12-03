@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { readAssets, readEvents } from '../src/core/index.js';
 import { REMOTION_VERSION, motionStatus } from '../src/tools/motion/cache.js';
 import { cliRunner } from './cli/bundle.js';
+import { seedMachineEncoder } from './cli/media.js';
 import { SLOW } from './slow.js';
 import { makeTempDir, removeTempDir } from './temp-dir.js';
 
@@ -78,7 +79,9 @@ function error(stderr: string): { error: string; hint: string } {
  * Writes a fake motion cache: the packages a render needs, where `@remotion/bundler` returns its
  * folder and `@remotion/renderer` makes the composition's size and length as a test video with
  * ffmpeg. `FAKE_RENDER` in the environment changes what it makes: `short` drops the last second,
- * `silent` leaves out the audio track, `black` draws black frames.
+ * `silent` leaves out the audio track, `black` draws black frames, `hw-fails` fails a render
+ * that requires hardware acceleration. `FAKE_RENDER_LOG` names a file that gets the encode
+ * options of each render call.
  */
 function fakeCache(): string {
   const dir = tempCache();
@@ -105,13 +108,21 @@ export async function bundle({ outDir }) { mkdirSync(outDir, { recursive: true }
     '@remotion/renderer',
     REMOTION_VERSION,
     `import { spawnSync } from 'node:child_process';
-const composition = { id: 'TitleCard', width: 1080, height: 1920, fps: 30, durationInFrames: 90 };
+import { appendFileSync } from 'node:fs';
+const composition ={ id: 'TitleCard', width: 1080, height: 1920, fps: 30, durationInFrames: 90 };
 export async function selectComposition({ id }) {
   if (id !== composition.id) throw new Error('Could not find composition with ID ' + id);
   return composition;
 }
-export async function renderMedia({ outputLocation, composition: c, onProgress, inputProps, envVariables }) {
+export async function renderMedia({ outputLocation, composition: c, onProgress, inputProps, envVariables, crf, hardwareAcceleration, videoBitrate }) {
   const mode = process.env.FAKE_RENDER ?? '';
+  // Each render's encode options, one JSON line per call; Remotion has no hardware encoder here when asked to fail.
+  if (process.env.FAKE_RENDER_LOG) {
+    appendFileSync(process.env.FAKE_RENDER_LOG, JSON.stringify({ crf, hardwareAcceleration, videoBitrate }) + '\\n');
+  }
+  if (mode === 'hw-fails' && hardwareAcceleration === 'required') {
+    throw new Error('Hardware acceleration was required, but no hardware encoder is available');
+  }
   // As a composition's projectFile() does: load each file the props name from the media base.
   for (const path of inputProps.files ?? []) {
     const response = await fetch(envVariables.MYCS_MEDIA_BASE + path);
@@ -321,9 +332,62 @@ describe('mycs run motion.render (fake renderer)', SLOW, () => {
       fps: 30,
       duration_in_frames: 90,
       codec: 'h264',
-      crf: 18,
     });
+    expect(record.made.settings?.['encoder']).toMatch(/^(h264_videotoolbox|libx264)$/);
     expect(existsSync(join(project, 'renders/title-card/v1.mp4'))).toBe(true);
+  });
+
+  it.each([
+    [
+      'VideoToolbox at a bit rate for the frame size',
+      'h264_videotoolbox',
+      '',
+      [{ hardwareAcceleration: 'required', videoBitrate: '8087k' }],
+      { encoder: 'h264_videotoolbox', video_bitrate: '8087k' },
+    ],
+    [
+      'libx264 again when the hardware render fails',
+      'h264_videotoolbox',
+      'hw-fails',
+      [
+        { hardwareAcceleration: 'required', videoBitrate: '8087k' },
+        { crf: 18, hardwareAcceleration: 'disable' },
+      ],
+      {
+        encoder: 'libx264',
+        encoder_fallback:
+          'the hardware encode failed: Hardware acceleration was required, but no hardware encoder is available',
+        crf: 18,
+      },
+    ],
+    [
+      'libx264 at CRF 18 when the machine has no hardware encoder',
+      null,
+      '',
+      [{ crf: 18, hardwareAcceleration: 'disable' }],
+      {
+        encoder: 'libx264',
+        encoder_fallback: 'no hardware H.264 encoder on this machine',
+        crf: 18,
+      },
+    ],
+  ])('renders with %s', (_name, h264, mode, calls, settings) => {
+    start();
+    cache = fakeCache();
+    seedMachineEncoder(home, h264);
+    const log = join(home, 'render-calls.jsonl');
+    const contract = render(
+      cliRunner({
+        project: () => project,
+        home: () => home,
+        env: () => ({ MYCS_REMOTION_DIR: cache, FAKE_RENDER: mode, FAKE_RENDER_LOG: log }),
+      }),
+    );
+
+    const record = readAssets(project).find((asset) => asset.id === contract['asset_id'])!;
+    const lines = readFileSync(log, 'utf8').trim().split('\n');
+    expect(lines.map((line) => JSON.parse(line) as unknown)).toEqual(calls);
+    expect(record.made.settings).toMatchObject(settings);
   });
 
   it.each([

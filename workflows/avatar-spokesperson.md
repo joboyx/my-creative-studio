@@ -21,7 +21,8 @@ capabilities:
   - deliver.platform
   - avatar.generate
   - video.lipsync
-needs: [video.assemble]
+  - video.assemble
+  - deliver.file
 craft:
   [
     principles/pacing,
@@ -89,7 +90,7 @@ mycs wait
 
 - Captions: the sub-workflow **captions** with the transcript of the voice. A presenter framed from the chest up has the face in the upper half: `bottom` is usually right; a tight head shot needs `top` or a number that clears the chin.
 - A name title or a call-to-action card: the sub-workflow **motion**; with a lower third on screen, move the captions to `top` for its seconds' clip, or keep the title above the caption band.
-- Joining paragraphs into one video needs `video.assemble` (no tool yet) or a Remotion composition with the parts on its timeline.
+- Join the paragraphs into one video with an edit list: the paragraph takes in order, a title card if asked (`mycs craft show techniques/assemble-edit-list`), rendered with `mycs run video.assemble --list <list id> --deliverable <name>`. Caption the joined version, not the parts.
 
 ## Review (W5)
 
@@ -97,7 +98,7 @@ The sub-workflow **review-rounds**. The reviewer checks: lip-sync within 2 frame
 
 ## Delivery (W6)
 
-The sub-workflow **platform-delivery** for 9:16; 16:9 stays in `renders/`. Check: loudness, length, captions inside the safe zone.
+The sub-workflow **platform-delivery** for 9:16; a 16:9 master through `deliver.file --kind video`. Check: loudness, length, captions inside the safe zone.
 
 ## Sizes
 

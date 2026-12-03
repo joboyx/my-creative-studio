@@ -281,6 +281,15 @@ function closeFailedCall(
   const message = redactText(error instanceof Error ? error.message : String(error));
   const job = error instanceof PaidCallError ? error.job : undefined;
   const where = job === undefined ? '' : ` (${paid.provider} job ${job})`;
+  if (error instanceof PaidCallError && error.billedUsd !== undefined) {
+    settleCall(context, run, {
+      call: paid.call,
+      usd: error.billedUsd,
+      basis: 'provider',
+      reason: `${message}${where}; the provider bills the usage it reported for it`,
+    });
+    return;
+  }
   if (error instanceof PaidCallError && error.accepted) {
     settleCall(context, run, {
       call: paid.call,

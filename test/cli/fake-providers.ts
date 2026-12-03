@@ -37,7 +37,7 @@ export interface FakeBehaviour {
   dubStatus: 'dubbed' | 'failed';
   submitStatus: number;
   falStatus: 'COMPLETED' | 'FAILED' | 'HANG';
-  replicateStatus: 'succeeded' | 'failed';
+  replicateStatus: 'succeeded' | 'failed' | 'canceled';
   openaiImage: string;
   pollFailures: number;
   pollFailureStatus: number;

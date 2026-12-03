@@ -139,7 +139,7 @@ describe('paid music and sound effects', SLOW, () => {
         { name: 'duration', verdict: 'pass' },
       ],
     });
-    const bed = String(result.json['asset_id']);
+    const bed = String(result.json?.['asset_id']);
     expect(readAssets(project).at(-1)?.rights).toEqual({
       source: null,
       licence: 'unknown',
@@ -244,6 +244,43 @@ describe('paid music and sound effects', SLOW, () => {
       ai_made: true,
       people: [],
     });
+  });
+
+  it('MMAudio: a canceled prediction settles the run time it reported; a failed one is released', async () => {
+    approvedRun('replicate', 'replicate-mmaudio-v2');
+    fake.behaviour.replicateStatus = 'canceled';
+
+    const canceled = await run(
+      ...['sfx.generate', '--model', 'replicate-mmaudio-v2', '--prompt', 'rain on a tin roof'],
+    );
+
+    // Replicate bills a canceled run of a model priced by time for the time it ran: the fake
+    // reports 41.2 s, at $0.000975 a second.
+    expect(canceled.status).toBe(1);
+    expect(spendEvents().at(-1)).toMatchObject({
+      type: 'spend.settle',
+      data: {
+        usd: 0.04017,
+        basis: 'provider',
+        reason:
+          'replicate prediction pred_1 was canceled (replicate job pred_1); the provider bills the usage it reported for it',
+      },
+    });
+
+    fake.behaviour.replicateStatus = 'failed';
+    const failed = await run(
+      ...['sfx.generate', '--model', 'replicate-mmaudio-v2', '--prompt', 'rain on a tin roof'],
+    );
+
+    // A failed run costs nothing at Replicate, though it reports a run time too.
+    expect(failed.status).toBe(1);
+    expect(spendEvents().map((event) => event.type)).toEqual([
+      'spend.reserve',
+      'spend.settle',
+      'spend.reserve',
+      'spend.release',
+    ]);
+    expect(readAssets(project)).toEqual([]);
   });
 });
 

@@ -699,7 +699,7 @@ describe('failed paid calls', SLOW, () => {
     expect(readAssets(project)).toEqual([]);
   });
 
-  it('releases the reservation when a Replicate prediction fails', async () => {
+  it('releases a failed Replicate prediction at $0, though it reports a run time', async () => {
     approvedRun('replicate', 'replicate-flux-schnell');
     fake.behaviour.replicateStatus = 'failed';
 
@@ -711,8 +711,41 @@ describe('failed paid calls', SLOW, () => {
       'x',
     );
 
+    // Replicate charges nothing for a failed run (its billing docs), whatever predict_time says.
     expect(result.status).toBe(1);
     expect(spendEvents().map((event) => event.type)).toEqual(['spend.reserve', 'spend.release']);
+    expect(spendEvents().at(-1)).toMatchObject({
+      data: {
+        reason:
+          'replicate prediction pred_1 failed: the fake prediction failed (replicate job pred_1)',
+      },
+    });
+    expect(state().spend).toMatchObject({ settledUsd: 0, reservedUsd: 0 });
+  });
+
+  it('settles a canceled Replicate prediction of a model priced per image at its worst case', async () => {
+    approvedRun('replicate', 'replicate-flux-schnell');
+    fake.behaviour.replicateStatus = 'canceled';
+
+    const result = await run(
+      'image.generate',
+      '--model',
+      'replicate-flux-schnell',
+      '--prompt',
+      'x',
+    );
+
+    // A canceled run of a model not billed by run time "may still be charged": the bill is unknown.
+    expect(result.status).toBe(1);
+    expect(spendEvents().at(-1)).toMatchObject({
+      type: 'spend.settle',
+      data: {
+        usd: 0.003,
+        basis: 'reserved',
+        reason: expect.stringContaining('replicate job pred_1'),
+      },
+    });
+    expect(state().spend).toMatchObject({ settledUsd: 0.003, reservedUsd: 0 });
   });
 
   it('settles the worst case when the provider took the job and never finished it', async () => {

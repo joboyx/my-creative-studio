@@ -1,3 +1,4 @@
+import { TEST_CERTIFICATE_NOTICE, signedWithTestCertificate } from './c2pa.js';
 import { roundUsd, usdText } from './money.js';
 import { promiseItems } from './review.js';
 import { ACCEPT_NOT_RUN } from './rules/delivery.js';
@@ -299,12 +300,14 @@ export interface WrapReport {
    */
   tools: WrapTool[];
   /**
-   * The rights of the delivered files: how many, how many AI-made, their licences, and the people
-   * and sources they name.
+   * The rights of the delivered files: how many, how many AI-made, how many carry a C2PA label
+   * signed with c2patool's test certificate, their licences, and the people and sources they
+   * name.
    */
   rights: {
     files: number;
     ai_made: number;
+    c2pa_test_signed: number;
     licences: { licence: string; files: number }[];
     people: string[];
     sources: string[];
@@ -630,6 +633,9 @@ export function wrapReport(input: WrapInput): WrapReport {
     rights: {
       files: records.length,
       ai_made: records.filter((record) => record.rights.ai_made).length,
+      c2pa_test_signed: records.filter((record) =>
+        signedWithTestCertificate(record.made.settings?.['c2pa']),
+      ).length,
       licences: [...licences.entries()]
         .sort(([a], [b]) => a.localeCompare(b))
         .map(([licence, files]) => ({ licence, files })),
@@ -794,7 +800,10 @@ export function wrapMarkdown(report: WrapReport): string {
       'none'
     }.` +
       (report.rights.people.length === 0 ? '' : ` People: ${report.rights.people.join(', ')}.`) +
-      (report.rights.sources.length === 0 ? '' : ` Sources: ${report.rights.sources.join(', ')}.`),
+      (report.rights.sources.length === 0 ? '' : ` Sources: ${report.rights.sources.join(', ')}.`) +
+      (report.rights.c2pa_test_signed === 0
+        ? ''
+        : ` ${TEST_CERTIFICATE_NOTICE} (${counted(report.rights.c2pa_test_signed, 'file')}).`),
     '',
     '## Files delivered',
     '',

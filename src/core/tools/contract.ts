@@ -179,6 +179,11 @@ export interface ToolRunOutput {
    * video or an image); without it the registry entry's `output` applies.
    */
   type?: AssetType;
+  /**
+   * Facts about the output that the agent tells the user and that no check measures, such as a
+   * C2PA label signed with a test certificate. The runtime prints them as `notices`.
+   */
+  notices?: string[];
 }
 
 /**
@@ -326,4 +331,8 @@ export interface ToolContract {
    * amount comes from.
    */
   spend?: { call: string; reserved_usd: number; settled_usd: number; basis: string };
+  /**
+   * Facts about the output to tell the user that no check measures (see `ToolRunOutput.notices`).
+   */
+  notices?: string[];
 }

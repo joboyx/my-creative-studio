@@ -8,7 +8,7 @@ import {
   type ToolRunOutput,
 } from '../core/tools/contract.js';
 import type { LoadedSettings } from '../core/settings/schema.js';
-import { labelC2pa } from './c2pa.js';
+import { c2paNotices, labelC2pa } from './c2pa.js';
 import { deliveryPreflight, freeTarget } from './delivery-rules.js';
 import {
   type EncoderChoice,
@@ -331,6 +331,7 @@ export async function platformFile(
     input.outDir,
     `${deliverable} for ${preset.label}`,
     source.record.rights,
+    input.settings.c2pa_signing,
   );
   const made = label.file === out ? encoded : await probeMedia(label.file);
   const limits = {
@@ -361,6 +362,7 @@ export async function platformFile(
       ...(peak?.relimited === undefined ? {} : { true_peak_relimited: peak.relimited }),
       c2pa: label.c2pa,
     },
+    ...c2paNotices(label.c2pa),
     deliver: { platform, deliverable },
   };
 }

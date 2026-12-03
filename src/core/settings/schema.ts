@@ -1,3 +1,4 @@
+import { isAbsolute } from 'node:path';
 import { z } from 'zod';
 import { GATES } from '../rules/gates.js';
 import { UPLOAD_PLATFORMS } from '../rules/upload.js';
@@ -53,6 +54,30 @@ export const settingsSchema = z.strictObject({
     .optional()
     .describe(
       "The upload add-on: posting a delivered file to a platform in the user's name, each upload with the user's go (--by user). Read from the home settings only.",
+    ),
+  c2pa_signing: z
+    .strictObject({
+      sign_cert: z
+        .string()
+        .refine(isAbsolute, 'an absolute path')
+        .describe('The absolute path of your signing certificate chain (PEM).'),
+      private_key: z
+        .string()
+        .refine(isAbsolute, 'an absolute path')
+        .describe('The absolute path of the private key of that certificate (PEM).'),
+      alg: z
+        .enum(['es256', 'es384', 'es512', 'ps256', 'ps384', 'ps512', 'ed25519'])
+        .optional()
+        .describe('The signing algorithm of the key; c2patool uses es256 when it is not set.'),
+      ta_url: z
+        .string()
+        .regex(/^https?:\/\/[^\s/]+/, 'must be an http or https address')
+        .optional()
+        .describe('The URL of an RFC 3161 time-stamp authority, for a signing time.'),
+    })
+    .optional()
+    .describe(
+      'Your own certificate for the C2PA labels of delivered files, as file paths (the studio reads the files only when it signs and never logs their content). Without it c2patool signs with its built-in test certificate, which C2PA validators report as untrusted. Read from the home settings only.',
     ),
   video_encoder: z
     .enum(['auto', 'software'])

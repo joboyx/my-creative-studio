@@ -170,6 +170,7 @@ export type DeliveryDecision =
 const DELIVERY_STEPS = {
   end: 'the run cannot end',
   deliver: 'no file can be delivered',
+  upload: 'no file can be uploaded',
 } as const;
 
 /**
@@ -216,6 +217,7 @@ const FINAL_STEPS = {
     what: 'no file can be delivered',
     retry: 'run the delivery (deliver.platform or deliver.file) again',
   },
+  upload: { what: 'no file can be uploaded', retry: 'run mycs upload again' },
 } as const;
 
 /**

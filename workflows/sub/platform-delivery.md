@@ -24,3 +24,5 @@ mycs end
 - `mycs end` exit 0 closes the run. Tell the user where the files are: `deliver/<platform>/`.
 
 An output that is not a 9:16 platform file goes through `deliver.file` under the same rules (`mycs craft show techniques/delivery-files`): a master at any aspect (`mycs run deliver.file --kind video --source <version_id> --deliverable <deliverable>`), a still (`--kind image`), an audio file (`--kind audio`), subtitles of a cut (`--kind subtitles --source <transcript_id> --video <version_id>`). Deliver the rights log last, before `mycs end`: `mycs run deliver.file --kind rights --deliverable rights-log`.
+
+When the user asks for the edit in a desktop editor, run `mycs export --deliverable <deliverable>` (add `--bundle` when the folder moves to another computer) and tell them what the `formats` field says each file drops. When the user turned on the upload add-on and says go for a delivered file, run `mycs upload <delivered_id> --to youtube --title "<their title>" --by user` before `mycs end`, and give them the `url` it prints.

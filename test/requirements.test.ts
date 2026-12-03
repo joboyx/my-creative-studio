@@ -43,6 +43,7 @@ const DYNAMIC: Record<string, readonly string[] | 'wrapper' | 'user'> = {
   'src/core/doctor/probe.ts: command': 'wrapper',
   'src/core/accel.ts: command': 'wrapper',
   'src/core/devices.ts: command': 'wrapper',
+  'src/tools/timeline-check.ts: command': 'wrapper',
   'src/tools/vision-subjects.ts: swiftc': ['swiftc'],
   'src/tools/vision-subjects.ts: binary': ['vision-subjects'],
   'src/core/hooks/start.ts: process.execPath': ['node'],
@@ -121,6 +122,7 @@ describe('every program the code starts is a declared requirement', () => {
       'say',
       'taskkill',
       'uv',
+      'xmllint',
     ]);
   });
 

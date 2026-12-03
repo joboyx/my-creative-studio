@@ -1,4 +1,5 @@
 import { join } from 'node:path';
+import { FCPXML_DTD_ENV, FCPXML_DTD_NAME, fcpxmlDtdCandidates } from '../export/dtd.js';
 import { findInstalledFile } from '../installed-file.js';
 import { REMOTION_LICENCE, motionDir, motionStatus } from '../motion-cache.js';
 import type { ToolEntry } from '../schema/registry.js';
@@ -357,6 +358,72 @@ export const REQUIREMENTS: readonly Requirement[] = [
       // npm is a .cmd script on Windows.
       candidates: (platform) => [platform === 'win32' ? 'npm.cmd' : 'npm'],
     },
+  },
+  {
+    id: 'xmllint',
+    label: 'xmllint',
+    kind: 'program',
+    required: false,
+    purpose: "checks the FCPXML that mycs export writes against Apple's DTD",
+    without: 'the fcpxml_dtd check of mycs export stays not_run',
+    features: ['mycs export'],
+    install: {
+      macos: 'xmllint ships with macOS (/usr/bin/xmllint)',
+      debian: 'sudo apt install libxml2-utils',
+      linux: 'Install xmllint (libxml2) with your package manager',
+    },
+    program: {
+      command: 'xmllint',
+      versionArgs: ['--version'],
+      // `xmllint: using libxml version 20913`: libxml2 2.9.13.
+      version: (output) => {
+        const match = /libxml version (\d+)(\d{2})(\d{2})\b/.exec(output);
+        return match === null
+          ? undefined
+          : `${Number(match[1])}.${Number(match[2])}.${Number(match[3])}`;
+      },
+    },
+  },
+  {
+    id: 'fcpxml-dtd',
+    label: `Apple FCPXML DTD (${FCPXML_DTD_NAME})`,
+    kind: 'packages',
+    required: false,
+    purpose:
+      "the definition mycs export checks its FCPXML against; it ships inside Final Cut Pro and iMovie (free on the Mac App Store), and the studio never ships Apple's file",
+    without:
+      'the fcpxml_dtd check of mycs export stays not_run (the OpenTimelineIO reader still checks the file)',
+    features: ['mycs export'],
+    install: null,
+    inspect: (probe) => {
+      const candidates = fcpxmlDtdCandidates(probe.env, probe.homedir);
+      const found = candidates.find((file) => probe.exists(file));
+      return found === undefined
+        ? {
+            state: 'missing',
+            version: null,
+            where: null,
+            detail: `install iMovie or Final Cut Pro on a Mac, or set ${FCPXML_DTD_ENV} to a copy of ${FCPXML_DTD_NAME}`,
+          }
+        : { state: 'found', version: null, where: found };
+    },
+  },
+  {
+    id: 'opentimelineio',
+    label: 'OpenTimelineIO (Python)',
+    kind: 'packages',
+    required: false,
+    purpose:
+      'reads the files mycs export writes, as an editor would (the .otio round trip and the FCPXML adapter); uv gets it on the first export (a few MB)',
+    without: 'the otio_roundtrip and fcpxml_read checks of mycs export stay not_run',
+    features: ['mycs export'],
+    install: null,
+    inspect: () => ({
+      state: 'on_first_use',
+      version: null,
+      where: null,
+      detail: 'uv downloads it on the first mycs export (needs uv)',
+    }),
   },
   {
     id: 'swiftc',

@@ -1,0 +1,63 @@
+{
+  "description": "Named image sizes and output formats for image.crop, image.format and design.render. A name is <set>.<member>: the members of a set (youtube, instagram, web) are one crop or format set. safe is the inset in pixels from each edge that text and the subject stay inside; avoid lists boxes the platform draws over. The safe insets are house margins, not platform rules, except where an avoid box or a source says so.",
+  "sizes": {
+    "youtube.thumbnail": {
+      "width": 1280,
+      "height": 720,
+      "safe": { "top": 40, "right": 64, "bottom": 40, "left": 64 },
+      "avoid": [
+        { "x": 1100, "y": 640, "width": 180, "height": 80, "why": "the video length badge" }
+      ],
+      "max_kb": 2048,
+      "source": "https://support.google.com/youtube/answer/72431"
+    },
+    "instagram.post": {
+      "width": 1080,
+      "height": 1350,
+      "safe": { "top": 60, "right": 60, "bottom": 60, "left": 60 }
+    },
+    "instagram.square": {
+      "width": 1080,
+      "height": 1080,
+      "safe": { "top": 60, "right": 60, "bottom": 60, "left": 60 }
+    },
+    "instagram.carousel": {
+      "width": 1080,
+      "height": 1350,
+      "safe": { "top": 60, "right": 60, "bottom": 60, "left": 60 }
+    },
+    "instagram.story": {
+      "width": 1080,
+      "height": 1920,
+      "safe": { "top": 250, "right": 64, "bottom": 250, "left": 64 }
+    },
+    "x.post": {
+      "width": 1600,
+      "height": 900,
+      "safe": { "top": 48, "right": 48, "bottom": 48, "left": 48 }
+    },
+    "linkedin.post": {
+      "width": 1200,
+      "height": 627,
+      "safe": { "top": 40, "right": 40, "bottom": 40, "left": 40 }
+    },
+    "web.og": {
+      "width": 1200,
+      "height": 630,
+      "safe": { "top": 60, "right": 60, "bottom": 60, "left": 60 }
+    },
+    "poster.portrait": {
+      "width": 2400,
+      "height": 3600,
+      "safe": { "top": 120, "right": 120, "bottom": 120, "left": 120 }
+    }
+  },
+  "formats": {
+    "web.jpg": { "format": "jpg", "quality": 85 },
+    "web.webp": { "format": "webp", "quality": 82 },
+    "web.png": { "format": "png" },
+    "youtube.jpg": { "format": "jpg", "quality": 90, "max_kb": 2048 },
+    "print.png": { "format": "png" },
+    "print.jpg": { "format": "jpg", "quality": 95 }
+  }
+}

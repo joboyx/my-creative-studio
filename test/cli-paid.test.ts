@@ -5,6 +5,7 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from
 import { type KnownEvent, fold, readAssets, readEvents } from '../src/core/index.js';
 import { FAKE_TOOL_BUNDLE, cliRunner } from './cli/bundle.js';
 import { type FakeProviders, makeFakeMedia, startFakeProviders } from './cli/fake-providers.js';
+import { SLOW } from './slow.js';
 import { makeTempDir, removeTempDir } from './temp-dir.js';
 
 /*
@@ -110,7 +111,7 @@ function expectNoKeyWritten(stdout: string, stderr: string): void {
   for (const key of Object.values(KEYS)) expect(written).not.toContain(key);
 }
 
-describe('paid tools through each adapter', () => {
+describe('paid tools through each adapter', SLOW, () => {
   it('OpenAI image: announces, reserves the worst case, calls, settles, records the take', async () => {
     approvedRun('openai', 'openai-gpt-image-2');
 
@@ -221,6 +222,94 @@ describe('paid tools through each adapter', () => {
     });
     expect(result.json).toMatchObject({ spend: { reserved_usd: 0.006, settled_usd: 0.006 } });
     expect(readAssets(project).at(-1)?.made).toMatchObject({ provider: 'fal', seed: 7 });
+  });
+
+  /**
+   * Adds the fixture image as a source and returns its asset id.
+   */
+  function sourceImage(name: string): string {
+    writeFileSync(join(project, 'sources', name), readFileSync(join(media, 'image.png')));
+    return cli.ok('asset', 'add', `sources/${name}`, '--licence', 'own', '--source', 'the test')[
+      'asset_id'
+    ] as string;
+  }
+
+  it('fal image edit: sends the image as a data URI, settles the per-image price', async () => {
+    approvedRun('fal', 'fal-flux-kontext-pro');
+    const photo = sourceImage('photo.png');
+
+    const result = await run(
+      'image.edit',
+      '--model',
+      'fal-flux-kontext-pro',
+      '--image',
+      photo,
+      '--prompt',
+      'make the sky dusk',
+      '--slot',
+      'hero',
+    );
+
+    expect(result.status).toBe(0);
+    expect(fake.seen.map((request) => `${request.method} ${request.path}`)).toEqual([
+      'POST /fal/fal-ai/flux-pro/kontext',
+      'GET /fal/status/fal-ai%2Fflux-pro%2Fkontext',
+      'GET /fal/result/fal-ai%2Fflux-pro%2Fkontext',
+      'GET /files/image.png',
+    ]);
+    expect(fake.seen[0]?.body).toEqual({
+      prompt: 'make the sky dusk',
+      image_url: expect.stringMatching(/^data:image\/png;base64,/),
+      num_images: 1,
+      output_format: 'png',
+    });
+    expect(result.json).toMatchObject({
+      type: 'image',
+      parents: [photo],
+      checks: [{ name: 'decodes', verdict: 'pass' }],
+      spend: { reserved_usd: 0.04, settled_usd: 0.04 },
+    });
+  });
+
+  it('fal inpaint: sends image and mask, prices whole megapixels of the input', async () => {
+    approvedRun('fal', 'fal-flux-pro-fill');
+    const photo = sourceImage('photo.png');
+    const mask = sourceImage('mask.png');
+
+    const result = await run(
+      'image.edit',
+      '--model',
+      'fal-flux-pro-fill',
+      '--image',
+      photo,
+      '--mask',
+      mask,
+      '--prompt',
+      'a red kite',
+    );
+
+    expect(result.status).toBe(0);
+    expect(fake.seen[0]?.path).toBe('/fal/fal-ai/flux-pro/v1/fill');
+    expect(fake.seen[0]?.body).toMatchObject({
+      prompt: 'a red kite',
+      image_url: expect.stringMatching(/^data:image\/png;base64,/),
+      mask_url: expect.stringMatching(/^data:image\/png;base64,/),
+    });
+    // The 64x64 input rounds up to one megapixel: $0.05.
+    expect(result.json).toMatchObject({
+      parents: [photo, mask],
+      spend: { reserved_usd: 0.05, settled_usd: 0.05 },
+    });
+    const missing = await run(
+      'image.edit',
+      '--model',
+      'fal-flux-pro-fill',
+      '--image',
+      photo,
+      '--prompt',
+      'x',
+    );
+    expect(missing.status).toBe(1);
   });
 
   it('fal text to video: reserves the overrun, settles the measured length', async () => {
@@ -389,7 +478,7 @@ describe('paid tools through each adapter', () => {
   });
 });
 
-describe('paid tool refusals', () => {
+describe('paid tool refusals', SLOW, () => {
   it('refuses before the concept and budget gate passes, and calls no provider', async () => {
     cli.ok('init');
     cli.ok('run', 'start', '--title', 'T', '--size', 'standard', '--budget', '2', '--by', 'user');
@@ -565,7 +654,7 @@ describe('paid tool refusals', () => {
   });
 });
 
-describe('failed paid calls', () => {
+describe('failed paid calls', SLOW, () => {
   it('releases a call whose key the provider refuses, and writes no part of the key', async () => {
     approvedRun('openai', 'openai-gpt-image-2');
     fake.behaviour.submitStatus = 401;
@@ -737,7 +826,7 @@ describe('failed paid calls', () => {
   });
 });
 
-describe('steps taken while a paid call runs', () => {
+describe('steps taken while a paid call runs', SLOW, () => {
   // Waits until the running call polls fal, so it is past its reservation and the provider has the job.
   async function untilPolled(): Promise<void> {
     for (
@@ -820,7 +909,7 @@ describe('steps taken while a paid call runs', () => {
   });
 });
 
-describe('what the agent sees of paid models', () => {
+describe('what the agent sees of paid models', SLOW, () => {
   it('shows a paid tool only with the models of providers that have a key', () => {
     env = { MYCS_TEST_PROVIDER_URL: fake.url, OPENAI_API_KEY: KEYS.OPENAI_API_KEY };
     cli.ok('init');

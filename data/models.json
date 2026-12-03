@@ -1,6 +1,6 @@
 {
   "$schema": "../schemas/models.schema.json",
-  "description": "The paid models that mycs run image.generate, video.generate and speech.generate call. Each price was read from the page in cost.source on the day in checked. A file <home>/models/<id>.json replaces the entry with that id or adds one.",
+  "description": "The paid models that mycs run image.generate, image.edit, video.generate and speech.generate call. Each price was read from the page in cost.source on the day in checked. A file <home>/models/<id>.json replaces the entry with that id or adds one.",
   "models": [
     {
       "id": "fal-flux-schnell",
@@ -142,6 +142,55 @@
       },
       "checked": "2026-12-03",
       "craft": "engines/gemini-image"
+    },
+    {
+      "id": "fal-flux-kontext-pro",
+      "provider": "fal",
+      "model": "fal-ai/flux-pro/kontext",
+      "capability": "image.edit",
+      "description": "FLUX.1 Kontext [pro] on fal: edit an image from an instruction (change the background, the light, one object), keeping the rest.",
+      "inputs": {
+        "prompt": { "required": true },
+        "image": { "param": "image_url", "required": true },
+        "aspect": {
+          "param": "aspect_ratio",
+          "values": ["21:9", "16:9", "4:3", "3:2", "1:1", "2:3", "3:4", "9:16", "9:21"]
+        },
+        "seed": {}
+      },
+      "fixed": { "num_images": 1, "output_format": "png" },
+      "output": { "ext": "png" },
+      "cost": {
+        "per": "image",
+        "usd": 0.04,
+        "source": "https://fal.ai/models/fal-ai/flux-pro/kontext",
+        "note": "$0.04 per image. Inputs from the endpoint's OpenAPI schema (https://fal.ai/api/openapi/queue/openapi.json?endpoint_id=fal-ai/flux-pro/kontext)."
+      },
+      "checked": "2026-12-03",
+      "craft": "engines/flux-kontext"
+    },
+    {
+      "id": "fal-flux-pro-fill",
+      "provider": "fal",
+      "model": "fal-ai/flux-pro/v1/fill",
+      "capability": "image.edit",
+      "description": "FLUX.1 Fill [pro] on fal: inpaint the masked area of an image from a prompt; the mask is the size of the image.",
+      "inputs": {
+        "prompt": { "required": true },
+        "image": { "param": "image_url", "required": true },
+        "mask": { "param": "mask_url", "required": true },
+        "seed": {}
+      },
+      "fixed": { "num_images": 1, "output_format": "png" },
+      "output": { "ext": "png" },
+      "cost": {
+        "per": "input-megapixel",
+        "usd": 0.05,
+        "source": "https://fal.ai/models/fal-ai/flux-pro/v1/fill",
+        "note": "$0.05 per megapixel, billed by rounding up to the nearest megapixel; the output has the size of the input image. Inputs from the endpoint's OpenAPI schema (https://fal.ai/api/openapi/queue/openapi.json?endpoint_id=fal-ai/flux-pro/v1/fill)."
+      },
+      "checked": "2026-12-03",
+      "craft": "engines/flux-kontext"
     },
     {
       "id": "fal-minimax-h3-max-turbo",

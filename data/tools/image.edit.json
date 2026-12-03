@@ -1,0 +1,31 @@
+{
+  "$schema": "../../schemas/registry.schema.json",
+  "id": "image.edit",
+  "capability": "image.edit",
+  "description": "Edit an image with a paid model: an instruction edit (change the background, the light, one object) or an inpaint of a masked area (mycs models image.edit lists the models, their inputs and prices). The call is reserved at its worst-case cost first and settled after.",
+  "inputs": {
+    "model": {
+      "type": "string",
+      "required": true,
+      "help": "the model id from mycs models image.edit"
+    },
+    "image": { "type": "asset", "required": true, "help": "the image to edit" },
+    "prompt": { "type": "string", "required": true, "help": "the edit, or what fills the mask" },
+    "mask": {
+      "type": "asset",
+      "help": "for an inpaint model: a black and white image the size of --image, white where the model paints"
+    },
+    "aspect": {
+      "type": "string",
+      "help": "the aspect ratio of the result, when the model takes one (16:9)"
+    },
+    "seed": { "type": "number", "help": "the seed, when the model takes one" }
+  },
+  "output": "image",
+  "deterministic": false,
+  "checks": [{ "name": "decodes", "kind": "measured" }],
+  "cost_usd": 0,
+  "paid": true,
+  "craft": ["engines/flux-kontext", "principles/ai-look"],
+  "example": "mycs run image.edit --model fal-flux-kontext-pro --image as_01JD0000000000000000000000 --prompt \"make the sky a clear dusk blue\" --slot hero"
+}

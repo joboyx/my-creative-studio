@@ -301,6 +301,12 @@ export interface FeedItem {
    */
   text: string;
   /**
+   * The line as a person reads it on the studio page: takes, versions and notes by their names
+   * (`clip-1 take 2`, `clip-2 v1`, a note by its first words) in place of their ids. Absent when
+   * the line names no id. `text` keeps the ids, which an agent needs.
+   */
+  named?: string;
+  /**
    * The reason the agent gave, for a `say` line.
    */
   why?: string;

@@ -342,6 +342,24 @@ export const SETTLE_BASIS_TEXT: Record<NonNullable<SpendCall['basis']>, string> 
 };
 
 /*
+ * A check verdict in words, for a reader.
+ */
+const VERDICT_WORDS: Record<CheckVerdict, string> = {
+  pass: 'passed',
+  fail: 'failed',
+  not_run: 'did not run',
+};
+
+/*
+ * The measure of a check as ` (metric value, threshold t)`, or nothing when it has none.
+ */
+function checkMeasure(data: EventDataOf<'check'>): string {
+  const { metric, value, threshold } = data;
+  if (metric === undefined || value === undefined) return '';
+  return ` (${metric} ${value}${threshold === undefined ? '' : `, threshold ${threshold}`})`;
+}
+
+/*
  * The name a person knows an asset by: its version (`clip-2 v1`), its take in a slot
  * (`clip-1 take 2`, numbered in the order the takes came), or its delivered file; null for any
  * other asset.
@@ -388,6 +406,12 @@ function namedText(event: KnownEvent, before: RunState): string | null {
     }
     case 'version.add':
       return `${event.data.deliverable} v${event.data.version} added`;
+    case 'check': {
+      const { name, verdict, asset } = event.data;
+      const subject = asset === undefined ? null : assetName(before, asset);
+      const on = subject === null ? '' : ` on ${subject}`;
+      return `Check ${name} ${VERDICT_WORDS[verdict]}${on}${checkMeasure(event.data)}`;
+    }
     case 'note.add': {
       const name = event.data.asset === undefined ? null : assetName(before, event.data.asset);
       return `Note${name === null ? '' : ` on ${name}`}: ${event.data.text}`;
@@ -474,12 +498,8 @@ function feedText(event: KnownEvent, before: RunState): string | null {
     case 'version.add':
       return `${event.data.deliverable} v${event.data.version}: ${event.data.asset}`;
     case 'check': {
-      const { name, verdict, metric, value, threshold } = event.data;
-      const measure =
-        metric === undefined || value === undefined
-          ? ''
-          : ` (${metric} ${value}${threshold === undefined ? '' : `, threshold ${threshold}`})`;
-      return `Check ${name}: ${verdict}${measure}`;
+      const { name, verdict } = event.data;
+      return `Check ${name}: ${verdict}${checkMeasure(event.data)}`;
     }
     case 'note.add':
       return `Note ${event.data.note}: ${event.data.text}`;

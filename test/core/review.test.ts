@@ -183,6 +183,26 @@ describe('review notes in the projection', () => {
     ]);
     expect(state.feed.at(-1)?.text).toBe('Asset as_t2 picked');
   });
+
+  it('says each check verdict in words, on the take it checks', () => {
+    const check = (id: string, verdict: 'pass' | 'fail' | 'not_run', more = {}) =>
+      ev('check', { id, asset: 'as_t1', kind: 'measured', name: 'captions', verdict, ...more });
+    const state = fold([
+      start,
+      ev('asset.add', { asset: 'as_t1', slot: 'clip-1' }, { by: 'studio' }),
+      check('ck_a', 'pass', { metric: 'lines', value: 2, threshold: 3 }),
+      check('ck_b', 'fail'),
+      check('ck_c', 'not_run'),
+    ]);
+
+    expect(state.feed.filter((item) => item.kind === 'check').map((item) => item.named)).toEqual([
+      'Check captions passed on clip-1 take 1 (lines 2, threshold 3)',
+      'Check captions failed on clip-1 take 1',
+      'Check captions did not run on clip-1 take 1',
+    ]);
+    // The agent's text keeps the verdict word the CLI uses.
+    expect(state.feed.at(-1)?.text).toBe('Check captions: not_run');
+  });
 });
 
 describe('who may write notes, and when', () => {

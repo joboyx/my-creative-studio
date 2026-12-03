@@ -102,7 +102,10 @@ async function startWith(
   children.push(child);
   let out = '';
   let err = '';
-  child.stderr.on('data', (chunk: Buffer) => (err += chunk.toString()));
+  child.stderr.on('data', (chunk: Buffer) => {
+    err += chunk.toString();
+    stderrOf.set(child, err);
+  });
   return new Promise((resolve, reject) => {
     child.stdout.on('data', (chunk: Buffer) => {
       out += chunk.toString();
@@ -114,10 +117,20 @@ async function startWith(
   });
 }
 
+/*
+ * What each long-running command wrote to stderr so far, so a wait that times out shows why.
+ */
+const stderrOf = new WeakMap<object, string>();
+
 async function until(check: () => boolean, ms = 10_000): Promise<void> {
   const end = Date.now() + ms;
   while (!check()) {
-    if (Date.now() > end) throw new Error('timed out');
+    if (Date.now() > end) {
+      const said = children.map((child) => stderrOf.get(child)).filter(Boolean);
+      throw new Error(
+        `timed out${said.length > 0 ? `; the followers said: ${said.join(' | ')}` : ''}`,
+      );
+    }
     await new Promise((done) => setTimeout(done, 100));
   }
 }

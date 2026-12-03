@@ -19,6 +19,7 @@ This repo is the my-creative-studio agent skill and its Node CLI (`my-creative-s
 - `evals/`: behaviour evals of the skill, one folder per job: `task.md` (the user's request, word for word), `fetch.sh` (gets the source: downloads it once to the ignored `evals/.cache/` and checks its sha256, or makes it with ffmpeg; media is never committed), `check.sh` (passes only on what a user can see: delivered files and their checks, gate answers by the user, the run ended), and for page jobs `answer-gates.mjs` (Playwright answers the gates on the studio page as the user). `evals/run.sh <job>` runs one with a fresh agent (`MYCS_EVAL_AGENT`); `--project <dir>` only checks a finished run. `lib/check.mjs` holds the shared checks.
 - `schemas/`: JSON Schema files generated from the zod schemas. Do not edit them by hand.
 - `bin/`: launchers (`mycs`, `my-creative-studio`, and `.cmd` versions for Windows). They check for Node 22.12 or later and run `dist/mycs.mjs`; unlike the skill launcher, they never install or build.
+- `install.sh`: the one-command install of a clone for a user on macOS or Linux: checks Node and ffmpeg before it changes anything, runs the skill launcher once (install and build when needed), links `mycs` into a user bin folder, links the skill only with `--skills-dir`, and ends with `mycs doctor`; a second run changes nothing (`test/install.test.ts`, with a fake npm as in the launcher tests).
 - `dist/`: build output: the CLI bundle `mycs.mjs` and the studio page in `viewer/`. Not committed.
 
 ## Commands

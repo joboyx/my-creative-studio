@@ -213,7 +213,8 @@ function addAsset(dir: string, path: string, id: string): void {
 }
 
 describe('mycs serve', SLOW, () => {
-  it('prints its URL, writes serve.json, and removes it on SIGTERM', async () => {
+  // On Windows a kill ends the process with no SIGTERM handler, so serve.json stays behind.
+  it.skipIf(isWindows)('prints its URL, writes serve.json, and removes it on SIGTERM', async () => {
     const studio = await serve(userStart);
 
     expect(studio.url).toMatch(/^http:\/\/127\.0\.0\.1:\d+$/);

@@ -1,6 +1,7 @@
 import { appendFileSync, existsSync, mkdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { z } from 'zod';
+import { withLogLock } from './log-lock.js';
 import { STUDIO_DIR } from './project-folder.js';
 import { type AssetRecord, assetRecord } from './schema/asset.js';
 import {
@@ -87,6 +88,10 @@ function validateEvent(value: unknown, line?: number, file?: string): StudioEven
  * Validates one event and appends it as one line to the project's event log. Every event goes
  * through this function. It adds `v`, `id` and `at`, writes the line with one write call, and
  * returns the full event. It throws a RunFormatError for an unknown type or invalid data.
+ *
+ * The time stamp and the append happen under the project's log lock, so no other process can
+ * append between them: the times in the log never go back, also when several `mycs` processes
+ * write at once (`mycs batch`).
  */
 export function appendEvent<T extends EventType>(
   projectDir: string,
@@ -103,7 +108,10 @@ export function appendEvent<T extends EventType>(
     type: input.type,
     data: redactValue(input.data),
   }) as EventOf<T>;
-  appendLine(projectDir, EVENTS_FILE, event);
+  withLogLock(projectDir, () => {
+    event.at = new Date().toISOString();
+    appendLine(projectDir, EVENTS_FILE, event);
+  });
   for (const listener of [...listeners]) {
     try {
       listener(projectDir, event);

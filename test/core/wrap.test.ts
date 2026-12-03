@@ -231,6 +231,43 @@ describe('libraryRuns and filterLibrary', () => {
     });
   });
 
+  it('falls back to the newest take that is not rejected, and to no poster with no take', () => {
+    const start = ev(
+      'run.start',
+      { title: 'Poster', size: 'quick', budget_usd: 0, gates: 'autopilot' },
+      { by: 'user', ...at(0) },
+    );
+    const assets = [
+      record('as_source', { path: 'sources/talk.mp4' }),
+      record('as_still', { path: 'assets/image/still.png', type: 'image' }),
+      record('as_cut', { path: 'assets/video/cut.mp4' }),
+      record('as_bad', { path: 'assets/video/bad.mp4' }),
+      record('as_audio', { path: 'assets/audio/voice.wav', type: 'audio' }),
+    ];
+    const events: KnownEvent[] = [
+      start,
+      ev('asset.add', { asset: 'as_source' }, { by: 'studio', ...at(1) }),
+      ev('asset.add', { asset: 'as_still', slot: 'thumb' }, { by: 'studio', ...at(2) }),
+      ev('asset.add', { asset: 'as_cut', slot: 'clip-1' }, { by: 'studio', ...at(3) }),
+      ev('asset.add', { asset: 'as_bad', slot: 'clip-1' }, { by: 'studio', ...at(4) }),
+      ev('asset.status', { asset: 'as_bad', status: 'rejected' }, at(5)),
+      ev('asset.add', { asset: 'as_audio', slot: 'voice' }, { by: 'studio', ...at(6) }),
+    ];
+    const posterOf = (list: KnownEvent[]) =>
+      libraryRuns(list, assets, { key: 'k1', name: 'promo' })[0]?.poster;
+
+    expect(posterOf(events)).toEqual({
+      id: 'as_cut',
+      path: 'assets/video/cut.mp4',
+      type: 'video',
+      role: 'take',
+      label: 'clip-1',
+      rights: assets[2]?.rights,
+    });
+    // A source added with no slot is not a take, so it is never the poster.
+    expect(posterOf(events.slice(0, 2))).toBeNull();
+  });
+
   it('keeps the runs that match every filter field', () => {
     const { events, assets } = endedRun();
     const runs = libraryRuns(events, assets, { key: 'k1', name: 'talks' });

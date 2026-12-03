@@ -155,7 +155,7 @@ function resultText(result: ActionResult): string {
 /**
  * The library page: every run of every project the studio home knows, newest first, with
  * search and filters (workflow, state, date, AI-made). A card shows the run's poster from its
- * delivered files; a run of this project opens at its waiting gate, in the review room or at its
+ * delivered files, else its latest version, picked take or newest take; a run of this project opens at its waiting gate, in the review room or at its
  * wrap report, and any run's files can be reused in this project's current run with their rights
  * record. Every action is also a command of the palette (Cmd K); `/` goes to the search.
  */

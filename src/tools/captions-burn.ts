@@ -106,13 +106,22 @@ export function drawLayer(plan: CaptionPlan, dir: string): Shown[] {
 }
 
 /**
- * The concat demuxer list of the caption layer: each image with how long it shows. The last
- * image is listed twice, since the demuxer applies a duration only to an entry that has a next.
+ * How long, in seconds, the caption layer runs on past the clip end. The overlay stops at the
+ * end of the shorter input (`shortest=1`), so a layer that is longer than the clip makes the clip
+ * end the output end, exact to the frame.
+ */
+const LAYER_TAIL_S = 1;
+
+/**
+ * The concat demuxer list of the caption layer: each image with how long it shows, the last one
+ * held `LAYER_TAIL_S` past its end. The last image is listed twice, since the demuxer applies a
+ * duration only to an entry that has a next.
  */
 function concatList(shown: readonly Shown[]): string {
   const quote = (file: string) => `'${file.replaceAll("'", "'\\''")}'`;
   const entries = shown.map(
-    ({ file, from, to }) => `file ${quote(file)}\nduration ${(to - from).toFixed(6)}`,
+    ({ file, from, to }, index) =>
+      `file ${quote(file)}\nduration ${(to - from + (index === shown.length - 1 ? LAYER_TAIL_S : 0)).toFixed(6)}`,
   );
   const last = shown.at(-1);
   return ['ffconcat version 1.0', ...entries, ...(last ? [`file ${quote(last.file)}`] : [])]
@@ -272,8 +281,12 @@ export const captionsBurn: ToolRun = async (input) => {
       codec: info.video.codec,
       rotated: info.video.rotation !== undefined,
       intermediate: true,
-      // The caption layer is drawn on the CPU: the decoded frames come to system memory for it.
-      steps: [{ cpu: 'overlay=0:0' }],
+      /*
+       * The caption layer is drawn on the CPU: the decoded frames come to system memory for it.
+       * Without `shortest`, the overlay goes on while the layer has frames and adds one past the
+       * clip end; the layer runs past the clip (see concatList), so the clip ends the output.
+       */
+      steps: [{ cpu: 'overlay=0:0:shortest=1' }],
     },
   );
 

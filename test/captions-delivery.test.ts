@@ -164,6 +164,22 @@ function difference(a: string, b: string, at: number, box: Parameters<typeof are
   return sum / one.length;
 }
 
+/**
+ * The number of video frames of a project file, counted by decoding it.
+ */
+function frameCount(path: string): number {
+  return Number(
+    execFileSync(
+      'ffprobe',
+      [
+        ...['-v', 'error', '-select_streams', 'v:0', '-count_frames'],
+        ...['-show_entries', 'stream=nb_read_frames', '-of', 'csv=p=0', join(project, path)],
+      ],
+      { encoding: 'utf8' },
+    ).trim(),
+  );
+}
+
 // The caption band: the full width of the frame around the caption baseline (70% of 1920).
 const BAND = { x: 0, y: 1260, w: 1080, h: 120 };
 
@@ -402,6 +418,51 @@ describe('mycs run captions.burn', MEDIA, () => {
       expect(difference(clipPath, render, at, BAND)).toBeLessThan(2);
     // Outside the band the frame is the clip, also while a caption shows.
     expect(difference(clipPath, render, 1.0, { x: 0, y: 300, w: 1080, h: 600 })).toBeLessThan(2);
+  });
+
+  it('keeps the frame count of a whole-frame cut, so its duration check passes', () => {
+    /*
+     * A cut of 5.9 s at 30 fps is 177 whole frames. The caption layer used to add one frame past
+     * the clip end (177 to 178), and the duration check then failed on a longer cut.
+     */
+    const { transcript } = prepare();
+    const source = (
+      readEvents(project).find((event) => event.type === 'asset.add')?.data as { asset: string }
+    ).asset;
+    const clip = cli.ok(
+      'run',
+      'video.cut',
+      '--source',
+      source,
+      '--in',
+      '1.1',
+      '--out',
+      '7',
+      '--slot',
+      'clip-2',
+    )['asset_id'] as string;
+    const plan = cli.ok('run', 'captions.make', '--clip', clip, '--transcript', transcript)[
+      'asset_id'
+    ] as string;
+
+    const contract = cli.ok(
+      'run',
+      'captions.burn',
+      '--clip',
+      clip,
+      '--plan',
+      plan,
+      '--deliverable',
+      'clip-2',
+    );
+
+    expect(verdicts(contract)['duration']).toBe('pass');
+    expect(frameCount(`assets/video.edit/${clip}.mp4`)).toBe(177);
+    expect(frameCount(contract['path'] as string)).toBe(177);
+    expect(checkData(contract['asset_id'] as string)['duration']).toMatchObject({
+      value: 5.9,
+      threshold: 5.9,
+    });
   });
 
   it('puts the spoken word on an accent pill that moves with the speech', () => {

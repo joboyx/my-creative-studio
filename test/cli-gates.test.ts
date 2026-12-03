@@ -210,7 +210,58 @@ describe('a gate that waits for the user', () => {
     // The final gate is auto too, so the run ends with no answer from the user.
     expect(cli.ok('end')).toMatchObject({ type: 'run.end' });
   });
+
+  it('holds a tool whose id is not listed as informing, even on an informing capability', () => {
+    const source = waitAtStoryboard();
+
+    // test.slow has the capability speech.transcribe, but only the listed tool ids inform.
+    expect(cli.json('run', 'test.slow', '--source', source)).toMatchObject({
+      status: 3,
+      json: { code: 'gate_open', message: expect.stringContaining('cannot run test.slow yet') },
+    });
+  });
+
+  it('refuses a tool whose gate opened while it ran, and writes nothing it made', async () => {
+    const source = startRun('quick');
+    cli.ok('stage', 'W2');
+    const events = readEvents(project).length;
+    const records = readAssets(project).length;
+
+    const running = cli.start(
+      ...['run', 'test.slow', '--source', source],
+      ...['--release', 'work/go', '--deliverable', 'clip-1'],
+    );
+    await until(() => existsSync(join(project, 'work', 'go.started')));
+    // The tool passed the first check; the agent opens a gate before it ends.
+    cli.ok('gate', 'open', 'storyboard', '--title', PLAN_TITLE);
+    writeFileSync(join(project, 'work', 'go'), '');
+    const result = await running;
+
+    expect(result).toMatchObject({
+      status: 3,
+      json: { code: 'gate_open', message: expect.stringContaining('cannot run test.slow yet') },
+    });
+    expect(readdirSync(join(project, 'deliver'))).toEqual([]);
+    expect(readAssets(project)).toHaveLength(records);
+    expect(readdirSync(join(project, 'assets'))).toEqual(['source']);
+    expect(
+      readEvents(project)
+        .slice(events)
+        .map((event) => event.type),
+    ).toEqual(['gate.open']);
+  });
 });
+
+/**
+ * Resolves once `done` is true; fails after 10 s.
+ */
+async function until(done: () => boolean): Promise<void> {
+  const deadline = Date.now() + 10_000;
+  while (!done()) {
+    if (Date.now() > deadline) throw new Error('timed out');
+    await new Promise((resolve) => setTimeout(resolve, 50));
+  }
+}
 
 describe('the final gate before delivery and the end', () => {
   it('refuses the end and delivery with final_missing until the user passes the final gate', () => {

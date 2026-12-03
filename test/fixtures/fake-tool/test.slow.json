@@ -1,0 +1,21 @@
+{
+  "id": "test.slow",
+  "capability": "speech.transcribe",
+  "description": "A slow fake tool for the tests: waits for a file, then delivers its source as text. Its capability is an informing one, but its id is not in the list of tools that only inform.",
+  "inputs": {
+    "source": { "type": "asset", "required": true, "help": "the asset to copy" },
+    "release": {
+      "type": "string",
+      "help": "a project path: the tool writes <release>.started, then waits until this file exists"
+    },
+    "deliverable": {
+      "type": "string",
+      "help": "deliver the output to deliver/reels/<deliverable>.txt"
+    }
+  },
+  "output": "text",
+  "deterministic": true,
+  "checks": [],
+  "cost_usd": 0,
+  "example": "mycs run test.slow --source as_01JD0000000000000000000000 --release work/go --deliverable clip-1"
+}

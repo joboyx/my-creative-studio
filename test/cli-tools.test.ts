@@ -266,6 +266,7 @@ describe('mycs tools', () => {
     expect(withFake).toEqual([
       ...shipped,
       expect.objectContaining({ id: 'test.fake', capability: 'test.fake', output: 'text' }),
+      expect.objectContaining({ id: 'test.slow', capability: 'speech.transcribe' }),
     ]);
     expect(
       cli

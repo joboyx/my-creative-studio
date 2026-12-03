@@ -17,7 +17,7 @@ import { type Gate, STAGE_ORDER, allowedAnswers, effectiveGateMode } from './gat
  * - `say`, `doc put`, `check record`, notes and `gate open` of the same gate: the agent may still
  *   tell the user what it does and revise what the gate shows, then ask again;
  * - `asset add` of a source (no slot): a source is input, and ships nowhere;
- * - the tools that only inform (`INFORMING_CAPABILITIES`), without `--slot`: a transcript, a
+ * - the tools that only inform (`INFORMING_TOOLS`), without `--slot`: a transcript, a
  *   contact sheet or a probe report helps the agent answer the user's notes and ships nowhere;
  * - `pause`, `resume`, `stop`, `asset status`, `promise lock` and paid-call steps: they do not move
  *   the run forward, and their own rules (authority, spend, stops) guard them;
@@ -25,21 +25,23 @@ import { type Gate, STAGE_ORDER, allowedAnswers, effectiveGateMode } from './gat
  *   too, so an ended run never keeps a gate waiting.
  *
  * `writeEvent` checks every event with `checkEventHold`, and the tool runtime checks a tool before
- * it runs with `checkToolHold`, so the CLI and the studio page share this one rule.
+ * it runs and before it writes with `checkToolHold`, so the CLI and the studio page share this one
+ * rule.
  *
  * @module
  */
 
 /**
- * The capabilities of the tools that only inform: their output is read by the agent and never
- * ships (a transcript, a contact sheet, a probe report). Every other tool makes or changes what
- * ships (a cut, a caption plan, a captioned version, a delivered file), so a waiting gate holds
- * it; a new tool is held until it is added here.
+ * The ids of the tools that only inform: their output is read by the agent and never ships (a
+ * transcript, a contact sheet, a probe report). Every other tool makes or changes what ships (a
+ * cut, a caption plan, a captioned version, a delivered file), so a waiting gate holds it. The
+ * list names tool ids, not capabilities: a new tool on an informing capability (a paid
+ * transcriber) is held until its id is added here.
  */
-export const INFORMING_CAPABILITIES: ReadonlySet<string> = new Set([
+export const INFORMING_TOOLS: ReadonlySet<string> = new Set([
   'speech.transcribe',
   'frames.contact',
-  'video.measure',
+  'video.probe',
 ]);
 
 /**
@@ -83,17 +85,18 @@ export function checkEventHold(state: RunState, event: EventInput): HoldDecision
 }
 
 /**
- * Decides whether a tool may run while gates wait for the user, before it does any work: only a
- * tool that informs (`INFORMING_CAPABILITIES`) and makes no take (`slot`) may.
+ * Decides whether a tool may run while gates wait for the user: only a tool that informs
+ * (`INFORMING_TOOLS`) and makes no take (`slot`) may. The runtime asks before the tool starts and
+ * again when it returns, before anything is written, since a gate can open while it runs.
  */
 export function checkToolHold(
   state: RunState,
-  tool: { id: string; capability: string },
+  tool: { id: string },
   slot: string | undefined,
 ): HoldDecision {
   const [first] = waitingGates(state);
   if (first === undefined) return { ok: true };
-  if (slot === undefined && INFORMING_CAPABILITIES.has(tool.capability)) return { ok: true };
+  if (slot === undefined && INFORMING_TOOLS.has(tool.id)) return { ok: true };
   const what = slot === undefined ? `run ${tool.id}` : `make a take for ${slot}`;
   return holdRefusal(first, what);
 }

@@ -55,7 +55,8 @@ export interface ToolRunRequest {
  * as `not_run`. A tool that asks for it also gets its output recorded as the next version of a
  * deliverable, or copied to `deliver/<platform>/` when all its checks pass (otherwise it is
  * recorded, not copied, and the run is refused with `delivery_blocked`). While a gate waits for
- * the user, only a tool that informs runs (`checkToolHold`, else `gate_open`). A tool that throws or
+ * the user, only a tool that informs runs (`checkToolHold`, else `gate_open`), checked before the
+ * tool starts and again before its first write. A tool that throws or
  * refuses records nothing; the error goes to the caller. Returns the tool contract, or a refusal
  * of the tool or the writer.
  */
@@ -64,13 +65,14 @@ export async function runTool(
   request: ToolRunRequest,
 ): Promise<ToolContract | Refused> {
   const { entry } = request.tool;
-  // A gate that waits for the user holds every tool but the ones that only inform, before any work.
-  const hold = checkToolHold(
-    fold(readEvents(context.projectDir), request.run),
-    entry,
-    request.slot,
-  );
-  if (!hold.ok) return refused(hold.code, hold.message);
+  // A gate that waits for the user holds every tool but the ones that only inform.
+  const held = (): Refused | null => {
+    const state = fold(readEvents(context.projectDir), request.run);
+    const hold = checkToolHold(state, entry, request.slot);
+    return hold.ok ? null : refused(hold.code, hold.message);
+  };
+  const before = held();
+  if (before !== null) return before;
   const outDir = mkdtempSync(join(tmpdir(), 'mycs-tool-'));
   try {
     const assets = Object.fromEntries(
@@ -88,6 +90,13 @@ export async function runTool(
       settings: context.settings,
     });
     if ('refused' in output) return output;
+    /*
+     * A gate can open while a long tool runs. Ask again before anything is written: a refusal now
+     * leaves no file in deliver/ or renders/, no record and no event (the output stays in outDir,
+     * which is removed below).
+     */
+    const after = held();
+    if (after !== null) return after;
     const parentRecords = [
       ...new Map(Object.values(request.assets).map((r) => [r.id, r])).values(),
     ];

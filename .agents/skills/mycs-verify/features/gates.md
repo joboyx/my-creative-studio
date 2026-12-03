@@ -52,5 +52,5 @@ Gate hold (a second `up` folder, the `media tools` capability, a source video fr
 - `gate resolve` and `gates set` have no default `--by`: without it they exit 1 (`required option '--by <who>'`), which is not the `needs_user` refusal. Pass `--by agent` to prove the refusal.
 - `wait` blocks up to 50 s by default. Use `--timeout 1` in a proof; call it again on `waiting` or `paused`.
 - A refused command writes no event. Prove the refusal by its exit code and stdout, and the absence in `events.jsonl`.
-- The held tool runs are refused before the tool starts (no file in `assets/`), so a long transcript is never lost to a refusal; only a tool that informs runs while a gate waits.
+- A held tool run is refused before the tool starts, and again when it returns if a gate opened while it ran; either way nothing it made is written (no file in `assets/`, `renders/` or `deliver/`, no record, no event). Only the tool ids in `INFORMING_TOOLS` run while a gate waits; a new tool on an informing capability is held until its id is listed.
 - `end` checks in this order: `gate_open`, `review_missing`, `delivery_blocked`, `final_missing`. `deliver.platform` checks `gate_open` first, then `delivery_blocked`, then `final_missing`.

@@ -1,0 +1,67 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE fcpxml>
+<fcpxml version="1.10">
+  <resources>
+    <format id="r1" frameDuration="1/30s" width="640" height="360"/>
+    <effect id="a1" name="Cross Dissolve" uid="FxPlug:4731E73A-8DAC-4113-9A30-AE85B1761265"/>
+    <effect id="a2" name="Audio Crossfade" uid="FFAudioTransition"/>
+    <asset id="a3" name="music.m4a" start="0s" duration="10s" hasAudio="1" audioSources="1" audioChannels="2" audioRate="48000">
+      <media-rep kind="original-media" src="media/music.m4a"/>
+    </asset>
+    <format id="r2" frameDuration="1/30s" width="200" height="100"/>
+    <asset id="a4" name="logo.png" start="0s" duration="0s" hasVideo="1" format="r2">
+      <media-rep kind="original-media" src="media/logo.png"/>
+    </asset>
+    <asset id="a5" name="title-1.png" start="0s" duration="0s" hasVideo="1" format="r1">
+      <media-rep kind="original-media" src="media/title-1.png"/>
+    </asset>
+    <format id="r3" frameDuration="1/30s" width="1280" height="720"/>
+    <asset id="a6" name="pattern.mp4" start="0s" duration="6s" hasVideo="1" format="r3" hasAudio="1" audioSources="1" audioChannels="2" audioRate="48000">
+      <media-rep kind="original-media" src="media/pattern.mp4"/>
+    </asset>
+    <format id="r4" frameDuration="1/30s" width="800" height="600"/>
+    <asset id="a7" name="still.png" start="0s" duration="0s" hasVideo="1" format="r4">
+      <media-rep kind="original-media" src="media/still.png"/>
+    </asset>
+  </resources>
+  <library>
+    <event name="launch-cut-v2">
+      <project name="launch-cut-v2">
+        <sequence format="r1" duration="6s" tcStart="0s" tcFormat="NDF" audioLayout="stereo" audioRate="48k">
+          <spine>
+            <clip offset="0s" name="Field notes" start="0s" duration="26/15s" format="r1" tcFormat="NDF">
+              <adjust-conform type="fill"/>
+              <video ref="a5" offset="0s" name="title-1.png" start="0s" duration="2s"/>
+              <asset-clip ref="a3" lane="-1" offset="1/2s" name="music bed" start="0s" duration="11/2s">
+                <adjust-volume amount="-12dB"/>
+              </asset-clip>
+              <video ref="a4" lane="1" offset="1/2s" name="logo.png" start="0s" duration="1s"/>
+              <caption lane="2" offset="1/5s" name="Field notes" duration="6/5s" role="iTT?captionFormat=ITT.en">
+                <text placement="bottom"><text-style ref="ts1">Field notes
+&amp; more</text-style></text>
+                <text-style-def id="ts1"><text-style font="Helvetica" fontSize="13" fontColor="1 1 1 1" backgroundColor="0 0 0 1"/></text-style-def>
+              </caption>
+            </clip>
+            <transition name="Cross Dissolve" offset="3/2s" duration="1/2s">
+              <filter-video ref="a1" name="Cross Dissolve"/>
+              <filter-audio ref="a2" name="Audio Crossfade"/>
+            </transition>
+            <asset-clip ref="a6" offset="26/15s" name="pattern" start="37/30s" duration="5/2s">
+              <adjust-conform type="fill"/>
+              <adjust-volume amount="-6dB"/>
+              <marker start="17/10s" duration="1/30s" value="Hold the shot longer" completed="1" note="agent: held it 1 s longer (addressed in v2)"/>
+            </asset-clip>
+            <transition name="Cross Dissolve" offset="4s" duration="1/2s">
+              <filter-video ref="a1" name="Cross Dissolve"/>
+              <filter-audio ref="a2" name="Audio Crossfade"/>
+            </transition>
+            <clip offset="127/30s" name="still" start="7/30s" duration="53/30s" format="r1" tcFormat="NDF">
+              <adjust-conform type="fill"/>
+              <video ref="a7" offset="0s" name="still.png" start="0s" duration="2s"/>
+            </clip>
+          </spine>
+        </sequence>
+      </project>
+    </event>
+  </library>
+</fcpxml>

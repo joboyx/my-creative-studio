@@ -191,6 +191,10 @@ function applyKnown(draft: RunState, event: KnownEvent): void {
     case 'say':
     case 'warn':
     case 'share.push':
+    case 'upload.start':
+      return;
+    case 'upload.done':
+      draft.uploads.push({ ...event.data, at: event.at });
       return;
     case 'promise.lock': {
       const terms = promiseTerms(event.data);
@@ -439,6 +443,10 @@ function feedText(event: KnownEvent, before: RunState): string | null {
       return `Lesson for ${event.data.note} (${event.data.layer === 'home' ? 'studio home' : 'this project'}): ${event.data.text}`;
     case 'lesson.promote':
       return `Lesson ${event.data.lesson} moved to the studio home (${event.data.note})`;
+    case 'upload.start':
+      return `Upload of ${event.data.asset} to ${event.data.platform} (${event.data.privacy}) started`;
+    case 'upload.done':
+      return `Uploaded ${event.data.asset} to ${event.data.platform}: ${event.data.url}`;
     case 'doc.put':
       return null;
   }

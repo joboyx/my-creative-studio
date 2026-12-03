@@ -347,6 +347,17 @@ export interface DeliveryEntry {
 }
 
 /**
+ * One delivered file that the upload add-on posted to a platform: the `upload.done` data and
+ * when it was recorded.
+ */
+export type UploadEntry = EventDataOf<'upload.done'> & {
+  /**
+   * When the platform took it.
+   */
+  at: string;
+};
+
+/**
  * The project path of the final file of a deliverable for a platform:
  * `deliver/<platform>/<deliverable><ext>`, where `ext` is the extension of the made file with
  * its dot (`.mp4`), in lower case.
@@ -462,6 +473,10 @@ export interface RunState {
    */
   deliveries: DeliveryEntry[];
   /**
+   * The files the upload add-on posted to a platform, in the order the platform took them.
+   */
+  uploads: UploadEntry[];
+  /**
    * The latest result of each check, by check id.
    */
   checks: Record<string, CheckResult>;
@@ -551,6 +566,7 @@ export function emptyRunState(): RunState {
     rejected: [],
     versions: {},
     deliveries: [],
+    uploads: [],
     checks: {},
     checkCounts: { pass: 0, fail: 0, not_run: 0 },
     notes: {},

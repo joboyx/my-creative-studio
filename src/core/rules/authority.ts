@@ -41,6 +41,7 @@ export const AUTHORITY_TYPES: ReadonlySet<EventInput['type']> = new Set([
   'note.add',
   'lesson.add',
   'lesson.promote',
+  'upload.start',
 ]);
 
 /**
@@ -59,6 +60,7 @@ export const AUTHORITY_TYPES: ReadonlySet<EventInput['type']> = new Set([
  * - `lesson.add` to the studio home: a home lesson changes every later job of the user, so the
  *   user decides it. The agent may write a lesson to the project it works in.
  * - `lesson.promote`: it moves a project lesson to the studio home, for the same reason.
+ * - `upload.start`: an upload posts a file in the user's name, so only the user says go.
  */
 export function needsUser(state: RunState, event: EventInput): boolean {
   switch (event.type) {
@@ -67,6 +69,7 @@ export function needsUser(state: RunState, event: EventInput): boolean {
     case 'budget.set':
     case 'note.add':
     case 'lesson.promote':
+    case 'upload.start':
       return true;
     case 'lesson.add':
       return event.data.layer === 'home';
@@ -128,6 +131,8 @@ function refusalMessage(state: RunState, event: EventInput): string {
       return `A lesson in the studio home changes every later job of the user, so only the user puts one there: write it to this project (leave out --layer home), or ${RELAY}: mycs learn add "<rule>" --layer home --by user.`;
     case 'lesson.promote':
       return `Only the user moves a project lesson to the studio home, where it changes every later job: ${RELAY}: mycs learn promote ${event.data.lesson} --by user.`;
+    case 'upload.start':
+      return `An upload posts ${event.data.asset} to ${event.data.platform} in the user's name, so only the user says go: ask the user (name the file, the platform and the privacy), then ${RELAY}: mycs upload ${event.data.asset} --to ${event.data.platform} --title "<title>" --by user.`;
     default:
       return `Only the user can do this: ${RELAY}.`;
   }

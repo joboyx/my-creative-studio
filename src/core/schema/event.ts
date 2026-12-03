@@ -292,6 +292,23 @@ export const eventData = {
   }),
   // A project lesson moved to the studio home's craft layer (`mycs learn promote`).
   'lesson.promote': z.object({ lesson: lessonId, note: craftNoteId, to: z.literal('home') }),
+  /*
+   * The user's go to post a delivered file to a platform in their name (the upload add-on, `mycs
+   * upload`), with the privacy it is posted at. It comes before the upload, so the log shows the
+   * go even when the upload then fails.
+   */
+  'upload.start': z.object({
+    asset: assetId,
+    platform: z.string().min(1),
+    privacy: z.string().min(1),
+  }),
+  // The platform took the file: its id for the post and the address where it can be seen.
+  'upload.done': z.object({
+    asset: assetId,
+    platform: z.string().min(1),
+    id: z.string().min(1),
+    url: z.string().min(1),
+  }),
 } as const;
 
 /**

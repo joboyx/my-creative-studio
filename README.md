@@ -58,6 +58,12 @@ The studio page's Library (`#/library`) lists the runs of every project your stu
 
 `mycs --help` lists every command and the run loop; each command's `--help` has an example.
 
+## Hand off and upload
+
+`mycs export --deliverable <name>` writes the edit of a version as OpenTimelineIO (`.otio`) and FCPXML (`.fcpxml`) for a desktop editor, with your review notes as markers and the delivered subtitles as captions; `--bundle` copies the media in beside them. It reads both files back with OpenTimelineIO (through uv) and, on a Mac with iMovie or Final Cut Pro, checks the FCPXML against Apple's DTD (or set `MYCS_FCPXML_DTD` to a copy of it). Its output lists what each format keeps and drops.
+
+`mycs upload` posts a delivered file to YouTube in your name. It is off until you turn it on in your home `settings.json` (`{"upload":{"platforms":["youtube"]}}`), and each upload needs your go. It reads an OAuth access token of your own Google project with the `youtube.upload` scope from `YOUTUBE_ACCESS_TOKEN` or `keys_command`; such a token lives about an hour, so `keys_command` can print a fresh one. Posts start private unless you ask for `--privacy unlisted` or `public`.
+
 ## Share a run
 
 A snapshot is a read-only copy of the run page that opens with no studio server, on a phone too. Prompts, costs, local file paths and motion preview code stay out unless you ask for them (`--include-internals`; a motion preview shows as its render), and so do the files of your sources, which can be large (`--include-sources`): the page lists a source as "Not in this snapshot".

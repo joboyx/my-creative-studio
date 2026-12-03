@@ -253,7 +253,9 @@ function foundText(
   }
   if (item.kind === 'model') return `downloaded (${result.where})`;
   const note = item.note === undefined ? '' : `; ${item.note(platform)}`;
-  if (item.kind === 'packages') return `${result.version} in ${result.where}${note}`;
+  if (item.kind === 'packages') {
+    return `${result.version ?? 'found'} in ${result.where}${note}`;
+  }
   const where = result.where === null ? '' : ` (${result.where})`;
   return `${result.version}${where}${note}`;
 }

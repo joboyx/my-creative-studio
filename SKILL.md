@@ -187,6 +187,11 @@ The studio ships short notes on how to make good work ([craft/](craft/README.md)
 
 To use a file of an earlier run in the current run, run `mycs library reuse <asset_id> --from <project dir>`. It copies the file under `assets/library/` with its rights record (licence, source, people, AI-made) and no cost, and prints the new `asset_id`; use that id from then on. Tell the user which file you reused and its licence. A run that ended or stopped takes no new file (`run_closed`).
 
+## 7. Hand off to an editor, upload (only when the user asks)
+
+- **Export the edit** for a desktop editor: `mycs export --deliverable <name>` writes the latest version's edit as OpenTimelineIO (`.otio`, for DaVinci Resolve, other editors that read OTIO, and scripts) and FCPXML (`.fcpxml`, for Final Cut Pro and Resolve) to `work/export/<name>-v<N>/`. The review notes become markers (red open, green addressed) and the delivered subtitles of the deliverable a caption lane (FCPXML) and an `.srt` beside the files. Use `--list <asset_id>` for an edit list that was not rendered, `--selects` for the picked takes back to back, and `--bundle --out <dir>` to copy the media in, so the user can move the folder to another computer. The command reads both files back and checks them; tell the user what each format `drops` (the `formats` field of its output): for example, dips to black become dissolves and sound fades are not kept.
+- **Upload** is an add-on the user turns on in their home settings (`"upload": {"platforms": ["youtube"]}`); it posts a delivered file in the user's name. Only after the final gate and delivery, and only when the user says go for that file, platform, title and privacy: `mycs upload <delivered asset_id> --to youtube --title "<their title>" --by user` (`--privacy private` is the default). It prints the platform's `video_id` and `url`; give the user the `url`. The token comes from `YOUTUBE_ACCESS_TOKEN` or the user's `keys_command`; never ask for it in chat and never write the setting yourself.
+
 ## Output contract
 
 | Exit | Meaning                     | Where                                                               |
@@ -210,6 +215,8 @@ On exit 0, stderr can also hold progress or warning lines from helper programs (
 Lessons and the library add these codes: `lesson_text` (a lesson is one line of 12 to 400 characters), `secret_in_lesson` (the text holds a key or token: take it out), `wrong_layer` (a taste note outside the studio home: ask the user, then `--layer home --by user`), `unknown_note` (use a note from `mycs craft list`, or a kind folder such as `gotchas/<job>`), `lesson_cap` (the note holds 20 lessons: put it under another note), `run_closed` (start a new run first). A home lesson or a promote by the agent is refused with `needs_user`.
 
 Sharing has two more codes. `private_term`: the snapshot holds a word from `share.private_terms`; nothing was pushed and the last good copy stays. The message names the place (`run.json events[N] (<type> <event id>)`), never the word: tell the user, who decides to take the word off the list or not to share. `share_paused`: the user paused the link; run `mycs share resume` only when the user asks.
+
+Uploads add four codes, and share `needs_user`, `final_missing` and `delivery_blocked` with delivery. `upload_disabled`: the user has not turned the add-on on for that platform; give them the file in `deliver/` instead. `not_delivered`: only a delivered file can go; upload an asset id the message lists. `already_uploaded`: the file is on that platform already (the message has its address); never post it twice. `upload_not_authorised`: no token, or the platform refused it; the user sets or renews it, then you run the upload again.
 
 Paid calls add these codes. Each message names its unblock step; do it.
 

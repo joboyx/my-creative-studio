@@ -32,6 +32,8 @@ import { register as registerMotion } from './commands/motion.js';
 import { register as registerWrap } from './commands/wrap.js';
 import { register as registerLearn } from './commands/learn.js';
 import { register as registerLibrary } from './commands/library.js';
+import { register as registerExport } from './commands/export.js';
+import { register as registerUpload } from './commands/upload.js';
 import { pairTools } from '../core/tools/runtime.js';
 import { TOOL_QUOTES, TOOL_RUNS } from '../tools/index.js';
 import { addGlobalOptions } from './context.js';
@@ -93,6 +95,8 @@ if (mode === HOOK_MODE && jobFile !== undefined) {
   registerVersion(program);
   registerNote(program);
   registerMotion(program);
+  registerExport(program);
+  registerUpload(program);
   registerTools(program, tools);
   registerModels(program);
   registerCraft(program);

@@ -9,6 +9,8 @@ export * from './secrets.js';
 export * from './spend-calls.js';
 export * from './provider-keys.js';
 export * from './schema/transcript.js';
+export * from './schema/beats.js';
+export * from './schema/mix.js';
 export * from './schema/json-schema.js';
 export * from './log.js';
 export * from './log-lock.js';

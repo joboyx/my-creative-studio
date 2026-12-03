@@ -1,5 +1,6 @@
 import { existsSync } from 'node:fs';
 import { join } from 'node:path';
+import { DEVICE_NAMES, detectDevices, pickDevice } from '../devices.js';
 import { PROVIDER_KEY_ENV } from '../provider-keys.js';
 import { SETTINGS_FILE, SettingsError, loadSettings } from '../settings/load.js';
 import { studioHome } from '../settings/home.js';
@@ -139,6 +140,7 @@ export function runDoctor({ probe, projectDir }: DoctorOptions): DoctorCheck[] {
       probe.platform,
     ),
     encodersCheck(probe, ffmpeg.status === 'ok'),
+    deviceCheck(probe),
     homeCheck(home),
     settings.check,
     hooksCheck(loaded === undefined ? undefined : Object.keys(loaded.hooks ?? {})),
@@ -166,6 +168,26 @@ export function doctorLines(checks: readonly DoctorCheck[]): string[] {
     const line = `${head} (need: ${check.need})`;
     return check.fix === null ? [line] : [line, `    fix: ${check.fix}`];
   });
+}
+
+/*
+ * The device the model tools (audio.separate) pick with `--device auto`: a GPU when the machine
+ * has one, else the CPU, which works but is slower. Information only: it never fails the doctor.
+ */
+function deviceCheck(probe: SystemProbe): DoctorCheck {
+  const available = detectDevices(probe);
+  const { device } = pickDevice(available, 'auto');
+  return {
+    id: 'device',
+    label: 'Model device',
+    status: 'ok',
+    found:
+      device === 'cpu'
+        ? 'CPU only: no NVIDIA or Apple GPU found, so stem separation runs on the CPU (slower)'
+        : `${DEVICE_NAMES[device]}, for stem separation (found: ${available.join(', ')})`,
+    need: 'a GPU is optional',
+    fix: null,
+  };
 }
 
 function nodeCheck(version: string, fix: string): DoctorCheck {

@@ -1,0 +1,34 @@
+{
+  "id": "speech.design",
+  "capability": "speech.design",
+  "description": "Design a new voice from a description with a paid voice design model and save it to the provider account (mycs models speech.design lists the models and prices). The output is a preview of the voice; its voice_id in the asset settings goes to speech.generate --voice. The call is reserved at its worst-case cost first and settled after.",
+  "inputs": {
+    "model": {
+      "type": "string",
+      "required": true,
+      "help": "the model id from mycs models speech.design"
+    },
+    "prompt": {
+      "type": "string",
+      "required": true,
+      "help": "the voice: age, accent, tone, pace and the room it is in"
+    },
+    "text": {
+      "type": "string",
+      "required": true,
+      "help": "the preview line the voice speaks (100 to 1000 characters)"
+    },
+    "seed": { "type": "number", "help": "the seed, when the model takes one" }
+  },
+  "output": "audio",
+  "deterministic": false,
+  "checks": [
+    { "name": "decodes", "kind": "measured" },
+    { "name": "duration", "kind": "measured" }
+  ],
+  "cost_usd": 0,
+  "paid": true,
+  "generative": true,
+  "example": "mycs run speech.design --model elevenlabs-voice-design-v2 --prompt \"a calm older narrator, low and warm, close to the mic\" --text \"Every trail starts with one step. This one starts at the river, where the morning fog still sits low over the water and the path climbs into the trees.\" --slot voice",
+  "craft": ["engines/elevenlabs-voice-design", "principles/sound-design"]
+}

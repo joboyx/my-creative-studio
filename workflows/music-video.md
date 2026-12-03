@@ -17,7 +17,9 @@ capabilities:
   - captions.plan
   - video.captions
   - deliver.platform
-needs: [audio.beats, music.generate, video.assemble, deliver.file]
+  - audio.beats
+  - music.generate
+needs: [video.assemble, deliver.file]
 craft:
   - techniques/cut-on-beats
   - principles/editing-grammar
@@ -47,7 +49,11 @@ Ask:
 3. Length and aspects (a full video 16:9; a teaser 9:16 for feeds).
 4. Lyrics on screen or not; the lyric text, word for word.
 
-No track yet: a generated track needs capability `music.generate` (no tool yet); ask the user to bring one.
+No track yet: `music.generate` makes an instrumental (no vocals, no lyrics) after the user's pass at `concept-and-budget`; a song with a singer, the user brings.
+
+```sh
+mycs run music.generate --model <model id> --prompt "<genre, mood, tempo, instruments>" --seconds <s> --slot track
+```
 
 ## Concept (W1)
 
@@ -55,7 +61,12 @@ Three concepts (full): the idea per song section, one style frame each, the cost
 
 ## Pre-production (W2): the beat map and the storyboard
 
-1. **Beat map**: the tempo, the downbeats and the section times. Finding beats in the audio needs capability `audio.beats` (no tool yet): until then, take the BPM and the time of the first downbeat from the user, compute the beat times from them (beat n at first + n × 60 / BPM), and set the section times by ear. Read `mycs craft show techniques/cut-on-beats` for where to cut.
+1. **Beat map**: the tempo, the beats and the downbeats from the track, then the section times by ear. A failed `steady` check means the tempo drifts (a live band, a rubato intro): cut on the measured beats, not on a computed grid. Read `mycs craft show techniques/cut-on-beats` for where to cut.
+
+```sh
+mycs run audio.beats --source <track_id>
+```
+
 2. **Lyrics**: the sub-workflow **transcribe** on the track gives rough word times for sung words; check every word against the user's lyric text, which wins.
 3. **Storyboard** on the beat map: one row per shot with its in and out on a beat, the section, the shot, the move. Cut on downbeats in the chorus, every 2 or 4 bars in the verses; a hold across a bar line marks a change.
 

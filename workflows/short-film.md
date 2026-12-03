@@ -17,7 +17,10 @@ capabilities:
   - frames.contact
   - motion.preview
   - motion.render
-needs: [music.generate, sfx.generate, video.assemble, audio.mix, deliver.file]
+  - music.generate
+  - sfx.generate
+  - audio.mix
+needs: [video.assemble, deliver.file]
 craft:
   - principles/story-and-hooks
   - principles/editing-grammar
@@ -78,7 +81,15 @@ This gate is the last cheap point to change the film.
 
 ## Post (W4)
 
-Assembling the shots, sound effects (`sfx.generate`) and a score (`music.generate`) into one mix needs `video.assemble` and `audio.mix`: no tool yet. The route that renders today is a Remotion composition with the takes, the voice and any music the user supplies on its timeline (`projectFile()`, `mycs craft show techniques/remotion`), rendered with `motion.render`. Grade for one look across shots (`principles/colour`): match the shots to the pilot, do not push a style the look bible does not name.
+- **Sound**: a score (`music.generate`, instrumental) and sound effects (`sfx.generate`: from a prompt, or foley in sync with a take through `--video` when the model takes one), both paid and in the cost at `concept-and-budget`. One mix spec places them: voice-over lines as `voice` tracks, the score as `music` (it ducks under the voice), each effect as `sfx` at its shot time (`mycs craft show techniques/mixing-and-ducking`).
+
+```sh
+mycs run sfx.generate --model <model id> --prompt "<the sound>" --seconds <s> --slot sfx-<shot>
+mycs run music.generate --model <model id> --prompt "<genre, mood, tempo, instruments>" --seconds <s> --slot score
+mycs run audio.mix --spec work/mix.json --slot soundtrack
+```
+
+- **Picture**: assembling the shots needs `video.assemble`: no tool yet. The route that renders today is a Remotion composition with the takes and the mixed soundtrack on its timeline (`projectFile()`, `mycs craft show techniques/remotion`), rendered with `motion.render`. Grade for one look across shots (`principles/colour`): match the shots to the pilot, do not push a style the look bible does not name.
 
 ## Review (W5)
 

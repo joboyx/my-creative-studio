@@ -18,8 +18,13 @@ capabilities:
   - motion.render
   - captions.plan
   - video.captions
-needs: [video.zoom, video.assemble, audio.clean, deliver.file]
-craft: [principles/typography, principles/pacing, techniques/contact-sheet-review]
+  - audio.clean
+needs: [video.zoom, video.assemble, deliver.file]
+craft:
+  - principles/typography
+  - principles/pacing
+  - techniques/contact-sheet-review
+  - techniques/voice-cleanup
 proven: 0 real runs
 ---
 
@@ -58,8 +63,13 @@ mycs wait
 
 ## Production (W3)
 
-- Narration: the user's voice when it is clear, else the sub-workflow **voiceover** on the step list's lines (about 130 words per minute for a tutorial).
-- Zooms to the action region need capability `video.zoom` (a timed crop and scale), and joining the steps needs `video.assemble`; keyboard and room noise need `audio.clean`. None has a tool yet. The route today: a Remotion composition that plays the recording through `projectFile()` and zooms with a `scale` and `translate` on its container per step (`mycs craft show techniques/remotion`), with callouts drawn in code, rendered with `motion.render` (sub-workflow **motion**).
+- Narration: the user's voice when it is clear, else the sub-workflow **voiceover** on the step list's lines (about 130 words per minute for a tutorial). Clean the user's voice of keyboard and room noise first; the result is an audio track at the target loudness, which replaces the recording's own sound (`mycs craft show techniques/voice-cleanup`):
+
+```sh
+mycs run audio.clean --source <recording_id> --lufs -16 --slot narration
+```
+
+- Zooms to the action region need capability `video.zoom` (a timed crop and scale), and joining the steps needs `video.assemble`: no tool yet. The route today: a Remotion composition that plays the recording (muted, with the cleaned narration on its timeline) through `projectFile()` and zooms with a `scale` and `translate` on its container per step (`mycs craft show techniques/remotion`), with callouts drawn in code, rendered with `motion.render` (sub-workflow **motion**).
 - Zoom rules: never crop to less than half the recording's width (text goes soft); ease in and out over 0.3 to 0.5 s; hold the zoom while the viewer reads.
 - Callouts: at most 2 on screen at a time; an arrow or a box on the clicked element, in for the click and 1 s after.
 

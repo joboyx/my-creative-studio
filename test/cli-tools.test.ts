@@ -248,6 +248,14 @@ describe('mycs tools', SLOW, () => {
     const withFake = fake.ok('tools', '--json')['tools'] as { id: string }[];
 
     expect(shipped).toEqual([
+      expect.objectContaining({ id: 'audio.beats', capability: 'audio.beats', output: 'text' }),
+      expect.objectContaining({ id: 'audio.clean', capability: 'audio.clean', output: 'audio' }),
+      expect.objectContaining({ id: 'audio.mix', capability: 'audio.mix', output: 'audio' }),
+      expect.objectContaining({
+        id: 'audio.separate',
+        capability: 'audio.separate',
+        output: 'audio',
+      }),
       expect.objectContaining({ id: 'captions.burn', capability: 'video.captions' }),
       expect.objectContaining({ id: 'captions.make', capability: 'captions.plan' }),
       expect.objectContaining({ id: 'deliver.platform', capability: 'deliver.platform' }),
@@ -309,6 +317,10 @@ describe('mycs tools', SLOW, () => {
         .stdout.split('\n')
         .map((line) => line.split('  ')[0]),
     ).toEqual([
+      'audio.beats',
+      'audio.clean',
+      'audio.mix',
+      'audio.separate',
       'captions.burn',
       'captions.make',
       'deliver.platform',

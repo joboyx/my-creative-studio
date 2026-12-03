@@ -111,6 +111,8 @@ describe('image.cutout and image.upscale', () => {
     expect(checks['alpha']).toMatchObject({ verdict: 'pass', metric: 'opaque_share' });
     expect(checks['alpha']?.['value']).toBeCloseTo(Math.PI / 16, 2);
     expect(checks['not_blank']).toMatchObject({ verdict: 'pass' });
+    // A cutout keeps the pixels of its source: it is not AI-made when the source is not.
+    expect(readAssets(project).at(-1)?.rights.ai_made).toBe(false);
     expect(JSON.parse(readFileSync(requestFile, 'utf8'))).toMatchObject({
       command: 'cutout',
       model: 'isnet-general-use',
@@ -140,6 +142,13 @@ describe('image.cutout and image.upscale', () => {
       value: '400x300',
       threshold: '400x300',
       verdict: 'pass',
+    });
+    // The upscaler invents the new detail: AI-made, with the source's licence.
+    expect(readAssets(project).at(-1)?.rights).toEqual({
+      source: 'lavfi',
+      licence: 'public-domain',
+      ai_made: true,
+      people: [],
     });
     expect(JSON.parse(readFileSync(requestFile, 'utf8'))).toMatchObject({
       command: 'upscale',

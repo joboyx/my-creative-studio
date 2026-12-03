@@ -148,16 +148,20 @@ export function findAsset(projectDir: string, id: string): AssetRecord | undefin
 
 /**
  * The rights of a file made from other assets: the licences of all parents (joined with `AND`
- * when they differ), their shared source, every person in them, and AI-made when any parent is.
- * A file made from no asset has the licence `unknown`: the studio does not guess rights.
+ * when they differ), their shared source, every person in them, and AI-made when a generative
+ * model made it (`generated`) or any parent is AI-made. A file made from no asset has the licence
+ * `unknown`: the studio does not guess rights.
  */
-export function derivedRights(parents: readonly AssetRecord[]): AssetRecord['rights'] {
+export function derivedRights(
+  parents: readonly AssetRecord[],
+  generated = false,
+): AssetRecord['rights'] {
   const licences = [...new Set(parents.map((parent) => parent.rights.licence))];
   const sources = [...new Set(parents.map((parent) => parent.rights.source))];
   return {
     source: sources.length === 1 ? (sources[0] ?? null) : null,
     licence: licences.length === 0 ? 'unknown' : licences.join(' AND '),
-    ai_made: parents.some((parent) => parent.rights.ai_made),
+    ai_made: generated || parents.some((parent) => parent.rights.ai_made),
     people: [...new Set(parents.flatMap((parent) => parent.rights.people))],
   };
 }

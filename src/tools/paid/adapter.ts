@@ -17,9 +17,9 @@ export interface AdapterRequest {
    */
   fields: Record<string, unknown>;
   /**
-   * The input files that go out as a URL (audio and video), by request field: absolute paths.
-   * The adapter uploads each to the provider's file storage, or sends it as a data URI, and puts
-   * the URL in that field.
+   * The input files (audio and video), by request field: absolute paths. They are not in
+   * `fields`; each adapter sends them its own way: an upload to the provider's file storage or a
+   * data URI, with the URL in that field, or a file part of a multipart form (a dub).
    */
   files: Record<string, string>;
   /**
@@ -66,6 +66,16 @@ export interface AdapterResult {
    * The seconds of output the provider reports it billed, for a model priced per second.
    */
   billedSeconds?: number;
+  /**
+   * The run time the provider reports it billed, in seconds, for a model priced per second of
+   * run time.
+   */
+  runSeconds?: number;
+  /**
+   * What the provider made besides the file, for the record's settings (the id of a designed
+   * voice).
+   */
+  settings?: Record<string, unknown>;
 }
 
 /**

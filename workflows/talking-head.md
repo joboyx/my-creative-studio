@@ -19,12 +19,14 @@ capabilities:
   - video.captions
   - motion.render
   - deliver.platform
-needs: [video.assemble, audio.clean, video.reframe, deliver.file]
+  - audio.clean
+needs: [video.assemble, video.reframe, deliver.file]
 craft:
   - principles/editing-grammar
   - principles/pacing
   - techniques/word-highlight-captions
   - techniques/two-pass-loudness
+  - techniques/voice-cleanup
 checks: social-9x16
 proven: 0 real runs
 ---
@@ -64,7 +66,13 @@ mycs wait
 ## Production and post (W3, W4)
 
 - **One kept stretch** (a single take): `mycs run video.cut --source <source_id> --in <in_s> --out <out_s> --slot <part id>` makes a 9:16 part today, with the sub-workflow **captions** on it.
-- **Joining the kept stretches** into one piece needs capability `video.assemble`; the 16:9 master needs `video.reframe` (a cut at the source aspect); noise and room echo need `audio.clean`. None has a tool yet: the route today is a Remotion composition that plays the kept stretches of the source in order through `projectFile()` (`mycs craft show techniques/remotion`), rendered with `motion.render` at the master's aspect.
+- **Sound**: clean the speaker's voice once, on the whole source (noise, hum, level; `mycs craft show techniques/voice-cleanup`). The cleaned track keeps the source's times, so each kept stretch takes its sound from it at the same in and out. Room echo stays: `audio.clean` removes noise, not echo.
+
+```sh
+mycs run audio.clean --source <source_id> --lufs -16 --slot voice
+```
+
+- **Joining the kept stretches** into one piece needs capability `video.assemble`; the 16:9 master needs `video.reframe` (a cut at the source aspect). Neither has a tool yet: the route today is a Remotion composition that plays the kept stretches of the source in order (muted, with the cleaned voice at the same times) through `projectFile()` (`mycs craft show techniques/remotion`), rendered with `motion.render` at the master's aspect.
 - At a jump cut, hide it when the brief wants natural: a punch-in (scale the picture 110 to 120% for the next part) or a cutaway; leave it when the brief wants jump-cut style.
 - Name and role lower third, chapter cards: the sub-workflow **motion**. While a lower third shows, captions go to `top` (sub-workflow **captions**).
 

@@ -52,6 +52,24 @@ describe('runDoctor', () => {
     });
   });
 
+  it('shows the device the model tools run on: an Apple GPU, an NVIDIA GPU, or the CPU', () => {
+    const mac = doctor({ platform: 'darwin', arch: 'arm64' });
+    const nvidia = doctor({ platform: 'linux', nvidia: 'GPU 0: NVIDIA L4 (UUID: GPU-1)\n' });
+    const plain = doctor({ platform: 'linux' });
+
+    expect(mac.byId('device')).toMatchObject({
+      status: 'ok',
+      found: 'Apple GPU (mps), for stem separation (found: mps, cpu)',
+    });
+    expect(nvidia.byId('device').found).toBe(
+      'NVIDIA GPU (cuda), for stem separation (found: cuda, cpu)',
+    );
+    expect(plain.byId('device')).toMatchObject({
+      status: 'ok',
+      found: 'CPU only: no NVIDIA or Apple GPU found, so stem separation runs on the CPU (slower)',
+    });
+  });
+
   it('fails Windows without ffmpeg and gives winget commands', () => {
     const { byId, exitCode } = doctor({ platform: 'win32' });
 

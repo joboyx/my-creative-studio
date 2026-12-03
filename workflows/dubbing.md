@@ -17,9 +17,17 @@ capabilities:
   - captions.plan
   - video.captions
   - deliver.platform
+  - speech.dub
+  - audio.separate
+  - audio.mix
   - video.lipsync
-needs: [audio.separate, audio.mix, deliver.file]
-craft: [principles/pacing, principles/sound-design, techniques/word-highlight-captions]
+needs: [deliver.file]
+craft:
+  - principles/pacing
+  - principles/sound-design
+  - techniques/word-highlight-captions
+  - techniques/stems
+  - techniques/mixing-and-ducking
 proven: 0 real runs
 ---
 
@@ -45,7 +53,7 @@ Ask:
 
 ## Concept and budget (W1)
 
-A dub is paid speech: price it with the sub-workflow **paid-takes** (W1 part). Per language: the words of the translation times the voice model's price, plus one retake for every fifth line. Lip-sync, when the user asks for it, is priced per second of the shots it covers. Ask at `concept-and-budget` with the total per language.
+A dub is paid speech: price it with the sub-workflow **paid-takes** (W1 part). Per language: the words of the translation times the voice model's price, plus one retake for every fifth line. A one-call dub (`speech.dub`, below) is priced per started minute of the source instead (`mycs models speech.dub --json`). Lip-sync, when the user asks for it, is priced per second of the shots it covers. Ask at `concept-and-budget` with the total per language.
 
 ## Pre-production (W2): the translation script
 
@@ -63,7 +71,20 @@ mycs wait
 ## Production (W3)
 
 - **Captions mode** runs today. Write the translation as a transcript file in the format of `speech.transcribe` (`language`, `duration_s`, `segments` with the source times and `words` spread evenly over each segment, `prob` 1), save it in `sources/`, bring it in with `mycs asset add sources/<locale>.json --licence own --source "translation of <source>"`, then the sub-workflow **captions** with it as `--transcript`. The highlight then moves at an even pace, not with the speech: tell the user.
-- **Dub mode**: the sub-workflow **voiceover** per line in the target language (`speech.generate`, one voice per speaker kept for every language), then its transcript proves each line. Putting the new voice over the original music and effects needs the voice taken out of the original mix (capability `audio.separate`) and a new mix (capability `audio.mix`): neither has a tool yet. Tell the user at the brief; the dubbed lines are still worth making and reviewing.
+- **Dub mode, line by line** (full control of wording, voice and timing): the sub-workflow **voiceover** per line in the target language (`speech.generate`, one voice per speaker kept for every language), then its transcript proves each line. Take the voice out of the original mix: the `accompaniment` stem holds the music and effects without the speech (`mycs craft show techniques/stems`). Then one mix spec per language: each dubbed line a `voice` track at its segment start, the accompaniment a `music` track from 0 with `"duck": {"depth_db": 0}` and a `gain_db` that keeps it as loud against the voice as in the source (compare by ear; start near −10).
+
+```sh
+mycs run audio.separate --source <source_id> --stem accompaniment --slot background
+mycs run audio.mix --spec work/mix-<locale>.json --slot dub-<locale>
+```
+
+- **Dub mode, one call** (fastest; less control): the provider transcribes, translates and re-voices the whole source, keeping the background. Check its transcript against the glossary and the approved translation; a line it got wrong goes back to the line-by-line route.
+
+```sh
+mycs run speech.dub --model <model id> --source <source_id> --language <code> --slot dub-<locale>
+```
+
+- Either way the dub is an audio track: put it on the picture in a Remotion composition, the source video muted and the dub on its timeline through `projectFile()` (`mycs craft show techniques/remotion`), rendered with `motion.render`.
 - **Lip-sync**: a paid take per shot with one face in frame (sub-workflow **paid-takes**; read `mycs craft show techniques/avatar-lipsync`): `mycs run video.lipsync --model <model id> --video <shot asset> --audio <dubbed line asset> --slot es-mx-line-1`. Its `av_sync` check measures the mouth against the new voice; shots with no face, or several, stay unsynced.
 - Dubbed captions: the transcript of the dubbed voice gives true word times, so captions on a dub highlight with the speech.
 

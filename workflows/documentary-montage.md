@@ -9,14 +9,15 @@ size: standard
 layout: edit-room
 gates: [brief, storyboard, version, final]
 sub-workflows: [transcribe, pick-moments, review-rounds]
-capabilities: [speech.transcribe, frames.contact, video.measure]
-needs: [scene.detect, video.search, video.assemble, audio.mix, deliver.file]
+capabilities: [speech.transcribe, frames.contact, video.measure, audio.beats, audio.mix]
+needs: [scene.detect, video.search, video.assemble, deliver.file]
 craft:
   - principles/editing-grammar
   - principles/shot-variety
   - principles/pacing
   - principles/sound-design
   - techniques/cut-on-beats
+  - techniques/mixing-and-ducking
 proven: 0 real runs
 ---
 
@@ -46,6 +47,11 @@ Ask:
 2. **Beat sheet**: 5 to 8 beats (opening image, setting, people, the build, the peak, the close). Per beat, query the log for candidates, then pick by fit to the beat first and visual quality second.
 3. **Diversity**: no two adjacent shots with the same size, subject and motion; vary wide, medium and close (`principles/shot-variety`).
 4. **Interview audio** as the spine, when there is some: pick the lines with the sub-workflow **pick-moments**, then lay shots over them.
+5. **Beat map** of the music, when there is a track: its tempo, beats and downbeats, so the beat sheet puts cuts on real beat times (`techniques/cut-on-beats`):
+
+```sh
+mycs run audio.beats --source <music_id>
+```
 
 ```sh
 mycs doc put storyboard plan --file work/plan.json --title "Beat sheet"
@@ -57,8 +63,13 @@ mycs wait
 
 - Cut to the sound: on the music's beats in the build and the peak, on phrase ends in calm parts (`techniques/cut-on-beats`); hold shots longer than feels safe. Montage lives in the hold, not the jump.
 - Never add narration to fill a thin edit; fix the edit (a better shot, a longer hold) instead.
-- Placing the shots on the music needs `video.assemble` and the music mixed with natural sound needs `audio.mix`: no tool yet. The route today: a Remotion composition with the shots and the track on its timeline through `projectFile()` (`mycs craft show techniques/remotion`), rendered with `motion.render`.
-- Natural sound under music at about −20 dB, rising for a moment that needs it (a laugh, a crowd) (`principles/sound-design`).
+- **Sound**: one mix spec makes the whole soundtrack (`mycs craft show techniques/mixing-and-ducking`): interview lines as `voice` tracks (the music ducks under them), the music as a `music` track, and natural sound from the clips as `sfx` tracks at their shot times (`from` and `to` in the clip; a clip with sound is a valid track). Natural sound under music at about −20 dB, rising for a moment that needs it (a laugh, a crowd) (`principles/sound-design`).
+
+```sh
+mycs run audio.mix --spec work/mix.json --slot soundtrack
+```
+
+- Placing the shots on the music needs `video.assemble`: no tool yet. The route today: a Remotion composition with the shots (muted) and the mixed soundtrack on its timeline through `projectFile()` (`mycs craft show techniques/remotion`), rendered with `motion.render`.
 
 ## Review (W5)
 

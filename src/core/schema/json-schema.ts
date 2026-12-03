@@ -4,6 +4,7 @@ import { type TypedBlock, blockBodies } from './blocks.js';
 import { settingsSchema } from '../settings/schema.js';
 import { envelope, knownEvent } from './event.js';
 import { designSpec } from './design.js';
+import { mixSpec } from './mix.js';
 import { modelFile } from './models.js';
 import { toolEntry } from './registry.js';
 
@@ -123,6 +124,14 @@ export function renderJsonSchemas(): Record<string, string> {
           "settings.json in the studio home folder or in a project's .my-creative-studio folder.",
           'hooks, keys_command, reviewer_command and share are read only from the home folder.',
         ].join(' '),
+      }),
+      { io: 'input' },
+    ),
+    'mix.schema.json': z.toJSONSchema(
+      mixSpec.meta({
+        title: 'my-creative-studio mix spec',
+        description:
+          'The file that mycs run audio.mix --spec <file> mixes: voice, music and effect tracks on one timeline, the ducking of the music under the speech of the voices, and the target loudness.',
       }),
       { io: 'input' },
     ),

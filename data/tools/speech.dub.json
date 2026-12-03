@@ -1,0 +1,33 @@
+{
+  "id": "speech.dub",
+  "capability": "speech.dub",
+  "description": "Dub the speech of an audio or video asset into another language with a paid dubbing model (mycs models speech.dub lists the models and prices). The output is the dubbed audio. The call is reserved at its worst-case cost (per started minute of the source) first and settled after.",
+  "inputs": {
+    "model": {
+      "type": "string",
+      "required": true,
+      "help": "the model id from mycs models speech.dub"
+    },
+    "source": {
+      "type": "asset",
+      "required": true,
+      "help": "the audio or video asset to dub"
+    },
+    "language": {
+      "type": "string",
+      "required": true,
+      "help": "the target language code (es, de, ja)"
+    }
+  },
+  "output": "audio",
+  "deterministic": false,
+  "checks": [
+    { "name": "decodes", "kind": "measured" },
+    { "name": "duration", "kind": "measured" }
+  ],
+  "cost_usd": 0,
+  "paid": true,
+  "generative": true,
+  "example": "mycs run speech.dub --model elevenlabs-dubbing --source as_01J8Z3K5M7N9P1Q3R5S7T9V1W3 --language es --slot vo-es",
+  "craft": ["engines/elevenlabs-dubbing"]
+}

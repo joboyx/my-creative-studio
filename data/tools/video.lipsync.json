@@ -30,6 +30,7 @@
   ],
   "cost_usd": 0,
   "paid": true,
+  "generative": true,
   "example": "mycs run video.lipsync --model fal-sync-lipsync-2 --video as_01JD0000000000000000000000 --audio as_01JD0000000000000000000001 --slot line-3",
   "craft": ["techniques/avatar-lipsync", "principles/ai-look"]
 }

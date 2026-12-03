@@ -1,8 +1,8 @@
 ---
 name: voiceover
 summary: Write a speakable script, generate the voice per line, and prove its timing with a transcript
-capabilities: [speech.generate, speech.transcribe]
-craft: [principles/pacing, principles/sound-design]
+capabilities: [speech.generate, speech.transcribe, speech.design, audio.mix]
+craft: [principles/pacing, principles/sound-design, techniques/mixing-and-ducking]
 ---
 
 # Voiceover
@@ -18,6 +18,12 @@ The voice is the clock of a narrated piece: picture cuts follow it. Write and ti
 
 ## Voice (W3)
 
+When no stock voice fits the brief, design one first (paid, like a take): the description and a sample line make a voice on the provider account, and its id is `settings.voice_id` of the asset record. Listen to the sample before you use the voice for the script.
+
+```sh
+mycs run speech.design --model <model id> --prompt "<age, accent, tone, pace>" --text "<a sample line of the script>" --slot voice
+```
+
 ```sh
 mycs models speech.generate --json
 mycs run speech.generate --model <model id> --text "<one line or paragraph>" --voice <voice id> --slot <line id>
@@ -27,4 +33,4 @@ mycs run speech.transcribe --source <speech_id>
 - One take per line or short paragraph, so a fix costs one line, not the whole script. Use one voice and one model for the whole piece.
 - The transcript of each take proves it: every word said, nothing added, the length you planned. A take whose transcript misses a word or runs more than 10% over its slot fails: record it (`mycs check record --asset <speech_id> --kind measured --name script_match --verdict fail --note "<what differs>"`), reject it, and try once more with the line rewritten.
 - Leave 0.3 to 0.6 s of air between lines and a longer pause at a change of topic; the edit sets the final gaps.
-- Music under a voice sits about 15 to 20 dB below it (`mycs craft show principles/sound-design`). Mixing the voice with music needs capability `audio.mix`, which has no tool yet: tell the user when the brief asks for music under the voice.
+- Music under a voice sits about 15 to 20 dB below it (`mycs craft show principles/sound-design`). Mix the takes with the music in one spec (`mycs craft show techniques/mixing-and-ducking`): each take a `voice` track at its time, the bed a `music` track that ducks under speech. `mycs run audio.mix --spec work/mix.json --slot mix` writes the voice track that the picture or the delivery uses.

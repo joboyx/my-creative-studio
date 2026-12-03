@@ -171,7 +171,20 @@ export async function download(
   }, stage);
 }
 
-const MEDIA_EXTS = new Set(['png', 'jpg', 'jpeg', 'webp', 'mp4', 'mov', 'webm', 'mp3', 'wav']);
+const MEDIA_EXTS = new Set([
+  'png',
+  'jpg',
+  'jpeg',
+  'webp',
+  'mp4',
+  'mov',
+  'webm',
+  'mp3',
+  'wav',
+  'flac',
+  'm4a',
+  'ogg',
+]);
 
 function mediaExt(url: string): string | undefined {
   const ext = extname(new URL(url).pathname).slice(1).toLowerCase();
@@ -200,7 +213,7 @@ export function mimeOf(file: string): string {
 }
 
 /**
- * Returns a file as a `data:` URI, the form both gateways take for an input image.
+ * Returns a media file as a `data:` URI, the form both gateways take for an input image or clip.
  */
 export function dataUri(file: string): string {
   return `data:${mimeOf(file)};base64,${readFileSync(file).toString('base64')}`;

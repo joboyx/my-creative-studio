@@ -373,6 +373,149 @@
       "craft": "engines/kokoro"
     },
     {
+      "id": "replicate-elevenlabs-music",
+      "provider": "replicate",
+      "model": "elevenlabs/music",
+      "capability": "music.generate",
+      "description": "ElevenLabs Music on Replicate: an instrumental music bed from a prompt, 5 to 300 s.",
+      "inputs": {
+        "prompt": { "required": true },
+        "seconds": {
+          "param": "music_length_ms",
+          "scale": 1000,
+          "min": 5,
+          "max": 300,
+          "default": 30
+        }
+      },
+      "fixed": { "force_instrumental": true, "output_format": "wav_cd_quality" },
+      "output": { "ext": "wav" },
+      "cost": {
+        "per": "second",
+        "usd": 0.0083,
+        "extra_s": 1,
+        "source": "https://replicate.com/elevenlabs/music",
+        "note": "$8.30 per thousand seconds of output audio. The reservation allows 1 s over the asked length; the settlement uses the seconds Replicate reports it billed (audio_output_duration_seconds), else the measured length."
+      },
+      "checked": "2026-12-03",
+      "craft": "engines/elevenlabs-music"
+    },
+    {
+      "id": "elevenlabs-music-v1",
+      "provider": "elevenlabs",
+      "model": "music_v1",
+      "capability": "music.generate",
+      "description": "ElevenLabs Music v1, direct: an instrumental music bed from a prompt, 3 to 600 s.",
+      "inputs": {
+        "prompt": { "required": true },
+        "seconds": {
+          "param": "music_length_ms",
+          "scale": 1000,
+          "min": 3,
+          "max": 600,
+          "default": 30
+        }
+      },
+      "fixed": { "force_instrumental": true },
+      "output": { "ext": "mp3" },
+      "cost": {
+        "per": "second",
+        "usd": 0.0025,
+        "extra_s": 1,
+        "source": "https://elevenlabs.io/pricing/api",
+        "note": "$0.15 per minute of music, pro rata per second. The reservation allows 1 s over the asked length; the settlement uses the measured length."
+      },
+      "checked": "2026-12-03",
+      "craft": "engines/elevenlabs-music"
+    },
+    {
+      "id": "elevenlabs-sfx-v2",
+      "provider": "elevenlabs",
+      "model": "eleven_text_to_sound_v2",
+      "capability": "sfx.generate",
+      "description": "ElevenLabs Sound Effects v2: a sound effect from a text prompt, 0.5 to 30 s.",
+      "inputs": {
+        "prompt": { "param": "text", "required": true },
+        "seconds": { "param": "duration_seconds", "min": 0.5, "max": 30, "default": 5 }
+      },
+      "output": { "ext": "mp3" },
+      "cost": {
+        "per": "second",
+        "usd": 0.002,
+        "extra_s": 1,
+        "source": "https://elevenlabs.io/pricing/api",
+        "note": "$0.12 per minute of sound, pro rata per second. The length is always sent, so the model does not pick a longer one."
+      },
+      "checked": "2026-12-03",
+      "craft": "engines/elevenlabs-sfx"
+    },
+    {
+      "id": "replicate-mmaudio-v2",
+      "provider": "replicate",
+      "model": "zsxkib/mmaudio:62871fb59889b2d7c13777f08deb3b36bdff88f7e1d53a50ad7694548a41b484",
+      "capability": "sfx.generate",
+      "description": "MMAudio v2 on Replicate: sound effects from a prompt, or foley in sync with a video clip.",
+      "inputs": {
+        "prompt": { "required": true },
+        "video": {},
+        "seconds": { "param": "duration", "min": 1, "max": 30, "default": 8 },
+        "seed": {}
+      },
+      "fixed": { "negative_prompt": "music" },
+      "output": { "ext": "wav" },
+      "cost": {
+        "per": "run-second",
+        "usd": 0.000975,
+        "max_s": 300,
+        "source": "https://replicate.com/zsxkib/mmaudio",
+        "note": "Billed by run time on an Nvidia L40S, $0.000975 per second; the page shows a typical run at about $0.0052. The reservation allows a 300 s run; the settlement uses the run time Replicate reports (predict_time)."
+      },
+      "checked": "2026-12-03",
+      "craft": "engines/mmaudio"
+    },
+    {
+      "id": "elevenlabs-voice-design-v2",
+      "provider": "elevenlabs",
+      "model": "eleven_multilingual_ttv_v2",
+      "capability": "speech.design",
+      "description": "ElevenLabs Voice Design: a new voice from a description, saved to the account; the output is its preview.",
+      "inputs": {
+        "prompt": { "param": "voice_description", "required": true },
+        "text": { "required": true },
+        "seed": {}
+      },
+      "limits": { "max_chars": 1000 },
+      "output": { "ext": "mp3" },
+      "cost": {
+        "per": "1k-characters",
+        "usd": 0.24,
+        "source": "https://elevenlabs.io/docs/api-reference/text-to-voice/design",
+        "note": "ElevenLabs bills voice design by the characters of the preview text and publishes no separate rate; this prices the text three times (three previews) at the Multilingual speech rate of $0.08 per 1,000 characters, an estimate at or above the bill."
+      },
+      "checked": "2026-12-03",
+      "craft": "engines/elevenlabs-voice-design"
+    },
+    {
+      "id": "elevenlabs-dubbing",
+      "provider": "elevenlabs",
+      "model": "dubbing",
+      "capability": "speech.dub",
+      "description": "ElevenLabs Dubbing: the speech of an audio or video asset in another language, with the speakers' voices.",
+      "inputs": {
+        "source": { "param": "file", "required": true },
+        "language": { "param": "target_lang", "required": true }
+      },
+      "output": { "ext": "mp3" },
+      "cost": {
+        "per": "input-minute",
+        "usd": 2.2,
+        "source": "https://elevenlabs.io/pricing/api",
+        "note": "Billed per minute of the source for each target language: $0.33 (v1 with a watermark), $0.50 (v1) or $2.20 (v2). The API does not say which applies, so this reserves the highest, per started minute."
+      },
+      "checked": "2026-12-03",
+      "craft": "engines/elevenlabs-dubbing"
+    },
+    {
       "id": "fal-kling-avatar-v2-standard",
       "provider": "fal",
       "model": "fal-ai/kling-video/ai-avatar/v2/standard",

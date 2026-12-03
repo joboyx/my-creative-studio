@@ -1,5 +1,6 @@
 import { readFileSync, statSync } from 'node:fs';
 import { basename } from 'node:path';
+import { estimateCost } from '../../core/schema/models.js';
 import { PaidCallError, ToolFailure } from '../../core/tools/contract.js';
 import type { Adapter } from './adapter.js';
 import {
@@ -73,8 +74,19 @@ interface Prediction {
 
 /**
  * The Replicate gateway: `POST /v1/models/<owner>/<name>/predictions` with
- * `{"input": fields}` and a Bearer token, then the prediction until it succeeds. The output is
- * the file URL (the first one of a list). A failed or canceled prediction releases the money.
+ * `{"input": fields}` (or `POST /v1/predictions` with the version of a model id
+ * `<owner>/<name>:<version>`) and a Bearer token, then the prediction until it succeeds. The output is
+ * the file URL (the first one of a list).
+ *
+ * What a prediction that ends with no output costs follows Replicate's billing docs
+ * (https://replicate.com/docs/topics/billing#failed-and-canceled-runs, checked 2026-12-03):
+ * "For all models, if a run fails, we don't charge you", so a failed prediction releases the
+ * money, though it reports a `predict_time` in its metrics. A canceled one is billed: "For models
+ * that charge based on time, we charge you for the time it ran up until that point", so a model
+ * priced per second of run time settles its reported `predict_time`; for any other model "you may
+ * still be charged" with no amount, so it settles at the reserved worst case. The studio never
+ * cancels a prediction; one is canceled from the Replicate dashboard or API. (Private models and
+ * deployments, which bill failed runs too, are not reachable through this adapter.)
  */
 export const replicateAdapter: Adapter = async ({ entry, fields, files, key, outDir, stage }) => {
   const headers = { Authorization: `Bearer ${key}`, 'Content-Type': 'application/json' };
@@ -82,9 +94,18 @@ export const replicateAdapter: Adapter = async ({ entry, fields, files, key, out
   for (const [field, file] of Object.entries(files)) {
     input[field] = await inputFile(file, key, stage);
   }
+  // A community model runs a pinned version (`owner/name:version`) through /v1/predictions; an
+  // official model runs its latest through its own path.
+  const [, version] = entry.model.split(':');
   const created = await sendJson<Prediction>(
-    `${PROVIDER_URLS.replicate}/v1/models/${entry.model}/predictions`,
-    { method: 'POST', headers, body: JSON.stringify({ input }) },
+    version === undefined
+      ? `${PROVIDER_URLS.replicate}/v1/models/${entry.model}/predictions`
+      : `${PROVIDER_URLS.replicate}/v1/predictions`,
+    {
+      method: 'POST',
+      headers,
+      body: JSON.stringify(version === undefined ? { input } : { version, input }),
+    },
     stage,
   );
   stage.job = created.id;
@@ -92,12 +113,26 @@ export const replicateAdapter: Adapter = async ({ entry, fields, files, key, out
   let latest = created;
   const done = await poll(async () => {
     if (latest.status === 'succeeded') return latest;
-    if (latest.status === 'failed' || latest.status === 'canceled') {
+    if (latest.status === 'failed') {
       throw new PaidCallError(
-        `replicate prediction ${latest.id} ${latest.status}: ${latest.error ?? 'no reason given'}`,
+        `replicate prediction ${latest.id} failed: ${latest.error ?? 'no reason given'}`,
         'change the prompt or the inputs, then run the tool again',
         false,
         latest.id,
+      );
+    }
+    if (latest.status === 'canceled') {
+      const ran = latest.metrics?.['predict_time'];
+      const billedUsd =
+        entry.cost.per === 'run-second' && typeof ran === 'number' && ran >= 0
+          ? estimateCost(entry, {}, { runSeconds: ran })
+          : undefined;
+      throw new PaidCallError(
+        `replicate prediction ${latest.id} was canceled`,
+        'run the tool again when the job should run',
+        billedUsd === undefined,
+        latest.id,
+        billedUsd,
       );
     }
     latest = await sendJson<Prediction>(url, { headers }, stage);
@@ -113,12 +148,17 @@ export const replicateAdapter: Adapter = async ({ entry, fields, files, key, out
     );
   }
   const file = await download(output, outDir, entry.output.ext, stage);
-  // A video model billed per second reports the seconds it billed in its metrics.
-  const billed = done.metrics?.['video_output_duration_seconds'];
+  // A model billed per second of output reports the seconds it billed in its metrics; a model
+  // billed by run time reports the run time as predict_time.
+  const billed =
+    done.metrics?.['video_output_duration_seconds'] ??
+    done.metrics?.['audio_output_duration_seconds'];
+  const ran = done.metrics?.['predict_time'];
   return {
     file,
     ...(typeof fields['seed'] === 'number' ? { seed: fields['seed'] } : {}),
     usage: { prediction: done.id, ...(done.metrics ?? {}) },
     ...(typeof billed === 'number' && billed > 0 ? { billedSeconds: billed } : {}),
+    ...(typeof ran === 'number' && ran > 0 ? { runSeconds: ran } : {}),
   };
 };

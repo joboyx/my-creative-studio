@@ -44,6 +44,10 @@
               "image.edit",
               "video.generate",
               "speech.generate",
+              "music.generate",
+              "sfx.generate",
+              "speech.design",
+              "speech.dub",
               "avatar.generate",
               "video.lipsync"
             ]
@@ -69,7 +73,9 @@
                 "voice",
                 "seed",
                 "audio",
-                "video"
+                "video",
+                "source",
+                "language"
               ]
             },
             "additionalProperties": {
@@ -106,6 +112,11 @@
                     "string",
                     "number"
                   ]
+                },
+                "scale": {
+                  "description": "The factor a number is sent times, for a provider field in other units (1000 sends seconds as milliseconds).",
+                  "type": "number",
+                  "exclusiveMinimum": 0
                 }
               },
               "additionalProperties": false
@@ -197,7 +208,9 @@
                         "voice",
                         "seed",
                         "audio",
-                        "video"
+                        "video",
+                        "source",
+                        "language"
                       ]
                     }
                   },
@@ -273,7 +286,9 @@
                       "voice",
                       "seed",
                       "audio",
-                      "video"
+                      "video",
+                      "source",
+                      "language"
                     ],
                     "description": "The input that sets the image size."
                   },
@@ -350,7 +365,9 @@
                         "voice",
                         "seed",
                         "audio",
-                        "video"
+                        "video",
+                        "source",
+                        "language"
                       ]
                     }
                   },
@@ -374,7 +391,8 @@
                         "image",
                         "mask",
                         "audio",
-                        "video"
+                        "video",
+                        "source"
                       ]
                     }
                   },
@@ -443,6 +461,68 @@
                     "type": "integer",
                     "exclusiveMinimum": 0,
                     "maximum": 9007199254740991
+                  },
+                  "source": {
+                    "type": "string",
+                    "format": "uri",
+                    "description": "The provider page the price was read from."
+                  },
+                  "note": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "per",
+                  "usd",
+                  "source"
+                ],
+                "additionalProperties": false
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "per": {
+                    "type": "string",
+                    "const": "run-second"
+                  },
+                  "usd": {
+                    "type": "number",
+                    "minimum": 0,
+                    "description": "The price of one second of the provider hardware the job runs on."
+                  },
+                  "max_s": {
+                    "type": "number",
+                    "exclusiveMinimum": 0,
+                    "description": "The longest run the reservation allows for, in seconds; the settlement prices the run time the provider reports."
+                  },
+                  "source": {
+                    "type": "string",
+                    "format": "uri",
+                    "description": "The provider page the price was read from."
+                  },
+                  "note": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "per",
+                  "usd",
+                  "max_s",
+                  "source"
+                ],
+                "additionalProperties": false
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "per": {
+                    "type": "string",
+                    "const": "input-minute"
+                  },
+                  "usd": {
+                    "type": "number",
+                    "minimum": 0,
+                    "description": "The price of one started minute of the input media (`source`)."
                   },
                   "source": {
                     "type": "string",

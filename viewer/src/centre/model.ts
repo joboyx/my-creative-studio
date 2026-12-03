@@ -222,6 +222,59 @@ export function orderSlots<T extends { slot: string }>(columns: readonly T[]): T
 }
 
 /**
+ * One tile of a slot column: a take, or the stems of one source (`audio.separate` takes with the
+ * same parent) grouped into one tile. `n` is the take number in the column.
+ */
+export type BoardItem =
+  | { kind: 'take'; take: Take; n: number }
+  | { kind: 'stems'; source: string; stems: { take: Take; n: number; stem: string }[] };
+
+/**
+ * Groups the stems of one source in a column into one item, at the place of its first stem; every
+ * other take stays an item of its own, in order.
+ */
+export function boardItems(takes: readonly Take[]): BoardItem[] {
+  const items: BoardItem[] = [];
+  const groups = new Map<string, Extract<BoardItem, { kind: 'stems' }>>();
+  takes.forEach((take, index) => {
+    const record = take.record;
+    const stem = record?.made.settings?.['stem'];
+    const source = record?.parents[0];
+    if (
+      record?.made.tool !== 'audio.separate' ||
+      typeof stem !== 'string' ||
+      source === undefined
+    ) {
+      items.push({ kind: 'take', take, n: index + 1 });
+      return;
+    }
+    const group = groups.get(source);
+    if (group !== undefined) {
+      group.stems.push({ take, n: index + 1, stem });
+      return;
+    }
+    const made: Extract<BoardItem, { kind: 'stems' }> = {
+      kind: 'stems',
+      source,
+      stems: [{ take, n: index + 1, stem }],
+    };
+    groups.set(source, made);
+    items.push(made);
+  });
+  return items;
+}
+
+/**
+ * The newest beats asset (`audio.beats`) made from an audio asset, so its waveform can show the
+ * beats; undefined when there is none.
+ */
+export function beatsOf(id: string, assets: readonly AssetRecord[]): AssetRecord | undefined {
+  return assets.findLast(
+    (asset) => asset.made.tool === 'audio.beats' && asset.parents.includes(id),
+  );
+}
+
+/**
  * What an asset was made from: its ancestors through `parents`, oldest first, then the asset.
  */
 export function madeFrom(id: string, assets: readonly AssetRecord[]): AssetRecord[] {

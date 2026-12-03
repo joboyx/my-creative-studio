@@ -17,7 +17,9 @@ capabilities:
   - motion.render
   - frames.contact
   - deliver.platform
-needs: [music.generate, video.assemble, audio.mix, deliver.file]
+  - music.generate
+  - audio.mix
+needs: [video.assemble, deliver.file]
 craft:
   - principles/story-and-hooks
   - principles/shot-variety
@@ -72,7 +74,15 @@ mycs wait
 
 ## Post (W4)
 
-Joining the shots, the motion cards, the voice and the music into one timeline needs capabilities `video.assemble`, `audio.mix` and, for generated music, `music.generate`: none has a tool yet. Until then, the route that renders end to end is a Remotion composition that places the takes and the voice on its timeline through `projectFile()` (`mycs craft show techniques/remotion`), rendered with `motion.render` (sub-workflow **motion**); say which route you take at the storyboard gate.
+- **Music**: a track the user owns, or a generated instrumental bed of the promo's length (paid; in the cost at `concept-and-budget`).
+- **Soundtrack**: one mix spec with the voice lines as `voice` tracks at their shot times and the music as a `music` track that ducks under them, brought to −14 LUFS for social (`mycs craft show techniques/mixing-and-ducking`).
+
+```sh
+mycs run music.generate --model <model id> --prompt "<genre, mood, tempo, instruments>" --seconds <s> --slot music
+mycs run audio.mix --spec work/mix.json --slot soundtrack
+```
+
+- **Picture**: joining the shots and the motion cards into one timeline needs capability `video.assemble`: no tool yet. The route that renders end to end is a Remotion composition that places the takes and the mixed soundtrack on its timeline through `projectFile()` (`mycs craft show techniques/remotion`), rendered with `motion.render` (sub-workflow **motion**); say which route you take at the storyboard gate.
 
 ## Review (W5)
 

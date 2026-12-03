@@ -184,6 +184,13 @@ describe('avatar.generate', SLOW, () => {
       threshold: '|offset| <= 0.08',
     });
     expect(checks.find((e) => e.data.name === 'face')?.data).toMatchObject({ value: 1 });
+    // The portrait and voice came in as sources (not AI-made); the talking head is.
+    expect(readAssets(project).at(-1)?.rights).toEqual({
+      source: 'made for the test',
+      licence: 'generated',
+      ai_made: true,
+      people: [],
+    });
   });
 
   it('prices a resolution table on the voice length', async () => {
@@ -402,6 +409,8 @@ describe('video.lipsync', SLOW, () => {
       value: 0.2,
       evidence: expect.stringMatching(/^the mouth moves after the sound/),
     });
+    // Real footage with a redrawn mouth is AI-made.
+    expect(readAssets(project).at(-1)?.rights.ai_made).toBe(true);
   });
 
   it('fails the face check when no face shows', async () => {

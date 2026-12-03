@@ -25,6 +25,7 @@ import {
   stateChip,
   stepPosition,
 } from '../model/run-view.js';
+import { THEME_CHOICES, THEME_LABEL, setThemeChoice, useThemeChoice } from '../theme/theme.js';
 import type { Selection } from './centre-slot.js';
 import { type Command, keyLabel } from './commands.js';
 import { FeedDrawer } from './FeedDrawer.js';
@@ -160,6 +161,7 @@ function RunView(props: {
     [events, position],
   );
   const narrow = useMedia('(max-width: 820px)');
+  const theme = useThemeChoice();
 
   // "Since you last looked": with no record yet, the newest event at first sight is the baseline.
   const key = seenKey(data.project.dir, run);
@@ -361,6 +363,13 @@ function RunView(props: {
       unavailable: over,
       run: () => setStopOpen(true),
     },
+    ...THEME_CHOICES.map((entry): Command => ({
+      id: `theme.${entry}`,
+      group: 'Commands',
+      title: `Theme: ${THEME_LABEL[entry].toLowerCase()}`,
+      unavailable: theme === entry ? 'This theme is on' : undefined,
+      run: () => setThemeChoice(entry),
+    })),
     {
       id: 'keys.toggle',
       group: 'Commands',
@@ -432,8 +441,10 @@ function RunView(props: {
         replaying={replaying}
         spend={spend}
         paletteKey={PALETTE_KEY}
+        theme={theme}
         onRun={props.onRun}
         onPalette={() => setPaletteOpen(true)}
+        onTheme={setThemeChoice}
       />
       <GoneStrip connection={connection} />
       {controlAction.message !== null && (
@@ -501,7 +512,8 @@ function RunView(props: {
       )}
       <div className="latest" data-testid="latest">
         <span className="lbl">Latest</span>
-        <span>{when}</span>
+        {/* Keyed by its text, so a new latest line fades in. */}
+        <span key={when}>{when}</span>
       </div>
       <div className="panes">
         <StageList

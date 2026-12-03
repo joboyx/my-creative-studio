@@ -1,9 +1,9 @@
 import { useState } from 'react';
 import type { CheckResult, OpenGate } from '../../../src/core/pure.js';
-import { STAGES, clockText, gateAnswers } from '../model/run-view.js';
+import { STAGES, clockText, detailLines, gateAnswers } from '../model/run-view.js';
 import type { CentreProps } from '../shell/centre-slot.js';
 import { GateAnswers } from '../shell/GateAnswers.js';
-import { VerdictChip } from '../shell/parts.js';
+import { DetailLines, VerdictChip } from '../shell/parts.js';
 import { Block } from './blocks.js';
 import {
   type ApprovalChange,
@@ -182,7 +182,8 @@ export function GateDecision(props: {
         <span className="meta">asked {clockText(open.at)}</span>
       </div>
       <div className="q">
-        <b>{open.title}</b> {open.detail}
+        <b>{open.title}</b>
+        <DetailLines lines={detailLines(open.detail ?? null)} />
       </div>
       {view}
       <ApprovalNotes changes={changes} openStage={centre.openStage} />

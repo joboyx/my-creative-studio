@@ -1,7 +1,7 @@
 import fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
 import { captionRows } from '../src/tools/caption-render.js';
-import { breakLines, timeLines } from '../src/tools/captions-make.js';
+import { breakLines, isWeakEnd, timeLines } from '../src/tools/captions-make.js';
 
 /*
  * The line breaker of captions.make on word times alone: the media and the drawing are proven
@@ -142,6 +142,48 @@ describe('the caption line breaker', () => {
         .join(' ')
         .split(' '),
     ).toEqual(words.map((word) => word.word));
+  });
+
+  it('never ends a row on an article, preposition or conjunction when one word can move', () => {
+    // One run of speech at about 3 words a second.
+    const spoken = 'The real reason was the wind and the rain of the night'.split(' ');
+    const words = segment(
+      0,
+      0,
+      spoken.map((word, index): [string, number, number] => [
+        word,
+        0.2 + index * 0.33,
+        0.5 + index * 0.33,
+      ]),
+    );
+
+    const lines = plan(words, 5);
+
+    const rows = lines.flatMap((line) => line.rows);
+    expect(rows.filter((row) => isWeakEnd(row.split(' ').at(-1)!))).toEqual([]);
+    expect(rows).toEqual(['The real reason was', 'the wind and the rain', 'of the night']);
+    expect(lines.filter((line) => line.shown < MIN_S - 0.001)).toEqual([]);
+    expect(rows.join(' ')).toBe(spoken.join(' '));
+  });
+
+  it('keeps a weak row end when no single word can move within the limits', () => {
+    // A pause after "the": the next caption starts a new run, so no word may cross it.
+    const words = [
+      ...segment(0, 0, [
+        ['We', 0, 0.3],
+        ['saw', 0.3, 0.6],
+        ['the', 0.6, 0.9],
+      ]),
+      ...segment(1, 0, [
+        ['wind', 2, 2.3],
+        ['today.', 2.3, 2.6],
+      ]),
+    ];
+
+    expect(plan(words, 3.5).map((line) => line.rows.join(' / '))).toEqual([
+      'We saw the',
+      'wind today.',
+    ]);
   });
 
   it('leaves no line in the middle of a clip of fast speech under the minimum on screen', () => {

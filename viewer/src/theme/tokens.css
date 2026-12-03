@@ -1,48 +1,49 @@
 /*
- * The studio page design tokens: the only file that holds colour values. Light is the default;
- * dark applies with prefers-color-scheme. Cool slate paper with an ink-blue accent in light, a
- * deep night blue in dark; each tone is a text colour and a tinted background that keeps the
- * text readable on it.
+ * The studio page design tokens: the only file that holds colour values. Dark is the default
+ * (also before the theme script runs, so the page never flashes light); light applies with
+ * `data-theme="light"` on <html>, which `theme.ts` sets from the user's choice. A deep night blue
+ * in dark, cool slate paper with an ink-blue accent in light; each tone is a text colour and a
+ * tinted background that keeps the text readable on it.
  */
 
 :root {
-  color-scheme: light;
+  color-scheme: dark;
 
   /* Neutrals. Media tiles sit on --sunken. */
-  --bg: #e9ebf1;
-  --surface: #f7f8fb;
-  --surface-2: #dde0ea;
-  --sunken: #eff1f6;
-  --ink: #1c2030;
-  --ink-2: #3a3f55;
-  --ink-3: #5d6380;
-  --line: #cfd3e0;
-  --line-2: #b8bdd0;
+  --bg: #0c0d13;
+  --surface: #13141d;
+  --surface-2: #1d1f2b;
+  --sunken: #101118;
+  --ink: #d6daef;
+  --ink-2: #b2b7d2;
+  --ink-3: #8a90b0;
+  --line: #262838;
+  --line-2: #363a4f;
 
   /* Accent. */
-  --accent: #3d59a1;
-  --accent-ink: #2f4a8f;
-  --accent-soft: #dbe2f4;
-  --accent-glow: rgba(61, 89, 161, 0.14);
-  --on-accent: #f7f8fb;
+  --accent: #7aa2f7;
+  --accent-ink: #98b6fa;
+  --accent-soft: #1b2340;
+  --accent-glow: rgba(122, 162, 247, 0.18);
+  --on-accent: #0c0d13;
 
   /* Tones: text colour and tinted background. */
-  --info: #006a8e;
-  --info-bg: #d9ecf3;
-  --decide: #7340c8;
-  --decide-bg: #e9e1f8;
-  --risk: #b81d4a;
-  --risk-bg: #f8e0e7;
-  --warn: #8f4b00;
-  --warn-bg: #f5e7d4;
-  --ok: #4a6532;
-  --ok-bg: #e1ebd8;
+  --info: #7dcfff;
+  --info-bg: #0f2433;
+  --decide: #bb9af7;
+  --decide-bg: #221c3a;
+  --risk: #f7768e;
+  --risk-bg: #301722;
+  --warn: #ff9e64;
+  --warn-bg: #2f1f12;
+  --ok: #9ece6a;
+  --ok-bg: #172715;
 
   /* Elevation and overlays. */
-  --shadow-sm: 0 1px 2px rgba(28, 32, 48, 0.06);
-  --shadow: 0 1px 0 rgba(28, 32, 48, 0.04), 0 12px 32px -18px rgba(28, 32, 48, 0.3);
-  --shadow-lg: 0 2px 4px rgba(28, 32, 48, 0.05), 0 28px 64px -24px rgba(28, 32, 48, 0.42);
-  --overlay: rgba(20, 22, 34, 0.5);
+  --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.45);
+  --shadow: 0 1px 0 rgba(0, 0, 0, 0.3), 0 18px 40px -20px rgba(0, 0, 0, 0.75);
+  --shadow-lg: 0 2px 6px rgba(0, 0, 0, 0.35), 0 32px 72px -24px rgba(0, 0, 0, 0.85);
+  --overlay: rgba(4, 5, 9, 0.68);
 
   /* Theme-independent tokens. */
   --f-body: 'IBM Plex Sans', 'Segoe UI', system-ui, sans-serif;
@@ -54,36 +55,34 @@
   --focus-ring: 0 0 0 2px var(--bg), 0 0 0 4px var(--accent);
 }
 
-@media (prefers-color-scheme: dark) {
-  :root {
-    color-scheme: dark;
-    --bg: #0c0d13;
-    --surface: #13141d;
-    --surface-2: #1d1f2b;
-    --sunken: #101118;
-    --ink: #d6daef;
-    --ink-2: #b2b7d2;
-    --ink-3: #8a90b0;
-    --line: #262838;
-    --line-2: #363a4f;
-    --accent: #7aa2f7;
-    --accent-ink: #98b6fa;
-    --accent-soft: #1b2340;
-    --accent-glow: rgba(122, 162, 247, 0.18);
-    --on-accent: #0c0d13;
-    --info: #7dcfff;
-    --info-bg: #0f2433;
-    --decide: #bb9af7;
-    --decide-bg: #221c3a;
-    --risk: #f7768e;
-    --risk-bg: #301722;
-    --warn: #ff9e64;
-    --warn-bg: #2f1f12;
-    --ok: #9ece6a;
-    --ok-bg: #172715;
-    --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.45);
-    --shadow: 0 1px 0 rgba(0, 0, 0, 0.3), 0 18px 40px -20px rgba(0, 0, 0, 0.75);
-    --shadow-lg: 0 2px 6px rgba(0, 0, 0, 0.35), 0 32px 72px -24px rgba(0, 0, 0, 0.85);
-    --overlay: rgba(4, 5, 9, 0.68);
-  }
+:root[data-theme='light'] {
+  color-scheme: light;
+  --bg: #e9ebf1;
+  --surface: #f7f8fb;
+  --surface-2: #dde0ea;
+  --sunken: #eff1f6;
+  --ink: #1c2030;
+  --ink-2: #3a3f55;
+  --ink-3: #5d6380;
+  --line: #cfd3e0;
+  --line-2: #b8bdd0;
+  --accent: #3d59a1;
+  --accent-ink: #2f4a8f;
+  --accent-soft: #dbe2f4;
+  --accent-glow: rgba(61, 89, 161, 0.14);
+  --on-accent: #f7f8fb;
+  --info: #006a8e;
+  --info-bg: #d9ecf3;
+  --decide: #7340c8;
+  --decide-bg: #e9e1f8;
+  --risk: #b81d4a;
+  --risk-bg: #f8e0e7;
+  --warn: #8f4b00;
+  --warn-bg: #f5e7d4;
+  --ok: #4a6532;
+  --ok-bg: #e1ebd8;
+  --shadow-sm: 0 1px 2px rgba(28, 32, 48, 0.06);
+  --shadow: 0 1px 0 rgba(28, 32, 48, 0.04), 0 12px 32px -18px rgba(28, 32, 48, 0.3);
+  --shadow-lg: 0 2px 4px rgba(28, 32, 48, 0.05), 0 28px 64px -24px rgba(28, 32, 48, 0.42);
+  --overlay: rgba(20, 22, 34, 0.5);
 }

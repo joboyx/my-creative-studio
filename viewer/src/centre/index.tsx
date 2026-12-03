@@ -265,10 +265,7 @@ function DocumentMode({ props, mark }: { props: CentreProps; mark: StageMark }) 
           {state.title ?? state.run} · {name.toLowerCase()}
         </span>
       </div>
-      <h3>
-        <em>##</em>
-        {name}
-      </h3>
+      <h3>{name}</h3>
       {items.map((item) =>
         item.kind === 'say' ? (
           <p className="say" key={item.id}>

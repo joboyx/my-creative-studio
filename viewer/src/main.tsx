@@ -1,5 +1,7 @@
 // First: the zod config must be set before any schema module loads.
 import './zod-config.js';
+// Second: the theme sets data-theme on <html> before anything renders.
+import './theme/theme.js';
 import '@fontsource/ibm-plex-sans/400.css';
 import '@fontsource/ibm-plex-sans/600.css';
 import '@fontsource/jetbrains-mono/400.css';

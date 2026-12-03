@@ -1,6 +1,6 @@
 import { Fragment, type RefObject, useEffect } from 'react';
 import type { Stage } from '../../../src/core/pure.js';
-import { type StageMark, clockText, statusText } from '../model/run-view.js';
+import { type StageMark, clockText, stageSummary } from '../model/run-view.js';
 
 /**
  * The stage list W0 to W7 with sign-off marks. A click selects the stage for the centre.
@@ -30,9 +30,9 @@ export function StageList(props: {
         <Fragment key={mark.stage}>
           <button
             type="button"
-            className={`sg ${mark.status}${mark.stage === selected ? ' sel' : ''}`}
+            className={`sg ${stageSummary(mark).status}${mark.stage === selected ? ' sel' : ''}`}
             aria-current={mark.stage === selected ? 'step' : undefined}
-            title={`${mark.stage} ${mark.name}: ${statusText(mark)}`}
+            title={`${mark.stage} ${mark.name}: ${stageSummary(mark).state}`}
             data-stage={mark.stage}
             onClick={() => onSelect(mark.stage)}
           >

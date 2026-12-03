@@ -7,14 +7,20 @@ import { expect, test } from './studio.js';
 /*
  * Performance budgets of the studio page, on the recorded clips run. The size budgets are the
  * measured value at the time they were set plus about 20% headroom; each test prints what it
- * measured. The first paint budget is a fixed target, far above what a local run measures.
+ * measured. The first paint (1 s) and the event-to-page (300 ms) budgets are fixed targets.
  */
 
 /**
  * The run page shows its content (the first block of the stage document is in the page) this
  * soon after navigation, in ms, on a desktop from a warm server and a cold browser cache.
  */
-const FIRST_PAINT_MS = 1500;
+const FIRST_PAINT_MS = 1000;
+
+/**
+ * An event appended to the log shows on the open page this soon after its `at` time, in ms: the
+ * server follows the log, streams the event and the page draws it.
+ */
+const EVENT_TO_PAGE_MS = 300;
 
 /**
  * The size of `/api/bootstrap` for the recorded run, in bytes.
@@ -59,6 +65,33 @@ test('the run page shows its content within the first paint budget', async ({
   console.log(`first meaningful paint: ${ms.toFixed(0)} ms (budget ${FIRST_PAINT_MS} ms)`);
   testInfo.annotations.push({ type: 'first meaningful paint', description: `${ms.toFixed(0)} ms` });
   expect(ms).toBeLessThan(FIRST_PAINT_MS);
+});
+
+test('an event the agent writes shows on the open page within the latency budget', async ({
+  page,
+  studio,
+}, testInfo) => {
+  await page.goto(studio.url);
+  await expect(page.getByTestId('gate-banner')).toBeVisible();
+  const text = 'Latency probe: recutting clip-2.';
+  /*
+   * The page notes the wall-clock time when the latest line first shows the new text; the event
+   * carries the time the CLI wrote it, on the same machine clock.
+   */
+  await page.evaluate(`new MutationObserver((_, observer) => {
+    const latest = document.querySelector('[data-testid="latest"]');
+    if (latest === null || !latest.textContent.includes(${JSON.stringify(text)})) return;
+    window.seenAt = Date.now();
+    observer.disconnect();
+  }).observe(document.body, { childList: true, subtree: true, characterData: true });`);
+  studio.mycs('say', text);
+  await expect(page.getByTestId('latest')).toContainText(text);
+  const event = studio.events().at(-1)!;
+  expect(event).toMatchObject({ type: 'say', data: { text } });
+  const ms = ((await page.evaluate('window.seenAt')) as number) - Date.parse(event.at);
+  console.log(`event to page (${testInfo.project.name}): ${ms} ms (budget ${EVENT_TO_PAGE_MS} ms)`);
+  testInfo.annotations.push({ type: 'event to page', description: `${ms} ms` });
+  expect(ms).toBeLessThan(EVENT_TO_PAGE_MS);
 });
 
 test('the bootstrap payload of the recorded run stays within its budget', async ({

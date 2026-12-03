@@ -46,7 +46,8 @@ async function expectClipFrame(video: Locator): Promise<void> {
 
 async function shot(page: Page, testInfo: TestInfo, name: string): Promise<void> {
   const path = testInfo.outputPath(`${name}-${testInfo.project.name}.png`);
-  await page.screenshot({ path });
+  // The page's short fades end first, so a shot never catches a frame mid-way.
+  await page.screenshot({ path, animations: 'disabled' });
   await testInfo.attach(name, { path, contentType: 'image/png' });
 }
 
@@ -62,6 +63,72 @@ test('opens the newest run at its current stage with the waiting gate', async ({
   await expect(page.getByTestId('stages').getByRole('button', { name: /^Concept/ })).toHaveClass(
     /signed/,
   );
+  // The ring beside the spend is the spend meter: it has a name and the same tooltip.
+  const spend = page.getByRole('img', {
+    name: /^Spend: \$\d+\.\d\d settled, \$\d+\.\d\d reserved/,
+  });
+  await expect(spend).toBeVisible();
+  await expect(spend).toHaveAttribute('title', /^Spend: \$\d+\.\d\d settled/);
+});
+
+test('the stage list and the details say the same about a stage, and name only opened gates', async ({
+  page,
+  studio,
+  isMobile,
+}) => {
+  await open(page, studio);
+  const stages = page.getByTestId('stages');
+  const details = page.getByTestId('inspector');
+  const value = (term: string) => details.locator(`dt:text-is("${term}") + dd`);
+  /*
+   * Production closes with pilot-take by the rules: it passed on its own (auto), but the run
+   * never opened that gate, so the details name none.
+   */
+  for (const [name, status, state, gate] of [
+    [/^Production/, 'signed', /^passed without asking$/, 'none'],
+    // The version gate is auto on Checkpoints: the studio passed it with no gate opened.
+    [/^Post/, 'signed', /^signed off \d\d:\d\d by studio$/, 'none'],
+    [/^Pre-production/, 'signed', /^signed off \d\d:\d\d by you$/, 'storyboard'],
+    [/^Review rounds/, 'waiting', /^waits on you$/, 'final'],
+  ] as const) {
+    await stage(page, name);
+    const row = stages.getByRole('button', { name });
+    await expect(row).toHaveClass(new RegExp(`\\b${status}\\b`));
+    const title = (await row.getAttribute('title')) ?? '';
+    expect(title.slice(title.indexOf(': ') + 2)).toMatch(state);
+    if (isMobile) await page.getByRole('button', { name: 'Show or hide details' }).click();
+    await expect(value('State')).toHaveText(state);
+    await expect(value('Gate')).toHaveText(gate);
+    if (isMobile) await details.getByRole('button', { name: 'Close' }).click();
+  }
+
+  // The user answers the final gate, and the agent goes on through Delivery to the wrap.
+  await page
+    .getByTestId('gate-banner')
+    .getByRole('button', { name: /^Accept-not-run/ })
+    .click();
+  await expect(page.getByTestId('gate-banner')).toHaveCount(0);
+  studio.mycs('stage', 'W6');
+  studio.mycs('stage', 'W7');
+  const delivery = stages.getByRole('button', { name: /^Delivery/ });
+  await expect(delivery).toHaveClass(/\bdone\b/);
+  await stage(page, /^Delivery/);
+  await expect(delivery).toHaveAttribute('title', 'W6 Delivery: done');
+  if (isMobile) await page.getByRole('button', { name: 'Show or hide details' }).click();
+  await expect(value('State')).toHaveText('done');
+  await expect(value('Gate')).toHaveText('none');
+  // A done stage shows a tick, as a signed one does, never an empty ring.
+  for (const row of [delivery, stages.getByRole('button', { name: /^Review rounds/ })]) {
+    const tick = await row.locator('.m').evaluate(
+      (mark) =>
+        (
+          globalThis as unknown as {
+            getComputedStyle: (node: unknown, pseudo: string) => { content: string };
+          }
+        ).getComputedStyle(mark, '::after').content,
+    );
+    expect(tick).toBe('""');
+  }
 });
 
 test('the stage list follows the run, with the final gate where it was asked', async ({
@@ -87,10 +154,34 @@ test('the stage list follows the run, with the final gate where it was asked', a
 test('the final gate shows each deliverable playing in place, its checks and blockers, and answers there', async ({
   page,
   studio,
+  isMobile,
 }, testInfo) => {
   await open(page, studio);
   const decision = page.getByTestId('gate-decision');
   await expect(decision).toContainText('Ship the clips?');
+  const banner = page.getByTestId('gate-banner');
+  const detail = [
+    'clip-1 v1 (6.0 s), delivered to reels',
+    'clip-2 v1 (5.5 s), the caption check failed',
+    'No reviewer is set up for clip-2: it ships only when you answer accept-not-run',
+  ];
+  // The gate detail shows one line per item, in the centre at both sizes.
+  await expect(decision.getByTestId('gate-detail').locator('li')).toHaveText(detail);
+  if (isMobile) {
+    // On a phone the bar has only the question and the answers; the clip starts above the fold.
+    await expect(banner.getByTestId('gate-detail')).toBeHidden();
+    await expect(banner.getByText(/asked \d\d:\d\d/)).toBeHidden();
+    const height = page.viewportSize()!.height;
+    const bar = (await banner.boundingBox())!;
+    expect(bar.height, 'gate bar height').toBeLessThanOrEqual(height * 0.2);
+    const video = (await decision
+      .getByTestId('deliverable-clip-1')
+      .locator('video')
+      .boundingBox())!;
+    expect(video.y, 'top of the first clip').toBeLessThan(height * 0.6);
+  } else {
+    await expect(banner.getByTestId('gate-detail').locator('li')).toHaveText(detail);
+  }
   const cards = decision.getByTestId('deliverables').getByRole('article');
   await expect(cards).toHaveCount(2);
   const clip1 = decision.getByTestId('deliverable-clip-1');
@@ -387,7 +478,7 @@ test('replay shows the run at a past event, and Esc goes back to live', async ({
   await page.getByRole('slider', { name: 'Replay the run at a past event' }).fill(String(pause));
   await expect(page.getByTestId('replay')).toContainText(`Replay · event ${pause} of ${total}`);
   await expect(page.getByTestId('run-state')).toHaveText('paused by you');
-  await expect(page.getByTestId('centre').locator('h3')).toHaveText('##Pre-production');
+  await expect(page.getByTestId('centre').locator('h3')).toHaveText('Pre-production');
   await page
     .getByTestId('replay')
     .getByRole('button', { name: /Back to live/ })
@@ -415,6 +506,64 @@ test('the since bar counts the events since the last visit, and E marks them rea
   await expect(page.getByTestId('since')).toHaveCount(0);
 });
 
+test('the gate bar and a mode switch fade in briefly, and not at all with reduced motion', async ({
+  page,
+  studio,
+}) => {
+  // Browser code goes in as text, because the repo type-checks without the DOM library.
+  const motion = (selector: string) =>
+    page.evaluate(`(() => {
+      const style = getComputedStyle(document.querySelector(${JSON.stringify(selector)}));
+      return { name: style.animationName, seconds: parseFloat(style.animationDuration) };
+    })()`) as Promise<{ name: string; seconds: number }>;
+  await open(page, studio);
+  const banner = await motion('[data-testid="gate-banner"]');
+  expect(banner.name).toBe('drop-in');
+  expect(banner.seconds).toBeGreaterThanOrEqual(0.12);
+  expect(banner.seconds).toBeLessThanOrEqual(0.2);
+  await page.keyboard.press('d');
+  await expect(page.getByTestId('centre').locator('h3')).toHaveText('Review rounds');
+  expect(await motion('[data-testid="centre"] > *')).toMatchObject({ name: 'rise-in' });
+
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await page.keyboard.press('m');
+  expect((await motion('[data-testid="gate-banner"]')).name).toBe('none');
+  expect((await motion('[data-testid="centre"] > *')).name).toBe('none');
+});
+
+test('the page opens dark, and the palette switches it to light, which stays after a reload', async ({
+  page,
+  studio,
+  isMobile,
+}) => {
+  // Browser code goes in as text, because the repo type-checks without the DOM library.
+  const theme = () => page.evaluate('document.documentElement.dataset.theme');
+  const background = () => page.evaluate('getComputedStyle(document.body).backgroundColor');
+  await open(page, studio);
+  expect(await theme()).toBe('dark');
+  expect(await background()).toBe('rgb(12, 13, 19)');
+
+  await page.keyboard.press('ControlOrMeta+k');
+  await expect(page.getByRole('dialog')).toContainText('Theme: system');
+  await page.keyboard.type('Theme: light');
+  await page.keyboard.press('Enter');
+  await expect.poll(theme).toBe('light');
+  expect(await background()).toBe('rgb(233, 235, 241)');
+
+  await page.reload();
+  await expect(page.getByTestId('gate-banner')).toBeVisible();
+  expect(await theme()).toBe('light');
+  expect(await background()).toBe('rgb(233, 235, 241)');
+  // The top bar picker shows the choice on a desktop; a phone has the palette commands only.
+  const picker = page.getByRole('combobox', { name: 'Theme' });
+  if (isMobile) await expect(picker).toBeHidden();
+  else {
+    await expect(picker).toHaveValue('light');
+    await picker.selectOption('dark');
+    await expect.poll(theme).toBe('dark');
+  }
+});
+
 test('keyboard shortcuts switch the mode, open the feed and the palette', async ({
   page,
   studio,
@@ -423,7 +572,7 @@ test('keyboard shortcuts switch the mode, open the feed and the palette', async 
   const centre = page.getByTestId('centre');
   await page.keyboard.press('d');
   await expect(modeButton(page, 'Document')).toHaveAttribute('aria-pressed', 'true');
-  await expect(centre.locator('h3')).toHaveText('##Review rounds');
+  await expect(centre.locator('h3')).toHaveText('Review rounds');
   // The waiting gate shows what it decides in both modes.
   await expect(centre.getByTestId('gate-decision')).toBeVisible();
   await page.keyboard.press('m');
@@ -444,7 +593,7 @@ test('keyboard shortcuts switch the mode, open the feed and the palette', async 
   await page.keyboard.type('Go to W0');
   await page.keyboard.press('Enter');
   await expect(palette).toHaveCount(0);
-  await expect(centre.locator('h3')).toHaveText('##Brief');
+  await expect(centre.locator('h3')).toHaveText('Brief');
 
   await page.keyboard.press('a');
   await expect(

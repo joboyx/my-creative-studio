@@ -141,8 +141,9 @@ export function captionRows<T>(words: readonly T[], breaks: readonly number[]): 
  * The SVG of one caption state: the words of one caption in rows (split at `breaks`), the last
  * row at `style.baseline_y` and earlier rows above it, filled with `style.fill` and outlined with
  * `style.outline`; the word at `highlight` (an index into `words`) sits on a rounded pill of
- * `style.highlight` in `style.highlight_text`, edged with a thin outline, so it reads on any
- * background (a yellow one too). No words gives an empty frame.
+ * `style.highlight` in `style.highlight_text`, edged with a solid ring of `style.outline` as wide
+ * as the word outline, so the pill keeps its edge on any background (a yellow one too). No words
+ * gives an empty frame.
  */
 export function captionSvg(
   frame: Frame,
@@ -163,8 +164,15 @@ export function captionSvg(
       if (offset + index !== highlight) {
         return `<text x="${placed.x}" y="${baseline}" ${textAttributes(style)} fill="${style.fill}" stroke="${style.outline}" stroke-width="${style.outline_width}" stroke-linejoin="round" paint-order="stroke">${text}</text>`;
       }
-      const pill = `<rect x="${placed.inkX - PILL.padX * size}" y="${baseline - PILL.top * size}" width="${placed.inkWidth + 2 * PILL.padX * size}" height="${(PILL.top + PILL.bottom) * size}" rx="${PILL.radius * size}" fill="${style.highlight}" stroke="${style.outline}" stroke-width="${style.outline_width / 2}"/>`;
-      return `${pill}<text x="${placed.x}" y="${baseline}" ${textAttributes(style)} fill="${style.highlight_text}">${text}</text>`;
+      const x = placed.inkX - PILL.padX * size;
+      const y = baseline - PILL.top * size;
+      const width = placed.inkWidth + 2 * PILL.padX * size;
+      const height = (PILL.top + PILL.bottom) * size;
+      // A solid ring of the outline colour around the pill, the width of the word outline.
+      const ring = style.outline_width;
+      const edge = `<rect x="${x - ring}" y="${y - ring}" width="${width + 2 * ring}" height="${height + 2 * ring}" rx="${PILL.radius * size + ring}" fill="${style.outline}"/>`;
+      const pill = `<rect x="${x}" y="${y}" width="${width}" height="${height}" rx="${PILL.radius * size}" fill="${style.highlight}"/>`;
+      return `${edge}${pill}<text x="${placed.x}" y="${baseline}" ${textAttributes(style)} fill="${style.highlight_text}">${text}</text>`;
     });
   });
   return `<svg xmlns="http://www.w3.org/2000/svg" width="${frame.width}" height="${frame.height}">${parts.join('')}</svg>`;

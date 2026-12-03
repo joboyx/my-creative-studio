@@ -92,9 +92,34 @@ test('a tap on the video pins a note at that time as the user, and the agent rep
   await expect(note.locator('.chip')).toHaveText('answered');
 });
 
+/*
+ * The box of the hit layer once the layout settled: the player takes the size of its video when
+ * the video metadata loads, so a box read before that is in the wrong place. Waits for the
+ * metadata, then for two reads a frame apart that match.
+ */
+async function settledBox(page: Page, room: ReturnType<Page['getByTestId']>) {
+  await expect
+    .poll(() =>
+      room
+        .getByTestId('review-player')
+        .locator('video')
+        .first()
+        .evaluate((video) => (video as unknown as { readyState: number }).readyState),
+    )
+    .toBeGreaterThanOrEqual(1);
+  const hit = room.getByTestId('review-hit');
+  let box = await hit.boundingBox();
+  for (;;) {
+    await page.evaluate('new Promise((resolve) => requestAnimationFrame(resolve))');
+    const next = await hit.boundingBox();
+    if (box !== null && next !== null && JSON.stringify(box) === JSON.stringify(next)) return next;
+    box = next;
+  }
+}
+
 test('a drag on the video pins a note to a region of the frame', async ({ page, studio }) => {
   const room = await openRoom(page, studio);
-  const box = (await room.getByTestId('review-hit').boundingBox())!;
+  const box = await settledBox(page, room);
   await page.mouse.move(box.x + box.width * 0.2, box.y + box.height * 0.6);
   await page.mouse.down();
   await page.mouse.move(box.x + box.width * 0.8, box.y + box.height * 0.8, { steps: 4 });

@@ -39,5 +39,5 @@ Preconditions:
 
 - A snapshot does not open as a file (`file://`): browsers do not run a page's module scripts there. Use `share quick --tunnel none` for a local look.
 - The log cannot be edited, so a private term in a past event blocks that run for good until the term leaves the list.
-- `s3` against a local MinIO needs a bucket that allows anonymous reads for the doctor's public fetch.
+- `s3` against a local store (such as SeaweedFS in Docker, `server -s3` with an `anonymous` Read identity) needs anonymous reads for the public fetch. `test/cli-share-s3.test.ts` runs only with `MYCS_TEST_S3_ENDPOINT`, `MYCS_TEST_S3_KEY` and `MYCS_TEST_S3_SECRET` set; remove the container after.
 - A tunnel exposes the snapshot to the internet while it runs: use test data and stop it after the check.

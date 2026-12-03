@@ -19,7 +19,7 @@ export const SETTINGS_FILE = 'settings.json';
  * set them:
  *
  * - keys that can run commands or send files off the machine (`share` can name a command, a
- *   folder or a bucket);
+ *   folder or a bucket; `upload` posts files to a platform in the user's name);
  * - keys that decide who decides or how much may be spent (`gates`, `spend_caps`, `budget_usd`).
  */
 export const HOME_ONLY_KEYS = [
@@ -27,6 +27,7 @@ export const HOME_ONLY_KEYS = [
   'keys_command',
   'reviewer_command',
   'share',
+  'upload',
   'gates',
   'spend_caps',
   'budget_usd',

@@ -191,6 +191,10 @@ function applyKnown(draft: RunState, event: KnownEvent): void {
     case 'say':
     case 'warn':
     case 'share.push':
+    case 'upload.start':
+      return;
+    case 'upload.done':
+      draft.uploads.push({ ...event.data, at: event.at });
       return;
     case 'promise.lock': {
       const terms = promiseTerms(event.data);
@@ -425,6 +429,10 @@ function feedText(event: KnownEvent, before: RunState): string | null {
         : `Released reservation: ${event.data.reason}`;
     case 'share.push':
       return `Shared to ${event.data.target}`;
+    case 'upload.start':
+      return `Upload of ${event.data.asset} to ${event.data.platform} (${event.data.privacy}) started`;
+    case 'upload.done':
+      return `Uploaded ${event.data.asset} to ${event.data.platform}: ${event.data.url}`;
     case 'doc.put':
       return null;
   }

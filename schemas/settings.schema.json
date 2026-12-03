@@ -178,6 +178,8 @@
           "note.add",
           "note.answer",
           "share.push",
+          "upload.start",
+          "upload.done",
           "*"
         ]
       },
@@ -189,6 +191,26 @@
     "hook_timeout_s": {
       "type": "number",
       "exclusiveMinimum": 0
+    },
+    "upload": {
+      "description": "The upload add-on: posting a delivered file to a platform in the user's name, each upload with the user's go (--by user). Read from the home settings only.",
+      "type": "object",
+      "properties": {
+        "platforms": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "enum": [
+              "youtube"
+            ]
+          },
+          "description": "The platforms mycs upload may post to; empty or missing turns the add-on off."
+        }
+      },
+      "required": [
+        "platforms"
+      ],
+      "additionalProperties": false
     },
     "video_encoder": {
       "description": "auto (the default): every video encode uses the hardware H.264 encoder of this machine when its test encode works, else libx264, and decodes with the hardware decoder when its test decode works; software: always libx264 and software decode.",

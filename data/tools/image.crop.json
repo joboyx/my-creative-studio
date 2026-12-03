@@ -28,6 +28,7 @@
     { "name": "not_blank", "kind": "measured" }
   ],
   "cost_usd": 0,
+  "requires": ["ffmpeg", "ffprobe"],
   "craft": ["techniques/image-sets", "principles/composition"],
   "example": "mycs run image.crop --source as_01JD0000000000000000000000 --size instagram.story --subject as_01JD0000000000000000000001 --slot instagram-story"
 }

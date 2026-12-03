@@ -3,7 +3,6 @@ import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import {
   blenderCandidates,
-  blenderCheck,
   locateBlender,
   parseBlenderVersion,
 } from '../../src/core/doctor/blender.js';
@@ -45,29 +44,6 @@ describe('finding Blender', () => {
     });
     expect(locateBlender(run, 'linux', {}, '/home/example')).toBeUndefined();
     expect(parseBlenderVersion('Blender 4.2.3 LTS\n\tbuild date: 2024-10-21')).toBe('4.2.3');
-  });
-
-  it('is an optional doctor check: ok with the version and the GPU, warn with the install step', () => {
-    const found = { path: 'blender', version: '4.2.3', supported: true };
-    expect(blenderCheck(found, 'macos', 'darwin')).toEqual({
-      id: 'blender',
-      label: 'Blender',
-      status: 'ok',
-      found: '4.2.3 (on PATH); renders on the GPU: Eevee on Metal',
-      need: '3.6 or later, for scene3d.build and scene3d.render (optional)',
-      fix: null,
-    });
-    expect(blenderCheck(found, 'debian', 'linux').found).toBe(
-      "4.2.3 (on PATH); renders on the GPU: Eevee on Blender's GPU backend (OpenGL or Vulkan)",
-    );
-    expect(blenderCheck(undefined, 'macos', 'darwin')).toMatchObject({
-      status: 'warn',
-      found: 'not found',
-      fix: expect.stringMatching(/^brew install --cask blender/),
-    });
-    expect(blenderCheck(undefined, 'debian', 'linux').fix).toMatch(
-      /^sudo snap install blender --classic/,
-    );
   });
 });
 

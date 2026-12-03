@@ -41,6 +41,7 @@
     { "name": "speech_kept", "kind": "measured" }
   ],
   "cost_usd": 0,
+  "requires": ["ffmpeg", "ffprobe"],
   "example": "mycs run audio.clean --source as_01JD0000000000000000000000 --denoise 12 --lufs -16",
   "craft": ["techniques/two-pass-loudness", "techniques/voice-cleanup"]
 }

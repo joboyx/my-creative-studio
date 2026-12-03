@@ -22,6 +22,7 @@
   "deterministic": false,
   "checks": [{ "name": "decodes", "kind": "measured" }],
   "cost_usd": 0,
+  "requires": ["ffmpeg", "ffprobe"],
   "paid": true,
   "generative": true,
   "example": "mycs run image.generate --model openai-gpt-image-2 --prompt \"a red trail shoe on wet rock\" --quality low --slot frame-1",

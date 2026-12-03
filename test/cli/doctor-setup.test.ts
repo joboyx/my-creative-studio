@@ -9,6 +9,7 @@ import { loadSettings } from '../../src/core/index.js';
 import { MOTION_PACKAGES, REMOTION_VERSION } from '../../src/tools/motion/cache.js';
 import { tempProject } from '../core/builders.js';
 import { type FakeMachine, encoderListing, fakeProbe } from '../core/fake-probe.js';
+import { shippedTools } from '../core/registry.js';
 import { runCommand } from './harness.js';
 
 const repoRoot = fileURLToPath(new URL('../..', import.meta.url));
@@ -33,8 +34,8 @@ const READY_MAC: FakeMachine = {
 function machine(base: FakeMachine, home: string) {
   const probe = fakeProbe({ ...base, env: { ...base.env, MY_CREATIVE_STUDIO_HOME: home } });
   return {
-    doctor: (program: Command) => registerDoctor(program, { probe }),
-    setup: (program: Command) => registerSetup(program, { probe }),
+    doctor: (program: Command) => registerDoctor(program, { tools: shippedTools(), probe }),
+    setup: (program: Command) => registerSetup(program, { tools: shippedTools(), probe }),
   };
 }
 
@@ -46,7 +47,8 @@ describe('mycs doctor', () => {
 
     expect(result.exitCode).toBe(1);
     const lines = result.stdout.split('\n');
-    const ffmpeg = lines.findIndex((line) => line.startsWith('✗ ffmpeg: not found on PATH'));
+    const ffmpeg = lines.findIndex((line) => line.startsWith('✗ ffmpeg: not found; disables '));
+    expect(lines[ffmpeg - 2]).toBe('Required:');
     expect(lines[ffmpeg + 1]).toBe('    fix: winget install --id Gyan.FFmpeg -e');
     expect(JSON.parse(result.stderr)).toEqual({
       error: 'missing: ffmpeg, ffprobe',
@@ -203,7 +205,10 @@ describe('mycs setup', () => {
       '  winget install --id Gyan.FFmpeg -e',
       '  winget install --id astral-sh.uv -e',
       '  winget install --id BlenderFoundation.Blender -e, then put blender.exe on PATH or set MYCS_BLENDER to its path',
-      '  cargo install c2patool',
+      '  Download c2patool from https://github.com/contentauth/c2pa-rs/releases and put it on PATH (or cargo install c2patool)',
+      '  winget install --id Cloudflare.cloudflared -e',
+      '  winget install --id Tailscale.Tailscale -e, sign in, and allow Funnel for this device (https://tailscale.com/kb/1223/funnel)',
+      '  winget install --id OpenJS.NodeJS.LTS -e',
       '  Set a provider key in the environment, or set keys_command in ' +
         join(home, 'settings.json'),
     ]);

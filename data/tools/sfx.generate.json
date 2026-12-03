@@ -23,6 +23,7 @@
     { "name": "duration", "kind": "measured" }
   ],
   "cost_usd": 0,
+  "requires": ["ffmpeg", "ffprobe"],
   "paid": true,
   "generative": true,
   "example": "mycs run sfx.generate --model elevenlabs-sfx-v2 --prompt \"a door creaks open slowly\" --seconds 3 --slot sfx-door",

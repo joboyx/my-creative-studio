@@ -32,6 +32,7 @@
     { "name": "not_blank", "kind": "measured" }
   ],
   "cost_usd": 0,
+  "requires": ["ffmpeg", "ffprobe"],
   "craft": ["techniques/image-sets"],
   "example": "mycs run image.format --source as_01JD0000000000000000000000 --format youtube.jpg --slot thumbnail-jpg"
 }

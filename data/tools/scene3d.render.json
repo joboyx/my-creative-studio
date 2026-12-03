@@ -29,6 +29,7 @@
     { "name": "black_frames", "kind": "measured" }
   ],
   "cost_usd": 0,
+  "requires": ["blender", "ffmpeg", "ffprobe"],
   "example": "mycs run scene3d.render --scene as_01JD0000000000000000000000 --frames 120 --fps 30 --width 1080 --height 1080",
   "craft": ["techniques/blender-scenes"]
 }

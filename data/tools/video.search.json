@@ -24,6 +24,7 @@
   "deterministic": true,
   "checks": [],
   "cost_usd": 0,
+  "requires": ["ffmpeg", "ffprobe", "uv", "clip-vit-b32"],
   "example": "mycs run video.search --source as_01JD0000000000000000000000 --query \"rocket on the pad\" --transcript as_01JD0000000000000000000002",
   "craft": ["techniques/footage-search"]
 }

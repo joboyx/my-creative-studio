@@ -23,6 +23,7 @@
     { "name": "contrast", "kind": "measured" }
   ],
   "cost_usd": 0,
+  "requires": ["ffmpeg", "ffprobe"],
   "craft": [
     "techniques/thumbnails-posters-carousels",
     "principles/typography",

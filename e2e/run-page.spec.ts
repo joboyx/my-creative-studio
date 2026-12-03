@@ -489,6 +489,56 @@ test('the feed names takes, versions and notes, not their ids', async ({ page, s
   await expect(feed).not.toContainText(/not_run|: (pass|fail)\b/);
 });
 
+/*
+ * Every answer of the gate bar sits fully inside the screen at a phone width: on a touch phone,
+ * and in a 390 px window with a keyboard, where the key caps make each button wider. The answers
+ * wrap rather than scroll out of view: first at the recorded final gate, then at a choice gate
+ * with long options and no line under the answers.
+ */
+for (const keyboard of [false, true]) {
+  test(`every gate answer is fully in view at 390 px${keyboard ? ' with key caps' : ''}`, async ({
+    page,
+    studio,
+    isMobile,
+  }) => {
+    test.skip(keyboard === isMobile, 'touch phones run the touch case, desktops the key caps');
+    await page.setViewportSize({ width: 390, height: 844 });
+    await open(page, studio);
+    const answers = page.getByTestId('gate-banner').locator('.acts > .btn');
+    const expectAllInView = async () => {
+      const boxes = await answers.evaluateAll((buttons) =>
+        buttons.map((button) => {
+          const box = button.getBoundingClientRect();
+          return { left: box.left, right: box.right, label: button.scrollWidth };
+        }),
+      );
+      for (const box of boxes) {
+        expect(box.left).toBeGreaterThanOrEqual(0);
+        expect(box.right).toBeLessThanOrEqual(390);
+        // The label is not cut inside the button either.
+        expect(box.label).toBeLessThanOrEqual(Math.ceil(box.right - box.left));
+      }
+    };
+    await expect(answers).toHaveText([/^Accept missing checks/, /^Approve/, /^Notes/, 'Reject']);
+    if (keyboard) await expect(answers.first().locator('.kbd')).toBeVisible();
+    await expectAllInView();
+
+    studio.mycs('gate', 'resolve', 'final', 'accept-not-run', '--by', 'user');
+    studio.mycs(
+      ...['gate', 'open', 'final', '--title', 'Which clips ship?'],
+      ...['--options', 'ship-all-three-clips,ship-clip-1-only'],
+    );
+    await expect(answers).toHaveText([
+      /^Ship-all-three-clips/,
+      'Ship-clip-1-only',
+      /^Notes/,
+      'Reject',
+    ]);
+    await expect(page.getByTestId('gate-advice')).toHaveCount(0);
+    await expectAllInView();
+  });
+}
+
 test('the dock folds the gate details under one line, and opens them over the page', async ({
   page,
   studio,

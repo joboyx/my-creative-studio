@@ -2243,18 +2243,13 @@
     .banner .q strong {
       font-size: var(--fs-ui);
     }
-    /* The answers keep to one line on a phone: tighter buttons, and a sideways scroll at worst. */
+    /*
+     * On a phone the answers get tighter buttons and wrap to a second line when they do not fit,
+     * so every answer stays in view (a sideways scroll would hide the last one, often Reject).
+     */
     .banner .acts {
       flex-basis: 100%;
       gap: 6px;
-    }
-    .banner .acts:not(:has(.notes, .said)) {
-      flex-wrap: nowrap;
-      overflow-x: auto;
-      scrollbar-width: none;
-      /* Room for the focus ring inside the scroll box. */
-      padding: 3px;
-      margin: -3px;
     }
     .banner .acts > .btn {
       flex: none;

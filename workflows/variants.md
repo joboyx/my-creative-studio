@@ -29,7 +29,7 @@ proven: 0 real runs
 
 One finished master (an ad, a trailer, a talk recap) becomes a set of files: each aspect the platforms need, cut-downs to shorter lengths, captions for feeds that play muted. The master is approved; this job must not change what it says. Use `clips` instead when the source is a long raw video to mine for moments.
 
-Read [SKILL.md](../SKILL.md) first. `mycs workflow show variants` prints this with its sub-workflows and names the capabilities this machine lacks.
+Read [SKILL.md](../skills/my-creative-studio/SKILL.md) first. `mycs workflow show variants` prints this with its sub-workflows and names the capabilities this machine lacks.
 
 ## Brief (W0)
 

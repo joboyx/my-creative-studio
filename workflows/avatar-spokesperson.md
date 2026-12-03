@@ -38,7 +38,7 @@ proven: 0 real runs
 
 A presenter on camera says a short script: a product update, a course intro, an announcement. The presenter is a generated person or a photo of someone who agreed to it, driven by a generated voice. The presenter is the content: graphics stay light.
 
-Read [SKILL.md](../SKILL.md) first. `mycs workflow show avatar-spokesperson` prints this with its sub-workflows and names the capabilities this machine lacks.
+Read [SKILL.md](../skills/my-creative-studio/SKILL.md) first. `mycs workflow show avatar-spokesperson` prints this with its sub-workflows and names the capabilities this machine lacks.
 
 ## Brief (W0)
 

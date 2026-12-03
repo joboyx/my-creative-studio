@@ -36,7 +36,7 @@ proven: 0 real runs
 
 Many clips the user shot (a trip, an event, a year, a project) become one piece with a shape: an opening image, a build, a peak, a close. The footage is a search index, not a list: each beat of the story asks for a shot, and the best shot for that beat wins.
 
-Read [SKILL.md](../SKILL.md) first. `mycs workflow show documentary-montage` prints this with its sub-workflows and names the capabilities this machine lacks.
+Read [SKILL.md](../skills/my-creative-studio/SKILL.md) first. `mycs workflow show documentary-montage` prints this with its sub-workflows and names the capabilities this machine lacks.
 
 ## Brief (W0)
 

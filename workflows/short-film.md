@@ -37,7 +37,7 @@ proven: 0 real runs
 
 A story with a character who wants something, an obstacle and a turn, told in shots. Generated video is costly and drifts, so this job lives on its pre-production: a locked look, a cast sheet, and a storyboard where every shot earns its place before any take is paid for.
 
-Read [SKILL.md](../SKILL.md) first. `mycs workflow show short-film` prints this with its sub-workflows and names the capabilities this machine lacks.
+Read [SKILL.md](../skills/my-creative-studio/SKILL.md) first. `mycs workflow show short-film` prints this with its sub-workflows and names the capabilities this machine lacks.
 
 ## Brief (W0)
 

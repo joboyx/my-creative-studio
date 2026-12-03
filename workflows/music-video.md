@@ -34,7 +34,7 @@ proven: 0 real runs
 
 The track is the clock: every cut lands on a beat, every section of the song (intro, verse, chorus, bridge) gets its own visual idea, and the energy of the picture follows the music. A teaser is the same job at 15 to 30 s around the hook of the track.
 
-Read [SKILL.md](../SKILL.md) first. `mycs workflow show music-video` prints this with its sub-workflows and names the capabilities this machine lacks.
+Read [SKILL.md](../skills/my-creative-studio/SKILL.md) first. `mycs workflow show music-video` prints this with its sub-workflows and names the capabilities this machine lacks.
 
 ## Brief (W0)
 

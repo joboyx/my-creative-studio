@@ -37,7 +37,7 @@ proven: 0 real runs
 
 The user recorded themselves (or a guest) speaking to camera. The edit keeps what they meant to say and removes the rest: false starts, repeated takes, long pauses, filler words. The result is one tight piece, with a title and captions.
 
-Read [SKILL.md](../SKILL.md) first. `mycs workflow show talking-head` prints this with its sub-workflows and names the capabilities this machine lacks.
+Read [SKILL.md](../skills/my-creative-studio/SKILL.md) first. `mycs workflow show talking-head` prints this with its sub-workflows and names the capabilities this machine lacks.
 
 ## Brief (W0)
 

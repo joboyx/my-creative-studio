@@ -30,7 +30,7 @@ proven: 0 real runs
 
 Turn one long video with speech (a talk, an interview, a lecture, a film) into short 9:16 clips with burned-in captions, one file per clip and platform in `deliver/<platform>/`. Local tools only: the run costs $0.
 
-Read [SKILL.md](../SKILL.md) first: it holds the rules, the output contract and the refusal codes. `mycs workflow show clips` prints this file with its sub-workflows; the steps below name each one where it starts (the files are in [sub/](sub/)). Every command runs in the project folder. Replace each `<…>` with the value that a command printed or the user said; never make up an id.
+Read [SKILL.md](../skills/my-creative-studio/SKILL.md) first: it holds the rules, the output contract and the refusal codes. `mycs workflow show clips` prints this file with its sub-workflows; the steps below name each one where it starts (the files are in [sub/](sub/)). Every command runs in the project folder. Replace each `<…>` with the value that a command printed or the user said; never make up an id.
 
 ## Craft notes for this job
 

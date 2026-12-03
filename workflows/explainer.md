@@ -37,7 +37,7 @@ proven: 0 real runs
 
 One idea, explained so a newcomer gets it: a narrated script is the clock, and each sentence gets a picture that shows what the voice says (a diagram, a labelled image, a moving chart). Motion from code carries most of it, so the diagrams stay exact.
 
-Read [SKILL.md](../SKILL.md) first. `mycs workflow show explainer` prints this with its sub-workflows and names the capabilities this machine lacks.
+Read [SKILL.md](../skills/my-creative-studio/SKILL.md) first. `mycs workflow show explainer` prints this with its sub-workflows and names the capabilities this machine lacks.
 
 ## Brief (W0)
 

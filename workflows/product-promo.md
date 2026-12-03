@@ -36,7 +36,7 @@ proven: 0 real runs
 
 A 15 to 30 s promo built from the user's product photos: the product must look exactly like the real one in every shot. Generated scenes place it in use; motion graphics carry the benefit lines, the offer and the end card.
 
-Read [SKILL.md](../SKILL.md) first. `mycs workflow show product-promo` prints this with its sub-workflows and names the capabilities this machine lacks.
+Read [SKILL.md](../skills/my-creative-studio/SKILL.md) first. `mycs workflow show product-promo` prints this with its sub-workflows and names the capabilities this machine lacks.
 
 ## Brief (W0)
 

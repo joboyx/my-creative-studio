@@ -24,7 +24,7 @@ proven: 0 real runs
 
 A scene built in 3D and rendered: a product turning on a plinth, a room the camera flies through, a stylised world for a title. 3D gives exact control of the camera, the light and the object, and the same scene renders again for every aspect.
 
-Read [SKILL.md](../SKILL.md) first. `mycs workflow show scene-3d` prints this with its sub-workflows and names the capabilities this machine lacks.
+Read [SKILL.md](../skills/my-creative-studio/SKILL.md) first. `mycs workflow show scene-3d` prints this with its sub-workflows and names the capabilities this machine lacks.
 
 ## What this machine can do
 

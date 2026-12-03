@@ -38,7 +38,7 @@ proven: 0 real runs
 
 One source video, several languages. Per language the user picks a mode: **captions** (translated subtitles burned in), **dub** (a new voice in the target language over the original music and effects), or **dub with lip-sync**. One deliverable per language and output, named with the language code (`es-mx-reels`).
 
-Read [SKILL.md](../SKILL.md) first. `mycs workflow show dubbing` prints this with its sub-workflows and names the capabilities this machine lacks.
+Read [SKILL.md](../skills/my-creative-studio/SKILL.md) first. `mycs workflow show dubbing` prints this with its sub-workflows and names the capabilities this machine lacks.
 
 ## Brief (W0)
 

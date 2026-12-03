@@ -7,7 +7,7 @@ import { BUNDLE } from './cli/bundle.js';
 import { SLOW } from './slow.js';
 
 /*
- * The agent docs (SKILL.md, workflows/*.md, craft/**\/*.md, README.md) name mycs commands with
+ * The agent docs (skills/my-creative-studio/SKILL.md, workflows/*.md, craft/**\/*.md, README.md) name mycs commands with
  * their flags. An agent runs them as written, so each one must exist in the built CLI, and each
  * flag, flag value and argument with a fixed set of values must match the command's --help. This
  * reads every `mycs …` line of a code block and every inline `mycs …` span, and checks it against
@@ -24,7 +24,7 @@ function markdownIn(folder: string): string[] {
 }
 
 // The docs that must name commands: the skill, the README and the workflows.
-const commandDocs = ['SKILL.md', 'README.md', ...markdownIn('workflows')];
+const commandDocs = ['skills/my-creative-studio/SKILL.md', 'README.md', ...markdownIn('workflows')];
 
 // Every doc whose commands are checked; a craft note may name none.
 const docs = [...commandDocs, ...markdownIn('craft')];

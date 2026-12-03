@@ -506,6 +506,31 @@ test('the since bar counts the events since the last visit, and E marks them rea
   await expect(page.getByTestId('since')).toHaveCount(0);
 });
 
+test('the gate bar and a mode switch fade in briefly, and not at all with reduced motion', async ({
+  page,
+  studio,
+}) => {
+  // Browser code goes in as text, because the repo type-checks without the DOM library.
+  const motion = (selector: string) =>
+    page.evaluate(`(() => {
+      const style = getComputedStyle(document.querySelector(${JSON.stringify(selector)}));
+      return { name: style.animationName, seconds: parseFloat(style.animationDuration) };
+    })()`) as Promise<{ name: string; seconds: number }>;
+  await open(page, studio);
+  const banner = await motion('[data-testid="gate-banner"]');
+  expect(banner.name).toBe('drop-in');
+  expect(banner.seconds).toBeGreaterThanOrEqual(0.12);
+  expect(banner.seconds).toBeLessThanOrEqual(0.2);
+  await page.keyboard.press('d');
+  await expect(page.getByTestId('centre').locator('h3')).toHaveText('Review rounds');
+  expect(await motion('[data-testid="centre"] > *')).toMatchObject({ name: 'rise-in' });
+
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await page.keyboard.press('m');
+  expect((await motion('[data-testid="gate-banner"]')).name).toBe('none');
+  expect((await motion('[data-testid="centre"] > *')).name).toBe('none');
+});
+
 test('keyboard shortcuts switch the mode, open the feed and the palette', async ({
   page,
   studio,

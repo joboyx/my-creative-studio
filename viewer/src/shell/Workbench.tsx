@@ -501,7 +501,8 @@ function RunView(props: {
       )}
       <div className="latest" data-testid="latest">
         <span className="lbl">Latest</span>
-        <span>{when}</span>
+        {/* Keyed by its text, so a new latest line fades in. */}
+        <span key={when}>{when}</span>
       </div>
       <div className="panes">
         <StageList

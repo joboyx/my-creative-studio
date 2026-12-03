@@ -77,7 +77,10 @@ export function FeedDrawer(props: {
             )}
           </div>
         )}
-        <span className="when num">{props.when}</span>
+        {/* Keyed by its text, so a new latest line fades in. */}
+        <span className="when num" key={props.when}>
+          {props.when}
+        </span>
         {props.controls}
       </div>
       {open && (

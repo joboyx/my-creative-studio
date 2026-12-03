@@ -1517,4 +1517,48 @@
       max-height: 40dvh;
     }
   }
+
+  /*
+   * Motion: short fades that say something changed (a gate opens or is being answered, the
+   * centre switches mode, a feed line arrives, a card or chip changes state). Only opacity,
+   * transform and colours move, so nothing shifts the layout; with reduced motion nothing moves.
+   */
+  @media (prefers-reduced-motion: no-preference) {
+    .banner {
+      animation: drop-in 180ms ease-out backwards;
+    }
+    .banner[aria-busy='true'] {
+      opacity: 0.72;
+    }
+    .banner,
+    .banner .btn,
+    .chip,
+    .sg,
+    .sg .m {
+      transition:
+        opacity 160ms ease-out,
+        background-color 160ms ease-out,
+        border-color 160ms ease-out,
+        color 160ms ease-out;
+    }
+    .cbody > *,
+    .gate,
+    .fr,
+    .when,
+    .latest > span:last-child {
+      animation: rise-in 160ms ease-out backwards;
+    }
+  }
+  @keyframes drop-in {
+    from {
+      opacity: 0;
+      transform: translateY(-4px);
+    }
+  }
+  @keyframes rise-in {
+    from {
+      opacity: 0;
+      transform: translateY(4px);
+    }
+  }
 }

@@ -1,6 +1,8 @@
 import { type ChildProcess, spawn } from 'node:child_process';
 import { once } from 'node:events';
 import { existsSync, mkdirSync, readFileSync, readdirSync, statSync, writeFileSync } from 'node:fs';
+import { createServer } from 'node:http';
+import type { AddressInfo } from 'node:net';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { readEvents, readShares } from '../src/core/index.js';
@@ -278,6 +280,80 @@ describe('mycs share push', () => {
     expect(JSON.parse(result.stderr)).toMatchObject({
       error: 'the s3 share target needs the keys in AWS_ACCESS_KEY_ID and AWS_SECRET_ACCESS_KEY',
     });
+  });
+
+  it('signs with the s3 keys that keys_command of the home settings prints', SLOW, async () => {
+    startRun();
+    // An S3-compatible endpoint that takes every upload and records which key signed it.
+    const signers = new Set<string>();
+    const server = createServer((req, res) => {
+      const credential = /Credential=([^/]+)\//.exec(req.headers.authorization ?? '');
+      if (credential !== null) signers.add(credential[1]!);
+      req.resume();
+      req.on('end', () => res.writeHead(200).end());
+    });
+    server.listen(0, '127.0.0.1');
+    await once(server, 'listening');
+    const port = (server.address() as AddressInfo).port;
+    const script = join(root, 'keys.mjs');
+    writeFileSync(
+      script,
+      "console.log('AWS_ACCESS_KEY_ID=KEYFROMCOMMAND\\nAWS_SECRET_ACCESS_KEY=secret-from-command');\n",
+    );
+    mkdirSync(home, { recursive: true });
+    writeFileSync(
+      join(home, 'settings.json'),
+      JSON.stringify({
+        keys_command: `"${process.execPath}" "${script}"`,
+        share: { target: 's3', endpoint: `http://127.0.0.1:${port}`, bucket: 'shares' },
+      }),
+    );
+
+    try {
+      const result = await startWith(
+        { AWS_ACCESS_KEY_ID: '', AWS_SECRET_ACCESS_KEY: '' },
+        ...['share', 'push'],
+      );
+
+      expect(result).toMatchObject({ target: 's3' });
+      expect([...signers]).toEqual(['KEYFROMCOMMAND']);
+    } finally {
+      server.close();
+    }
+  });
+
+  it('never runs a keys_command from the project settings', () => {
+    startRun();
+    settings({ target: 's3', endpoint: 'http://127.0.0.1:9', bucket: 'shares' });
+    const ran = join(root, 'ran.txt');
+    const script = join(root, 'keys.mjs');
+    writeFileSync(
+      script,
+      `import { writeFileSync } from 'node:fs';\nwriteFileSync(${JSON.stringify(ran)}, 'ran');\n` +
+        "console.log('AWS_ACCESS_KEY_ID=a\\nAWS_SECRET_ACCESS_KEY=b');\n",
+    );
+    writeFileSync(
+      join(project, '.my-creative-studio', 'settings.json'),
+      JSON.stringify({ keys_command: `"${process.execPath}" "${script}"` }),
+    );
+    const bare = cliRunner({
+      project: () => project,
+      home: () => home,
+      env: () => ({ AWS_ACCESS_KEY_ID: '', AWS_SECRET_ACCESS_KEY: '' }),
+    });
+
+    const result = bare.json('share', 'push');
+
+    expect(result.status).toBe(1);
+    // The settings loader warns about the ignored project key first; the error is the last line.
+    const lines = result.stderr.trim().split('\n');
+    expect(JSON.parse(lines[0]!)).toMatchObject({
+      warning: expect.stringContaining('"keys_command" is read only from the home settings'),
+    });
+    expect(JSON.parse(lines.at(-1)!)).toMatchObject({
+      error: 'the s3 share target needs the keys in AWS_ACCESS_KEY_ID and AWS_SECRET_ACCESS_KEY',
+    });
+    expect(existsSync(ran)).toBe(false);
   });
 
   it('refuses a push that holds a private term and keeps the target copy', SLOW, () => {

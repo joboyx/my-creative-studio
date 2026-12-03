@@ -110,7 +110,7 @@ A snapshot is a read-only copy of the run page: the page, `run.json` and the med
 - **Quick share** (no share target, or the user wants a link now): start `mycs share quick` as a background command. It serves the snapshot from this computer through a tunnel (cloudflared or Tailscale Funnel) and prints `{"url"}`. The link works only while it runs and the computer is on. Stop it when the user is done.
 - **Upkeep:** `mycs share doctor` checks the target (an upload, a public fetch, a delete) and lists the tunnels; show the user each `fix`. `mycs share prune` removes the expired links.
 
-Never write share settings or keys yourself: `share` is read only from the user's home settings, and S3 keys only from `AWS_ACCESS_KEY_ID` and `AWS_SECRET_ACCESS_KEY` in the environment.
+Never write share settings or keys yourself: `share` is read only from the user's home settings, and S3 keys only from `AWS_ACCESS_KEY_ID` and `AWS_SECRET_ACCESS_KEY` in the environment or from the user's `keys_command`.
 
 ## Output contract
 

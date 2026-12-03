@@ -3,6 +3,7 @@ import { LogLockError } from '../core/log-lock.js';
 import { RunFormatError } from '../core/log.js';
 import { SettingsError } from '../core/settings/load.js';
 import { S3Error } from '../core/share/s3.js';
+import { KeysError } from '../core/keys.js';
 import { ShareError } from '../core/share/targets.js';
 import { ZipTooLargeError } from '../core/share/zip.js';
 import { ToolFailure } from '../core/tools/contract.js';
@@ -171,6 +172,7 @@ export function reportError(error: unknown, program: Command, args: readonly str
     error instanceof CliError ||
     error instanceof ToolFailure ||
     error instanceof ShareError ||
+    error instanceof KeysError ||
     error instanceof TunnelError
   ) {
     printJsonError({ error: error.message, hint: error.hint });

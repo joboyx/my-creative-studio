@@ -1,9 +1,13 @@
 import { spawn } from 'node:child_process';
 import { mkdirSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
+import { resolveKeys } from '../keys.js';
 import { killTree } from '../process-tree.js';
 import { STUDIO_DIR } from '../project-folder.js';
 import { S3_KEY_VARS, S3Client, S3Sink } from './s3.js';
+
+// An optional session token for temporary S3 keys.
+const S3_SESSION_VAR = 'AWS_SESSION_TOKEN';
 import type { ShareSettings, ShareTarget } from './settings.js';
 import { DirSink, type Sink } from './sink.js';
 import { type PreparedSnapshot, type PublishResult, publishSnapshot } from './snapshot.js';
@@ -76,9 +80,13 @@ export interface TargetContext {
    */
   settingsFile: string;
   /**
-   * The environment that holds the S3 keys.
+   * The environment of the mycs process: the first place the S3 keys are looked up.
    */
   env: NodeJS.ProcessEnv;
+  /**
+   * `keys_command` of the home settings: the second place the S3 keys are looked up.
+   */
+  keysCommand?: string | undefined;
 }
 
 function joinUrl(base: string, id: string, file: string): string {
@@ -208,21 +216,32 @@ function commandPublisher(settings: ShareSettings, context: TargetContext): Publ
 export function s3Client(settings: ShareSettings, context: TargetContext): S3Client {
   if (settings.endpoint === undefined) throw needs('endpoint', 's3', context);
   if (settings.bucket === undefined) throw needs('bucket', 's3', context);
-  const missing = S3_KEY_VARS.filter((name) => (context.env[name] ?? '') === '');
+  // The same lookup as the provider keys: the environment, then keys_command of the home settings.
+  const { keys, missing } = resolveKeys(
+    S3_KEY_VARS,
+    {
+      env: context.env,
+      keysCommand: context.keysCommand,
+      home: context.home,
+      settingsFile: context.settingsFile,
+    },
+    [S3_SESSION_VAR],
+  );
   if (missing.length > 0) {
     throw new ShareError(
       `the s3 share target needs the keys in ${missing.join(' and ')}`,
-      `set ${S3_KEY_VARS.join(' and ')} in the environment that runs mycs; keys never go in a settings file`,
+      `set ${S3_KEY_VARS.join(' and ')} in the environment that runs mycs, or have keys_command in ${context.settingsFile} print them; keys never go in a settings file`,
     );
   }
+  const session = keys[S3_SESSION_VAR];
   return new S3Client({
     endpoint: settings.endpoint,
     region: settings.region ?? 'us-east-1',
     bucket: settings.bucket,
     pathStyle: settings.path_style ?? true,
-    accessKeyId: context.env.AWS_ACCESS_KEY_ID!,
-    secretAccessKey: context.env.AWS_SECRET_ACCESS_KEY!,
-    ...(context.env.AWS_SESSION_TOKEN ? { sessionToken: context.env.AWS_SESSION_TOKEN } : {}),
+    accessKeyId: keys.AWS_ACCESS_KEY_ID!,
+    secretAccessKey: keys.AWS_SECRET_ACCESS_KEY!,
+    ...(session === undefined ? {} : { sessionToken: session }),
   });
 }
 

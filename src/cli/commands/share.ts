@@ -40,12 +40,21 @@ function internalsOption(): Option {
   );
 }
 
-function targetContext(context: { projectDir: string; home: string }): TargetContext {
+/*
+ * The target context. `keys_command` comes from the loaded settings, where the loader keeps it
+ * only from the home settings file.
+ */
+function targetContext(context: {
+  projectDir: string;
+  home: string;
+  settings: { keys_command?: string | undefined };
+}): TargetContext {
   return {
     projectDir: context.projectDir,
     home: context.home,
     settingsFile: homeSettingsFile(context),
     env: process.env,
+    keysCommand: context.settings.keys_command,
   };
 }
 
@@ -306,7 +315,7 @@ function registerPrune(share: Command): void {
       const projectDir = projectDirOf(self);
       const home = studioHome();
       const { settings } = loadSettings({ projectDir, home });
-      const context = targetContext({ projectDir, home });
+      const context = targetContext({ projectDir, home, settings });
       const now = Date.now();
       const pruned: object[] = [];
       const kept: object[] = [];
@@ -348,7 +357,7 @@ function registerDoctor(share: Command): void {
       const result = await shareDoctor({
         settings: settings.share,
         target: options.target,
-        context: targetContext({ projectDir, home }),
+        context: targetContext({ projectDir, home, settings }),
         tunnels: TUNNELS.map((id) => ({ id, version: tunnelVersion(id), fix: TUNNEL_FIX[id] })),
       });
       printJson(result);

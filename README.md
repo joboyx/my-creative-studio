@@ -55,7 +55,7 @@ A snapshot is a read-only copy of the run page that opens with no studio server,
 }
 ```
 
-The other targets: `"dir"` with `"path"` (a folder a web server or a sync tool publishes), and `"command"` with `"command"` (for example `rclone copy "$MYCS_SHARE_DIR" remote:shares/$MYCS_SHARE_ID`) and an optional `"prune_command"`. The `s3` target reads its keys from `AWS_ACCESS_KEY_ID` and `AWS_SECRET_ACCESS_KEY` only; the bucket must serve its files to everyone at `url`. Add a lifecycle rule that deletes objects after 30 days, or run `mycs share prune`. A push that holds a word of `private_terms` is refused, and the last good copy stays. `mycs share doctor` checks the target: an upload, a public fetch, a delete.
+The other targets: `"dir"` with `"path"` (a folder a web server or a sync tool publishes), and `"command"` with `"command"` (for example `rclone copy "$MYCS_SHARE_DIR" remote:shares/$MYCS_SHARE_ID`) and an optional `"prune_command"`. The `s3` target reads `AWS_ACCESS_KEY_ID` and `AWS_SECRET_ACCESS_KEY` (and an optional `AWS_SESSION_TOKEN`) from the environment, else from the `NAME=value` lines that `keys_command` in your home settings prints (it gets the names it is asked for in `MYCS_KEY_NAMES`); never from a settings file. The bucket must serve its files to everyone at `url`. Add a lifecycle rule that deletes objects after 30 days, or run `mycs share prune`. A push that holds a word of `private_terms` is refused, and the last good copy stays. `mycs share doctor` checks the target: an upload, a public fetch, a delete.
 
 ## License
 

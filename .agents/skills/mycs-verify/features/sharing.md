@@ -10,7 +10,8 @@ A snapshot is a read-only copy of a run page (the built page, `run.json` and the
 - `share-pause` and `share-resume` hold a follower and let it go on.
 - `share-quick` serves the snapshot (GET and HEAD only) on a local address, through cloudflared or Tailscale Funnel, or with `--tunnel none` locally.
 - `share-prune` removes expired links; `share-doctor` checks the target round trip and lists the tunnels.
-- Refusals: `private_term` and `share_paused` (exit 3). Errors (exit 1): no target set up, missing S3 keys, a failed target command.
+- Refusals: `private_term` and `share_paused` (exit 3). Errors (exit 1): no target set up, missing S3 keys, a failed target command, a failed `keys_command`.
+- S3 keys: the environment first, then `keys_command` of the home settings (`NAME=value` lines; `MYCS_KEY_NAMES` names the keys asked for); a project `keys_command` is ignored with a warning.
 - The page in snapshot mode: the "Read-only snapshot · updated <time>" mark, a gate with no answer buttons, no Pause or Stop, no spend meter without internals; it reads `run.json` every 15 s and on focus.
 
 ## How to get to it (user POV)

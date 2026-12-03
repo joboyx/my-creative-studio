@@ -119,7 +119,10 @@ describe('stage summary of an ended run', () => {
 
   it('says the stage the run ended in is done, in the stage list and the details alike', () => {
     expect(summary('W6')).toEqual({ status: 'done', state: 'done', gates: 'none' });
-    expect(summary('W7')).toEqual({ status: 'todo', state: 'not reached', gates: 'none' });
+  });
+
+  it('shows the wrap as done once the run ended, though no W7 stage entry was written', () => {
+    expect(summary('W7')).toEqual({ status: 'done', state: 'done', gates: 'none' });
   });
 
   it('names only the gates that were opened in a stage', () => {

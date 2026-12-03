@@ -288,6 +288,10 @@ export function stageMarks(state: RunState): StageMark[] {
       signedBy: null,
       asked: askedGates(state, stage),
     };
+    // `mycs end` is the wrap: an ended run shows W7 done even when no W7 entry was written.
+    if (stage === 'W7' && state.ended && !state.stages.includes(stage)) {
+      return { ...mark, status: 'done' };
+    }
     if (!state.stages.includes(stage)) {
       return index < furthest ? { ...mark, status: 'skipped' } : mark;
     }

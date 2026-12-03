@@ -1,9 +1,11 @@
 import { sumSpend, usdText } from './money.js';
 import { AGENT_RUN_TERMS, hasAuthority } from './rules/authority.js';
-import { AUTO } from './rules/gates.js';
+import { AUTO, NOTES, isPassingAnswer } from './rules/gates.js';
 import {
   type DocState,
   type FeedItem,
+  type LockedPlan,
+  type NoteAnswer,
   type NoteState,
   type OpenGate,
   type PromiseLock,
@@ -20,6 +22,7 @@ import {
   type StudioEvent,
   isKnownEvent,
 } from './schema/event.js';
+import { briefBody, storyboardBody } from './schema/blocks.js';
 
 const STAGE_NAMES: Record<Stage, string> = {
   W0: 'Brief',
@@ -168,6 +171,11 @@ function applyKnown(draft: RunState, event: KnownEvent): void {
       if (note !== undefined) resolved.note = note;
       draft.openGates = draft.openGates.filter((g) => g.gate !== gate);
       draft.resolvedGates.push(resolved);
+      // `withAuthority` already dropped an agent answer at an ask gate, so every answer here counts.
+      if (gate === 'final' && answer === NOTES) draft.reviewRound += 1;
+      if (gate === 'storyboard' && isPassingAnswer(answer)) {
+        draft.plan = lockedPlan(draft, event.at, index);
+      }
       return;
     }
     case 'gates.set':
@@ -233,24 +241,61 @@ function applyKnown(draft: RunState, event: KnownEvent): void {
       return;
     }
     case 'note.add': {
-      const { note, asset, at_s, region, text } = event.data;
-      const entry: NoteState = { note, text, by: event.by, at: event.at, answers: [] };
+      const { note, asset, at_s, end_s, region, text } = event.data;
+      const entry: NoteState = {
+        note,
+        text,
+        by: event.by,
+        at: event.at,
+        round: draft.reviewRound,
+        answers: [],
+      };
       if (asset !== undefined) entry.asset = asset;
       if (at_s !== undefined) entry.atS = at_s;
+      if (end_s !== undefined) entry.endS = end_s;
       if (region !== undefined) entry.region = region;
       draft.notes[note] = entry;
       return;
     }
     case 'note.answer': {
       // The log does not check references: an answer to a missing note shows only in the feed.
-      draft.notes[event.data.note]?.answers.push({
-        text: event.data.text,
-        by: event.by,
-        at: event.at,
-      });
+      const target = draft.notes[event.data.note];
+      if (target === undefined) return;
+      const answer: NoteAnswer = { text: event.data.text, by: event.by, at: event.at };
+      if (event.data.addressed_in !== undefined) {
+        answer.addressedIn = event.data.addressed_in;
+        target.addressedIn = event.data.addressed_in;
+      }
+      target.answers.push(answer);
       return;
     }
   }
+}
+
+/*
+ * The plan the user approves at the storyboard gate: the rows of every storyboard block as they
+ * are now (a body that does not fit the storyboard schema adds no rows) and the platform presets
+ * of the brief.
+ */
+function lockedPlan(draft: RunState, at: string, index: number): LockedPlan {
+  const docs = Object.values(draft.docs);
+  const rows = docs.flatMap((doc) => {
+    if (doc.block !== 'storyboard') return [];
+    const body = storyboardBody.safeParse(doc.body);
+    if (!body.success) return [];
+    return body.data.rows.map((row) => ({
+      id: row.id,
+      title: row.title,
+      lengthS: Number((row.out_s - row.in_s).toFixed(3)),
+    }));
+  });
+  const brief = docs.findLast((doc) => doc.block === 'brief')?.body;
+  const listed =
+    typeof brief === 'object' && brief !== null && 'platforms' in brief
+      ? briefBody.shape.platforms.safeParse(brief.platforms)
+      : null;
+  const platforms = listed?.success === true ? (listed.data ?? []) : [];
+  return { rows, platforms, at, index };
 }
 
 type PromiseTerms = Omit<PromiseLock, 'at' | 'index'>;
@@ -347,7 +392,9 @@ function feedText(event: KnownEvent, before: RunState): string | null {
     case 'note.add':
       return `Note ${event.data.note}: ${event.data.text}`;
     case 'note.answer':
-      return `Answer to ${event.data.note}: ${event.data.text}`;
+      return event.data.addressed_in === undefined
+        ? `Answer to ${event.data.note}: ${event.data.text}`
+        : `Answer to ${event.data.note} (addressed in v${event.data.addressed_in}): ${event.data.text}`;
     case 'spend.reserve': {
       const { usd, provider, model } = event.data;
       const target = model === undefined ? provider : `${provider}/${model}`;

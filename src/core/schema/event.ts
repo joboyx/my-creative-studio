@@ -209,14 +209,27 @@ export const eventData = {
   }),
   'spend.settle': z.object({ call: z.string().min(1), usd }),
   'spend.release': z.object({ call: z.string().min(1) }),
+  /*
+   * A review note from the user, pinned to an asset (a version or a take): a time (`at_s`), a
+   * time range (`at_s` to `end_s`), and a region of the frame or image in fractions of its size.
+   */
   'note.add': z.object({
     note: noteId,
     asset: assetId.optional(),
     at_s: z.number().nonnegative().optional(),
+    end_s: z.number().nonnegative().optional(),
     region: z.object({ x: fraction, y: fraction, w: fraction, h: fraction }).optional(),
     text: z.string(),
   }),
-  'note.answer': z.object({ note: noteId, text: z.string() }),
+  /*
+   * An answer to a note. `addressed_in` names the version of the same deliverable that resolves
+   * the note (`addressed in v2`).
+   */
+  'note.answer': z.object({
+    note: noteId,
+    text: z.string(),
+    addressed_in: z.number().int().positive().optional(),
+  }),
   'share.push': z.object({ target: z.string(), url: z.string().optional() }),
 } as const;
 

@@ -142,7 +142,30 @@ export type CheckResult = EventDataOf<'check'> & {
 };
 
 /**
- * A review note with the answers to it. Hand-written: it renames `at_s` to `atS`.
+ * One answer to a review note.
+ */
+export interface NoteAnswer {
+  /**
+   * The answer text.
+   */
+  text: string;
+  /**
+   * Who answered.
+   */
+  by: Author;
+  /**
+   * When it was answered.
+   */
+  at: string;
+  /**
+   * The version of the note's deliverable that resolves the note, when the answer names one.
+   */
+  addressedIn?: number;
+}
+
+/**
+ * A review note with the answers to it. Hand-written: it renames `at_s` to `atS` and `end_s` to
+ * `endS`.
  */
 export interface NoteState {
   /**
@@ -157,6 +180,10 @@ export interface NoteState {
    * The time in the asset, in seconds.
    */
   atS?: number;
+  /**
+   * The end of a time range in the asset, in seconds.
+   */
+  endS?: number;
   /**
    * The region of the frame or image, in fractions of its size.
    */
@@ -174,9 +201,58 @@ export interface NoteState {
    */
   at: string;
   /**
+   * The review round the note belongs to (see `RunState.reviewRound`).
+   */
+  round: number;
+  /**
    * The answers, oldest first.
    */
-  answers: { text: string; by: Author; at: string }[];
+  answers: NoteAnswer[];
+  /**
+   * The version that resolves the note: from the latest answer that names one.
+   */
+  addressedIn?: number;
+}
+
+/**
+ * One row of the plan the user approved at the storyboard gate: a deliverable and its length.
+ */
+export interface PlanRow {
+  /**
+   * The row id: the slot and the deliverable name.
+   */
+  id: string;
+  /**
+   * The row title.
+   */
+  title: string;
+  /**
+   * The planned length in seconds (`out_s - in_s`).
+   */
+  lengthS: number;
+}
+
+/**
+ * The plan as it was when the storyboard gate passed: what the run promised to deliver. Its rows
+ * come from the `storyboard` blocks and its platforms from the `platforms` list of the brief.
+ */
+export interface LockedPlan {
+  /**
+   * The rows of every storyboard block, in block and row order.
+   */
+  rows: PlanRow[];
+  /**
+   * The platform presets of the brief; empty when the brief names none.
+   */
+  platforms: string[];
+  /**
+   * When the gate passed.
+   */
+  at: string;
+  /**
+   * The 0-based index of the passing answer in the run.
+   */
+  index: number;
 }
 
 /**
@@ -369,6 +445,15 @@ export interface RunState {
    */
   notes: Record<string, NoteState>;
   /**
+   * The review round, from 1: each `notes` answer at the final gate closes a round with the
+   * notes pinned in it, and the next round starts.
+   */
+  reviewRound: number;
+  /**
+   * The plan the user approved at the latest passing storyboard answer, or null before one.
+   */
+  plan: LockedPlan | null;
+  /**
    * The latest version of each composed block, by block id.
    */
   docs: Record<string, DocState>;
@@ -436,6 +521,8 @@ export function emptyRunState(): RunState {
     checks: {},
     checkCounts: { pass: 0, fail: 0, not_run: 0 },
     notes: {},
+    reviewRound: 1,
+    plan: null,
     docs: {},
     feed: [],
     paused: false,

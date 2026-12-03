@@ -2,6 +2,7 @@ import { PanelRight } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { Stage } from '../../../src/core/pure.js';
 import { Centre } from '../centre/index.js';
+import { boardColumns } from '../centre/model.js';
 import { type Bootstrap, type ControlAction, postControl, postGateAnswer } from '../data/api.js';
 import { type Connection, type DataStore, useLive } from '../data/live.js';
 import {
@@ -25,6 +26,7 @@ import {
   stateChip,
   stepPosition,
 } from '../model/run-view.js';
+import { roundNoteCount } from '../review/model.js';
 import { useReview } from '../review/useReview.js';
 import { THEME_CHOICES, THEME_LABEL, setThemeChoice, useThemeChoice } from '../theme/theme.js';
 import type { Selection } from './centre-slot.js';
@@ -126,8 +128,9 @@ function NoRuns({ data, connection }: { data: Bootstrap; connection: Connection 
         <span className="ico" aria-hidden="true" />
         <b>No runs yet</b>
         <span>
-          This project has no runs. When an agent starts one (<code>mycs run start</code>), it shows
-          here as it happens.
+          This is the studio page of this project. Ask your agent for a video, an image or a sound;
+          when it starts a run (<code>mycs run start</code>), you watch it here as it happens and
+          answer its questions.
         </span>
       </div>
     </div>
@@ -221,9 +224,36 @@ function RunView(props: {
     narrow ? setSheetOpen((open) => !open) : setInspectorOn((on) => !on);
   // A snapshot is read-only: no gate answers and no run controls.
   const readOnly = data.snapshot !== undefined ? 'This is a read-only snapshot' : undefined;
+  // While the live server does not answer, an answer or a control could not be written.
+  const offline =
+    readOnly === undefined && connection.kind === 'gone'
+      ? 'The studio server is not answering: answers wait until it is back.'
+      : null;
   const noGate =
     readOnly ??
+    offline ??
     (gate === null ? 'No gate is open' : replaying ? 'Replaying a past event' : undefined);
+  // The takes of media mode in board order, for the next and previous take commands.
+  const takeOrder = useMemo(
+    () =>
+      // W5 media mode is the review room, which has versions, not takes.
+      mode === 'media' && stage !== 'W5'
+        ? boardColumns(state, shown, data.assets, stageOnly === 'on' ? stage : null).flatMap(
+            (column) => column.takes.map((take) => take.id),
+          )
+        : [],
+    [mode, stage, state, shown, data.assets, stageOnly],
+  );
+  const stepTake = (delta: number) => {
+    if (takeOrder.length === 0) return;
+    const now = selection?.kind === 'asset' ? takeOrder.indexOf(selection.asset) : -1;
+    const next = now === -1 ? (delta > 0 ? 0 : takeOrder.length - 1) : now + delta;
+    const take = takeOrder[Math.max(0, Math.min(takeOrder.length - 1, next))];
+    if (take !== undefined) setSelection({ kind: 'asset', asset: take });
+  };
+  const noTakes = takeOrder.length === 0 ? 'No takes in this view' : undefined;
+  // Review notes pinned this round and not sent: the dock offers to send them from any view.
+  const pinnedNotes = roundNoteCount(state);
   const review = useReview({
     state,
     narrow,
@@ -238,6 +268,7 @@ function RunView(props: {
   });
   const over =
     readOnly ??
+    offline ??
     (live.ended ? 'The run has ended' : live.stopped ? 'The run is stopped' : undefined);
 
   const commands: Command[] = [
@@ -317,6 +348,24 @@ function RunView(props: {
       title: 'Show as media',
       key: 'm',
       run: () => setModePick({ stage, mode: 'media' }),
+    },
+    {
+      id: 'take.next',
+      group: 'Commands',
+      title: 'Show the next take',
+      key: 'l',
+      repeats: true,
+      unavailable: noTakes,
+      run: () => stepTake(1),
+    },
+    {
+      id: 'take.previous',
+      group: 'Commands',
+      title: 'Show the previous take',
+      key: 'h',
+      repeats: true,
+      unavailable: noTakes,
+      run: () => stepTake(-1),
     },
     {
       id: 'media.safe-zones',
@@ -493,6 +542,24 @@ function RunView(props: {
         <GateBanner
           gate={gate}
           replaying={replaying}
+          offline={offline}
+          pinned={
+            // Send waits while a note is still saving, as the review room's Send does.
+            gate.gate === 'final' &&
+            pinnedNotes > 0 &&
+            readOnly === undefined &&
+            !review.control.saving
+              ? {
+                  count: pinnedNotes,
+                  onSend: () =>
+                    void answerGate(
+                      'final',
+                      'notes',
+                      `${pinnedNotes} pinned ${pinnedNotes === 1 ? 'note' : 'notes'}`,
+                    ),
+                }
+              : null
+          }
           pending={gateAction.pending}
           message={gateAction.message}
           onRetry={gateAction.retry}
@@ -556,7 +623,7 @@ function RunView(props: {
         <main className="centre">
           <div className="chead">
             <h2>
-              {mark.stage} {mark.name}
+              <span className="code">{mark.stage}</span> {mark.name}
             </h2>
             <span className="chip shape">
               {mode === 'media' && layout !== null ? layout : mode}
@@ -618,6 +685,7 @@ function RunView(props: {
               }}
               answer={answerGate}
               answering={gateAction}
+              offline={offline}
               review={review.control}
             />
           </div>

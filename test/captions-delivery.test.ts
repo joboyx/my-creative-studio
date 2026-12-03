@@ -951,6 +951,53 @@ describe('mycs run deliver.platform', MEDIA, () => {
     expect(peak).toBeLessThanOrEqual(-1);
   });
 
+  it('limits the audio again when the AAC encode lifts its true peak over the ceiling', () => {
+    cli.ok('init');
+    cli.ok('run', 'start', '--title', 'Square bursts', '--size', 'quick');
+    /*
+     * A tone with a square-wave burst every 0.5 s. The limiter holds the bursts under the
+     * ceiling, but the square edges ring after the resample and AAC's low pass: the first encode
+     * measured about +0.6 dBTP against the -1 dBTP limit of reels.
+     */
+    const square = makeSource(
+      project,
+      'square.mp4',
+      6,
+      ['testsrc2=duration=6:size=1080x1920:rate=30'],
+      '[0:v]null[v]',
+      "aevalsrc='0.2*sin(2*PI*220*t)+if(lt(mod(t,0.5),0.05),0.8*sgn(sin(2*PI*300*t)),0)':s=48000:d=6",
+    );
+    const source = cli.ok(
+      'asset',
+      'add',
+      square,
+      '--licence',
+      'public-domain',
+      '--source',
+      'lavfi',
+    )['asset_id'] as string;
+    approveFinal(cli);
+
+    const delivered = cli.ok(
+      'run',
+      'deliver.platform',
+      '--source',
+      source,
+      '--platform',
+      'reels',
+      '--deliverable',
+      'square',
+    );
+
+    expect(verdicts(delivered)).toMatchObject({ loudness: 'pass', true_peak: 'pass' });
+    expect(settingsOf(delivered['asset_id'] as string)?.['true_peak_relimited']).toMatch(
+      /^the AAC encode raised the true peak to -?[\d.]+ dBTP, over -1; limited again at -[\d.]+ dBTP \(\d passe?s?\), now -[\d.]+ dBTP$/,
+    );
+    const { lufs, peak } = meter('deliver/reels/square.mp4');
+    expect(Math.abs(lufs + 14)).toBeLessThanOrEqual(1);
+    expect(peak).toBeLessThanOrEqual(-1);
+  });
+
   it('never replaces a delivered file and names the presets for an unknown platform', () => {
     const { contract } = burned();
     const version = contract['asset_id'] as string;

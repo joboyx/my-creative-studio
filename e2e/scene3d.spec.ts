@@ -89,14 +89,18 @@ test('a GLB version shows in the 3D view, loaded on demand, and the turntable as
 
   await room.getByRole('group', { name: 'Version' }).getByRole('button', { name: 'v1' }).click();
   const view = room.getByTestId('model-view');
-  await expect(view).toBeVisible();
+  // The 3D chunk loads on this click; on a busy machine parsing it takes longer than 5 s. Its
+  // size is held by the budget test, not by this wait.
+  await expect(view).toBeVisible({ timeout: 20_000 });
   // React sets src as a property of the custom element, not as an attribute.
   expect(await view.evaluate((element) => (element as unknown as { src: string }).src)).toMatch(
     new RegExp(`${scene.glb}\\.glb$`),
   );
   // model-viewer fetched the GLB from the studio and drew it.
   await expect
-    .poll(() => view.evaluate((element) => (element as unknown as { loaded: boolean }).loaded))
+    .poll(() => view.evaluate((element) => (element as unknown as { loaded: boolean }).loaded), {
+      timeout: 20_000,
+    })
     .toBe(true);
   expect(loaded.some((path) => path.includes('/ModelView-'))).toBe(true);
   expect(loaded.some((path) => path.endsWith(`${scene.glb}.glb`))).toBe(true);

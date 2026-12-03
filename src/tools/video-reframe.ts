@@ -1,6 +1,7 @@
 import { readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { withEncodeFilter } from '../core/accel.js';
+import { type Device, devicesHere } from '../core/devices.js';
 import { findInstalledFile } from '../core/installed-file.js';
 import { valid } from '../core/tools/assets.js';
 import { type ToolCheckResult, ToolFailure, type ToolRun } from '../core/tools/contract.js';
@@ -23,6 +24,8 @@ import {
   subjectInFrame,
 } from './subject-path.js';
 import { type UvPython, runHelper, uvArgs, uvMissing } from './helper.js';
+import { type EngineUsed, engineSettings, toolDevice } from './engine.js';
+import { VisionUnavailable, buildVisionHelper, runVisionHelper } from './vision-subjects.js';
 
 /**
  * The pinned Python packages of the subject finder: OpenCV with its contrib modules (the
@@ -70,19 +73,65 @@ export interface SubjectsRequest {
    * The frames analysed per second.
    */
   fps: number;
+  /**
+   * The device to run on: `mps` tries Apple Vision first, `cpu` runs OpenCV.
+   */
+  device: Device;
+  /**
+   * The studio home, where the compiled Vision helper is cached.
+   */
+  home: string;
 }
 
 /**
- * Runs the subject finder: it writes the subjects JSON to `request.out`, or throws. The shipped
- * runner starts `python/subjects.py` through uv; the test bundle passes a fake one.
+ * Runs the subject finder: it writes the subjects JSON to `request.out` and returns what it ran
+ * on, or throws. The shipped runner is `findSubjects`; the test bundle passes a fake one.
  */
-export type SubjectsRunner = (request: SubjectsRequest) => Promise<void>;
+export type SubjectsRunner = (request: SubjectsRequest) => Promise<EngineUsed>;
 
 /**
- * The shipped subject finder: OpenCV Haar faces, HOG people and spectral-residual saliency, in
+ * One path of the subject finder: it writes the subjects JSON to `request.out`, or throws.
+ */
+export type SubjectsPath = (request: SubjectsRequest) => Promise<void>;
+
+/**
+ * The devices video.reframe has a path for: Apple Vision on Apple silicon (`mps`), and OpenCV on
+ * the CPU.
+ */
+export const REFRAME_DEVICES: readonly Device[] = ['mps', 'cpu'];
+
+/**
+ * Makes the subject finder from its two paths: on `mps` the Apple Vision path first, and OpenCV
+ * when Vision cannot run here (it throws VisionUnavailable: no swiftc, a failed compile, a video
+ * AVFoundation cannot read), with the reason in the engine record; on `cpu` OpenCV only. Any
+ * other error stops the run.
+ */
+export function makeSubjectsRunner(paths: {
+  vision: SubjectsPath;
+  opencv: SubjectsPath;
+}): SubjectsRunner {
+  return async (request) => {
+    let reason: string | undefined;
+    if (request.device === 'mps') {
+      try {
+        await paths.vision(request);
+        return { backend: 'apple-vision', device: 'mps' };
+      } catch (error) {
+        if (!(error instanceof VisionUnavailable)) throw error;
+        reason = error.message;
+        process.stderr.write(`video.reframe: ${reason}; finding subjects with OpenCV instead\n`);
+      }
+    }
+    await paths.opencv(request);
+    return { backend: 'opencv', device: 'cpu', ...(reason === undefined ? {} : { reason }) };
+  };
+}
+
+/**
+ * The OpenCV path: Haar faces, HOG people and spectral-residual saliency, in
  * `python/subjects.py` through uv.
  */
-export const uvSubjects: SubjectsRunner = ({ video, out, fps }) =>
+export const uvSubjects: SubjectsPath = ({ video, out, fps }) =>
   runHelper(
     'uv',
     uvArgs(SUBJECTS_PYTHON, findInstalledFile(import.meta.url, join('python', 'subjects.py')), [
@@ -101,6 +150,16 @@ export const uvSubjects: SubjectsRunner = ({ video, out, fps }) =>
         ),
     },
   );
+
+/**
+ * The shipped subject finder: Apple Vision through the compiled Swift helper on Apple silicon,
+ * OpenCV through uv elsewhere and as the fallback.
+ */
+export const findSubjects: SubjectsRunner = makeSubjectsRunner({
+  vision: async ({ video, out, fps, home }) =>
+    runVisionHelper(await buildVisionHelper(home), video, out, fps),
+  opencv: uvSubjects,
+});
 
 /**
  * Escapes a file path for a filter option value: `\` as `/`, and `:` and `'` with a backslash.
@@ -140,9 +199,13 @@ export function cropCommands(
  * for 9:16, 5% for 1:1 and 4:5), scaled to 1080 wide (H.264 and AAC, faststart). With
  * `deliverable` the output is also the next version of that deliverable. Checks: duration within
  * one frame of the source, size, `subject_in_frame` (the share of sampled frames whose main
- * subject centre sits in the safe zone of the crop, at least 0.9) and audio.
+ * subject centre sits in the safe zone of the crop, at least 0.9) and audio. The subjects are
+ * found on Apple Vision on Apple silicon, else with OpenCV; the settings name the backend.
  */
-export function makeReframe(runner: SubjectsRunner): ToolRun {
+export function makeReframe(
+  runner: SubjectsRunner,
+  devices: () => readonly Device[] = devicesHere,
+): ToolRun {
   return async (input) => {
     const source = input.assets['source'];
     if (source === undefined) throw new Error('the source input is required');
@@ -180,8 +243,15 @@ export function makeReframe(runner: SubjectsRunner): ToolRun {
           }
         : FEED_SAFE;
 
+    const picked = toolDevice(input, 'video.reframe', devices(), REFRAME_DEVICES);
     const subjectsJson = join(input.outDir, 'subjects.json');
-    await runner({ video: source.file, out: subjectsJson, fps: 4 });
+    const tracked = await runner({
+      video: source.file,
+      out: subjectsJson,
+      fps: 4,
+      device: picked.device,
+      home: input.home,
+    });
     const subjects: SubjectFile = valid(
       subjectFile,
       'subjects from the subject finder',
@@ -202,6 +272,8 @@ export function makeReframe(runner: SubjectsRunner): ToolRun {
     const { script, first } = cropCommands(frames, fps, windowAt);
     const commands = join(input.outDir, 'crop.cmd');
     writeFileSync(commands, script);
+    // A window that never moves has no commands, and sendcmd refuses an empty script.
+    const moves = script.trim() === '' ? '' : `sendcmd=f='${filterPath(commands)}',`;
     const out = join(input.outDir, 'reframed.mp4');
     const used = await encodeVideo(input, 'auto', { crf: 18 }, (args) =>
       runMedia('ffmpeg', [
@@ -217,7 +289,7 @@ export function makeReframe(runner: SubjectsRunner): ToolRun {
         '0:a:0?',
         '-vf',
         withEncodeFilter(
-          `sendcmd=f='${filterPath(commands)}',crop=${crop.w}:${crop.h}:${first.x}:${first.y},` +
+          `${moves}crop=${crop.w}:${crop.h}:${first.x}:${first.y},` +
             `scale=${size.width}:${size.height}:flags=lanczos,setsar=1`,
           args,
         ),
@@ -275,7 +347,12 @@ export function makeReframe(runner: SubjectsRunner): ToolRun {
     return {
       file: out,
       checks,
-      settings: { crop: `${crop.w}x${crop.h}`, cuts: cuts.map(round3), ...encoderSettings(used) },
+      settings: {
+        crop: `${crop.w}x${crop.h}`,
+        cuts: cuts.map(round3),
+        ...encoderSettings(used),
+        ...engineSettings(tracked, picked.reason),
+      },
       ...(deliverable === undefined ? {} : { version: String(deliverable) }),
     };
   };
@@ -284,4 +361,4 @@ export function makeReframe(runner: SubjectsRunner): ToolRun {
 /**
  * The `video.reframe` tool users run.
  */
-export const videoReframe: ToolRun = makeReframe(uvSubjects);
+export const videoReframe: ToolRun = makeReframe(findSubjects);

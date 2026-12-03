@@ -26,3 +26,5 @@ export * from './tools/index.js';
 export * from './versions.js';
 export * from './schema/caption-plan.js';
 export * from './workflows.js';
+export * from './share/index.js';
+export * from './keys.js';

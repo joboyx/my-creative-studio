@@ -13,6 +13,7 @@ import {
   isKnownEvent,
   usdText,
 } from '../../../src/core/pure.js';
+import { mediaPrefix } from '../data/mode.js';
 
 /**
  * The cost rows of a take for the details pane: what it cost, and for a paid call (`made.call`)
@@ -317,10 +318,10 @@ export function pickedConcept(state: RunState, ids: readonly string[]): string |
 }
 
 /**
- * The page URL of an asset file.
+ * The page URL of an asset file: from the studio server, or the snapshot's own copy.
  */
 export function mediaUrl(record: AssetRecord): string {
-  return `/media/${record.path.split('/').map(encodeURIComponent).join('/')}`;
+  return `${mediaPrefix()}${record.path.split('/').map(encodeURIComponent).join('/')}`;
 }
 
 /**

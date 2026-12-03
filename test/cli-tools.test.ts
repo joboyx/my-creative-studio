@@ -256,6 +256,16 @@ describe('mycs tools', () => {
         output: 'image',
       }),
       expect.objectContaining({
+        id: 'motion.preview',
+        capability: 'motion.preview',
+        output: 'other',
+      }),
+      expect.objectContaining({
+        id: 'motion.render',
+        capability: 'motion.render',
+        output: 'video',
+      }),
+      expect.objectContaining({
         id: 'speech.transcribe',
         capability: 'speech.transcribe',
         output: 'text',
@@ -278,6 +288,8 @@ describe('mycs tools', () => {
       'captions.make',
       'deliver.platform',
       'frames.contact',
+      'motion.preview',
+      'motion.render',
       'speech.transcribe',
       'video.cut',
       'video.probe',

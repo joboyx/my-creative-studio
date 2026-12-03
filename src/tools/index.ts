@@ -3,6 +3,8 @@ import { captionsBurn } from './captions-burn.js';
 import { captionsMake } from './captions-make.js';
 import { deliverPlatform } from './deliver-platform.js';
 import { framesContact } from './frames-contact.js';
+import { motionPreview } from './motion/preview.js';
+import { motionRender } from './motion/render.js';
 import { transcribeTool } from './transcribe.js';
 import { videoCut } from './video-cut.js';
 import { videoProbe } from './video-probe.js';
@@ -17,6 +19,8 @@ export const TOOL_RUNS: Record<string, ToolRun> = {
   'captions.make': captionsMake,
   'deliver.platform': deliverPlatform,
   'frames.contact': framesContact,
+  'motion.preview': motionPreview,
+  'motion.render': motionRender,
   'speech.transcribe': transcribeTool,
   'video.cut': videoCut,
   'video.probe': videoProbe,

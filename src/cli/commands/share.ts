@@ -36,7 +36,7 @@ function targetOption(): Option {
 function internalsOption(): Option {
   return new Option(
     '--include-internals',
-    'keep prompts, costs and local file paths (left out by default)',
+    'keep prompts, costs, local file paths and motion preview bundles (left out by default)',
   );
 }
 

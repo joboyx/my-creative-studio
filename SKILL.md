@@ -24,7 +24,7 @@ You direct a creative job with the `mycs` CLI. Every step you take is a command;
 mycs doctor
 ```
 
-- Exit 0 and `✓` for Node.js, ffmpeg and ffprobe: the studio works. The clips workflow also needs `✓ uv` (speech to text).
+- Exit 0 and `✓` for Node.js, ffmpeg and ffprobe: the studio works. The clips workflow also needs `✓ uv` (speech to text). `! Remotion (motion)` is fine until a job needs motion (section 5).
 - Exit 1 or a `!` line: show the user the `fix:` line under it, and stop until they have fixed it. `mycs setup` prints the install commands for this machine.
 - `mycs: command not found`: run `bin/mycs doctor` from the folder of this file. When it says `not built`, run `npm ci && npm run build` in that folder (it needs Node 22.12 or later).
 
@@ -112,7 +112,7 @@ Run every command in the project folder (or add `--project <dir>`). `--run <id>`
 
 ## 4. Share the run (only when the user asks)
 
-A snapshot is a read-only copy of the run page: the page, `run.json` and the media. It needs no studio server and has no answer buttons. Prompts, costs and local file paths stay out unless the user asks for them (`--include-internals`). The files of the sources stay out too (a long talk would go with every push); add `--include-sources` only when the user asks. Each snapshot and push is checked for the words in the user's `share.private_terms`.
+A snapshot is a read-only copy of the run page: the page, `run.json` and the media. It needs no studio server and has no answer buttons. Prompts, costs, local file paths and motion preview bundles stay out unless the user asks for them (`--include-internals`); a snapshot shows the render of a motion preview instead. The files of the sources stay out too (a long talk would go with every push); add `--include-sources` only when the user asks. Each snapshot and push is checked for the words in the user's `share.private_terms`.
 
 - **Dailies** (a folder or a zip for the user): `mycs snapshot`, or `mycs snapshot --zip`. It prints `{"dir"}` (and `"zip"`). The folder opens from a web address, not as a file; `mycs share quick --tunnel none` serves it on this computer.
 - **Share link** (the user set up `share` in their home settings): `mycs share push` prints `{"url","expires_at"}`; give the user the `url`. A link lives 30 days. To keep it up to date while the run goes on, start `mycs share push --follow` as a background command, as for `mycs serve`: it pushes each change (at most every 30 s, at once on gates, versions and stage ends) and stops after the run ends. `mycs share pause` and `mycs share resume` hold it and let it go on, when the user asks.
@@ -120,6 +120,15 @@ A snapshot is a read-only copy of the run page: the page, `run.json` and the med
 - **Upkeep:** `mycs share doctor` checks the target (an upload, a public fetch, a delete) and lists the tunnels; show the user each `fix`. `mycs share prune` removes the expired links.
 
 Never write share settings or keys yourself: `share` is read only from the user's home settings, and S3 keys only from `AWS_ACCESS_KEY_ID` and `AWS_SECRET_ACCESS_KEY` in the environment or from the user's `keys_command`.
+
+## 5. Motion from code (Remotion)
+
+For a title card, a lower third, captions drawn over a video or kinetic type, write Remotion code; read [techniques/remotion.md](techniques/remotion.md) first.
+
+- **Write the code yourself.** `mycs motion init <name>` writes a 9:16 title card project to `work/motion/<name>/`. Edit its `src/*.tsx`, `src/compositions.tsx` and `props.json` directly; no command wraps that.
+- **Preview before a render.** `mycs run motion.preview --code work/motion/<name> --composition <id> --deliverable <name> --props work/motion/<name>/props.json` builds it in about a second and records it as the next version; the review room plays it live, and the user can pin notes on it. Preview again after each change.
+- **Render with the tool only.** `mycs run motion.render` with the same flags renders, encodes and checks the video (`duration`, `size`, `black_frames`, `audio`) and records it as the next version. Never run `npx remotion render` yourself. Render when the user is happy with the preview.
+- **Remotion is not installed by default.** When a motion command fails with `Remotion is not ready`, ask the user, then run `mycs motion install` (about 250 MB, once per machine). Tell them the licence: free for individuals and for companies of up to 3 people.
 
 ## Output contract
 

@@ -554,6 +554,73 @@ describe('html block frame', () => {
   });
 });
 
+describe('motion preview frame', () => {
+  const added = (asset: string): EventInput => ({
+    run: 'r1',
+    by: 'agent',
+    type: 'asset.add',
+    data: { asset },
+  });
+
+  function addPreview(dir: string, props: unknown): void {
+    appendAsset(dir, {
+      id: 'as_preview',
+      path: 'assets/motion.preview/as_preview.js',
+      type: 'other',
+      hash: `sha256:${'0'.repeat(64)}`,
+      parents: [],
+      made: {
+        tool: 'motion.preview',
+        deterministic: true,
+        settings: { composition: 'TitleCard', props, width: 1080, height: 1920 },
+      },
+      cost_usd: 0,
+      rights: { source: null, licence: 'CC0-1.0', ai_made: false, people: [] },
+    });
+  }
+
+  it('serves the preview bundle from /media/ with its props as JSON, under a policy with no eval and no inline script', async () => {
+    const studio = await serve(userStart);
+    addPreview(studio.dir, { title: '</script><script>alert(1)</script>' });
+    appendEvent(studio.dir, added('as_preview'));
+
+    const result = await http(studio.url, '/motion/r1/as_preview');
+
+    expect(result.status).toBe(200);
+    expect(result.headers['content-security-policy']).toBe(
+      "sandbox allow-scripts; frame-ancestors 'self'; default-src 'none'; " +
+        `script-src ${studio.url}/media/; style-src 'unsafe-inline'; ` +
+        `img-src ${studio.url}/media/ data: blob:; media-src ${studio.url}/media/ data: blob:; ` +
+        'font-src data:',
+    );
+    expect(result.body).toContain(
+      '<script type="application/json" id="mycs-motion-config">' +
+        '{"composition":"TitleCard","props":{"title":"\\u003c/script>\\u003cscript>alert(1)\\u003c/script>"}}</script>',
+    );
+    expect(result.body).toContain(
+      `<script src="${studio.url}/media/assets/motion.preview/as_preview.js"></script>`,
+    );
+    // The props text is data: it never ends the JSON element or starts a script.
+    expect(result.body.match(/<script/g)).toHaveLength(2);
+  });
+
+  it('returns 404 for an asset that is no motion preview, and for a preview of another run', async () => {
+    const studio = await serve(userStart);
+    addAsset(studio.dir, 'assets/video/as_take1.mp4', 'as_take1');
+    appendEvent(studio.dir, added('as_take1'));
+    addPreview(studio.dir, null);
+
+    const video = await http(studio.url, '/motion/r1/as_take1');
+    const notInRun = await http(studio.url, '/motion/r1/as_preview');
+
+    expect(video.status).toBe(404);
+    expect(notInRun.status).toBe(404);
+    expect(JSON.parse(notInRun.body)).toMatchObject({
+      hint: 'use the asset_id that mycs run motion.preview printed',
+    });
+  });
+});
+
 describe('busy log lock', () => {
   it('answers a POST with 503 and a retry hint while another process holds the lock', async () => {
     const studio = await serve(userStart, askGate);

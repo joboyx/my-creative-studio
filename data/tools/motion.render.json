@@ -1,0 +1,37 @@
+{
+  "$schema": "../../schemas/registry.schema.json",
+  "id": "motion.render",
+  "capability": "motion.render",
+  "description": "Render a Remotion composition of a motion project (mycs motion init) to an H.264 video with an AAC track, and record it as the next version of a deliverable, renders/<deliverable>/v<N>.mp4. Takes about as long as the video plays, plus the bundle.",
+  "inputs": {
+    "code": {
+      "type": "string",
+      "required": true,
+      "help": "the motion project folder inside work/, such as work/motion/title-card"
+    },
+    "composition": {
+      "type": "string",
+      "required": true,
+      "help": "the composition id from src/compositions.tsx, such as TitleCard"
+    },
+    "deliverable": {
+      "type": "string",
+      "required": true,
+      "help": "the deliverable this is a version of: lowercase letters, digits and -, such as title-card"
+    },
+    "props": {
+      "type": "string",
+      "help": "a JSON file with the input props, relative to the project; without it the composition's defaultProps apply"
+    }
+  },
+  "output": "video",
+  "deterministic": true,
+  "checks": [
+    { "name": "duration", "kind": "measured" },
+    { "name": "size", "kind": "measured" },
+    { "name": "black_frames", "kind": "measured" },
+    { "name": "audio", "kind": "measured" }
+  ],
+  "cost_usd": 0,
+  "example": "mycs run motion.render --code work/motion/title-card --composition TitleCard --deliverable title-card --props work/motion/title-card/props.json"
+}

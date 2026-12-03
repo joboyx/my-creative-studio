@@ -1,4 +1,4 @@
-import { existsSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import type { Command } from 'commander';
@@ -6,6 +6,7 @@ import { afterEach, describe, expect, it } from 'vitest';
 import { registerDoctor } from '../../src/cli/commands/doctor.js';
 import { registerSetup } from '../../src/cli/commands/setup.js';
 import { loadSettings } from '../../src/core/index.js';
+import { MOTION_PACKAGES, REMOTION_VERSION } from '../../src/tools/motion/cache.js';
 import { tempProject } from '../core/builders.js';
 import { type FakeMachine, encoderListing, fakeProbe } from '../core/fake-probe.js';
 import { runCommand } from './harness.js';
@@ -50,6 +51,39 @@ describe('mycs doctor', () => {
     expect(JSON.parse(result.stderr)).toEqual({
       error: 'missing: ffmpeg, ffprobe',
       hint: 'run mycs setup for install commands',
+    });
+  });
+
+  it('reports the motion cache: not installed, with the install command and the licence, and no fix line', async () => {
+    const home = tempDir();
+    const { doctor } = machine(READY_MAC, home);
+
+    const result = await runCommand(doctor, ['doctor', '--project', tempDir()]);
+
+    expect(result.exitCode).toBe(0);
+    const lines = result.stdout.split('\n');
+    const at = lines.findIndex((line) => line.startsWith('! Remotion (motion): not installed in'));
+    expect(lines[at]).toContain(join(home, 'cache', 'remotion'));
+    expect(lines[at]).toContain('mycs motion install adds it on demand');
+    expect(lines[at]).toContain('companies of up to 3 people');
+    expect(lines[at + 1]?.startsWith('    fix:')).toBe(false);
+  });
+
+  it('reports an installed motion cache with its version', async () => {
+    const cache = tempDir();
+    for (const [name, version] of Object.entries(MOTION_PACKAGES)) {
+      const folder = join(cache, 'node_modules', ...name.split('/'));
+      mkdirSync(folder, { recursive: true });
+      writeFileSync(join(folder, 'package.json'), JSON.stringify({ name, version }));
+    }
+    const { doctor } = machine({ ...READY_MAC, env: { MYCS_REMOTION_DIR: cache } }, tempDir());
+
+    const result = await runCommand(doctor, ['doctor', '--json', '--project', tempDir()]);
+
+    const checks = JSON.parse(result.stdout) as { id: string; status: string; found: string }[];
+    expect(checks.find((check) => check.id === 'remotion')).toMatchObject({
+      status: 'ok',
+      found: expect.stringMatching(new RegExp(`^${REMOTION_VERSION} in `)),
     });
   });
 

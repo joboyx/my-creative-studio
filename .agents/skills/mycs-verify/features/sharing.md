@@ -27,7 +27,7 @@ Preconditions:
 - A fresh `up` folder with `run start --title "Share proof" --size quick`, one `asset add` of a small media file and one `say`.
 - The `share` key written into `<dir>/home/settings.json` (the scratch home), never the real home.
 
-- **Snapshot.** Run `snapshot --zip`. Exit 0, `{"run","dir","zip","bytes","files","media","sources_left_out","missing":[],"internals":false}`; the source's file is not under `media/` (run again with `--include-sources`: it is). `jq '.events[].type' <dir>/run.json` lists the run's events with no `spend.*`, `budget.set` or `share.push`; no text holds the project path.
+- **Snapshot.** Run `snapshot --zip`. Exit 0, `{"run","dir","zip","bytes","files","media","sources_left_out","previews_left_out","missing":[],"internals":false}`; the source's file is not under `media/` (run again with `--include-sources`: it is). A motion preview bundle (`motion.preview`, a `.js` file) is never under `media/` without `--include-internals`; its id is in `snapshot.left_out`, and the page shows the render that follows it. `jq '.events[].type' <dir>/run.json` lists the run's events with no `spend.*`, `budget.set` or `share.push`; no text holds the project path.
 - **Push.** Run `share push`. Exit 0, `{"share","url","location","expires_at","pushed"}`; run it again: `"pushed":2`. `node $D capture <dir>`: one `share.push` event, only on the first push.
 - **Private term.** Run `say "for zebra holdings"`, then `share push`. Exit 3, `{"refused":true,"code":"private_term","message":"… share.private_terms[0] at run.json events[N] (say ev_…) …"}`; the target's `run.json` is unchanged and no output holds the term.
 - **Pause.** `share pause`, then `share push`: exit 3 `share_paused`. `share resume` lets it go again.

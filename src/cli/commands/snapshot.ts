@@ -5,6 +5,7 @@ import { findInstalledFile } from '../../core/installed-file.js';
 import { STUDIO_DIR } from '../../core/project-folder.js';
 import { SETTINGS_FILE } from '../../core/settings/load.js';
 import { termRefusal } from '../../core/share/push.js';
+import { MOTION_PREVIEW_TOOL } from '../../core/share/run-json.js';
 import { DirSink } from '../../core/share/sink.js';
 import {
   type PreparedSnapshot,
@@ -79,7 +80,10 @@ export function register(program: Command): void {
       'the folder to write (default: .my-creative-studio/snapshots/<run> in the project)',
     )
     .option('--zip', 'also write the folder as one zip file, <dir>.zip')
-    .option('--include-internals', 'keep prompts, costs and local file paths (left out by default)')
+    .option(
+      '--include-internals',
+      'keep prompts, costs, local file paths and motion preview bundles (left out by default)',
+    )
     .option(SOURCES_FLAG, SOURCES_HELP)
     .action(
       async (
@@ -102,6 +106,10 @@ export function register(program: Command): void {
           options.out ?? join(STUDIO_DIR, 'snapshots', context.run),
         );
         const { paths } = await publishSnapshot(snapshot, new DirSink(dir, true));
+        const leftOut = snapshot.json.snapshot.left_out;
+        const previews = snapshot.json.assets.filter(
+          (asset) => leftOut.includes(asset.id) && asset.made.tool === MOTION_PREVIEW_TOOL,
+        ).length;
         const zip = options.zip === true ? `${dir}.zip` : undefined;
         const bytes = zip === undefined ? undefined : writeZip(dir, paths, zip);
         printJson({
@@ -110,7 +118,8 @@ export function register(program: Command): void {
           ...(zip === undefined ? {} : { zip, bytes }),
           files: paths.length,
           media: snapshot.media.length,
-          sources_left_out: snapshot.json.snapshot.left_out.length,
+          sources_left_out: leftOut.length - previews,
+          previews_left_out: previews,
           missing: snapshot.missing,
           internals,
         });

@@ -54,7 +54,20 @@ export function apply(state: RunState, event: StudioEvent): RunState {
  * draft state is changed in place and the derived totals are computed once at the end.
  */
 export function fold(events: readonly StudioEvent[], runId?: string): RunState {
-  const draft = emptyRunState();
+  return foldInto(emptyRunState(), events, runId);
+}
+
+/**
+ * Goes on with a fold, in place: `foldInto(fold(a, run), b, run)` equals `fold([...a, ...b],
+ * run)`, also when the state went through JSON in between (the fold cache keeps it in a file). It
+ * changes and returns `draft`, so a caller that keeps the old state passes a copy. `step` reads
+ * only the fields that `derive` does not write, so a derived state can go on folding.
+ */
+export function foldInto(
+  draft: RunState,
+  events: readonly StudioEvent[],
+  runId?: string,
+): RunState {
   for (const event of events) {
     if (runId === undefined || event.run === runId) step(draft, event);
   }

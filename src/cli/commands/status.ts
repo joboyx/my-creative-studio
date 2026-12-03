@@ -1,9 +1,14 @@
 import type { Command } from 'commander';
-import { readEvents } from '../../core/log.js';
-import { fold } from '../../core/projection.js';
+import { readRunState } from '../../core/fold-cache.js';
 import { statusLines, summarize } from '../../core/status-summary.js';
-import { existingProjectDir, selectRun } from '../context.js';
+import { existingProjectDir, selectStartedRun } from '../context.js';
 import { printJson } from '../output.js';
+
+/**
+ * The build of the CLI, set by the bundler: a hash of the build inputs, so the fold cache of an
+ * older build is not used.
+ */
+declare const __MYCS_BUILD__: string;
 
 /**
  * The options of `mycs status`.
@@ -26,9 +31,11 @@ export function registerStatus(program: Command): void {
     .description('Show what is waiting, the spend and what stops the run')
     .option('--json', 'print the summary as JSON for agents and scripts')
     .action((options: StatusOptions, command: Command) => {
-      const events = readEvents(existingProjectDir(command));
-      const runId = selectRun(command, events);
-      const summary = summarize(runId === undefined ? fold([]) : fold(events, runId));
+      // The fold cache folds only the events written since the last read.
+      const { state } = readRunState(existingProjectDir(command), __MYCS_BUILD__, (starts) =>
+        selectStartedRun(command, starts),
+      );
+      const summary = summarize(state);
       if (options.json) {
         printJson(summary);
       } else if (summary.run === null) {

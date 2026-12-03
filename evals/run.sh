@@ -87,7 +87,7 @@ if [ -f "$dir/answer-gates.mjs" ]; then
 fi
 
 {
-  printf 'Use the agent skill in %s/SKILL.md (read it first).\n\n' "$repo"
+  printf 'Use the agent skill in %s/skills/my-creative-studio/SKILL.md (read it first).\n\n' "$repo"
   cat "$dir/task.md"
 } >"$scratch/prompt.md"
 

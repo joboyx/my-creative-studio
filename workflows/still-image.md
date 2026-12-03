@@ -31,7 +31,7 @@ proven: 0 real runs
 
 A finished still: a key visual, a poster, a social post, an album or book cover, a thumbnail. Fewer moving parts than video, so the work goes into composition and rounds of notes.
 
-Read [SKILL.md](../SKILL.md) first. `mycs workflow show still-image` prints this with its sub-workflows and names the capabilities this machine lacks.
+Read [SKILL.md](../skills/my-creative-studio/SKILL.md) first. `mycs workflow show still-image` prints this with its sub-workflows and names the capabilities this machine lacks.
 
 ## Brief (W0)
 

@@ -1716,6 +1716,26 @@
     white-space: nowrap;
     line-height: 1.6;
   }
+  .kv dd.long summary {
+    display: block;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    color: var(--ink-2);
+    cursor: pointer;
+    border-radius: var(--r-xs);
+  }
+  .kv dd.long pre {
+    margin: 6px 0 0;
+    max-height: 240px;
+    overflow: auto;
+    padding: 8px;
+    border-radius: var(--r-sm);
+    background: var(--sunken);
+    font: var(--fs-xs) / 1.5 var(--f-mono);
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+  }
   .ck {
     display: flex;
     align-items: center;

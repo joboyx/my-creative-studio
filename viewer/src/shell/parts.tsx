@@ -13,14 +13,27 @@ export function Rows({ rows }: { rows: readonly (readonly [string, string])[] })
       {rows.map(([term, value]) => (
         <Fragment key={term}>
           <dt>{term}</dt>
-          <dd className={isData(value) ? 'mono' : undefined} title={value}>
-            {value}
-          </dd>
+          {value.length > LONG_VALUE ? (
+            // A long value (a nested setting as JSON) opens on request, so it never floods the pane.
+            <dd className="long">
+              <details>
+                <summary className="mono">{value.slice(0, 40)}…</summary>
+                <pre>{value}</pre>
+              </details>
+            </dd>
+          ) : (
+            <dd className={isData(value) ? 'mono' : undefined} title={value}>
+              {value}
+            </dd>
+          )}
         </Fragment>
       ))}
     </dl>
   );
 }
+
+/** A row value longer than this many characters is folded behind its first 40. */
+const LONG_VALUE = 120;
 
 /*
  * A value that is data (an id, a tool name, a size, a number, a path) rather than words: it shows

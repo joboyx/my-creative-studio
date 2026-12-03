@@ -19,6 +19,7 @@ import { type ApprovalChange, approvalChanges } from './decisions.js';
 import { GateDecision } from './GateDecision.js';
 import {
   type BoardItem,
+  type Column,
   type Take,
   beatsOf,
   boardColumns,
@@ -367,11 +368,22 @@ function Tile(props: {
   } else if (record?.type === 'image') {
     media = <img src={mediaUrl(record)} alt={`Take ${props.n}`} />;
   }
+  // An image tile takes the aspect of its picture, on a checkerboard that shows transparency.
+  const image = record?.type === 'image';
+  const picture = take.picture;
   return (
     <div className={`tk ${take.status}${on ? ' on' : ''}`} data-testid={`take-${take.id}`}>
-      <div className="tile" onClick={props.onSelect}>
+      <div
+        className={image ? 'tile img' : 'tile'}
+        style={
+          image && picture !== null
+            ? { aspectRatio: `${picture.width} / ${picture.height}` }
+            : undefined
+        }
+        onClick={props.onSelect}
+      >
         {media}
-        {props.safe && <span className="safe" aria-hidden="true" />}
+        {props.safe && !image && <span className="safe" aria-hidden="true" />}
       </div>
       <TileFoot take={take} n={props.n} on={on} onSelect={props.onSelect} />
     </div>
@@ -448,6 +460,34 @@ function StemsTile(props: {
   );
 }
 
+/*
+ * A column of landscape images (wider than 6:5) takes two board tracks, so a 16:9 thumbnail is
+ * not drawn at half the height of its neighbours.
+ */
+function isWide(column: Column): boolean {
+  const picture = column.takes[0]?.picture;
+  return (
+    column.takes[0]?.record?.type === 'image' &&
+    picture != null &&
+    picture.width / picture.height > 1.2
+  );
+}
+
+/*
+ * The picture size of an image column, as `1080×1350`, when all its takes share one; else null.
+ */
+function sizeLabel(column: Column): string | null {
+  const sizes = new Set(
+    column.takes.map((take) =>
+      take.record?.type === 'image' && take.picture !== null
+        ? `${take.picture.width}×${take.picture.height}`
+        : null,
+    ),
+  );
+  const [only] = [...sizes];
+  return sizes.size === 1 && only !== undefined ? only : null;
+}
+
 function MediaMode({ props, mark }: { props: CentreProps; mark: StageMark }) {
   const { stage, selection, layout, stageOnly } = props;
   const open = openGateHere(props);
@@ -507,8 +547,15 @@ function MediaMode({ props, mark }: { props: CentreProps; mark: StageMark }) {
       </div>
       <div className="board">
         {columns.map((column) => (
-          <section className="col" key={column.slot} aria-label={`Slot ${column.slot}`}>
-            <span className="lbl">{column.slot}</span>
+          <section
+            className={isWide(column) ? 'col wide' : 'col'}
+            key={column.slot}
+            aria-label={`Slot ${column.slot}`}
+          >
+            <span className="lbl">
+              {column.slot}
+              {sizeLabel(column) !== null && <span className="sz num">{sizeLabel(column)}</span>}
+            </span>
             {boardItems(column.takes).map((item) =>
               item.kind === 'stems' ? (
                 <StemsTile

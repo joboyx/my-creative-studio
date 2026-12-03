@@ -3,6 +3,7 @@ import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { readEvents } from '../src/core/index.js';
 import { cliRunner } from './cli/bundle.js';
+import { SLOW } from './slow.js';
 import { makeTempDir, removeTempDir } from './temp-dir.js';
 
 /*
@@ -63,7 +64,7 @@ function pin(asset: string, ...extra: string[]) {
   return cli.json('note', 'add', 'The caption covers the face', '--asset', asset, ...extra);
 }
 
-describe('mycs note add', () => {
+describe('mycs note add', SLOW, () => {
   it('pins the user note to a time range and region while the final gate waits', () => {
     const v1 = atFinalGate();
 
@@ -126,7 +127,7 @@ describe('mycs note add', () => {
   });
 });
 
-describe('a review round at the final gate', () => {
+describe('a review round at the final gate', SLOW, () => {
   it('reads the notes, makes v2, answers each note with the version that addresses it', () => {
     const v1 = atFinalGate();
     const note = cli.ok(

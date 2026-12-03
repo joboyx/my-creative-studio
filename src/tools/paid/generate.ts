@@ -163,6 +163,39 @@ function inputSeconds(entry: ModelEntry, input: Base): { inputSeconds?: number }
 }
 
 /**
+ * The pixel count of the input image, for a model priced per input megapixel (read with ffprobe;
+ * the quote step runs before the call and cannot wait). Empty for any other cost model.
+ */
+function inputPixels(entry: ModelEntry, input: Base): { inputPixels?: number } {
+  if (entry.cost.per !== 'input-megapixel') return {};
+  const image = input.assets['image'];
+  if (image === undefined) throw new ToolFailure(`${entry.id} needs --image`, 'pass --image');
+  const probe = spawnSync(
+    'ffprobe',
+    [
+      '-v',
+      'error',
+      '-select_streams',
+      'v:0',
+      '-show_entries',
+      'stream=width,height',
+      '-of',
+      'csv=p=0',
+      image.file,
+    ],
+    { encoding: 'utf8' },
+  );
+  const [width, height] = (probe.stdout ?? '').trim().split(',').map(Number);
+  if (probe.status !== 0 || !(Number(width) > 0) || !(Number(height) > 0)) {
+    throw new ToolFailure(
+      `ffprobe could not read the size of ${image.record.id}`,
+      'pass an image asset ffmpeg can read; mycs doctor checks ffprobe',
+    );
+  }
+  return { inputPixels: Number(width) * Number(height) };
+}
+
+/**
  * Makes the quote step of a paid tool: the model, the resolved inputs, the key check and the
  * worst-case cost to reserve. It sends nothing.
  */
@@ -176,7 +209,11 @@ export function paidQuote(capability: PaidCapability): ToolQuote {
       model: entry.model,
       modelId: entry.id,
       capability,
-      usd: estimateCost(entry, settings, { worstCase: true, ...inputSeconds(entry, input) }),
+      usd: estimateCost(entry, settings, {
+        worstCase: true,
+        ...inputSeconds(entry, input),
+        ...inputPixels(entry, input),
+      }),
       promiseCapability: promiseCapability(loadModels(input.home), input.promise),
       settings: { ...settings, model: entry.id },
     };
@@ -239,12 +276,14 @@ async function runPaid(
     for (const [name, value] of Object.entries(settings)) {
       const spec = entry.inputs[name as ModelInputName];
       const field = spec?.param ?? name;
-      if (name === 'image' || name === 'video') {
+      if (name === 'image' || name === 'mask' || name === 'video') {
+        // A mask is a picture too: the area an inpaint model fills.
+        const type = name === 'video' ? 'video' : 'image';
         const asset = input.assets[name];
-        if (asset === undefined || asset.record.type !== name) {
+        if (asset === undefined || asset.record.type !== type) {
           throw new ToolFailure(
-            `--${name} must be an ${name} asset`,
-            `pass the id of an ${name} asset`,
+            `--${name} must be an ${type} asset`,
+            `pass the id of an ${type} asset`,
           );
         }
         fields[field] = dataUri(asset.file);
@@ -278,8 +317,8 @@ async function runPaid(
     const file = audio ? await soundOnly(made.file, input.outDir) : made.file;
     const info = await probeMedia(file).catch(() => undefined);
     const decoded = await decodesFirst(file, !audio);
-    const inputLength = inputSeconds(entry, input);
-    const expected = expectedSeconds(capability, entry, settings, inputLength);
+    const inputSize = { ...inputSeconds(entry, input), ...inputPixels(entry, input) };
+    const expected = expectedSeconds(capability, entry, settings, inputSize);
     const checks = measure(capability, expected, decoded ? info : undefined);
     const prompt = settings.prompt ?? settings.text;
     const seed = made.seed ?? (typeof settings.seed === 'number' ? settings.seed : undefined);
@@ -298,7 +337,7 @@ async function runPaid(
         ...(made.settings ?? {}),
         ...(made.usage === undefined ? {} : { provider_usage: made.usage }),
       },
-      cost: madeCost(entry, settings, made, info, inputLength),
+      cost: madeCost(entry, settings, made, info, inputSize),
     };
   }
 }
@@ -350,14 +389,14 @@ function expectedSeconds(
 /*
  * The cost of a made call: the provider's own cost when it reports one; else its billed units
  * (tokens, seconds of output, or seconds of run time) at the list price; else the cost model on
- * the measured file (or, priced per input minute, on the measured input).
+ * the measured file (or on the measured input: its minutes, or its megapixels).
  */
 function madeCost(
   entry: ModelEntry,
   settings: ModelSettings,
   made: AdapterResult,
   info: MediaInfo | undefined,
-  input: { inputSeconds?: number },
+  input: { inputSeconds?: number; inputPixels?: number },
 ): { usd: number; basis: 'provider' | 'cost_model' } {
   if (made.providerUsd !== undefined) return { usd: made.providerUsd, basis: 'provider' };
   if (entry.cost.per === 'run-second') {
@@ -381,7 +420,7 @@ function madeCost(
       return { usd, basis: 'cost_model' };
     }
   }
-  return { usd: estimateCost(entry, settings), basis: 'cost_model' };
+  return { usd: estimateCost(entry, settings, input), basis: 'cost_model' };
 }
 
 /*
@@ -458,7 +497,7 @@ function measure(
         ? `ffmpeg decoded no ${wantsVideo ? 'picture' : 'audio'} from the file`
         : `ffmpeg decoded the first ${wantsVideo ? 'picture' : 'second of audio'}`,
   };
-  if (capability === 'image.generate') return [decodes];
+  if (capability === 'image.generate' || capability === 'image.edit') return [decodes];
   const seconds = info === undefined ? undefined : round3(info.duration_s);
   if (seconds === undefined || !Number.isFinite(seconds)) {
     return [decodes, { name: 'duration', verdict: 'fail', evidence: 'no length in the file' }];

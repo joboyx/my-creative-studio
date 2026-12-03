@@ -4,6 +4,7 @@ import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { beatsFile, readAssets } from '../src/core/index.js';
 import { FAKE_TOOL_BUNDLE, cliRunner } from './cli/bundle.js';
+import { SLOW } from './slow.js';
 import { makeTempDir, removeTempDir } from './temp-dir.js';
 
 /*
@@ -83,7 +84,7 @@ const checksOf = (json: Record<string, unknown> | undefined) =>
     ]),
   );
 
-describe('audio.clean', () => {
+describe('audio.clean', SLOW, () => {
   it('denoises and brings the sound to the asked loudness; every check passes', () => {
     quickRun();
     const voice = addAudio('voice.wav', VOICE(4));
@@ -137,7 +138,7 @@ describe('audio.clean', () => {
   });
 });
 
-describe('audio.mix', () => {
+describe('audio.mix', SLOW, () => {
   it('ducks a looped bed 12 dB under the voice and brings the mix to -16 LUFS', () => {
     quickRun();
     const voice = addAudio('voice.wav', VOICE(6));
@@ -186,7 +187,7 @@ describe('audio.mix', () => {
   });
 });
 
-describe('audio.separate', () => {
+describe('audio.separate', SLOW, () => {
   it('returns one stem whose four parts add up to the source, and separates a source only once', () => {
     quickRun();
     const music = addAudio('music.wav', 'sine=frequency=330:duration=3:sample_rate=44100');
@@ -261,7 +262,7 @@ describe('audio.separate', () => {
   });
 });
 
-describe('audio.beats', () => {
+describe('audio.beats', SLOW, () => {
   it('writes a beats file child of the source; a steady 120 BPM grid passes both checks', () => {
     quickRun();
     const music = addAudio('music.wav', 'sine=frequency=330:duration=5');

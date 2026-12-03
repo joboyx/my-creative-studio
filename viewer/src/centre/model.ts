@@ -74,6 +74,28 @@ export function durationOf(state: RunState, asset: string): number | null {
 }
 
 /**
+ * The picture size of an asset from its latest measured `size` or `decodes` check whose value is
+ * `<width>x<height>`, or null when none was measured.
+ */
+export function pictureSizeOf(
+  state: RunState,
+  asset: string,
+): { width: number; height: number } | null {
+  const value = Object.values(state.checks).findLast(
+    (check) =>
+      check.asset === asset &&
+      (check.name === 'size' || check.name === 'decodes') &&
+      typeof check.value === 'string' &&
+      /^\d+x\d+$/.test(check.value),
+  )?.value;
+  if (typeof value !== 'string') return null;
+  const [width, height] = value.split('x').map(Number);
+  return width !== undefined && height !== undefined && width > 0 && height > 0
+    ? { width, height }
+    : null;
+}
+
+/**
  * The page URL of a video that opens on a frame from the middle of the clip (a media fragment,
  * `#t=<s>`), so the player shows the clip itself, at its own size, before it plays. With no
  * measured length the browser shows the first frame.
@@ -127,6 +149,11 @@ export interface Take {
    * The length in seconds from its `duration` check, or null when none was measured.
    */
   durationS: number | null;
+  /**
+   * The picture size from its `size` or `decodes` check, or null when none was measured; an
+   * image tile takes its aspect from it.
+   */
+  picture: { width: number; height: number } | null;
 }
 
 /**
@@ -165,10 +192,33 @@ export function boardColumns(
       status: state.assets[id] ?? 'draft',
       checks: checks.filter((check) => check.asset === id),
       durationS: durationOf(state, id),
+      picture: pictureSizeOf(state, id),
     });
     columns.set(event.data.slot, takes);
   }
-  return [...columns].map(([slot, takes]) => ({ slot, takes }));
+  return orderSlots([...columns].map(([slot, takes]) => ({ slot, takes })));
+}
+
+/**
+ * Orders board columns: in the order their first take came, except that numbered slots of one
+ * series (`slide-1`, `slide-2`, … `slide-10`) stand in number order where the series first shows,
+ * so a carousel reads in slide order even when a slide was made again later.
+ */
+export function orderSlots<T extends { slot: string }>(columns: readonly T[]): T[] {
+  const series = (slot: string) => /^(.*?)(\d+)$/.exec(slot);
+  const firstOf = new Map<string, number>();
+  columns.forEach((column, index) => {
+    const prefix = series(column.slot)?.[1] ?? `\u0000${column.slot}`;
+    if (!firstOf.has(prefix)) firstOf.set(prefix, index);
+  });
+  return columns
+    .map((column, index) => {
+      const match = series(column.slot);
+      const prefix = match?.[1] ?? `\u0000${column.slot}`;
+      return { column, rank: firstOf.get(prefix) ?? index, number: Number(match?.[2] ?? 0) };
+    })
+    .sort((a, b) => a.rank - b.rank || a.number - b.number)
+    .map((entry) => entry.column);
 }
 
 /**

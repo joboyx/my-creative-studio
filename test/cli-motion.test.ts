@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { readAssets, readEvents } from '../src/core/index.js';
 import { REMOTION_VERSION, motionStatus } from '../src/tools/motion/cache.js';
 import { cliRunner } from './cli/bundle.js';
+import { SLOW } from './slow.js';
 import { makeTempDir, removeTempDir } from './temp-dir.js';
 
 /*
@@ -131,7 +132,7 @@ export async function ensureBrowser() {}
   return dir;
 }
 
-describe('mycs motion init', () => {
+describe('mycs motion init', SLOW, () => {
   it('writes a Remotion project with a title card, its props and the bundled font', () => {
     cli.ok('init');
     const made = cli.ok('motion', 'init', 'title-card');
@@ -176,7 +177,7 @@ describe('mycs motion init', () => {
   });
 });
 
-describe('mycs run motion.preview', () => {
+describe('mycs run motion.preview', SLOW, () => {
   it('bundles the composition for the page and records it as the next version, with its size, length and props', () => {
     start();
     const contract = cli.ok(...PREVIEW, '--props', 'work/motion/title-card/props.json');
@@ -277,7 +278,7 @@ describe('mycs run motion.preview', () => {
   });
 });
 
-describe('mycs snapshot of a motion run', () => {
+describe('mycs snapshot of a motion run', SLOW, () => {
   it('leaves the preview bundle out unless --include-internals, and ships the render', () => {
     start();
     cli.ok(...PREVIEW);
@@ -296,7 +297,7 @@ describe('mycs snapshot of a motion run', () => {
   });
 });
 
-describe('mycs run motion.render (fake renderer)', () => {
+describe('mycs run motion.render (fake renderer)', SLOW, () => {
   it('records the render as the next version with passing checks on duration, size, black frames and audio', () => {
     start();
     cache = fakeCache();
@@ -388,7 +389,7 @@ const canRender =
   realCache !== undefined &&
   motionStatus(realCache).missing.render.length === 0;
 
-describe.skipIf(!canRender)('mycs run motion.render (real Remotion)', () => {
+describe.skipIf(!canRender)('mycs run motion.render (real Remotion)', SLOW, () => {
   it('renders the scaffold title card to a checked 1080x1920 version', { timeout: 180_000 }, () => {
     start();
     cache = realCache!;

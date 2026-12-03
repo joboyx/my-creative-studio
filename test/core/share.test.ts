@@ -19,6 +19,7 @@ import {
   signRequest,
   writeZip,
 } from '../../src/core/index.js';
+import { SLOW } from '../slow.js';
 import { assetInput, ev, tempProject } from './builders.js';
 
 const cleanups: (() => void)[] = [];
@@ -448,7 +449,7 @@ describe('pushDelay', () => {
   });
 });
 
-describe('writeZip', () => {
+describe('writeZip', SLOW, () => {
   it.skipIf(spawnSync('unzip', ['-v']).error !== undefined)(
     'writes a zip that unzip reads back whole',
     () => {

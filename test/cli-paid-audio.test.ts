@@ -4,6 +4,7 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from
 import { type KnownEvent, readAssets, readEvents } from '../src/core/index.js';
 import { FAKE_TOOL_BUNDLE, cliRunner } from './cli/bundle.js';
 import { type FakeProviders, makeFakeMedia, startFakeProviders } from './cli/fake-providers.js';
+import { SLOW } from './slow.js';
 import { makeTempDir, removeTempDir } from './temp-dir.js';
 
 /*
@@ -106,7 +107,7 @@ const written = (stdout: string, stderr: string) =>
     stderr,
   ].join('\n');
 
-describe('paid music and sound effects', () => {
+describe('paid music and sound effects', SLOW, () => {
   it('Replicate ElevenLabs Music: seconds sent as milliseconds, instrumental, settles the billed seconds', async () => {
     approvedRun('replicate', 'replicate-elevenlabs-music');
     fake.behaviour.replicateOutput = 'music.wav';
@@ -226,7 +227,7 @@ describe('paid music and sound effects', () => {
   });
 });
 
-describe('paid voice design and dubbing', () => {
+describe('paid voice design and dubbing', SLOW, () => {
   it('voice design: designs, saves the first preview as a voice, records its voice id', async () => {
     approvedRun('elevenlabs', 'elevenlabs-voice-design-v2');
     const text =

@@ -230,7 +230,7 @@ describe('what a gate decides', () => {
       'captions failed (A line runs past the safe zone): it needs a fix and a new version.',
     );
     expect(blockerText(check('not_run'))).toBe(
-      'captions did not run: accept-not-run ships it without this check.',
+      'captions did not run: “Accept missing checks” ships it without this check.',
     );
   });
 });

@@ -82,7 +82,7 @@ export function Inspector(props: {
                   [
                     'Spend',
                     `${usdText(state.spend.settledUsd)} settled · ${usdText(state.spend.reservedUsd)} reserved`,
-                  ] as [string, string],
+                  ] as const,
                 ]
               : []),
             ['Assets', String(Object.keys(state.assets).length)],

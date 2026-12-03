@@ -2,7 +2,7 @@ import { type AssetRecord, type RunState, type StudioEvent } from '../../../src/
 import { NOT_IN_SNAPSHOT, SHOW_INTERNALS, inSnapshot } from '../data/mode.js';
 import { authorName, clockText } from '../model/run-view.js';
 import type { Selection } from '../shell/centre-slot.js';
-import { Rows, VerdictChip } from '../shell/parts.js';
+import { type Row, Rows, VerdictChip } from '../shell/parts.js';
 import { blockHistory, costRows, framesOf, madeFrom, mediaUrl } from './model.js';
 
 /*
@@ -19,6 +19,51 @@ const settingText = (value: unknown): string => {
   }
   return JSON.stringify(value);
 };
+
+/*
+ * Setting keys whose words alone do not say what they are.
+ */
+const SETTING_LABEL: Record<string, string> = {
+  in: 'In point',
+  out: 'Out point',
+  fps: 'Frame rate',
+  crf: 'Quality (CRF)',
+  ar: 'Aspect',
+};
+
+/*
+ * A tool setting key as a label: `crop_x` reads `Crop x`, `in` reads `In point`.
+ */
+const settingLabel = (key: string): string => {
+  const known = SETTING_LABEL[key];
+  if (known !== undefined) return known;
+  const words = key
+    .replace(/([a-z])([A-Z])/g, '$1 $2')
+    .replace(/[_-]+/g, ' ')
+    .trim()
+    .toLowerCase();
+  return words.charAt(0).toUpperCase() + words.slice(1);
+};
+
+/*
+ * How a take was made: the tool, provider and model, each setting under a label, and the cost
+ * when the page shows internals. A number or a set of numbers is data; a text setting (a title,
+ * a prompt) reads as words.
+ */
+function madeRows(record: AssetRecord, state: RunState): Row[] {
+  const { made } = record;
+  return [
+    ['Tool', made.tool, 'data'],
+    ...(made.provider === undefined ? [] : [['Provider', made.provider, 'data'] as const]),
+    ...(made.model === undefined ? [] : [['Model', made.model, 'data'] as const]),
+    ...Object.entries(made.settings ?? {}).map(([key, value]): Row =>
+      typeof value === 'string'
+        ? [settingLabel(key), value]
+        : [settingLabel(key), settingText(value), 'data'],
+    ),
+    ...(SHOW_INTERNALS ? costRows(record, state) : []),
+  ];
+}
 
 /**
  * The details pane part for the centre's selection: a take (its checks, what it was made from,
@@ -40,8 +85,8 @@ export function SelectionDetails(props: {
         <span className="lbl">Selected block</span>
         <Rows
           rows={[
-            ['Id', selection.block],
-            ['Type', doc?.block ?? 'unknown'],
+            ['Id', selection.block, 'data'],
+            doc === undefined ? ['Type', 'unknown'] : ['Type', doc.block, 'data'],
           ]}
         />
         <span className="lbl">Versions</span>
@@ -66,23 +111,10 @@ export function SelectionDetails(props: {
         <span className="lbl">Selected take</span>
         <Rows
           rows={[
-            ['Id', selection.asset],
-            ['Slot', slot ?? 'none'],
+            ['Id', selection.asset, 'data'],
+            slot === undefined ? ['Slot', 'none'] : ['Slot', slot, 'data'],
             ['Status', state.assets[selection.asset] ?? 'not in this run'],
-            ...(record === undefined
-              ? []
-              : ([
-                  ['Tool', record.made.tool],
-                  ...(record.made.provider === undefined
-                    ? []
-                    : [['Provider', record.made.provider]]),
-                  ...(record.made.model === undefined ? [] : [['Model', record.made.model]]),
-                  ...Object.entries(record.made.settings ?? {}).map(([key, value]) => [
-                    key,
-                    settingText(value),
-                  ]),
-                  ...(SHOW_INTERNALS ? costRows(record, state) : []),
-                ] as [string, string][])),
+            ...(record === undefined ? [] : madeRows(record, state)),
           ]}
         />
       </div>

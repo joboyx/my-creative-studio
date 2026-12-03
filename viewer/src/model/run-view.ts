@@ -1,4 +1,5 @@
 import {
+  ACCEPT_NOT_RUN,
   type Author,
   type FeedItem,
   GATES,
@@ -435,9 +436,15 @@ export interface GateView {
   more: number;
 }
 
+/**
+ * The button text of `accept-not-run`: ship although some checks did not run.
+ */
+export const ACCEPT_LABEL = 'Accept missing checks';
+
 function answerLabel(answer: string): string {
   if (answer === NOTES) return 'Notes';
   if (answer === REJECT) return 'Reject';
+  if (answer === ACCEPT_NOT_RUN) return ACCEPT_LABEL;
   return answer.charAt(0).toUpperCase() + answer.slice(1);
 }
 

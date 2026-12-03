@@ -311,7 +311,8 @@ describe('selection details', () => {
   it('shows a take with its checks, settings and what it was made from', () => {
     const page = details({ kind: 'asset', asset: 'as_a' });
     const text = page.textContent;
-    expect(text).toContain('crop_x0.4');
+    // A setting key reads as words.
+    expect(text).toContain('Crop x0.4');
     expect(text).toContain('Slotc1');
     expect([...page.querySelectorAll('.lin div')].map((n) => n.textContent)).toEqual([
       'import · assets/source/talk.mp4',
@@ -461,7 +462,7 @@ describe('a gate that waits in the centre', () => {
       'reviewer · not run',
     ]);
     expect(card.querySelector('.vblocks')?.textContent).toBe(
-      'reviewer did not run (No reviewer is set up): accept-not-run ships it without this check.',
+      'reviewer did not run (No reviewer is set up): “Accept missing checks” ships it without this check.',
     );
     // The takes production made still show under the gate.
     expect([...page.querySelectorAll('.col > .lbl')].map((n) => n.textContent)).toEqual(['c1']);
@@ -479,7 +480,7 @@ describe('a gate that waits in the centre', () => {
     const buttons = [...page.querySelectorAll('[data-testid="gate-decision"] .answers button')];
     expect(buttons.map((button) => button.textContent)).toEqual([
       'Approve',
-      'Accept-not-run',
+      'Accept missing checks',
       'Notes',
       'Reject',
     ]);

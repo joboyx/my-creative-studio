@@ -2,7 +2,7 @@
 /*
  * Stands in for the user of the clips-long-talk eval: opens the studio page of the eval project
  * and answers each gate by clicking on the page, as a person would. It approves the plan and
- * every other gate; at the final gate it answers Accept-not-run only when the page shows a check
+ * every other gate; at the final gate it answers accept-not-run only when the page shows a check
  * that did not run, else Approve. It acts only on the project under --root, through the page
  * that `mycs serve` serves on this machine.
  *
@@ -113,7 +113,8 @@ async function answer(page, meta) {
   let answerText = 'approve';
   let notRunShown = false;
   if (gate === 'final') {
-    const accept = banner.getByRole('button', { name: /^Accept-not-run(\s*A)?$/ });
+    // The page names accept-not-run "Accept missing checks".
+    const accept = banner.getByRole('button', { name: /^Accept missing checks(\s*A)?$/ });
     if ((await accept.count()) > 0 && (await openStage(page, 'Delivery'))) {
       // The delivery table names each check that blocks delivery, "(not run)" for one that did not run.
       const blockers = page.getByTestId('blockers');

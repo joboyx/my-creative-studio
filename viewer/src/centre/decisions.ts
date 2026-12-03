@@ -10,6 +10,7 @@ import {
   isPassingAnswer,
   storyboardBody,
 } from '../../../src/core/pure.js';
+import { ACCEPT_LABEL } from '../model/run-view.js';
 import { type DeliveryRow, deliveryRows, durationOf, timeText } from './model.js';
 
 /*
@@ -106,7 +107,7 @@ export function blockerText(check: CheckResult): string {
   const evidence = check.evidence === undefined ? '' : ` (${check.evidence})`;
   return check.verdict === 'fail'
     ? `${check.name} failed${evidence}: it needs a fix and a new version.`
-    : `${check.name} did not run${evidence}: accept-not-run ships it without this check.`;
+    : `${check.name} did not run${evidence}: “${ACCEPT_LABEL}” ships it without this check.`;
 }
 
 /**

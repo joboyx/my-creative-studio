@@ -84,6 +84,10 @@ export function GateAnswers(props: {
             ref={answer.primary ? keys?.primaryRef : undefined}
             type="button"
             className={answer.primary ? 'btn primary' : 'btn'}
+            // The answer word the agent reads, where the label says it in other words.
+            title={
+              answer.label.toLowerCase() === answer.answer ? undefined : `Answers ${answer.answer}`
+            }
             disabled={off}
             aria-keyshortcuts={answer.primary && keys !== undefined ? 'A' : undefined}
             onClick={() => void onAnswer(answer.answer)}

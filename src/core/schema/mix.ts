@@ -56,8 +56,8 @@ export const mixTrack = z.strictObject({
 export type MixTrack = z.infer<typeof mixTrack>;
 
 /**
- * A mix spec: the file `mycs run audio.mix --spec <file>` reads. The voices key a sidechain
- * ducking of the music; the whole mix is brought to a target loudness under a true-peak ceiling.
+ * A mix spec: the file `mycs run audio.mix --spec <file>` reads. The speech of the voices keys
+ * the ducking of the music; the whole mix is brought to a target loudness under a true-peak ceiling.
  */
 export const mixSpec = z
   .strictObject({
@@ -93,7 +93,7 @@ export const mixSpec = z
         release_ms: z.number().min(10).max(5000).default(400),
       })
       .prefault({})
-      .describe('Sidechain ducking of the music under the voices.'),
+      .describe('Ducking of the music under the speech of the voices.'),
     tracks: z.array(mixTrack).min(1),
   })
   .superRefine((spec, context) => {

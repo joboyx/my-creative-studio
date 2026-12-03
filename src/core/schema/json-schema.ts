@@ -122,7 +122,7 @@ export function renderJsonSchemas(): Record<string, string> {
       mixSpec.meta({
         title: 'my-creative-studio mix spec',
         description:
-          'The file that mycs run audio.mix --spec <file> mixes: voice, music and effect tracks on one timeline, the sidechain ducking of the music under the voices, and the target loudness.',
+          'The file that mycs run audio.mix --spec <file> mixes: voice, music and effect tracks on one timeline, the ducking of the music under the speech of the voices, and the target loudness.',
       }),
       { io: 'input' },
     ),

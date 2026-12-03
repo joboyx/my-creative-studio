@@ -25,7 +25,7 @@
       "maximum": 0
     },
     "duck": {
-      "description": "Sidechain ducking of the music under the voices.",
+      "description": "Ducking of the music under the speech of the voices.",
       "default": {},
       "type": "object",
       "properties": {
@@ -122,5 +122,5 @@
   ],
   "additionalProperties": false,
   "title": "my-creative-studio mix spec",
-  "description": "The file that mycs run audio.mix --spec <file> mixes: voice, music and effect tracks on one timeline, the sidechain ducking of the music under the voices, and the target loudness."
+  "description": "The file that mycs run audio.mix --spec <file> mixes: voice, music and effect tracks on one timeline, the ducking of the music under the speech of the voices, and the target loudness."
 }

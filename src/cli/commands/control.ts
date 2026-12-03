@@ -1,6 +1,7 @@
 import type { Command } from 'commander';
 import { type RunAction, controlRun } from '../../core/actions/control.js';
 import type { Author } from '../../core/schema/event.js';
+import { readWrap, wrapPaths } from '../../core/wrap-files.js';
 import { runContext, unwrap } from '../context.js';
 import { byOption, example } from '../help.js';
 import { printEvent } from '../output.js';
@@ -25,7 +26,7 @@ export function register(program: Command): void {
     {
       action: 'end',
       description:
-        'End the run when its work is done; refused while a gate waits for the user, checks block delivery, or the final gate has not passed',
+        'End the run when its work is done and write its wrap report (wrap/<run>.md); refused while a gate waits for the user, checks block delivery, or the final gate has not passed',
       reason: false,
     },
   ];
@@ -34,16 +35,24 @@ export function register(program: Command): void {
     if (reason) command.option('--reason <reason>', 'why, shown in the feed');
     command.action((options: ControlOptions, self: Command) => {
       const context = runContext(self);
-      printEvent(
-        unwrap(
-          controlRun(context, {
-            run: context.run,
-            action,
-            by: options.by,
-            reason: options.reason,
-          }),
-        ),
+      const event = unwrap(
+        controlRun(context, {
+          run: context.run,
+          action,
+          by: options.by,
+          reason: options.reason,
+        }),
       );
+      if (action !== 'end') {
+        printEvent(event);
+        return;
+      }
+      // The end prints where the wrap report is and how many lessons it proposes.
+      const report = readWrap(context.projectDir, context.run);
+      printEvent(event, {
+        wrap: wrapPaths(context.run),
+        proposed_lessons: report.lessons.proposed.length,
+      });
     });
     example(
       command,

@@ -440,7 +440,13 @@ export const deliverFile: ToolRun = async (input) => {
     file,
     type: KIND_TYPE[kind],
     checks: [made.decodes, made.spec],
-    settings: { kind, ...made.settings, ...(c2pa === undefined ? {} : { c2pa }) },
+    settings: {
+      kind,
+      // A copy and the text kinds encode nothing; this replaces the --encoder input's value.
+      encoder: 'none',
+      ...made.settings,
+      ...(c2pa === undefined ? {} : { c2pa }),
+    },
     ...(made.parents === undefined ? {} : { parents: made.parents.map((record) => record.id) }),
     deliver: { platform: folder, deliverable },
   };

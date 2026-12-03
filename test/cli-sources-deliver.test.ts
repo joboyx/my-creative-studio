@@ -320,6 +320,10 @@ describe('source.get, the master and the rights log', SLOW, () => {
     expect(readFileSync(join(project, 'deliver/master/launch-master.mp4'))).toEqual(
       readFileSync(media),
     );
+    // A copy encodes nothing.
+    expect(
+      readAssets(project).find((asset) => asset.id === master['asset_id'])?.made.settings,
+    ).toMatchObject({ kind: 'video', encode: 'copy', encoder: 'none' });
 
     const rights = cli.ok(
       ...['run', 'deliver.file', '--kind', 'rights', '--deliverable', 'rights-log'],

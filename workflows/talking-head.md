@@ -9,7 +9,7 @@ outputs: ['video:16x9', 'video:9x16']
 size: standard
 layout: edit-room
 gates: [brief, storyboard, version, final]
-sub-workflows: [transcribe, pick-moments, captions, motion, review-rounds, platform-delivery]
+sub-workflows: [transcribe, pick-moments, captions, motion, review-rounds, platform-delivery, wrap]
 capabilities:
   - speech.transcribe
   - video.edit
@@ -85,6 +85,10 @@ The sub-workflow **review-rounds**. The reviewer reads the paper edit and watche
 ## Delivery (W6)
 
 9:16 through the sub-workflow **platform-delivery** (it sets the loudness; `techniques/two-pass-loudness`); the 16:9 master through `deliver.file --kind video` (same sub-workflow).
+
+## Wrap (W7)
+
+The sub-workflow **wrap**: the wrap report, then the lessons. Captions or a crop that covered the face are a lesson for `gotchas/talking-head`.
 
 ## Sizes
 

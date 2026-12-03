@@ -10,7 +10,7 @@ size: standard
 layout: clock
 gates: [brief, concept-and-budget, storyboard, pilot-take, final]
 sub-workflows:
-  [voiceover, transcribe, paid-takes, captions, motion, review-rounds, platform-delivery]
+  [voiceover, transcribe, paid-takes, captions, motion, review-rounds, platform-delivery, wrap]
 capabilities:
   - speech.generate
   - speech.transcribe
@@ -99,6 +99,10 @@ The sub-workflow **review-rounds**. The reviewer checks: lip-sync within 2 frame
 ## Delivery (W6)
 
 The sub-workflow **platform-delivery** for 9:16; a 16:9 master through `deliver.file --kind video`. Check: loudness, length, captions inside the safe zone.
+
+## Wrap (W7)
+
+The sub-workflow **wrap**: the wrap report, then the lessons. A lip-sync or voice that needed a retake is a lesson for its engine note (`--note engines/<family>`).
 
 ## Sizes
 

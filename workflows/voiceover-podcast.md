@@ -8,7 +8,7 @@ outputs: [audio]
 size: standard
 layout: clock
 gates: [brief, concept-and-budget, storyboard, version, final]
-sub-workflows: [voiceover, paid-takes, transcribe, pick-moments, review-rounds]
+sub-workflows: [voiceover, paid-takes, transcribe, pick-moments, review-rounds, wrap]
 capabilities:
   - speech.generate
   - speech.transcribe
@@ -93,6 +93,10 @@ The sub-workflow **review-rounds**: notes pin to a time. The reviewer listens th
 ## Delivery (W6)
 
 Deliver each approved version with `mycs run deliver.file --kind audio --source <version id> --deliverable <name>` (`mycs craft show techniques/delivery-files`). `audio.mix` writes a 48 kHz stereo WAV master and has measured its loudness, true peak and dead air. Check per file: silence under 1 s at head and tail, chapter marks when asked.
+
+## Wrap (W7)
+
+The sub-workflow **wrap**: the wrap report, then the lessons. A voice or mix the user sent back is a lesson for `gotchas/voiceover-podcast`.
 
 ## Sizes
 

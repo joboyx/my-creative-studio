@@ -6,7 +6,7 @@ outputs: [video]
 size: quick
 layout: rounds
 gates: [brief, storyboard, version, final]
-sub-workflows: [motion, review-rounds, platform-delivery]
+sub-workflows: [motion, review-rounds, platform-delivery, wrap]
 capabilities:
   - motion.preview
   - motion.render
@@ -73,6 +73,10 @@ The sub-workflow **review-rounds**. The reviewer checks: every word spelled righ
 ## Delivery (W6)
 
 A 9:16 render for a feed goes through the sub-workflow **platform-delivery**. Other aspects go out with `mycs run deliver.file --kind video --source <version id> --deliverable <name>`; a render that goes into another edit is placed as a clip in that edit's list (`video.assemble`) and is not delivered on its own.
+
+## Wrap (W7)
+
+The sub-workflow **wrap**: the wrap report, then the lessons. A preview note that changed the timing or the type is a lesson for `gotchas/motion-graphics`.
 
 ## Sizes
 

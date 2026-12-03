@@ -6,7 +6,7 @@ outputs: [image]
 size: standard
 layout: rounds
 gates: [brief, concept-and-budget, storyboard, final]
-sub-workflows: [paid-takes, review-rounds]
+sub-workflows: [paid-takes, review-rounds, wrap]
 capabilities:
   - image.generate
   - image.edit
@@ -95,6 +95,10 @@ The sub-workflow **review-rounds**: notes pin to a region of the image. The revi
 ## Delivery (W6)
 
 Write each approved version in the format of its use, as a format set: `mycs run image.format --source <version asset_id> --format <web.jpg|web.webp|youtube.jpg|print.png> --slot <image id>-<format>`. It steps the quality down until the file fits the platform's limit and records the size checks. Then deliver each formatted file into `deliver/images/`: `mycs run deliver.file --kind image --source <formatted asset_id> --deliverable <image id>-<format>` (`mycs craft show techniques/delivery-files`), and the rights log last (`mycs run deliver.file --kind rights --deliverable rights-log`).
+
+## Wrap (W7)
+
+The sub-workflow **wrap**: the wrap report, then the lessons. Text that a model drew wrong is a lesson for its engine note (`--note engines/<family>`).
 
 ## Sizes
 

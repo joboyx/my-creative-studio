@@ -8,7 +8,7 @@ outputs: ['video:16x9']
 size: standard
 layout: edit-room
 gates: [brief, storyboard, version, final]
-sub-workflows: [transcribe, voiceover, motion, captions, review-rounds]
+sub-workflows: [transcribe, voiceover, motion, captions, review-rounds, wrap]
 capabilities:
   - speech.transcribe
   - speech.generate
@@ -89,6 +89,10 @@ The sub-workflow **review-rounds**. The reviewer checks at the final size: every
 ## Delivery (W6)
 
 Deliver the approved version with `mycs run deliver.file --kind video --source <version id> --deliverable <name>`, and the narration's subtitles with `--kind subtitles` when asked (`mycs craft show techniques/delivery-files`). Check: 1920×1080 or the recording's own size (never upscaled), length, loudness −16 LUFS, no frame with private data.
+
+## Wrap (W7)
+
+The sub-workflow **wrap**: the wrap report, then the lessons. A frame that had to be blurred or cut for private data is a lesson for `gotchas/screen-demo`.
 
 ## Sizes
 

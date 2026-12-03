@@ -9,7 +9,7 @@ size: standard
 layout: clock
 gates: [brief, concept-and-budget, storyboard, version, final]
 sub-workflows:
-  [voiceover, transcribe, paid-takes, motion, captions, review-rounds, platform-delivery]
+  [voiceover, transcribe, paid-takes, motion, captions, review-rounds, platform-delivery, wrap]
 capabilities:
   - speech.generate
   - speech.transcribe
@@ -92,6 +92,10 @@ The sub-workflow **review-rounds**. The reviewer checks: every claim matches the
 ## Delivery (W6)
 
 9:16 through the sub-workflow **platform-delivery**; the 16:9 master through `deliver.file --kind video` (same sub-workflow). Check: length, loudness (−14 LUFS for social, −16 for the web), captions inside the safe zone.
+
+## Wrap (W7)
+
+The sub-workflow **wrap**: the wrap report, then the lessons. A scene the user sent back for its pacing or wording is a lesson for `gotchas/explainer`.
 
 ## Sizes
 

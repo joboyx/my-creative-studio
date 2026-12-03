@@ -8,7 +8,7 @@ outputs: ['video:9x16', 'video:1x1', 'video:4x5', 'video:16x9']
 size: quick
 layout: batch
 gates: [brief, storyboard, version, final]
-sub-workflows: [transcribe, pick-moments, captions, review-rounds, platform-delivery]
+sub-workflows: [transcribe, pick-moments, captions, review-rounds, platform-delivery, wrap]
 capabilities:
   - video.edit
   - frames.contact
@@ -75,6 +75,10 @@ A quick run skips W5. On a standard run, run the sub-workflow **review-rounds**.
 ## Delivery (W6)
 
 9:16 platform files go through the sub-workflow **platform-delivery** (`reels`, `shorts`, `tiktok`). The other aspects go out with `mycs run deliver.file --kind video --source <version id> --deliverable <variant id>`. Check per file: size and aspect, length against the matrix, loudness −14 LUFS for social, the end card in the last seconds.
+
+## Wrap (W7)
+
+The sub-workflow **wrap**: the wrap report, then the lessons. An aspect that lost the subject or the end card is a lesson for `gotchas/variants`.
 
 ## Sizes
 

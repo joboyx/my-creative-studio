@@ -9,7 +9,7 @@ outputs: ['video:16x9']
 size: full
 layout: storyboard
 gates: [brief, concept-and-budget, storyboard, pilot-take, version, final]
-sub-workflows: [paid-takes, voiceover, motion, review-rounds, platform-delivery]
+sub-workflows: [paid-takes, voiceover, motion, review-rounds, platform-delivery, wrap]
 capabilities:
   - image.generate
   - video.generate
@@ -99,6 +99,10 @@ The sub-workflow **review-rounds**. The reviewer checks: the story reads without
 ## Delivery (W6)
 
 Deliver the 16:9 master with `mycs run deliver.file --kind video --source <version id> --deliverable <name>`, then the rights log of every source and model used (`mycs run deliver.file --kind rights --deliverable rights-log`). A 9:16 cut for social goes through the `variants` workflow. Check: length, loudness −16 LUFS for the web, no frame of a rejected take.
+
+## Wrap (W7)
+
+The sub-workflow **wrap**: the wrap report, then the lessons. A character or look that drifted between shots is a lesson for its engine note (`--note engines/<family>`).
 
 ## Sizes
 

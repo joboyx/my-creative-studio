@@ -135,6 +135,12 @@ Run every command in the project folder (or add `--project <dir>`). `--run <id>`
     ```
     Files with no platform preset (a master, an audio master, an image, SRT or VTT subtitles, a zip, the rights log) go through `mycs run deliver.file --kind <kind>` under the same rules; deliver the rights log last (`mycs craft show techniques/delivery-files`). When the final gate asks (the default), `deliver.platform`, `deliver.file` and `mycs end` need the user's pass at it first (`final_missing` until then). When a check did not run (`not_run`), `gate open final` adds the answer `accept-not-run`. Tell the user which checks did not run and why: only the answer `accept-not-run` lets those files ship; `approve` alone leaves delivery blocked.
     `mycs status` shows at any time what waits, what blocks and the spend. To quit without delivery, ask the user, then `mycs stop --by user --reason "<their reason>"`.
+13. **Wrap (W7).** `mycs end` writes the wrap report to `wrap/<run>.md` and `wrap/<run>.json` and prints their paths and `proposed_lessons`. The report holds what was promised against what was delivered, the checks and review rounds, the spend reserved and settled per provider, the time per stage, the tools with their devices and encoders, the rights and AI-made summary, the delivered files, and the lessons. Show the user the summary and where the file is (the studio page shows it at W7). Then go through the proposed lessons:
+    ```sh
+    mycs wrap --json
+    mycs learn add "<one rule another job can follow>" --from-note <note_id>
+    ```
+    `report.lessons.proposed` lists each user note and each check that failed at some point, with its id. For each one that teaches a rule, write the rule in generic terms (no names, keys or client material) with `--from-note <id>` or `--from-check <id>`; skip the rest. A lesson goes to the project layer by default, under `gotchas/<workflow>` unless you name a note (`--note engines/<family>`, `--note stages/w4-post`). Ask the user which lessons should apply to every job; for those, run `mycs learn add … --layer home --by user`, or `mycs learn promote <lesson> --by user` for a project lesson (`mycs learn list` prints the ids). A home lesson never goes into the shipped notes by itself: `learn promote` says when it is a candidate and how to share it (a pull request to the studio repository).
 
 ## 4. Share the run (only when the user asks)
 
@@ -173,7 +179,13 @@ The studio ships short notes on how to make good work ([craft/](craft/README.md)
 | You plan, cut, mix or caption         | `mycs craft list --kind principle`, then the principle that fits                                         |
 
 - A note marked `! stale` has a model or date that changed since it was checked: trust the model list (`mycs models`) over the note for limits and prices, and tell the user once.
-- Never edit the shipped `craft/` folder. A lesson for this project goes in `.my-creative-studio/craft/` (for example `.my-creative-studio/craft/gotchas/<name>.md`); a lesson for every job of the user goes in their studio home's `craft/`, only when the user asks.
+- Never edit the shipped `craft/` folder, and never write lesson files by hand: `mycs learn add` writes a lesson for this project (`.my-creative-studio/craft/`), and with `--layer home --by user` one for every job of the user (their studio home's `craft/`), only when the user asks. A taste note (`taste/…`) holds the user's own preferences and lives only in the studio home.
+
+## 7. The library: earlier runs and their files
+
+`mycs library list --json` lists the runs of every project the user's studio home knows (each `mycs init` adds its folder; `mycs library add <dir>` adds an older one), newest first, with their state, delivered files, poster and rights. Filter with `--search`, `--workflow`, `--state`, `--since`, `--until` and `--ai-made yes|no`. The studio page has the same list (Library in the top bar).
+
+To use a file of an earlier run in the current run, run `mycs library reuse <asset_id> --from <project dir>`. It copies the file under `assets/library/` with its rights record (licence, source, people, AI-made) and no cost, and prints the new `asset_id`; use that id from then on. Tell the user which file you reused and its licence. A run that ended or stopped takes no new file (`run_closed`).
 
 ## Output contract
 
@@ -194,6 +206,8 @@ On exit 0, stderr can also hold progress or warning lines from helper programs (
 | `final_missing`     | a delivery (`deliver.platform`, `deliver.file`) or `mycs end` while the final gate asks and the user has not passed it           | `mycs gate open final --title "<question>"`, then `mycs wait` (or relay the user's answer with `--by user`). After `notes` or `reject`, do what the user asked first.                                                                                   |
 | `review_missing`    | `gate open final` or `mycs end` on a standard or full run with no `reviewed` check on a version or take                          | Record the review (step 10), also when it could not run (`--verdict not_run`), then run the command again.                                                                                                                                              |
 | `delivery_blocked`  | a delivery (`deliver.platform`, `deliver.file`) or `mycs end` while a check fails or did not run                                 | Fix what the check found and record the new result under the check id that the message gives; or reject the asset; or, for a `not_run` check, the user answers `accept-not-run` at the final gate (`mycs gate resolve final accept-not-run --by user`). |
+
+Lessons and the library add these codes: `lesson_text` (a lesson is one line of 12 to 400 characters), `secret_in_lesson` (the text holds a key or token: take it out), `wrong_layer` (a taste note outside the studio home: ask the user, then `--layer home --by user`), `unknown_note` (use a note from `mycs craft list`, or a kind folder such as `gotchas/<job>`), `lesson_cap` (the note holds 20 lessons: put it under another note), `run_closed` (start a new run first). A home lesson or a promote by the agent is refused with `needs_user`.
 
 Sharing has two more codes. `private_term`: the snapshot holds a word from `share.private_terms`; nothing was pushed and the last good copy stays. The message names the place (`run.json events[N] (<type> <event id>)`), never the word: tell the user, who decides to take the word off the list or not to share. `share_paused`: the user paused the link; run `mycs share resume` only when the user asks.
 

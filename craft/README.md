@@ -40,6 +40,10 @@ Write imperative, short and specific: what to do, the numbers, what fails. No fi
 
 A file at the same path (`engines/seedance.md`) in a later layer joins that note. By default its text is **appended** under a heading ("From your studio home", "From this project"). With `merge: replace` in its header it **replaces** the text, title, verified date and sources before it. A file at a new path adds a note; outside a kind folder its header needs a `kind`. Headers are optional in the studio home and the project.
 
+## Lessons
+
+`mycs learn add "<rule>"` writes a lesson as one list item of a note in the project layer (`--layer home --by user` for the studio home): `- <rule> _(ls_<id> · <source> · <day> · runs: <project>/<run>)_`. The id comes from the note and the rule, so the same rule from a later run adds that run to the item instead of a second item. A note keeps at most 20 lessons per layer. `mycs learn promote <lesson> --by user` moves a project lesson to the studio home. A home lesson learned in two runs or more, with no private term, is a candidate for this folder: it gets here only through a pull request, in the author's own words.
+
 ## Staleness
 
 `mycs doctor` flags an engine note when it was verified more than 90 days ago, when a model it lists is not in the model list, or when a model entry's `checked` date is later than the note's `verified` date (the entry changed). It also names models with no engine note. To clear it, check the note against its sources and the model entry, then update `verified`.

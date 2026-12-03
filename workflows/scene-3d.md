@@ -6,7 +6,7 @@ outputs: ['video:16x9', image, 3d]
 size: standard
 layout: storyboard
 gates: [brief, concept-and-budget, storyboard, pilot-take, final]
-sub-workflows: [paid-takes, review-rounds]
+sub-workflows: [paid-takes, review-rounds, wrap]
 capabilities:
   - image.generate
   - frames.contact
@@ -97,6 +97,10 @@ The sub-workflow **review-rounds**. The reviewer checks: scale reads right (a do
 ## Delivery (W6)
 
 Deliver each approved version with `mycs run deliver.file --kind <video|image> --source <version id> --deliverable <name>`, and the `.glb` when asked as an archive (`--kind archive`, a zip you made of it; `mycs craft show techniques/delivery-files`). A vertical turntable (1080×1920) for Reels, Shorts or TikTok goes through `mycs run deliver.platform --source <render asset> --platform reels --deliverable product`. Check: resolution, frame rate, a loop that loops, the GLB opens in a standard viewer.
+
+## Wrap (W7)
+
+The sub-workflow **wrap**: the wrap report, then the lessons. A scene script that needed a second build for its light or polygon count is a lesson for `gotchas/scene-3d`.
 
 ## Sizes
 

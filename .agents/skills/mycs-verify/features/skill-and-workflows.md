@@ -31,4 +31,4 @@ Preconditions:
 
 - `say` speaks fast; `captions.make` joins or rebalances a short line inside a clip, so only a line at the clip start or end can fail `min_on_screen` (the cut is too close to the words); the workflow says to move that bound to a sentence bound.
 - `deliver.platform` can miss `loudness` (about −15.2 LUFS against −14 ±1) on a short `say` clip with sharp peaks: the linear gain stops at the −1.5 dBTP ceiling. The failed file ships nowhere and does not block `end`.
-- The scratch home from `up` has a $10 budget, so `run start --size standard` needs no `--budget`. With no `budget_usd` in the home settings it is exit 1 `no budget`, and the agent asks the user.
+- The scratch home from `up` has a $10 budget (set by `up` as the scratch user, not by `setup`), so `run start --size standard` needs no `--budget`. With no `budget_usd` in the home settings it is exit 1 `no budget`, and the agent asks the user.

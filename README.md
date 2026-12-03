@@ -18,7 +18,7 @@ mycs setup
 mycs doctor
 ```
 
-`mycs setup` writes a starter `settings.json` (the gate preset and a default budget) and prints install commands for any missing tool. `mycs doctor` must show `✓` for ffmpeg, ffprobe and uv.
+`mycs setup` writes a starter `settings.json` (the gate preset, no budget: each run asks you for one, until you set `budget_usd` there) and prints install commands for any missing tool. `mycs doctor` must show `✓` for ffmpeg, ffprobe and uv.
 
 On Windows, install Node, ffmpeg and uv with `winget install OpenJS.NodeJS.LTS Gyan.FFmpeg astral-sh.uv`, then run the same steps and call `bin\mycs.cmd` (put `bin\` on your PATH).
 
@@ -30,7 +30,7 @@ Ask your agent, in a new empty folder:
 
 The agent follows `SKILL.md` and [`workflows/clips.md`](workflows/clips.md): it transcribes the video, proposes a plan of clips, cuts and captions them, has them reviewed, and delivers them to `deliver/<platform>/`. It starts the studio page and gives you its URL (`mycs serve` prints it). Open it to watch the run and to answer the gates: the clip plan and the final delivery. You can also answer in chat; the agent then relays your answer with `--by user`.
 
-Only you change who decides or how much may be spent: the gate preset, a gate's mode and the budget. The agent gets exit 3 (`needs_user`) when it tries these without your answer.
+Only you change who decides or how much may be spent: the gate preset, a gate's mode and the budget. The agent gets exit 3 (`needs_user`) when it tries these without your answer. While a gate waits for you, the agent cannot go past it, deliver or end the run (`gate_open`), and it cannot deliver or end before you pass the final gate (`final_missing`).
 
 `mycs --help` lists every command and the run loop; each command's `--help` has an example.
 

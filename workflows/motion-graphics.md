@@ -30,7 +30,7 @@ proven: 0 real runs
 
 Animation written as Remotion code: kinetic type, an animated chart, a title sequence, a logo sting, a set of lower thirds. Everything is local and exact, so this job is the fastest to iterate: the user watches a live preview and pins notes, and the agent changes code or props.
 
-Read [SKILL.md](../SKILL.md) first. `mycs workflow show motion-graphics` prints this with its sub-workflows and names the capabilities this machine lacks.
+Read [SKILL.md](../skills/my-creative-studio/SKILL.md) first. `mycs workflow show motion-graphics` prints this with its sub-workflows and names the capabilities this machine lacks.
 
 ## Brief (W0)
 

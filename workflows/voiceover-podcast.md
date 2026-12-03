@@ -34,7 +34,7 @@ Audio only, two modes:
 - **Voiceover**: a script becomes a narrated track (an ad read, an audio guide, a narration for someone else's edit) with a generated voice.
 - **Podcast**: the user's recording becomes a clean episode: trims, levelled voices, intro and outro.
 
-Read [SKILL.md](../SKILL.md) first. `mycs workflow show voiceover-podcast` prints this with its sub-workflows and names the capabilities this machine lacks.
+Read [SKILL.md](../skills/my-creative-studio/SKILL.md) first. `mycs workflow show voiceover-podcast` prints this with its sub-workflows and names the capabilities this machine lacks.
 
 ## Brief (W0)
 

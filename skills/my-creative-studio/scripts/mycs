@@ -1,0 +1,133 @@
+#!/usr/bin/env bash
+# mycs: launcher for the my-creative-studio CLI, run from the skill folder.
+#
+# It finds the repo root at ../../.. from its own real path (symlinks resolved), so it works from
+# any folder and through a symlink (a skills folder link, or a link on PATH). It picks Node 22.12
+# or later (`node` on PATH, else the newest nvm install), then, under a lock, runs `npm ci` when
+# the dependencies are missing or older than package-lock.json and `npm run build` when dist/ is
+# missing or older than its sources. Then it runs dist/mycs.mjs with the same arguments. Setup
+# lines go to stderr, so stdout stays the CLI's own (one JSON line per command).
+set -euo pipefail
+
+# The real path of a file, with every symlink resolved. macOS before 12.3 has no `readlink -f`,
+# so there the links are followed one at a time.
+real_path() {
+  local p=$1 dir link
+  if readlink -f / >/dev/null 2>&1; then
+    readlink -f "$p"
+    return
+  fi
+  while [[ -L $p ]]; do
+    dir=$(cd -P "$(dirname "$p")" && pwd)
+    link=$(readlink "$p")
+    if [[ $link == /* ]]; then p=$link; else p=$dir/$link; fi
+  done
+  printf '%s/%s\n' "$(cd -P "$(dirname "$p")" && pwd)" "$(basename "$p")"
+}
+
+# True when the Node binary $1 reports version 22.12 or later.
+node_ok() {
+  local v major minor
+  v=$("$1" --version 2>/dev/null) || return 1
+  v=${v#v}
+  major=${v%%.*}
+  minor=${v#*.}
+  minor=${minor%%.*}
+  [[ $major =~ ^[0-9]+$ && $minor =~ ^[0-9]+$ ]] || return 1
+  ((major > 22 || (major == 22 && minor >= 12)))
+}
+
+# The Node binary to use: `node` on PATH when it is 22.12 or later, else the newest nvm install
+# that is. Prints nothing and fails when there is none.
+pick_node() {
+  local cand cands=()
+  if cand=$(command -v node 2>/dev/null) && node_ok "$cand"; then
+    printf '%s\n' "$cand"
+    return 0
+  fi
+  shopt -s nullglob
+  cands=("${NVM_DIR:-$HOME/.nvm}"/versions/node/v*/bin/node)
+  shopt -u nullglob
+  if ((${#cands[@]})); then
+    while IFS= read -r cand; do
+      if node_ok "$cand"; then
+        printf '%s\n' "$cand"
+        return 0
+      fi
+    done < <(printf '%s\n' "${cands[@]}" | sort -rV)
+  fi
+  return 1
+}
+
+# True when the repo has no installed dependencies, or package-lock.json is newer than them.
+needs_install() {
+  [[ ! -f $ROOT/node_modules/.package-lock.json ]] && return 0
+  [[ $ROOT/package-lock.json -nt $ROOT/node_modules/.package-lock.json ]] && return 0
+  return 1
+}
+
+# The files and folders the build reads. dist/ is stale when one of them is newer than the bundle.
+BUILD_INPUTS=(src viewer data/tools scripts package.json package-lock.json tsconfig.json)
+
+# True when the bundle or the page is missing, or a build input is newer than the bundle.
+needs_build() {
+  local bundle=$ROOT/dist/mycs.mjs input newer
+  [[ -f $bundle && -f $ROOT/dist/viewer/index.html ]] || return 0
+  for input in "${BUILD_INPUTS[@]}"; do
+    [[ -e $ROOT/$input ]] || continue
+    newer=$(find "$ROOT/$input" -name node_modules -prune -o -type f -newer "$bundle" -print 2>/dev/null | head -n 1 || true)
+    [[ -n $newer ]] && return 0
+  done
+  return 1
+}
+
+SCRIPT_DIR=$(dirname "$(real_path "${BASH_SOURCE[0]}")")
+if ! ROOT=$(cd "$SCRIPT_DIR/../../.." 2>/dev/null && pwd -P) || [[ ! -f $ROOT/package.json || ! -f $ROOT/scripts/build.mjs ]]; then
+  echo "my-creative-studio: no repo at $SCRIPT_DIR/../../.. (the skill needs the my-creative-studio repo around skills/)" >&2
+  exit 1
+fi
+
+if ! NODE=$(pick_node); then
+  echo "my-creative-studio: needs Node 22.12 or later; install it from https://nodejs.org or with nvm (nvm install 22)" >&2
+  exit 1
+fi
+# npm of the same Node.
+PATH="$(dirname "$NODE"):$PATH"
+export PATH
+
+# Runs `npm ci` and `npm run build` under a lock folder, so two mycs calls at once (a background
+# `mycs serve` beside a foreground call) never install or build into the same folders together.
+# A second call waits for the lock (poll 1 s, give up after MYCS_SETUP_LOCK_WAIT seconds, default
+# 600), then checks again: the first call has usually finished.
+prepare() {
+  local lock=$ROOT/.mycs-setup.lock max=${MYCS_SETUP_LOCK_WAIT:-600} waited=0
+  until mkdir "$lock" 2>/dev/null; do
+    if ((waited == 0)); then
+      echo "my-creative-studio: waiting for another mycs to finish its setup in $ROOT" >&2
+    fi
+    if ((waited >= max)); then
+      echo "my-creative-studio: gave up after ${max}s waiting for $lock; when no other mycs is setting up, remove that folder and run again" >&2
+      exit 1
+    fi
+    sleep 1
+    waited=$((waited + 1))
+  done
+  trap 'rmdir "$lock" 2>/dev/null || true' EXIT
+  trap 'exit 1' INT TERM HUP
+  if needs_install; then
+    echo "my-creative-studio: installing dependencies in $ROOT (npm ci)" >&2
+    (cd "$ROOT" && npm ci --no-audit --no-fund --loglevel=error) >&2
+  fi
+  if needs_build; then
+    echo "my-creative-studio: building the CLI in $ROOT (npm run build)" >&2
+    (cd "$ROOT" && npm run build) >&2
+  fi
+  rmdir "$lock"
+  trap - EXIT INT TERM HUP
+}
+
+if needs_install || needs_build; then
+  prepare
+fi
+
+exec "$NODE" "$ROOT/dist/mycs.mjs" "$@"

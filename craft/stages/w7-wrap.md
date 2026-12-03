@@ -5,7 +5,7 @@ title: 'W7 Wrap: what good looks like'
 verified: 2026-12-03
 sources:
   - mycs craft/README.md
-  - mycs SKILL.md
+  - mycs skills/my-creative-studio/SKILL.md
 ---
 
 # W7 Wrap: what good looks like

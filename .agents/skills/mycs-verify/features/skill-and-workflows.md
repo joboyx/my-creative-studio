@@ -1,13 +1,14 @@
 # Skill and workflows
 
-The root `SKILL.md` is what ships to users: the agent that runs a job reads it, then the workflow file it names (`workflows/clips.md`), and runs the commands they give, in order. A workflow is Markdown with a header (`name`, `layout`, gates, tools); `mycs serve` sends each header's `layout` to the page in `/api/bootstrap` (`workflows:{<file name>:{layout}}`), and the page draws the W3 to W5 stages of a run started with `--workflow <file name>` in that layout. A workflow file in the studio home's `workflows/` replaces the shipped one with the same name. The top-level `mycs --help` ends with `Flow:`, the run loop in short.
+The skill folder `skills/my-creative-studio/` is what ships to users: the agent that runs a job reads its `SKILL.md`, then the workflow file it names (`workflows/clips.md`), and runs the commands they give, in order. A workflow is Markdown with a header (`name`, `layout`, gates, tools); `mycs serve` sends each header's `layout` to the page in `/api/bootstrap` (`workflows:{<file name>:{layout}}`), and the page draws the W3 to W5 stages of a run started with `--workflow <file name>` in that layout. A workflow file in the studio home's `workflows/` replaces the shipped one with the same name. The top-level `mycs --help` ends with `Flow:`, the run loop in short.
 
 ## Sub-features
 
-- `skill-docs`: every `mycs …` command in a code block or an inline code span of `SKILL.md`, `workflows/*.md` and `README.md` exists in the built CLI, and its flags, flag values and argument values match its `--help` (`test/skill-docs.test.ts`).
+- `skill-docs`: every `mycs …` command in a code block or an inline code span of `skills/my-creative-studio/SKILL.md`, `workflows/*.md` and `README.md` exists in the built CLI, and its flags, flag values and argument values match its `--help` (`test/skill-docs.test.ts`).
 - `workflow-layout`: `GET /api/bootstrap` has `"workflows":{"clips":{"layout":"batch"}}`; a home `workflows/<name>.md` adds or replaces one; a file with no header gives `{}`.
 - `flow-help`: `mycs --help` ends with `Flow:`, the run loop as numbered steps from `mycs doctor` to `mycs end`.
 - `clips-run`: the clips workflow followed as written, by an agent with no other context, from `mycs doctor` to `mycs end`.
+- `skill-launcher`: `skills/my-creative-studio/scripts/mycs`, called through a symlink of the skill folder, installs and builds on the first run and when the lockfile or a source is newer than the install or the bundle, never on a second run with no change; stdout carries only the CLI's output (`test/skill-launcher.test.ts`). On the real path: copy the repo without `node_modules/` and `dist/` to a scratch folder, link its skill folder, and run `<link>/scripts/mycs doctor` twice: the first run prints `installing dependencies` and `building the CLI` on stderr, the second prints neither.
 
 ## How to get to it (user POV)
 

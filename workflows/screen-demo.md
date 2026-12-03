@@ -36,7 +36,7 @@ proven: 0 real runs
 
 A screen recording becomes a demo a viewer can follow: each step shown, the click visible, the text on screen readable, the waiting cut out. The user records; the studio edits, zooms, labels and narrates.
 
-Read [SKILL.md](../SKILL.md) first. `mycs workflow show screen-demo` prints this with its sub-workflows and names the capabilities this machine lacks.
+Read [SKILL.md](../skills/my-creative-studio/SKILL.md) first. `mycs workflow show screen-demo` prints this with its sub-workflows and names the capabilities this machine lacks.
 
 ## Brief (W0)
 

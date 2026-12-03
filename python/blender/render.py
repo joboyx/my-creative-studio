@@ -98,8 +98,15 @@ def bounds(objects) -> tuple[Vector, float]:
     return centre, max((high - low).length / 2, 0.01)
 
 
+def is_backdrop(obj) -> bool:
+    """True for an object the scene script marked `obj["backdrop"] = True` (a floor, a wall):
+    it stays still in a turntable and does not count for the framing."""
+    return bool(obj.get("backdrop", False))
+
+
 def subjects(scene):
-    return [o for o in scene.objects if o.type in {"MESH", "CURVE", "FONT", "META", "SURFACE"}]
+    kinds = {"MESH", "CURVE", "FONT", "META", "SURFACE"}
+    return [o for o in scene.objects if o.type in kinds and not is_backdrop(o)]
 
 
 def ensure_camera(scene, centre: Vector, radius: float, aspect: float) -> bool:
@@ -123,13 +130,16 @@ def ensure_camera(scene, centre: Vector, radius: float, aspect: float) -> bool:
 
 
 def turntable_pivot(scene, centre: Vector):
-    """An empty at the centre that every top-level object but cameras and lights hangs from."""
+    """An empty at the centre that every top-level object hangs from, but cameras, lights and
+    backdrops."""
     pivot = bpy.data.objects.new("mycs-turntable", None)
     scene.collection.objects.link(pivot)
     pivot.location = (centre.x, centre.y, 0.0)
     bpy.context.view_layer.update()
     for obj in list(scene.objects):
         if obj is pivot or obj.parent is not None or obj.type in {"CAMERA", "LIGHT"}:
+            continue
+        if is_backdrop(obj):
             continue
         world = obj.matrix_world.copy()
         obj.parent = pivot

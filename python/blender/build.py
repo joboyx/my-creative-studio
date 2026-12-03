@@ -8,7 +8,8 @@
 
 It starts from an empty scene, runs the agent's script (which builds objects, materials, lights
 and cameras with bpy), then writes the facts of the scene to --facts, saves the .blend and
-exports a binary glTF with modifiers applied. An error in the script exits 1 with its traceback.
+exports a binary glTF with modifiers applied, without the objects the script marked
+`obj["backdrop"] = True`. An error in the script exits 1 with its traceback.
 """
 
 from __future__ import annotations
@@ -88,12 +89,17 @@ def main() -> None:
     runpy.run_path(args.script, run_name="__main__")
     facts = scene_facts()
     bpy.ops.wm.save_as_mainfile(filepath=args.blend)
+    # The GLB holds the product, not the set: a backdrop (`obj["backdrop"] = True`, such as a
+    # floor) would make the page's 3D view frame a large plane around a small product.
+    for obj in bpy.context.view_layer.objects:
+        obj.select_set(not obj.get("backdrop", False))
     bpy.ops.export_scene.gltf(
         filepath=args.glb,
         export_format="GLB",
         export_apply=True,
         export_cameras=True,
         export_lights=True,
+        use_selection=True,
     )
     with open(args.facts, "w", encoding="utf-8") as handle:
         json.dump(facts, handle)

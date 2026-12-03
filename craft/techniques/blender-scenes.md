@@ -46,23 +46,33 @@ def aim(obj, at):
     # Cameras and lights look down their -Z axis.
     obj.rotation_euler = (at - obj.location).to_track_quat("-Z", "Y").to_euler()
 
-# The subject: a bevelled box with a satin paint.
-bpy.ops.mesh.primitive_cube_add(size=0.2, location=(0, 0, 0.1))
-box = bpy.context.active_object
-bevel = box.modifiers.new("bevel", "BEVEL")
-bevel.width, bevel.segments = 0.01, 4
-paint = bpy.data.materials.new("paint")
-paint.use_nodes = True
-bsdf = paint.node_tree.nodes["Principled BSDF"]
-bsdf.inputs["Base Color"].default_value = (0.8, 0.25, 0.12, 1)
-bsdf.inputs["Roughness"].default_value = 0.35
-box.data.materials.append(paint)
+def material(name, colour, roughness):
+    mat = bpy.data.materials.new(name)
+    mat.use_nodes = True  # always on in Blender 5 (a deprecation warning there); needed in 3.6 and 4
+    bsdf = mat.node_tree.nodes["Principled BSDF"]
+    bsdf.inputs["Base Color"].default_value = (*colour, 1)
+    bsdf.inputs["Roughness"].default_value = roughness
+    return mat
 
-# A floor that fades to the world colour, so the turntable has no horizon line.
-bpy.ops.mesh.primitive_plane_add(size=4)
+
+# The subject: a bevelled carton, not a cube, so each side of the turn looks different.
+bpy.ops.mesh.primitive_cube_add(size=1, location=(0, 0, 0.1))
+box = bpy.context.active_object
+box.scale = (0.12, 0.07, 0.2)
+bpy.ops.object.transform_apply(scale=True)  # before the bevel, so its edges stay round
+bevel = box.modifiers.new("bevel", "BEVEL")
+bevel.width, bevel.segments = 0.006, 4
+box.data.materials.append(material("paint", (0.7, 0.18, 0.08), 0.35))
+
+# A floor in the world colour, so the horizon line stays soft (lit floor still reads lighter).
+FLOOR = (0.045, 0.045, 0.05)
+bpy.ops.mesh.primitive_plane_add(size=6)
+floor = bpy.context.active_object
+floor.data.materials.append(material("floor", FLOOR, 0.6))
+floor["backdrop"] = True  # stays still in a turntable, stays out of the GLB
 world = bpy.data.worlds.new("studio")
 world.use_nodes = True
-world.node_tree.nodes["Background"].inputs["Color"].default_value = (0.03, 0.03, 0.035, 1)
+world.node_tree.nodes["Background"].inputs["Color"].default_value = (*FLOOR, 1)
 scene.world = world
 
 
@@ -77,9 +87,9 @@ def light(name, kind, energy, location, size=0.5):
     scene.collection.objects.link(obj)
 
 
-light("key", "AREA", 60, (0.6, -0.6, 0.6))
-light("fill", "AREA", 15, (-0.7, -0.4, 0.3), size=1.0)
-light("rim", "AREA", 40, (0, 0.7, 0.5))
+light("key", "AREA", 20, (0.6, -0.6, 0.6))
+light("fill", "AREA", 5, (-0.7, -0.4, 0.3), size=1.0)
+light("rim", "AREA", 15, (0, 0.7, 0.5))
 
 camera = bpy.data.objects.new("camera", bpy.data.cameras.new("camera"))
 camera.data.lens = 85
@@ -99,21 +109,23 @@ scene.camera = camera
 ## Lighting
 
 - **Three-point**: a key light 45° to the side and above (the brightest), a fill on the other side at a quarter of the key, a rim behind to cut the outline from the background. Area lights, not points: their size gives soft shadows.
-- Watts scale with distance squared: at 0.8 m, 40 to 80 W for the key. Double the distance, four times the power.
+- Watts scale with distance squared: at 0.8 m, 15 to 25 W for the key of a small product; 60 W there blows a red carton out to pale pink and a grey floor to white. Double the distance, four times the power. Render one still first and look.
+- The GLB keeps point, spot and sun lights only: area lights light the render, not the 3D view on the page (the export warns `Unsupported light source AREA`). The page view has its own neutral studio light.
 - Eevee has no light bounce by default; a dark fill side looks black. Raise the fill, or a light world colour, before you add more lights.
 - The world colour lights the scene too. A very dark world with a dark floor fails nothing but reads as a void; a mid grey (0.05 to 0.2) gives a studio look.
 
 ## Camera
 
 - No camera in the scene: the render adds a 50 mm three-quarter view framed on the objects. Set your own for a product shot: 70 to 100 mm, a little above the subject, looking slightly down.
-- **Turntable** turns the objects, not the camera, so the light stays still and the highlights move across the surface. Frame for the widest side of the object: a long box seen end-on is thinner than side-on.
+- **Turntable** turns the objects, not the camera, so the light stays still and the highlights move across the surface. Mark the set (a floor, a wall) with `obj["backdrop"] = True`: it stays still, the framing ignores it, and the GLB leaves it out, so the page's 3D view shows the product and not a large plane around it. Frame for the widest side of the object: a long box seen end-on is thinner than side-on.
 - **Camera path**: keyframe the camera in the script (`camera.keyframe_insert("location", frame=1)`), set `scene.frame_start` and `scene.frame_end`, and render with `--mode camera`. Ease in and out; a linear move starts and stops with a jolt.
 - One turn in 4 s (120 frames at 30 fps) is a calm product spin; under 3 s looks hurried, over 8 s looks stuck.
 
 ## Size and speed
 
 - The web view loads the whole GLB: stay under 100,000 triangles for a page and keep textures at 2048 px or less. `--max-triangles` (default 500,000) fails the `polygons` check above it. Bevel and subdivision modifiers multiply triangles; the export applies them.
-- Eevee renders a 1080×1080 frame of a simple product scene in about a second on a recent GPU, several on a CPU. Try 24 frames at 540×540 first, look, then render the full length.
+- Eevee renders a 1080×1080 frame of a simple product scene at 64 samples in about a second on an Apple-silicon GPU (a 4 s turntable: about 2 minutes), several on a CPU. Try `scene3d.still` or 24 frames at 540×540 first, look, then render the full length.
+- A cube turns into itself every 90°: give a turntable subject sides that differ, or the spin looks frozen.
 - Cycles (`--engine cycles`) gives true reflections and soft bounce at 10 to 50 times the time. Use it for a hero still, not a first turntable.
 - Renders run on the GPU: Eevee on Metal on macOS, else on Blender's GPU backend; Cycles takes Metal, OptiX, CUDA, HIP or oneAPI before the CPU. The render records the `device` it used: a CPU or a software renderer (llvmpipe) there means a slow render; tell the user before a long one.
 

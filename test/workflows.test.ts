@@ -11,6 +11,7 @@ import {
   rankWorkflows,
 } from '../src/core/workflows.js';
 import { cliRunner } from './cli/bundle.js';
+import { SLOW } from './slow.js';
 import { makeTempDir, removeTempDir } from './temp-dir.js';
 
 const repoRoot = fileURLToPath(new URL('..', import.meta.url));
@@ -91,10 +92,9 @@ describe('the shipped workflows', () => {
       for (const capability of item.header.capabilities ?? []) {
         expect(registry, `${item.name} uses ${capability}`).toContain(capability);
       }
+      // A capability that gains a tool moves from needs to capabilities.
       for (const capability of item.header.needs ?? []) {
-        expect(item.header.capabilities ?? [], `${item.name} needs ${capability}`).not.toContain(
-          capability,
-        );
+        expect(registry, `${item.name} needs ${capability}`).not.toContain(capability);
       }
     }
   });
@@ -290,7 +290,7 @@ describe('rankWorkflows', () => {
   });
 });
 
-describe('mycs workflow', () => {
+describe('mycs workflow', SLOW, () => {
   let home: string;
   let project: string;
   const cli = cliRunner({ project: () => project, home: () => home });
@@ -368,22 +368,21 @@ describe('mycs workflow', () => {
       capabilities: { capability: string; state: string; keys?: string[] }[];
       missing: string[];
     };
-    expect(still.missing).toEqual([
-      'image.generate',
-      'image.edit',
-      'image.upscale',
-      'deliver.file',
-    ]);
+    expect(still.missing).toEqual(['image.generate', 'image.edit', 'deliver.file']);
     expect(still.capabilities[0]).toMatchObject({
       capability: 'image.generate',
       state: 'no_key',
       keys: expect.arrayContaining(['FAL_KEY']),
     });
-    expect(still.capabilities.find((c) => c.capability === 'image.edit')?.state).toBe('no_tool');
+    const state = (capability: string) =>
+      still.capabilities.find((c) => c.capability === capability)?.state;
+    expect(state('image.upscale')).toBe('ready');
+    expect(state('image.edit')).toBe('no_key');
+    expect(state('deliver.file')).toBe('no_tool');
 
     const text = cli.text('workflow', 'show', 'still-image');
-    expect(text.stdout.split('\n')[1]).toMatch(
-      /^Missing on this machine: image\.generate \(no provider key: .*FAL_KEY.*\); .*image\.edit \(no tool yet\)/,
+    expect(text.stdout.split('\n')[1]).toBe(
+      `Missing on this machine: image.generate (no provider key: ${still.capabilities[0]?.keys?.join(' or ')}); image.edit (no provider key: FAL_KEY); deliver.file (no tool yet)`,
     );
     expect(cli.text('workflow', 'show', 'clips').stdout).toContain('# Sub-workflow: captions');
     expect(cli.ok('workflow', 'show', 'sub/captions', '--json')).toMatchObject({

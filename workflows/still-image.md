@@ -7,9 +7,23 @@ size: standard
 layout: rounds
 gates: [brief, concept-and-budget, storyboard, final]
 sub-workflows: [paid-takes, review-rounds]
-capabilities: [image.generate]
-needs: [image.edit, image.upscale, deliver.file]
-craft: [principles/composition, principles/colour, principles/typography, principles/ai-look]
+capabilities:
+  - image.generate
+  - image.edit
+  - image.cutout
+  - image.upscale
+  - image.design
+  - image.crop
+  - image.format
+needs: [deliver.file]
+craft:
+  - principles/composition
+  - principles/colour
+  - principles/typography
+  - principles/ai-look
+  - techniques/thumbnails-posters-carousels
+  - techniques/cutout-and-upscale
+  - techniques/image-sets
 proven: 0 real runs
 ---
 
@@ -50,18 +64,29 @@ mycs wait
 
 ## Production (W3)
 
+The picture first, from a prompt or from the user's own photo (`mycs asset add sources/<photo> --licence <id> --source <text>`):
+
 ```sh
-mycs run image.generate --model <model id> --prompt "<subject, setting, composition, light, style>" --aspect <aspect> --slot <image id>
+mycs run image.generate --model <model id> --prompt "<subject, setting, composition, light, style>" --aspect <aspect> --slot <picture id>
 ```
 
-- Two to four takes per image, then pick; reject the rest (`mycs asset status <take_id> reject`).
+- Two to four takes per picture, then pick; reject the rest (`mycs asset status <take_id> reject`).
 - Look at each take at the size it is seen: a thumbnail must read at 320 px wide. Check `principles/ai-look` (hands, eyes, text that is not text, melted edges).
-- Text that must be exact (a price, a date, a name) goes on after generation, not in the prompt, unless the model's engine note says its text is reliable and the take spells it right letter by letter. Adding text, removing an object or changing part of a take needs capability `image.edit` (no tool yet); until then, tell the user which text must be set in their own design tool.
-- Make the version: `mycs version add <image id> --asset <take_id>`.
+- To change part of a take (remove an object, change the sky, fill a masked area), edit it instead of generating again: `mycs run image.edit --model <model id> --image <take_id> --prompt "<the change>" --slot <picture id>`. It is a paid call too, priced at the concept gate with the takes.
 
-## Post (W4)
+## Post (W4): layout, text and sizes
 
-A print or a large display needs more pixels than the model gives: capability `image.upscale` (no tool yet). Say so at the brief when the use is print.
+Text that must be exact (a title, a date, a price) is never left to the model: set it in a layout with `design.render`, which also checks that it fits, stays in the safe area and has enough contrast (`mycs craft show techniques/thumbnails-posters-carousels`).
+
+```sh
+mycs run image.cutout --source <picked take_id>
+mycs run design.render --spec work/<image id>.json --slot <image id>
+```
+
+- The spec places the picture, the cutout (for depth, or to put the subject over a new background), shapes and the text layers; write it in `work/` and draw it again after each note.
+- A print or a large display needs more pixels than the model gives: `mycs run image.upscale --source <asset_id> --scale 4` before the layout or the crop (`mycs craft show techniques/cutout-and-upscale`). Say so at the brief when the use is print.
+- One image in several aspects is a crop set: one `mycs run image.crop --source <asset_id> --size <named size> --subject <cutout asset_id> --slot <image id>-<size>` per size, or one layout per size when the text must move (`mycs craft show techniques/image-sets`).
+- Make the version: `mycs version add <image id> --asset <asset_id>`.
 
 ## Review (W5)
 
@@ -69,7 +94,7 @@ The sub-workflow **review-rounds**: notes pin to a region of the image. The revi
 
 ## Delivery (W6)
 
-Images have no delivery preset yet (`deliver.file`): the approved versions in `renders/<image id>/` are the files. Check per file: pixel size and aspect, file size for the platform, colour profile sRGB for screens.
+Write each approved version in the format of its use, as a format set: `mycs run image.format --source <version asset_id> --format <web.jpg|web.webp|youtube.jpg|print.png> --slot <image id>-<format>`. It steps the quality down until the file fits the platform's limit and records the size checks. Images have no delivery step into `deliver/` yet (`deliver.file`): tell the user the paths of the formatted files in `assets/`.
 
 ## Sizes
 

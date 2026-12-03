@@ -9,13 +9,15 @@ gates: [brief, concept-and-budget, storyboard, pilot-take, final]
 sub-workflows: [paid-takes, voiceover, motion, review-rounds, platform-delivery]
 capabilities:
   - image.generate
+  - image.edit
+  - image.cutout
   - video.generate
   - speech.generate
   - motion.preview
   - motion.render
   - frames.contact
   - deliver.platform
-needs: [image.edit, music.generate, video.assemble, audio.mix, deliver.file]
+needs: [music.generate, video.assemble, audio.mix, deliver.file]
 craft:
   - principles/story-and-hooks
   - principles/shot-variety
@@ -64,7 +66,7 @@ mycs wait
 ## Production (W3)
 
 - Make the pilot shot first (the hero product shot): `video.generate` from the product photo with `--image <photo_id>`, then a contact sheet. Check the product: label readable, shape and colour true, no extra parts. A product that drifts fails the take (`principles/ai-look`).
-- Placing the product into a new background without regenerating it needs capability `image.edit` (no tool yet); until then, generate the scene around the photo as the first frame and check the product in every take.
+- To place the product in a new scene without regenerating it, make the first frame from the photo: `mycs run image.cutout --source <photo_id>` gives the product alone, and `mycs run image.edit --model <model id> --image <photo_id> --prompt "<the new background>"` changes what is around it (a paid call, priced at the concept gate). Then animate that frame with `video.generate --image`, and check the product in every take (`mycs craft show techniques/image-to-video-chaining`).
 - Voice: the sub-workflow **voiceover** (about 2 words per second for a promo).
 - Benefit lines, offer and end card: the sub-workflow **motion**; one Remotion composition per aspect, the texts in `props.json`.
 

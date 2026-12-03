@@ -188,6 +188,101 @@ describe('wrapReport', () => {
     });
   });
 
+  it('counts a check fixed in a later version and the review rounds as the user saw them', () => {
+    const open = (second: number) =>
+      ev(
+        'gate.open',
+        { gate: 'final', title: 'Deliver?', options: [] },
+        { by: 'agent', ...at(second) },
+      );
+    const answer = (second: number, value: string) =>
+      ev('gate.resolve', { gate: 'final', answer: value }, { by: 'user', ...at(second) });
+    const duration = (second: number, id: string, asset: string, verdict: 'pass' | 'fail') =>
+      ev(
+        'check',
+        {
+          id,
+          asset,
+          kind: 'measured',
+          name: 'duration',
+          verdict,
+          evidence: 'the clip is 22.1 s; within one frame (0.033 s)',
+        },
+        at(second),
+      );
+    const events: KnownEvent[] = [
+      ev(
+        'run.start',
+        { title: 'Talk clips', size: 'standard', budget_usd: 0, gates: 'checkpoints' },
+        { by: 'user', ...at(0) },
+      ),
+      ev('asset.add', { asset: 'as_v1' }, { by: 'studio', ...at(1) }),
+      duration(2, 'ck_v1', 'as_v1', 'fail'),
+      ev('version.add', { deliverable: 'clip-1', version: 1, asset: 'as_v1' }, at(3)),
+      ev('asset.add', { asset: 'as_v2' }, { by: 'studio', ...at(4) }),
+      duration(5, 'ck_v2', 'as_v2', 'pass'),
+      ev('version.add', { deliverable: 'clip-1', version: 2, asset: 'as_v2' }, at(6)),
+      open(7),
+      ev(
+        'note.add',
+        { note: 'nt_start', asset: 'as_v2', text: 'Start later' },
+        {
+          by: 'user',
+          ...at(8),
+        },
+      ),
+      answer(9, 'notes'),
+      ev('note.answer', { note: 'nt_start', text: 'It starts on the first word' }, at(10)),
+      open(11),
+      answer(12, 'approve'),
+      open(13),
+      answer(14, 'accept-not-run'),
+      ev('run.end', {}, at(15)),
+    ];
+    const assets = [record('as_v1'), record('as_v2')];
+
+    const report = wrapReport({ state: fold(events), events, assets });
+    const markdown = wrapMarkdown(report);
+
+    expect(report.checks).toMatchObject({ fail: 1, pass: 1, fixed: 1, accepted_not_run: true });
+    expect(report.review).toMatchObject({ rounds: 2, notes: 1, answered: 1 });
+    expect(markdown).toContain(
+      'Checks: 1 pass, 1 fail, 0 not run; 1 fixed after a failure; the user accepted the checks that did not run.',
+    );
+    expect(markdown).toContain(
+      'Review: 2 rounds, 1 note (1 answered, 0 addressed in a later version).',
+    );
+    expect(report.lessons.proposed).toContainEqual({
+      from: { kind: 'check', check: 'ck_v1' },
+      about: 'check failed, fixed later: duration: the clip is 22.1 s; within one frame (0.033 s)',
+    });
+  });
+
+  it('counts one round when the user approves at once, and none before the final gate', () => {
+    const start = ev(
+      'run.start',
+      { title: 'One round', size: 'standard', budget_usd: 0, gates: 'checkpoints' },
+      { by: 'user', ...at(0) },
+    );
+    const opened = ev(
+      'gate.open',
+      { gate: 'final', title: 'Deliver?', options: [] },
+      { by: 'agent', ...at(1) },
+    );
+    const approved = ev(
+      'gate.resolve',
+      { gate: 'final', answer: 'approve' },
+      { by: 'user', ...at(2) },
+    );
+    const rounds = (events: KnownEvent[]) =>
+      wrapReport({ state: fold(events), events, assets: [] }).review.rounds;
+
+    expect([rounds([start]), rounds([start, opened, approved])]).toEqual([0, 1]);
+    expect(
+      wrapMarkdown(wrapReport({ state: fold([start]), events: [start], assets: [] })),
+    ).toContain('Review: 0 rounds, 0 notes');
+  });
+
   it('renders the report as Markdown with a section per part', () => {
     const { events, assets } = endedRun();
 
@@ -196,6 +291,7 @@ describe('wrapReport', () => {
     expect(markdown).toContain('# Wrap: Talk clips');
     expect(markdown).toContain('| fal | 2 | $1.60 | $0.50 |');
     expect(markdown).toContain('- review note: The hook is slow (nt_hook)');
+    expect(markdown).toContain('1 delivered file, 1 AI-made. Licences: generated (1).');
   });
 });
 

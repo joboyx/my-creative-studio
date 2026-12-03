@@ -1,5 +1,5 @@
 import { spawnSync } from 'node:child_process';
-import { cpSync, rmSync } from 'node:fs';
+import { cpSync, existsSync, readFileSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
@@ -104,6 +104,79 @@ beforeEach(() => {
 
 afterEach(() => {
   removeTempDir(project);
+});
+
+describe('evals/run.sh with an agent that leaves processes behind', { timeout: 60_000 }, () => {
+  const fakeAgent = fileURLToPath(new URL('fixtures/fake-eval-agent.sh', import.meta.url));
+
+  /*
+   * Runs the clip-test-pattern job with the fake agent in `mode`, and returns how long run.sh
+   * took, its stderr and the processes the agent started.
+   */
+  function runEval(mode: string, env: Record<string, string> = {}) {
+    const tmp = makeTempDir('mycs-run-sh-');
+    temps.push(tmp);
+    const started = Date.now();
+    const result = spawnSync('bash', [join(evals, 'run.sh'), 'clip-test-pattern'], {
+      encoding: 'utf8',
+      // A run.sh that waits on the agent forever fails here instead of hanging the tests.
+      timeout: 45_000,
+      env: {
+        ...process.env,
+        TMPDIR: tmp,
+        FAKE_AGENT: mode,
+        MYCS_EVAL_AGENT: `bash ${fakeAgent}`,
+        ...env,
+      },
+    });
+    const scratch = /run\.sh: scratch folder (.+)/.exec(result.stderr)?.[1] ?? '';
+    const work = join(scratch, 'work');
+    const pids = readFileSync(join(work, 'pids.txt'), 'utf8').trim().split('\n').map(Number);
+    return { seconds: (Date.now() - started) / 1000, result, work, pids };
+  }
+
+  function alive(pid: number): boolean {
+    try {
+      process.kill(pid, 0);
+      return true;
+    } catch {
+      return false;
+    }
+  }
+
+  const temps: string[] = [];
+  afterEach(() => {
+    for (const dir of temps.splice(0)) removeTempDir(dir);
+  });
+
+  it('stops the mycs serve and the children an agent left when it exited', () => {
+    const run = runEval('leave');
+
+    expect(run.pids).toHaveLength(2);
+    expect(run.pids.filter(alive)).toEqual([]);
+    // The server stopped cleanly: it removes its record on SIGTERM.
+    expect(existsSync(join(run.work, 'reel', '.my-creative-studio', 'serve.json'))).toBe(false);
+    // The fake run delivered nothing, so the check fails; the eval still ends.
+    expect(run.result.status).toBe(1);
+  });
+
+  it('stops an agent that waits on its server after the run ended', () => {
+    const run = runEval('hang', { MYCS_EVAL_END_GRACE: '1' });
+
+    expect(run.result.stderr).toContain(
+      "run.sh: the agent did not exit within 1 s of the run's end; stopping it",
+    );
+    expect(run.pids.filter(alive)).toEqual([]);
+    expect(run.seconds).toBeLessThan(30);
+  });
+
+  it('stops an agent that runs past MYCS_EVAL_TIMEOUT', () => {
+    const run = runEval('stall', { MYCS_EVAL_TIMEOUT: '2' });
+
+    expect(run.result.stderr).toContain('run.sh: the agent did not exit within 2 s; stopping it');
+    expect(run.pids.filter(alive)).toEqual([]);
+    expect(run.seconds).toBeLessThan(30);
+  });
 });
 
 describe('the eval checker', { timeout: 30_000 }, () => {

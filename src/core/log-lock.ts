@@ -52,6 +52,34 @@ function isStale(file: string): boolean {
   }
 }
 
+/*
+ * Whether an error code from opening or removing the lock file means "another process still has
+ * it". On Windows a removed file stays in a delete-pending state while any process still has a
+ * handle on it (another waiter reading its age, a virus scanner): until the last handle closes,
+ * a new create of the same name fails with EPERM (or EACCES), and a remove can fail with EPERM or
+ * EBUSY. Those are a busy lock there, not a permission problem; on POSIX they are real errors.
+ */
+function isWindowsBusy(code: string | undefined): boolean {
+  return (
+    process.platform === 'win32' && (code === 'EPERM' || code === 'EACCES' || code === 'EBUSY')
+  );
+}
+
+function removeLock(file: string): void {
+  const deadline = Date.now() + LOCK_TIMEOUT_MS;
+  for (;;) {
+    try {
+      rmSync(file, { force: true });
+      return;
+    } catch (error) {
+      if (!isWindowsBusy((error as NodeJS.ErrnoException).code) || Date.now() >= deadline) {
+        throw error;
+      }
+      sleep(10);
+    }
+  }
+}
+
 // The lock files this process holds now, so a nested `withLogLock` on the same project runs at
 // once instead of waiting for itself.
 const held = new Set<string>();
@@ -67,6 +95,10 @@ const held = new Set<string>();
  * LogLockError is thrown. A lock older than `STALE_LOCK_MS` was left by a crashed process and is
  * taken over. The lock is removed when `fn` returns or throws. A call inside `fn` for the same
  * project runs `fn` at once: the process already holds the lock.
+ *
+ * On Windows the lock file of the last holder can stay delete-pending for a moment after its
+ * remove; a create or remove that Windows refuses for that reason (EPERM, EACCES, EBUSY) is
+ * retried like a busy lock, and the error is thrown only when it lasts to the deadline.
  */
 export function withLogLock<T>(projectDir: string, fn: () => T): T {
   const file = join(projectDir, LOG_LOCK_FILE);
@@ -78,12 +110,13 @@ export function withLogLock<T>(projectDir: string, fn: () => T): T {
     try {
       fd = openSync(file, 'wx');
     } catch (error) {
-      if ((error as NodeJS.ErrnoException).code !== 'EEXIST') throw error;
-      if (isStale(file)) {
-        rmSync(file, { force: true });
+      const code = (error as NodeJS.ErrnoException).code;
+      if (code !== 'EEXIST' && !isWindowsBusy(code)) throw error;
+      if (code === 'EEXIST' && isStale(file)) {
+        removeLock(file);
         continue;
       }
-      if (Date.now() >= deadline) throw new LogLockError(file);
+      if (Date.now() >= deadline) throw code === 'EEXIST' ? new LogLockError(file) : error;
       sleep(20 + Math.random() * 30);
     }
   }
@@ -94,6 +127,6 @@ export function withLogLock<T>(projectDir: string, fn: () => T): T {
     return fn();
   } finally {
     held.delete(file);
-    rmSync(file, { force: true });
+    removeLock(file);
   }
 }

@@ -1,0 +1,75 @@
+---
+# The corpus-as-search-index, beat-before-score, diversity and hold rules are adapted from
+# OpenMontage skills/pipelines/documentary-montage/executive-producer.md (AGPL-3.0); modified.
+name: documentary-montage
+summary: Build a montage from a body of the user's own footage, arranged by story beats and cut to music or interview audio
+inputs: [video]
+outputs: ['video:16x9']
+size: standard
+layout: edit-room
+gates: [brief, storyboard, version, final]
+sub-workflows: [transcribe, pick-moments, review-rounds]
+capabilities: [speech.transcribe, frames.contact, video.measure]
+needs: [scene.detect, video.search, video.assemble, audio.mix, deliver.file]
+craft:
+  - principles/editing-grammar
+  - principles/shot-variety
+  - principles/pacing
+  - principles/sound-design
+  - techniques/cut-on-beats
+proven: 0 real runs
+---
+
+# Documentary montage
+
+Many clips the user shot (a trip, an event, a year, a project) become one piece with a shape: an opening image, a build, a peak, a close. The footage is a search index, not a list: each beat of the story asks for a shot, and the best shot for that beat wins.
+
+Read [SKILL.md](../SKILL.md) first. `mycs workflow show documentary-montage` prints this with its sub-workflows and names the capabilities this machine lacks.
+
+## Brief (W0)
+
+```sh
+mycs run start --title "<title>" --size standard --workflow documentary-montage
+mycs stage W0
+```
+
+Ask:
+
+1. The footage (a folder of clips) and its rights; people in it who did not agree to be shown.
+2. What the piece is about, in one sentence, and the feeling at the end.
+3. The sound bed: a music track the user has the rights to, interview audio from the footage, or natural sound only.
+4. Length (2 to 4 min is typical) and aspect.
+
+## Pre-production (W2): log the footage, then the beat sheet
+
+1. **Log**: bring each clip in (`mycs asset add`), make a contact sheet per clip (`mycs run frames.contact --source <clip_id> --count 6`), and run the sub-workflow **transcribe** on clips with speech. Write a log row per usable shot: clip, in and out, what it shows, shot size, motion, light, mood. Splitting long clips into shots needs capability `scene.detect`, and searching the log by content needs `video.search`: no tool yet; log by hand from the contact sheets.
+2. **Beat sheet**: 5 to 8 beats (opening image, setting, people, the build, the peak, the close). Per beat, query the log for candidates, then pick by fit to the beat first and visual quality second.
+3. **Diversity**: no two adjacent shots with the same size, subject and motion; vary wide, medium and close (`principles/shot-variety`).
+4. **Interview audio** as the spine, when there is some: pick the lines with the sub-workflow **pick-moments**, then lay shots over them.
+
+```sh
+mycs doc put storyboard plan --file work/plan.json --title "Beat sheet"
+mycs gate open storyboard --title "Build the montage from these <N> shots?"
+mycs wait
+```
+
+## Production and post (W3, W4)
+
+- Cut to the sound: on the music's beats in the build and the peak, on phrase ends in calm parts (`techniques/cut-on-beats`); hold shots longer than feels safe. Montage lives in the hold, not the jump.
+- Never add narration to fill a thin edit; fix the edit (a better shot, a longer hold) instead.
+- Placing the shots on the music needs `video.assemble` and the music mixed with natural sound needs `audio.mix`: no tool yet. The route today: a Remotion composition with the shots and the track on its timeline through `projectFile()` (`mycs craft show techniques/remotion`), rendered with `motion.render`.
+- Natural sound under music at about −20 dB, rising for a moment that needs it (a laugh, a crowd) (`principles/sound-design`).
+
+## Review (W5)
+
+The sub-workflow **review-rounds**. The reviewer checks: the beats read as a story without words; no visually repeated shots side by side; the peak lands on the music's peak; holds long enough to see each shot; no person shown who should not be; the colour of shots from different cameras matched.
+
+## Delivery (W6)
+
+A 16:9 file has no delivery preset yet (`deliver.file`): the approved version in `renders/` is the file. Check: length, loudness −16 LUFS (web) or −14 (social), no shot from outside the log.
+
+## Sizes
+
+- **Quick**: a short montage (under 60 s) to one track, no review.
+- **Standard** (default): the log, the beat sheet gate, the review.
+- **Full**: two edits of different shape at W1, review rounds.

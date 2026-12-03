@@ -55,9 +55,29 @@ export const captionStyle = z.object({
 });
 
 /**
+ * The named caption positions, from top to bottom of the safe zone.
+ */
+export const CAPTION_POSITIONS = ['top', 'middle', 'bottom'] as const;
+
+/**
+ * Where the captions sit on the frame: `bottom` (the last row's baseline at 70% of the frame
+ * height, above the platform's own text and buttons), `middle` (the captions centred in the safe
+ * zone), `top` (at the top edge of the safe zone), or a number from 0 to 1: the top of the
+ * captions at that fraction of the free height of the safe zone (0 the top edge, 1 the bottom
+ * edge). Every caption of a plan shares one baseline, so the place counts for the tallest one.
+ */
+export const captionPosition = z.union([z.enum(CAPTION_POSITIONS), z.number().min(0).max(1)]);
+
+/**
+ * A caption position.
+ */
+export type CaptionPosition = z.infer<typeof captionPosition>;
+
+/**
  * A caption plan: the file that `mycs run captions.make` makes and `captions.burn` draws. It
  * names the clip and the transcript it was made from, the clip's stretch of the source
- * (`source_in_s`–`source_out_s`), the frame size, the safe zone in pixels, the style, the line
+ * (`source_in_s`–`source_out_s`), the frame size, the safe zone in pixels, the caption position
+ * (a plan made before positions existed has none and sits at `bottom`), the style, the line
  * limits it was made with, and the lines.
  */
 export const captionPlan = z.object({
@@ -68,6 +88,7 @@ export const captionPlan = z.object({
   duration_s: z.number().positive(),
   frame: z.object({ width: z.number().int().positive(), height: z.number().int().positive() }),
   safe_zone: pixelBox,
+  position: captionPosition.optional(),
   style: captionStyle,
   max_chars: z.number().int().positive(),
   min_on_screen_s: z.number().positive(),

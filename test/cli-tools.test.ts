@@ -266,6 +266,21 @@ describe('mycs tools', () => {
         output: 'video',
       }),
       expect.objectContaining({
+        id: 'scene3d.build',
+        capability: 'scene3d.build',
+        output: 'model3d',
+      }),
+      expect.objectContaining({
+        id: 'scene3d.render',
+        capability: 'scene3d.render',
+        output: 'video',
+      }),
+      expect.objectContaining({
+        id: 'scene3d.still',
+        capability: 'scene3d.render',
+        output: 'image',
+      }),
+      expect.objectContaining({
         id: 'speech.transcribe',
         capability: 'speech.transcribe',
         output: 'text',
@@ -290,6 +305,9 @@ describe('mycs tools', () => {
       'frames.contact',
       'motion.preview',
       'motion.render',
+      'scene3d.build',
+      'scene3d.render',
+      'scene3d.still',
       'speech.transcribe',
       'video.cut',
       'video.probe',

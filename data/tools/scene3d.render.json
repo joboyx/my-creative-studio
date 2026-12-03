@@ -1,0 +1,34 @@
+{
+  "$schema": "../../schemas/registry.schema.json",
+  "id": "scene3d.render",
+  "capability": "scene3d.render",
+  "description": "Render the scene of a scene3d.build asset to an H.264 video in a headless Blender: a turntable (the objects turn once while camera and lights stay) or the scene's own camera path (--mode camera). Eevee by default; a scene with no camera gets a three-quarter view. Checks the frame count, the size and black stretches. Takes seconds per frame on Eevee, longer on Cycles.",
+  "inputs": {
+    "scene": {
+      "type": "asset",
+      "required": true,
+      "help": "the GLB asset that scene3d.build made"
+    },
+    "mode": { "type": "string", "default": "turntable", "help": "turntable or camera" },
+    "width": { "type": "number", "default": 1080, "help": "the frame width in pixels (even)" },
+    "height": { "type": "number", "default": 1080, "help": "the frame height in pixels (even)" },
+    "fps": { "type": "number", "default": 30, "help": "frames per second" },
+    "frames": {
+      "type": "number",
+      "default": 120,
+      "help": "how many frames: one full turn for a turntable (120 is 4 s at 30 fps)"
+    },
+    "engine": { "type": "string", "default": "eevee", "help": "eevee (fast) or cycles" },
+    "samples": { "type": "number", "default": 64, "help": "render samples per frame" }
+  },
+  "output": "video",
+  "deterministic": true,
+  "checks": [
+    { "name": "frames", "kind": "measured" },
+    { "name": "size", "kind": "measured" },
+    { "name": "black_frames", "kind": "measured" }
+  ],
+  "cost_usd": 0,
+  "example": "mycs run scene3d.render --scene as_01JD0000000000000000000000 --frames 120 --fps 30 --width 1080 --height 1080",
+  "craft": ["techniques/blender-scenes"]
+}

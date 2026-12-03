@@ -1,0 +1,28 @@
+{
+  "$schema": "../../schemas/registry.schema.json",
+  "id": "scene3d.build",
+  "capability": "scene3d.build",
+  "description": "Build a 3D scene from a Blender Python script you write (bpy: objects, materials, lights, camera), in a headless Blender from an empty scene. Saves the scene next to the script as a .blend (scene3d.render and scene3d.still render it) and exports a GLB, which is the asset and shows in a 3D view on the studio page. Checks the GLB, its triangle count and missing textures. Needs Blender (mycs doctor); free.",
+  "inputs": {
+    "script": {
+      "type": "string",
+      "required": true,
+      "help": "the scene script inside work/, such as work/scene3d/product/scene.py"
+    },
+    "max_triangles": {
+      "type": "number",
+      "default": 500000,
+      "help": "the most triangles the GLB may draw (the polygons check)"
+    }
+  },
+  "output": "model3d",
+  "deterministic": true,
+  "checks": [
+    { "name": "glb", "kind": "measured" },
+    { "name": "polygons", "kind": "measured" },
+    { "name": "textures", "kind": "measured" }
+  ],
+  "cost_usd": 0,
+  "example": "mycs run scene3d.build --script work/scene3d/product/scene.py",
+  "craft": ["techniques/blender-scenes"]
+}

@@ -6,6 +6,8 @@ import { deliverPlatform } from './deliver-platform.js';
 import { framesContact } from './frames-contact.js';
 import { motionPreview } from './motion/preview.js';
 import { motionRender } from './motion/render.js';
+import { scene3dBuild } from './scene3d/build.js';
+import { scene3dRender, scene3dStill } from './scene3d/render.js';
 import { transcribeTool } from './transcribe.js';
 import { videoCut } from './video-cut.js';
 import { videoProbe } from './video-probe.js';
@@ -22,6 +24,9 @@ export const TOOL_RUNS: Record<string, ToolRun> = {
   'frames.contact': framesContact,
   'motion.preview': motionPreview,
   'motion.render': motionRender,
+  'scene3d.build': scene3dBuild,
+  'scene3d.render': scene3dRender,
+  'scene3d.still': scene3dStill,
   'speech.transcribe': transcribeTool,
   'video.cut': videoCut,
   'video.probe': videoProbe,

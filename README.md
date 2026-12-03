@@ -36,6 +36,29 @@ Motion (title cards, lower thirds, captions over video) is Remotion code the age
 
 `mycs --help` lists every command and the run loop; each command's `--help` has an example.
 
+## Share a run
+
+A snapshot is a read-only copy of the run page that opens with no studio server, on a phone too. Prompts, costs and local file paths stay out unless you ask for them (`--include-internals`), and so do the files of your sources, which can be large (`--include-sources`): the page lists a source as "Not in this snapshot".
+
+- `mycs snapshot --zip`: Dailies, as a folder and a zip.
+- `mycs share quick`: a link served from your computer through cloudflared or Tailscale Funnel, while it runs.
+- `mycs share push`: a link that lives 30 days, at the target you set in the `share` key of your home `settings.json`. `--follow` keeps it up to date while the run goes on.
+
+```json
+{
+  "share": {
+    "target": "s3",
+    "endpoint": "https://s3.example.com",
+    "bucket": "shares",
+    "prefix": "mycs",
+    "url": "https://shares.example.com/mycs",
+    "private_terms": ["Example Client"]
+  }
+}
+```
+
+The other targets: `"dir"` with `"path"` (a folder a web server or a sync tool publishes), and `"command"` with `"command"` (for example `rclone copy "$MYCS_SHARE_DIR" remote:shares/$MYCS_SHARE_ID`) and an optional `"prune_command"`. The `s3` target reads `AWS_ACCESS_KEY_ID` and `AWS_SECRET_ACCESS_KEY` (and an optional `AWS_SESSION_TOKEN`) from the environment, else from the `NAME=value` lines that `keys_command` in your home settings prints (it gets the names it is asked for in `MYCS_KEY_NAMES`); never from a settings file. The bucket must serve its files to everyone at `url`. Add a lifecycle rule that deletes objects after 30 days, or run `mycs share prune`. A push that holds a word of `private_terms` is refused, and the last good copy stays. `mycs share doctor` checks the target: an upload, a public fetch, a delete.
+
 ## License
 
 Copyright (c) 2026 Joboy Jordan. Licensed under the GNU Affero General Public License v3.0 (AGPL-3.0-only); see `LICENSE`. Parts are adapted from [OpenMontage](https://github.com/calesthio/OpenMontage) (AGPL-3.0); each adapted file names its source at the top.

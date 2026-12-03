@@ -1,4 +1,4 @@
-import { spawnSync } from 'node:child_process';
+import { spawn, spawnSync } from 'node:child_process';
 import { mkdirSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -22,6 +22,7 @@ interface MotionRun {
   url: string;
   project: string;
   preview: string;
+  env: NodeJS.ProcessEnv;
   events: () => LoggedEvent[];
   mycs: (...args: string[]) => Record<string, unknown>;
 }
@@ -72,6 +73,7 @@ const test = base.extend<{ motion: MotionRun; problems: string[] }>({
       url: server.url,
       project,
       preview: String(preview['asset_id']),
+      env,
       events: () =>
         readFileSync(join(project, '.my-creative-studio', 'events.jsonl'), 'utf8')
           .split('\n')
@@ -157,7 +159,8 @@ test('a static snapshot shows the render of a motion preview instead of the live
   motion,
   problems,
 }) => {
-  // A render stands in as v2: a short test video recorded as the next version.
+  // A render stands in as v2: a short test video recorded as the next version. It is brought in
+  // as a source (a real render needs the full Remotion cache), so the share includes sources.
   const file = join(motion.project, 'sources', 'render.mp4');
   const made = spawnSync('ffmpeg', [
     ...['-v', 'error', '-f', 'lavfi', '-i', 'testsrc2=size=180x320:rate=30:duration=3'],
@@ -174,28 +177,44 @@ test('a static snapshot shows the render of a motion preview instead of the live
     'test',
   );
   motion.mycs('version', 'add', 'title-card', '--asset', String(render['asset_id']));
-  // A snapshot's index.html carries this mark; the page reads it at render time.
-  await page.addInitScript({
-    content: `new MutationObserver((_, observer) => {
-      if (document.head === null) return;
-      const meta = document.createElement('meta');
-      meta.name = 'mycs-snapshot';
-      meta.content = 'internals=off';
-      document.head.append(meta);
-      observer.disconnect();
-    }).observe(document, { childList: true, subtree: true });`,
-  });
-  await page.goto(motion.url);
-  const room = page.getByTestId('review-room');
-  await room.getByRole('group', { name: 'Version' }).getByRole('button', { name: 'v1' }).click();
-  await expect(room.getByTestId('motion-preview')).toHaveCount(0);
-  await expect(room.getByTestId('review-player').locator('video')).toHaveAttribute(
-    'src',
-    /render|\.mp4/,
-  );
-  await expect(room).toContainText('This snapshot shows the render of this preview, v2.');
+  // The user shares the run: a snapshot served from this computer, with no studio server.
+  const share = await quickShare(motion);
+  try {
+    await page.goto(share.url);
+    const room = page.getByTestId('review-room');
+    await room.getByRole('group', { name: 'Version' }).getByRole('button', { name: 'v1' }).click();
+    await expect(room.getByTestId('motion-preview')).toHaveCount(0);
+    const video = room.getByTestId('review-player').locator('video');
+    await expect(video).toBeVisible();
+    await expect
+      .poll(() => video.evaluate((element) => (element as { readyState: number }).readyState))
+      .toBeGreaterThan(0);
+    await expect(room).toContainText('This snapshot shows the render of this preview, v2.');
+  } finally {
+    share.stop();
+  }
   expect(problems).toEqual([]);
 });
+
+/*
+ * Starts `mycs share quick --tunnel none --include-sources` in the motion project, as the user's agent does, and
+ * returns the snapshot URL it prints.
+ */
+async function quickShare(motion: MotionRun): Promise<{ url: string; stop: () => void }> {
+  const args = ['share', 'quick', '--tunnel', 'none', '--include-sources'];
+  const child = spawn(join(repo, 'bin', 'mycs'), args, { cwd: motion.project, env: motion.env });
+  let out = '';
+  let err = '';
+  child.stderr.on('data', (chunk: Buffer) => (err += chunk.toString()));
+  const url = await new Promise<string>((done, fail) => {
+    child.stdout.on('data', (chunk: Buffer) => {
+      out += chunk.toString();
+      if (out.includes('\n')) done((JSON.parse(out.split('\n')[0]!) as { url: string }).url);
+    });
+    child.once('exit', (code) => fail(new Error(`mycs share quick exited ${code}: ${err}`)));
+  });
+  return { url, stop: () => child.kill('SIGTERM') };
+}
 
 clips(
   'a page with no motion version loads no part of the motion preview',

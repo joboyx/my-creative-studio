@@ -10,6 +10,7 @@ import {
 import { blockerText } from '../centre/decisions.js';
 import { durationOf, mediaUrl } from '../centre/model.js';
 import { postNote } from '../data/api.js';
+import { SNAPSHOT_MODE } from '../data/mode.js';
 import { authorName, stageOfGate } from '../model/run-view.js';
 import type { CentreProps } from '../shell/centre-slot.js';
 import { useAction } from '../shell/hooks.js';
@@ -26,7 +27,7 @@ import {
   roundNoteCount,
   timelinePercent,
 } from './model.js';
-import { type MediaLike, motionMeta, onSnapshot, renderAfter } from './motion.js';
+import { type MediaLike, isMotionPreview, motionMeta, renderAfter } from './motion.js';
 import type { CompareMode, ReviewControl } from './useReview.js';
 
 // The live motion preview loads only when a motion version is shown.
@@ -42,7 +43,7 @@ function shownMedia(
   versions: readonly VersionEntry[],
   assets: readonly AssetRecord[],
 ): { record: AssetRecord | undefined; renderedIn?: number; notRendered?: boolean } {
-  if (record === undefined || motionMeta(record) === null || !onSnapshot()) return { record };
+  if (!isMotionPreview(record) || !SNAPSHOT_MODE) return { record };
   const render = renderAfter(versions, version, assets);
   return render === null
     ? { record: undefined, notRendered: true }
@@ -409,14 +410,16 @@ function Player(props: {
       )}
       <p className="meta rv-hint">
         {props.off
-          ? 'Notes are off while you replay the run.'
+          ? SNAPSHOT_MODE
+            ? props.standIn.renderedIn !== undefined
+              ? `This snapshot shows the render of this preview, v${props.standIn.renderedIn}. Notes are pinned on the studio page.`
+              : 'Read-only snapshot: notes are pinned on the studio page.'
+            : 'Notes are off while you replay the run.'
           : motion !== null
             ? 'Live preview of the motion code, before render. Click or tap it to pin a note at that time; drag to mark a region. P pins at the playhead.'
-            : props.standIn.renderedIn !== undefined
-              ? `This snapshot shows the render of this preview, v${props.standIn.renderedIn}.`
-              : isVideo
-                ? 'Click or tap the video to pin a note at that time; drag to mark a region. P pins at the playhead.'
-                : 'Click the image to pin a note; drag to mark an area.'}
+            : isVideo
+              ? 'Click or tap the video to pin a note at that time; drag to mark a region. P pins at the playhead.'
+              : 'Click the image to pin a note; drag to mark an area.'}
       </p>
     </div>
   );
@@ -604,16 +607,23 @@ function RoundBar(props: {
             : 'send them to the agent for the next version'}
         </span>
       </span>
-      <span className="rv-acts">
-        <button
-          type="button"
-          className="btn primary"
-          disabled={off || props.saving || pinned === 0}
-          onClick={props.onSend}
-        >
-          Send {pinned} {pinned === 1 ? 'note' : 'notes'}
-        </button>
-      </span>
+      {SNAPSHOT_MODE ? (
+        // A snapshot cannot answer the gate: notes are sent from the studio page.
+        <span className="meta" data-testid="review-read-only">
+          Read-only snapshot: notes are sent on the studio page.
+        </span>
+      ) : (
+        <span className="rv-acts">
+          <button
+            type="button"
+            className="btn primary"
+            disabled={off || props.saving || pinned === 0}
+            onClick={props.onSend}
+          >
+            Send {pinned} {pinned === 1 ? 'note' : 'notes'}
+          </button>
+        </span>
+      )}
       {centre.answering.message !== null && (
         <span className="said" role="alert">
           {centre.answering.message}
@@ -777,7 +787,7 @@ export function ReviewRoom({ centre, review }: { centre: CentreProps; review: Re
             notes={notes}
             active={active}
             draft={draft}
-            off={replaying}
+            off={replaying || SNAPSHOT_MODE}
             review={review}
             onPin={(next) => {
               noteAction.clear();
@@ -785,7 +795,7 @@ export function ReviewRoom({ centre, review }: { centre: CentreProps; review: Re
             }}
             onActive={setActive}
           />
-          {draft !== null && !replaying && (
+          {draft !== null && !replaying && !SNAPSHOT_MODE && (
             <Composer
               draft={draft}
               playhead={review.playhead}

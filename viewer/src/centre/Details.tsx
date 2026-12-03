@@ -4,6 +4,7 @@ import {
   type StudioEvent,
   usdText,
 } from '../../../src/core/pure.js';
+import { NOT_IN_SNAPSHOT, SHOW_INTERNALS, inSnapshot } from '../data/mode.js';
 import { authorName, clockText } from '../model/run-view.js';
 import type { Selection } from '../shell/centre-slot.js';
 import { Rows, VerdictChip } from '../shell/parts.js';
@@ -70,7 +71,7 @@ export function SelectionDetails(props: {
                     key,
                     settingText(value),
                   ]),
-                  ['Cost', usdText(record.cost_usd)],
+                  ...(SHOW_INTERNALS ? [['Cost', usdText(record.cost_usd)]] : []),
                 ] as [string, string][])),
           ]}
         />
@@ -94,8 +95,9 @@ export function SelectionDetails(props: {
         <span className="lbl">Made from</span>
         <div className="lin">
           {madeFrom(selection.asset, props.assets).map((asset) => (
-            <div key={asset.id}>
+            <div key={asset.id} data-testid={`made-from-${asset.id}`}>
               {asset.made.tool} · {asset.path}
+              {!inSnapshot(asset.id) && <span className="meta"> · {NOT_IN_SNAPSHOT}</span>}
             </div>
           ))}
         </div>

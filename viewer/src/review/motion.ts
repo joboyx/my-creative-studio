@@ -24,11 +24,19 @@ export interface MotionMeta {
 }
 
 /**
+ * True for a motion preview asset (made by `motion.preview`). A snapshot without internals keeps
+ * the tool but drops the settings, so this does not need them.
+ */
+export function isMotionPreview(record: AssetRecord | undefined): boolean {
+  return record?.made.tool === 'motion.preview';
+}
+
+/**
  * The composition of a motion preview asset (made by `motion.preview`), or null for any other
  * asset, or a record whose settings lack a size, a frame rate or a length.
  */
 export function motionMeta(record: AssetRecord | undefined): MotionMeta | null {
-  if (record?.made.tool !== 'motion.preview') return null;
+  if (record === undefined || !isMotionPreview(record)) return null;
   const settings = record.made.settings ?? {};
   const [width, height, fps, frames] = ['width', 'height', 'fps', 'duration_in_frames'].map(
     (key) => settings[key],
@@ -59,17 +67,6 @@ export function renderAfter(
     if (record?.type === 'video') return { entry, record };
   }
   return null;
-}
-
-/**
- * True on a read-only snapshot of the page (a share link or Dailies), which marks its
- * `index.html` with `<meta name="mycs-snapshot">`. A snapshot has no studio server, so it shows
- * the rendered video of a motion preview instead of the live player.
- */
-export function onSnapshot(): boolean {
-  return (
-    typeof document !== 'undefined' && document.querySelector('meta[name="mycs-snapshot"]') !== null
-  );
 }
 
 /**

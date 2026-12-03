@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { AssetRecord, VersionEntry } from '../../../src/core/pure.js';
-import { motionMeta, renderAfter } from './motion.js';
+import { isMotionPreview, motionMeta, renderAfter } from './motion.js';
 
 function record(id: string, type: AssetRecord['type'], made: AssetRecord['made']): AssetRecord {
   return {
@@ -37,6 +37,17 @@ describe('motionMeta', () => {
     expect(motionMeta(cut)).toBeNull();
     expect(motionMeta(broken)).toBeNull();
     expect(motionMeta(undefined)).toBeNull();
+  });
+});
+
+describe('isMotionPreview', () => {
+  it('knows a preview in a snapshot without internals, whose settings are left out', () => {
+    const stripped = record('as_p4', 'other', { tool: 'motion.preview', deterministic: true });
+    expect(isMotionPreview(stripped)).toBe(true);
+    expect(motionMeta(stripped)).toBeNull();
+    expect(
+      isMotionPreview(record('as_c2', 'video', { tool: 'video.cut', deterministic: true })),
+    ).toBe(false);
   });
 });
 

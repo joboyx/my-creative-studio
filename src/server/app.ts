@@ -8,6 +8,7 @@ import { resolveGate } from '../core/actions/gate.js';
 import { addNote } from '../core/actions/note.js';
 import { findInstalledFile } from '../core/installed-file.js';
 import { LogLockError } from '../core/log-lock.js';
+import { CSP, FRAME_CSP_BODY } from '../core/page-csp.js';
 import { readAssets, readEvents } from '../core/log.js';
 import { fold } from '../core/projection.js';
 import { GATES } from '../core/rules/gates.js';
@@ -19,15 +20,9 @@ import { isMotionPreview, motionFrameCsp, motionFrameDocument } from './motion-f
 import type { LogLine, LogTail } from './tail.js';
 
 /**
- * The Content-Security-Policy of every response: the page loads only its own scripts, styles,
- * fonts and media, and talks only to this server. Inline styles are allowed for the style
- * attributes React and the UI kit set; frames come only from this server (`/frame/...`). No other
- * site may frame the page, so a gate button cannot be clicked through a disguised frame.
+ * The Content-Security-Policy of every response (see `src/core/page-csp.ts`).
  */
-export const CSP =
-  "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; " +
-  "img-src 'self' data: blob:; media-src 'self' blob:; frame-src 'self'; connect-src 'self'; " +
-  "frame-ancestors 'self'";
+export { CSP };
 
 /**
  * The Content-Security-Policy of an html block frame (`/frame/:run/:block`): inline scripts and
@@ -36,13 +31,7 @@ export const CSP =
  * origin on every load, also when it is opened in its own tab, so its requests never pass the
  * same-origin guard; only the studio page may frame it.
  */
-export const FRAME_CSP =
-  'sandbox allow-scripts; ' +
-  "frame-ancestors 'self'; " +
-  "default-src 'none'; " +
-  "script-src 'unsafe-inline' https://cdn.jsdelivr.net https://unpkg.com https://cdnjs.cloudflare.com; " +
-  "style-src 'unsafe-inline' https:; img-src 'self' data: blob: https:; media-src 'self' blob:; " +
-  'font-src https: data:';
+export const FRAME_CSP = `sandbox allow-scripts; frame-ancestors 'self'; ${FRAME_CSP_BODY}`;
 
 /*
  * The block body as one document whose relative paths resolve against /media/: the base goes

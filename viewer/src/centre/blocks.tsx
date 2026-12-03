@@ -15,6 +15,7 @@ import {
   usdText,
 } from '../../../src/core/pure.js';
 import { Rows } from '../shell/parts.js';
+import { frameSrc } from '../data/mode.js';
 import { clockText } from '../model/run-view.js';
 import { type BlockChange, rowChanges } from './decisions.js';
 import { mediaUrl, pickedConcept, timeText } from './model.js';
@@ -153,7 +154,7 @@ function typedView(doc: DocState, state: RunState, assets: readonly AssetRecord[
           key={doc.at}
           className="hframe"
           sandbox="allow-scripts"
-          src={`/frame/${encodeURIComponent(state.run ?? '')}/${encodeURIComponent(doc.id)}`}
+          src={frameSrc(state.run ?? '', doc.id, doc.at)}
           title={doc.title ?? doc.id}
         />
       ) : null;

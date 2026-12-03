@@ -27,6 +27,7 @@ import {
   roundNoteCount,
   timelinePercent,
 } from './model.js';
+import { Model3D } from './Model3D.js';
 import { type MediaLike, isMotionPreview, motionMeta, renderAfter } from './motion.js';
 import type { CompareMode, ReviewControl } from './useReview.js';
 
@@ -180,6 +181,16 @@ function Player(props: {
         <img src={mediaUrl(asset)} alt={which === 'main' ? 'Shown version' : 'Version before'} />
       );
     }
+    if (asset.type === 'model3d') {
+      return (
+        <Model3D
+          src={mediaUrl(asset)}
+          alt={which === 'main' ? 'Shown version, 3D model' : 'Version before, 3D model'}
+          interactive
+          onError={() => which === 'main' && setFailed(true)}
+        />
+      );
+    }
     const meta = motionMeta(asset);
     if (meta !== null) {
       return (
@@ -270,7 +281,8 @@ function Player(props: {
           aria-hidden="true"
         />
       )}
-      {record !== undefined && !failed && (
+      {/* A 3D model takes the pointer to turn; its notes pin without a region. */}
+      {record !== undefined && !failed && record.type !== 'model3d' && (
         <div
           ref={hit}
           className="rv-hit"

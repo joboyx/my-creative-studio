@@ -10,6 +10,7 @@ import {
   stageOfGate,
   statusText,
 } from '../model/run-view.js';
+import { Model3D } from '../review/Model3D.js';
 import { ReviewRoom } from '../review/ReviewRoom.js';
 import type { CentreProps } from '../shell/centre-slot.js';
 import { VerdictChip } from '../shell/parts.js';
@@ -307,6 +308,8 @@ function Tile(props: { take: Take; n: number; on: boolean; safe: boolean; onSele
     );
   } else if (record?.type === 'image') {
     media = <img src={mediaUrl(record)} alt={`Take ${props.n}`} />;
+  } else if (record?.type === 'model3d') {
+    media = <Model3D src={mediaUrl(record)} alt={`Take ${props.n}, 3D model`} interactive={on} />;
   }
   return (
     <div className={`tk ${take.status}${on ? ' on' : ''}`} data-testid={`take-${take.id}`}>

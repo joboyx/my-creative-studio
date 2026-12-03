@@ -310,8 +310,8 @@
   .rv-cols {
     grid-template-columns: minmax(0, 1fr);
   }
-  /* A phone keeps room above and below the video to scroll the page. */
+  /* A phone keeps the video short, so the top of the notes shows below it. */
   .rv-box :is(video, img) {
-    max-height: 48vh;
+    max-height: 40vh;
   }
 }

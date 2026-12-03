@@ -34,7 +34,7 @@ Only you change who decides or how much may be spent: the gate preset, a gate's 
 
 Motion (title cards, lower thirds, captions over video) is Remotion code the agent writes: the studio page plays it live before any render, and `mycs run motion.render` makes the checked video. Remotion is not bundled: `mycs motion install` adds it once per machine, after the agent asks you. Remotion is free for individuals and for companies of up to 3 people ([licence](https://www.remotion.dev/license)).
 
-Stills (thumbnails, posters, carousels, crop and format sets) are made locally at no cost: background removal and upscaling run on the CPU through `uv` (the models download once, on first use), and `design.render` draws a layout spec with the shipped fonts and checks its text size, safe area and contrast.
+Stills (thumbnails, posters, carousels, crop and format sets) are made locally at no cost: background removal and upscaling run through `uv` on Core ML on Apple silicon, else on the CPU (the models download once, on first use), and `design.render` draws a layout spec with the shipped fonts and checks its text size, safe area and contrast.
 
 3D (a product turntable, a model to look at) is a Blender Python script the agent writes: `mycs run scene3d.build` makes a GLB that the studio page shows in a 3D view, and `mycs run scene3d.render` renders a turntable or camera move with Eevee on the GPU. Blender is your own install (`mycs doctor` prints the install line); the studio never installs it.
 

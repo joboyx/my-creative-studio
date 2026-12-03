@@ -1,8 +1,10 @@
 import { join } from 'node:path';
+import { type Device, devicesHere } from '../../core/devices.js';
 import { ToolFailure, type ToolRun } from '../../core/tools/contract.js';
+import { engineSettings, toolDevice } from '../engine.js';
 import { numberValue, sourceFile } from '../inputs.js';
 import { alphaCheck, imageSize, notBlankCheck, readPixels, sizeCheck } from './pixels.js';
-import { type ImageRunner, imageModelsDir } from './python.js';
+import { IMAGE_DEVICES, type ImageRunner, imageModelsDir } from './python.js';
 
 /**
  * The rembg models `image.cutout` takes: `isnet-general-use` (any subject, the default), `u2net`
@@ -36,11 +38,15 @@ function imageSource(input: Parameters<ToolRun>[0]): string {
 }
 
 /**
- * Makes `image.cutout` around a runner: removes the background of an image (rembg, local) and
- * measures `size` (the same as the source), `alpha` (a subject and a removed background) and
- * `not_blank`.
+ * Makes `image.cutout` around a runner and the device list of the machine: removes the
+ * background of an image (rembg, local; Core ML on Apple silicon) and measures `size` (the same
+ * as the source), `alpha` (a subject and a removed background) and `not_blank`. The settings name
+ * the backend and device used.
  */
-export function makeCutout(runner: ImageRunner): ToolRun {
+export function makeCutout(
+  runner: ImageRunner,
+  devices: () => readonly Device[] = devicesHere,
+): ToolRun {
   return async (input) => {
     const file = imageSource(input);
     const model = String(input.values['model']);
@@ -50,44 +56,52 @@ export function makeCutout(runner: ImageRunner): ToolRun {
         `use one of: ${CUTOUT_MODELS.join(', ')}`,
       );
     }
+    const picked = toolDevice(input, 'image.cutout', devices(), IMAGE_DEVICES);
     const out = join(input.outDir, 'cutout.png');
     const before = await imageSize(file);
-    await runner({
+    const used = await runner({
       command: 'cutout',
       image: file,
       out,
       modelsDir: imageModelsDir(input.home),
       model,
+      device: picked.device,
     });
     const made = await imageSize(out);
     const pixels = await readPixels(out, CHECK_SIDE);
     return {
       file: out,
       checks: [sizeCheck(made, before), alphaCheck(pixels), notBlankCheck(pixels)],
-      settings: { model },
+      settings: { ...engineSettings(used, picked.reason), model },
     };
   };
 }
 
 /**
- * Makes `image.upscale` around a runner: makes an image 2 or 4 times as large (Real-ESRGAN,
- * local) and measures `size` (the source times the scale) and `not_blank`.
+ * Makes `image.upscale` around a runner and the device list of the machine: makes an image 2 or
+ * 4 times as large (Real-ESRGAN, local; Core ML on Apple silicon) and measures `size` (the source
+ * times the scale) and `not_blank`. The settings name the backend and device used.
  */
-export function makeUpscale(runner: ImageRunner): ToolRun {
+export function makeUpscale(
+  runner: ImageRunner,
+  devices: () => readonly Device[] = devicesHere,
+): ToolRun {
   return async (input) => {
     const file = imageSource(input);
     const scale = numberValue(input, 'scale');
     if (scale !== 2 && scale !== 4) {
       throw new ToolFailure(`--scale ${scale} is not 2 or 4`, 'pass --scale 2 or --scale 4');
     }
+    const picked = toolDevice(input, 'image.upscale', devices(), IMAGE_DEVICES);
     const before = await imageSize(file);
     const out = join(input.outDir, 'upscaled.png');
-    await runner({
+    const used = await runner({
       command: 'upscale',
       image: file,
       out,
       modelsDir: imageModelsDir(input.home),
       scale,
+      device: picked.device,
     });
     const made = await imageSize(out);
     const pixels = await readPixels(out, CHECK_SIDE);
@@ -97,7 +111,7 @@ export function makeUpscale(runner: ImageRunner): ToolRun {
         sizeCheck(made, { width: before.width * scale, height: before.height * scale }),
         notBlankCheck(pixels),
       ],
-      settings: { model: 'real-esrgan-general-x4v3' },
+      settings: { ...engineSettings(used, picked.reason), model: 'real-esrgan-general-x4v3' },
     };
   };
 }

@@ -2,7 +2,7 @@
   "$schema": "../../schemas/registry.schema.json",
   "id": "video.reframe",
   "capability": "video.reframe",
-  "description": "Reframe a video to 9:16, 1:1 or 4:5 (1080 wide, H.264 and AAC) with a crop window that follows the main subject: the largest face, else a person, else the most eye-catching area (OpenCV through uv; the first run downloads it once). The path is smoothed, restarts at hard cuts and keeps the subject in the safe zone.",
+  "description": "Reframe a video to 9:16, 1:1 or 4:5 (1080 wide, H.264 and AAC) with a crop window that follows the main subject: the largest face, else a person, else the most eye-catching area (Apple Vision on Apple silicon, through a Swift helper compiled once with swiftc; else OpenCV through uv, downloaded on the first run). The path is smoothed, restarts at hard cuts and keeps the subject in the safe zone. The asset settings name the subject finder used.",
   "inputs": {
     "source": {
       "type": "asset",
@@ -23,6 +23,11 @@
     "deliverable": {
       "type": "string",
       "help": "also record the output as the next version of this deliverable, such as cut-9x16"
+    },
+    "device": {
+      "type": "string",
+      "default": "auto",
+      "help": "where the subject finder runs: auto (Apple Vision on Apple silicon, else OpenCV on the CPU), mps or cpu; when Vision cannot run (no swiftc, a format AVFoundation cannot read) OpenCV runs, and the asset settings say why"
     }
   },
   "output": "video",
@@ -35,6 +40,7 @@
   ],
   "cost_usd": 0,
   "requires": ["ffmpeg", "ffprobe", "uv"],
+  "optional": ["swiftc", "vision-subjects"],
   "example": "mycs run video.reframe --source as_01JD0000000000000000000006 --aspect 9:16 --deliverable cut-9x16",
   "craft": ["techniques/reframe-9x16"]
 }

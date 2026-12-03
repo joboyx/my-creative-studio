@@ -1,6 +1,9 @@
 import { join } from 'node:path';
+import { findInstalledFile } from '../installed-file.js';
 import { REMOTION_LICENCE, motionDir, motionStatus } from '../motion-cache.js';
 import type { ToolEntry } from '../schema/registry.js';
+import { studioHome } from '../settings/home.js';
+import { VISION_SOURCE, visionHelperFile } from '../vision-helper.js';
 import {
   BLENDER_INSTALL,
   MIN_BLENDER,
@@ -99,9 +102,9 @@ export interface Requirement {
   features: readonly string[];
   /**
    * The install line per kind of machine; null when a command of the studio adds it or a tool
-   * downloads it.
+   * downloads it. A machine with no line has no use for it (swiftc on Windows and Linux).
    */
-  install: Record<InstallTarget, string> | null;
+  install: Partial<Record<InstallTarget, string>> | null;
   /**
    * The oldest version the studio runs with; an older one is `too_old`.
    */
@@ -356,6 +359,57 @@ export const REQUIREMENTS: readonly Requirement[] = [
     },
   },
   {
+    id: 'swiftc',
+    label: 'Swift compiler (swiftc)',
+    kind: 'program',
+    required: false,
+    purpose:
+      'compiles the Apple Vision subject finder of video.reframe once, on a Mac (it ships with the Xcode command line tools)',
+    without: 'video.reframe finds subjects with OpenCV on the CPU',
+    features: [],
+    // Apple Vision runs on macOS only: no install line elsewhere.
+    install: { macos: 'xcode-select --install' },
+    program: {
+      command: 'swiftc',
+      versionArgs: ['--version'],
+      // `swift-driver version: 1.168.6 Apple Swift version 6.4.2 (…)`: the Swift version.
+      version: (output) => /Swift version (\d+\.\d+(?:\.\d+)?)/.exec(output)?.[1],
+    },
+  },
+  {
+    id: 'vision-subjects',
+    label: 'Apple Vision subject finder',
+    kind: 'packages',
+    required: false,
+    purpose:
+      'finds faces, people and the salient area for video.reframe on the Neural Engine; video.reframe compiles it once into the studio home with swiftc',
+    without: 'video.reframe finds subjects with OpenCV on the CPU',
+    features: [],
+    install: null,
+    inspect: (probe) => {
+      if (probe.platform !== 'darwin') {
+        return {
+          state: 'missing',
+          version: null,
+          where: null,
+          detail: 'Apple Vision runs on macOS only; video.reframe uses OpenCV here',
+        };
+      }
+      const file = visionHelperFile(
+        studioHome({ env: probe.env, platform: probe.platform, homedir: probe.homedir }),
+        findInstalledFile(import.meta.url, VISION_SOURCE),
+      );
+      return probe.exists(file)
+        ? { state: 'found', version: null, where: file }
+        : {
+            state: 'on_first_use',
+            version: null,
+            where: file,
+            detail: 'video.reframe compiles it on its first run (a few seconds)',
+          };
+    },
+  },
+  {
     id: 'remotion',
     label: 'Remotion (motion)',
     kind: 'packages',
@@ -399,6 +453,23 @@ export const REQUIREMENTS: readonly Requirement[] = [
     },
   },
   {
+    id: 'whisper-turbo-mlx',
+    label: 'Speech model on the Apple GPU (MLX Whisper large-v3-turbo)',
+    kind: 'model',
+    required: false,
+    purpose:
+      'the default speech-to-text model on Apple silicon (MLX on the GPU); --model picks another size, downloaded the same way',
+    features: [],
+    install: null,
+    cache: {
+      size: 'about 1.6 GB',
+      script: 'transcribe.py',
+      paths: ({ env, homedir }) => [
+        join(huggingFaceHub(env, homedir), 'models--mlx-community--whisper-large-v3-turbo'),
+      ],
+    },
+  },
+  {
     id: 'clip-vit-b32',
     label: 'Frame search model (CLIP ViT-B/32)',
     kind: 'model',
@@ -419,7 +490,8 @@ export const REQUIREMENTS: readonly Requirement[] = [
     label: 'Cutout model (rembg isnet-general-use)',
     kind: 'model',
     required: false,
-    purpose: 'the default background removal model; --model picks another, downloaded the same way',
+    purpose:
+      'the default background removal model; --model picks another, downloaded the same way. On Apple silicon the first run also compiles it for Core ML into cache/image-models/coreml/ (about 340 MB, nothing downloaded)',
     features: [],
     install: null,
     cache: {
@@ -433,7 +505,8 @@ export const REQUIREMENTS: readonly Requirement[] = [
     label: 'Upscale model (Real-ESRGAN General x4v3)',
     kind: 'model',
     required: false,
-    purpose: 'makes images larger',
+    purpose:
+      'makes images larger; on Apple silicon the first run also compiles it for Core ML into cache/image-models/coreml/ (about 10 MB, nothing downloaded)',
     features: [],
     install: null,
     cache: {
@@ -468,6 +541,7 @@ export const MACHINE_COMMANDS: Readonly<Record<string, string>> = {
   'nvidia-smi':
     'part of the NVIDIA driver: it only tells whether the machine has an NVIDIA GPU (the Model device line)',
   taskkill: 'part of Windows: it stops a helper and the processes it started',
+  say: 'part of macOS: mycs bench speaks its speech-to-text sample with it',
 };
 
 /**

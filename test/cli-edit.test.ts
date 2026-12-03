@@ -212,8 +212,71 @@ describe('mycs run video.reframe', SLOW, () => {
     const video = ffprobe(project, made['path'] as string).streams[0];
     expect([video?.width, video?.height]).toEqual([1080, 1920]);
     expect(duration(made['path'] as string)).toBe(4);
-    expect(settingsOf(made['asset_id'] as string)).toMatchObject({ aspect: '9:16', ...SOFTWARE });
+    expect(settingsOf(made['asset_id'] as string)).toMatchObject({
+      aspect: '9:16',
+      ...SOFTWARE,
+      backend: 'opencv',
+      device: 'cpu',
+    });
   });
+
+  it.each([
+    {
+      machine: { MYCS_FAKE_DEVICES: 'mps,cpu' },
+      settings: { backend: 'apple-vision', device: 'mps' },
+    },
+    {
+      machine: { MYCS_FAKE_DEVICES: 'mps,cpu', MYCS_FAKE_UNAVAILABLE: 'mps' },
+      settings: {
+        backend: 'opencv',
+        device: 'cpu',
+        device_note: 'swiftc is not installed (xcode-select --install)',
+      },
+    },
+    {
+      machine: { MYCS_FAKE_DEVICES: 'cuda,cpu' },
+      settings: { backend: 'opencv', device: 'cpu' },
+    },
+  ])(
+    'finds the subjects with $settings.backend on $machine.MYCS_FAKE_DEVICES',
+    ({ machine, settings }) => {
+      startRun();
+      const source = add(
+        makeSource(
+          project,
+          'wide.mp4',
+          1,
+          ['testsrc2=duration=1:size=640x360:rate=30'],
+          '[0:v]null[v]',
+        ),
+      );
+      const fixture = join(home, 'subjects.json');
+      writeFileSync(
+        fixture,
+        JSON.stringify({
+          width: 640,
+          height: 360,
+          fps: 4,
+          duration_s: 1,
+          samples: [
+            { t: 0, subjects: [{ kind: 'face', x: 280, y: 100, w: 80, h: 80, score: 0.9 }] },
+          ],
+        }),
+      );
+      env = { ...env, ...machine, MYCS_FAKE_SUBJECTS: fixture };
+
+      // A fall back writes its reason to stderr, so only the exit code is checked.
+      const made = cli.json('run', 'video.reframe', '--source', source, '--aspect', '1:1');
+
+      expect(made.status, made.stderr).toBe(0);
+      const recorded = settingsOf(made.json?.['asset_id'] as string) ?? {};
+      expect({
+        backend: recorded['backend'],
+        device: recorded['device'],
+        device_note: recorded['device_note'],
+      }).toEqual({ device_note: undefined, ...settings });
+    },
+  );
 });
 
 describe('mycs run video.zoom', SLOW, () => {

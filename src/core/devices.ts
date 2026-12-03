@@ -1,6 +1,9 @@
+import { spawnSync } from 'node:child_process';
+
 /**
- * The torch devices the Python tools can run a model on, fastest first: an NVIDIA GPU (`cuda`),
- * an Apple Silicon GPU (`mps`), then the CPU, which every machine has.
+ * The devices the model tools can run a model on, fastest first: an NVIDIA GPU (`cuda`), an
+ * Apple Silicon GPU and Neural Engine (`mps`: torch MPS, MLX, Core ML or Apple Vision, by tool),
+ * then the CPU, which every machine has.
  */
 export const DEVICES = ['cuda', 'mps', 'cpu'] as const;
 
@@ -48,17 +51,55 @@ export function detectDevices(facts: DeviceFacts): Device[] {
 }
 
 /**
- * The device a tool asks torch for: with `auto` the fastest of `available`; an asked GPU the
- * machine does not have falls back to the CPU, with the reason.
+ * The device a model tool runs on: with `auto` the fastest of `available` that the tool has a
+ * path for (`supported`, every device by default); an asked GPU the machine does not have, or
+ * that the tool has no path for, falls back to the CPU, with the reason.
  */
 export function pickDevice(
   available: readonly Device[],
   wanted: (typeof DEVICE_CHOICES)[number],
+  supported: readonly Device[] = DEVICES,
 ): { device: Device; reason?: string } {
-  if (wanted === 'auto')
-    return { device: DEVICES.find((device) => available.includes(device)) ?? 'cpu' };
-  if (available.includes(wanted)) return { device: wanted };
-  return { device: 'cpu', reason: `no ${wanted} device on this machine` };
+  if (wanted === 'auto') {
+    const fastest = DEVICES.find(
+      (device) => available.includes(device) && supported.includes(device),
+    );
+    return { device: fastest ?? 'cpu' };
+  }
+  if (!available.includes(wanted)) {
+    return { device: 'cpu', reason: `no ${wanted} device on this machine` };
+  }
+  if (!supported.includes(wanted)) {
+    return { device: 'cpu', reason: `this tool has no ${wanted} path` };
+  }
+  return { device: wanted };
+}
+
+/**
+ * True when a `--device` value is one of `DEVICE_CHOICES`.
+ */
+export function isDeviceChoice(value: string): value is (typeof DEVICE_CHOICES)[number] {
+  return (DEVICE_CHOICES as readonly string[]).includes(value);
+}
+
+/*
+ * The devices of the machine this process runs on, read once.
+ */
+let machineDevices: Device[] | undefined;
+
+/**
+ * The devices of the machine this process runs on (see `detectDevices`), read once per process.
+ */
+export function devicesHere(): Device[] {
+  machineDevices ??= detectDevices({
+    platform: process.platform,
+    arch: process.arch,
+    run(command, args) {
+      const result = spawnSync(command, args, { encoding: 'utf8', timeout: 10_000 });
+      return { code: result.status, stdout: result.stdout ?? '' };
+    },
+  });
+  return machineDevices;
 }
 
 /**

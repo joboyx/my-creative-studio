@@ -352,8 +352,8 @@ const assemble: BenchRow = {
 
 /**
  * The subject finder of the reframe row: a face that walks from the left third to the right
- * third of the landscape sample, so the crop pans (the real finder runs OpenCV through uv, which
- * the bench does not measure).
+ * third of the landscape sample, so the crop pans. The real finder has its own row
+ * (`tracking`, from `src/tools/bench-ml.ts`); this row measures the crop and the encode.
  */
 const walkingFace = makeReframe(({ out }) => {
   const samples = Array.from({ length: 40 }, (_, index) => ({
@@ -364,7 +364,7 @@ const walkingFace = makeReframe(({ out }) => {
     out,
     JSON.stringify({ width: 1920, height: 1080, fps: 30, duration_s: 10, samples }),
   );
-  return Promise.resolve();
+  return Promise.resolve({ backend: 'bench-fixed-path', device: 'cpu' as const });
 });
 
 const reframe: BenchRow = {

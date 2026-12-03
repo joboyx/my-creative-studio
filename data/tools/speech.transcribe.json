@@ -2,7 +2,7 @@
   "$schema": "../../schemas/registry.schema.json",
   "id": "speech.transcribe",
   "capability": "speech.transcribe",
-  "description": "Speech to text with word times (faster-whisper on the CPU, through uv): writes a transcript JSON {language, duration_s, segments[{start, end, text, words[{start, end, word, prob}]}]}. The first run downloads the model once.",
+  "description": "Speech to text with word times, through uv: MLX Whisper on an Apple GPU, faster-whisper on an NVIDIA GPU or the CPU; writes a transcript JSON {language, duration_s, segments[{start, end, text, words[{start, end, word, prob}]}]}. The asset settings name the backend, device and model used. The first run downloads the model once.",
   "inputs": {
     "source": {
       "type": "asset",
@@ -11,12 +11,17 @@
     },
     "model": {
       "type": "string",
-      "default": "small",
-      "help": "the faster-whisper model: tiny, base, small, medium or large-v3; a larger one is slower and more exact"
+      "default": "auto",
+      "help": "the Whisper model: auto (large-v3-turbo on a GPU, small on the CPU), tiny, base, small, medium, large-v3 or large-v3-turbo; a larger one is slower and more exact"
     },
     "language": {
       "type": "string",
       "help": "the language code of the speech, such as en; detected when not given"
+    },
+    "device": {
+      "type": "string",
+      "default": "auto",
+      "help": "where the model runs: auto (an NVIDIA or Apple GPU when there is one, else the CPU), cuda, mps or cpu; a GPU that cannot start falls back to the CPU, and the asset settings say why"
     }
   },
   "output": "text",
@@ -24,5 +29,7 @@
   "checks": [{ "name": "covers-source", "kind": "measured" }],
   "cost_usd": 0,
   "requires": ["uv", "whisper-small"],
+  "optional": ["whisper-turbo-mlx"],
+  "craft": ["techniques/speech-to-text"],
   "example": "mycs run speech.transcribe --source as_01JD0000000000000000000000 --language en"
 }

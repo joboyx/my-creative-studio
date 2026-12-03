@@ -1,7 +1,9 @@
 import { copyFileSync, readFileSync, writeFileSync } from 'node:fs';
 import { ARCHIVES, ARCHIVE_URLS } from '../../../src/tools/sources/archives.js';
 import { TOOL_RUNS } from '../../../src/tools/index.js';
-import { makeReframe } from '../../../src/tools/video-reframe.js';
+import { makeReframe, makeSubjectsRunner } from '../../../src/tools/video-reframe.js';
+import { VisionUnavailable } from '../../../src/tools/vision-subjects.js';
+import { FAKE_UNAVAILABLE_ENV, fakeDevices } from './fake-devices.js';
 import { makeVideoSearch } from '../../../src/tools/video-search.js';
 
 /**
@@ -21,11 +23,28 @@ export const FAKE_FRAME_SCORES_ENV = 'MYCS_FAKE_FRAME_SCORES';
  * point at the fake server of the test (MYCS_TEST_ARCHIVE_URL, one path prefix per archive), or
  * at a closed local port, so the test bundle never reaches a real archive.
  */
-TOOL_RUNS['video.reframe'] = makeReframe(async (request) => {
+const copySubjects = async (request: { out: string }): Promise<void> => {
   const fixture = process.env[FAKE_SUBJECTS_ENV];
   if (fixture === undefined) throw new Error(`${FAKE_SUBJECTS_ENV} is not set`);
   copyFileSync(fixture, request.out);
-});
+};
+
+/*
+ * The real choice between the two subject finder paths, around fake paths: both copy the
+ * subjects fixture; the Vision path cannot run when MYCS_FAKE_UNAVAILABLE is mps.
+ */
+TOOL_RUNS['video.reframe'] = makeReframe(
+  makeSubjectsRunner({
+    vision: async (request) => {
+      if (process.env[FAKE_UNAVAILABLE_ENV] === 'mps') {
+        throw new VisionUnavailable('swiftc is not installed (xcode-select --install)');
+      }
+      await copySubjects(request);
+    },
+    opencv: copySubjects,
+  }),
+  fakeDevices,
+);
 
 TOOL_RUNS['video.search'] = makeVideoSearch(async (request) => {
   const given = JSON.parse(process.env[FAKE_FRAME_SCORES_ENV] ?? '[]') as number[];

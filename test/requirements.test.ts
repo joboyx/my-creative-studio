@@ -42,7 +42,9 @@ const DYNAMIC: Record<string, readonly string[] | 'wrapper' | 'user'> = {
   'src/server/tunnel.ts: kind': ['cloudflared', 'tailscale'],
   'src/core/doctor/probe.ts: command': 'wrapper',
   'src/core/accel.ts: command': 'wrapper',
-  'src/tools/audio/separate.ts: command': 'wrapper',
+  'src/core/devices.ts: command': 'wrapper',
+  'src/tools/vision-subjects.ts: swiftc': ['swiftc'],
+  'src/tools/vision-subjects.ts: binary': ['vision-subjects'],
   'src/core/hooks/start.ts: process.execPath': ['node'],
   'src/cli/commands/batch.ts: process.execPath': ['node'],
   'src/tools/bench/video.ts: found.path': ['blender'],
@@ -116,6 +118,7 @@ describe('every program the code starts is a declared requirement', () => {
       'ffprobe',
       'npm',
       'nvidia-smi',
+      'say',
       'taskkill',
       'uv',
     ]);

@@ -1,4 +1,5 @@
 import { type Bootstrap, parseBootstrap } from './api.js';
+import { setLeftOut } from './mode.js';
 import type { DataStore, LiveSnapshot } from './live.js';
 
 /**
@@ -63,6 +64,7 @@ export class SnapshotStore implements DataStore {
       const response = await fetch(this.url, { cache: 'no-cache' });
       if (!response.ok) throw new Error(`run.json answered ${response.status}`);
       const data = parseBootstrap(await response.json());
+      setLeftOut(data.snapshot?.left_out ?? []);
       if (!sameCopy(this.snapshot.data, data)) this.set({ connection: { kind: 'live' }, data });
       else if (this.snapshot.connection.kind !== 'live')
         this.set({ ...this.snapshot, connection: { kind: 'live' } });

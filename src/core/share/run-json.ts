@@ -19,6 +19,11 @@ export interface SnapshotInfo {
    * True when the snapshot keeps prompts, costs and local file paths (`--include-internals`).
    */
   internals: boolean;
+  /**
+   * The asset ids whose file the snapshot leaves out: the sources the user brought in, unless
+   * `--include-sources`. The page shows them without a player.
+   */
+  left_out: string[];
 }
 
 /**
@@ -94,6 +99,10 @@ export interface RunJsonInput {
    * Keep prompts, costs and local file paths.
    */
   internals: boolean;
+  /**
+   * Ship the files of the sources too (`--include-sources`).
+   */
+  includeSources: boolean;
   /**
    * Local folders whose paths are taken out of every text when the internals are left out: the
    * project folder and the studio home.
@@ -240,11 +249,10 @@ export function buildRunJson(input: RunJsonInput): { json: RunJson; media: Snaps
   const events = input.internals ? kept : kept.map((event) => stripEvent(event, input.localDirs));
   const ids = runAssetIds(own, input.assets);
   const records = input.assets.filter((asset) => ids.has(asset.id));
-  const media = records.map((record) => ({
-    asset: record.id,
-    source: record.path,
-    path: mediaPath(record),
-  }));
+  const sources = input.includeSources ? new Set<string>() : sourceIds(own, records);
+  const media = records
+    .filter((record) => !sources.has(record.id))
+    .map((record) => ({ asset: record.id, source: record.path, path: mediaPath(record) }));
   const assets = records.map((record) => {
     const moved = { ...record, path: mediaPath(record) };
     return input.internals ? moved : stripAsset(moved, input.localDirs);
@@ -259,8 +267,32 @@ export function buildRunJson(input: RunJsonInput): { json: RunJson; media: Snaps
       assets,
       workflows: workflow === undefined || layout === undefined ? {} : { [workflow]: layout },
       version: input.version,
-      snapshot: { run: input.run, at: input.at, internals: input.internals },
+      snapshot: {
+        run: input.run,
+        at: input.at,
+        internals: input.internals,
+        left_out: [...sources],
+      },
     },
     media,
   };
+}
+
+/*
+ * The sources of a run: files the user brought in with `mycs asset add` that the page does not
+ * show as work (not a take of a slot, not a version). A long talk can be hundreds of MB, and a
+ * follow push would send it to every share.
+ */
+function sourceIds(events: readonly StudioEvent[], records: readonly AssetRecord[]): Set<string> {
+  const shown = new Set<string>();
+  for (const event of events) {
+    const data = event.data as { asset?: string; slot?: string };
+    if (event.type === 'asset.add' && data.slot !== undefined) shown.add(data.asset!);
+    if (event.type === 'version.add') shown.add(data.asset!);
+  }
+  return new Set(
+    records
+      .filter((record) => record.made.tool === 'asset.add' && !shown.has(record.id))
+      .map((record) => record.id),
+  );
 }

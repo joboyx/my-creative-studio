@@ -23,6 +23,31 @@ export const SNAPSHOT_MODE = meta !== null;
  */
 export const SHOW_INTERNALS = meta === null || meta.content.includes('internals=on');
 
+// The assets whose file the snapshot on screen leaves out (its `left_out`); empty on the live page.
+const leftOut = new Set<string>();
+
+/**
+ * Records the assets whose file the snapshot leaves out. The snapshot store calls it with each
+ * copy of `run.json` it reads.
+ */
+export function setLeftOut(ids: readonly string[]): void {
+  leftOut.clear();
+  for (const id of ids) leftOut.add(id);
+}
+
+/**
+ * False for an asset whose file the snapshot leaves out (a source): the page shows its row with
+ * "Not in this snapshot" in place of a player. Always true on the live page.
+ */
+export function inSnapshot(id: string): boolean {
+  return !leftOut.has(id);
+}
+
+/**
+ * The text that stands in for the player of an asset the snapshot leaves out.
+ */
+export const NOT_IN_SNAPSHOT = 'Not in this snapshot';
+
 /**
  * The address of an asset file: `/media/<path>` from the studio server, or the snapshot's own
  * copy (`media/<hash><ext>`, which the asset path already names) beside its `index.html`.

@@ -103,7 +103,7 @@ Run every command in the project folder (or add `--project <dir>`). `--run <id>`
 
 ## 4. Share the run (only when the user asks)
 
-A snapshot is a read-only copy of the run page: the page, `run.json` and the media. It needs no studio server and has no answer buttons. Prompts, costs and local file paths stay out unless the user asks for them (`--include-internals`). Each snapshot and push is checked for the words in the user's `share.private_terms`.
+A snapshot is a read-only copy of the run page: the page, `run.json` and the media. It needs no studio server and has no answer buttons. Prompts, costs and local file paths stay out unless the user asks for them (`--include-internals`). The files of the sources stay out too (a long talk would go with every push); add `--include-sources` only when the user asks. Each snapshot and push is checked for the words in the user's `share.private_terms`.
 
 - **Dailies** (a folder or a zip for the user): `mycs snapshot`, or `mycs snapshot --zip`. It prints `{"dir"}` (and `"zip"`). The folder opens from a web address, not as a file; `mycs share quick --tunnel none` serves it on this computer.
 - **Share link** (the user set up `share` in their home settings): `mycs share push` prints `{"url","expires_at"}`; give the user the `url`. A link lives 30 days. To keep it up to date while the run goes on, start `mycs share push --follow` as a background command, as for `mycs serve`: it pushes each change (at most every 30 s, at once on gates, versions and stage ends) and stops after the run ends. `mycs share pause` and `mycs share resume` hold it and let it go on, when the user asks.

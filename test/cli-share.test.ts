@@ -1,6 +1,6 @@
 import { type ChildProcess, spawn } from 'node:child_process';
 import { once } from 'node:events';
-import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, readdirSync, statSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { readEvents, readShares } from '../src/core/index.js';
@@ -126,13 +126,45 @@ describe('mycs snapshot', () => {
     const result = cli.ok('snapshot', '--zip');
 
     const dir = join(project, '.my-creative-studio', 'snapshots', 'r1');
-    expect(result).toMatchObject({ run: 'r1', dir, zip: `${dir}.zip`, media: 1, missing: [] });
-    expect(readdirSync(dir).sort()).toEqual(['assets', 'index.html', 'media', 'run.json']);
+    expect(result).toMatchObject({ run: 'r1', dir, zip: `${dir}.zip`, media: 0, missing: [] });
+    expect(readdirSync(dir).sort()).toEqual(['assets', 'index.html', 'run.json']);
     const json = runJson(dir);
     expect(json.events.map((event) => event.type)).toEqual(['run.start', 'asset.add', 'say']);
     expect(JSON.stringify(json)).not.toContain(project);
     expect(readFileSync(join(dir, 'index.html'), 'utf8')).toContain('name="mycs-snapshot"');
     expect(existsSync(`${dir}.zip`)).toBe(true);
+  });
+
+  it('leaves out a large source unless --include-sources', SLOW, () => {
+    startRun();
+    // A long talk: 32 MB that every follow push would send again.
+    writeFileSync(join(project, 'sources', 'talk.mp4'), Buffer.alloc(32 * 1024 * 1024, 1));
+    const source = cli.ok(
+      'asset',
+      'add',
+      'sources/talk.mp4',
+      '--licence',
+      'CC0',
+      '--source',
+      'test',
+    ).asset_id as string;
+
+    const plain = cli.ok('snapshot', '--out', 'plain');
+    const full = cli.ok('snapshot', '--out', 'full', '--include-sources');
+
+    expect(plain).toMatchObject({ media: 0, sources_left_out: 2 });
+    expect(existsSync(join(project, 'plain', 'media'))).toBe(false);
+    const json = JSON.parse(readFileSync(join(project, 'plain', 'run.json'), 'utf8')) as {
+      assets: { id: string }[];
+      snapshot: { left_out: string[] };
+    };
+    expect(json.snapshot.left_out).toContain(source);
+    expect(json.assets.map((asset) => asset.id)).toContain(source);
+    expect(full).toMatchObject({ media: 2, sources_left_out: 0 });
+    const files = readdirSync(join(project, 'full', 'media')).map((name) =>
+      statSync(join(project, 'full', 'media', name)),
+    );
+    expect(files.some((file) => file.size === 32 * 1024 * 1024)).toBe(true);
   });
 
   it('keeps the internals with --include-internals', () => {

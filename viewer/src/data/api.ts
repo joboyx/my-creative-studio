@@ -35,10 +35,10 @@ export interface Bootstrap {
    */
   version: string;
   /**
-   * Set only in a snapshot's `run.json`: when it was made and whether it keeps the internals.
-   * The live server never sends it.
+   * Set only in a snapshot's `run.json`: when it was made, whether it keeps the internals, and
+   * the assets whose file it leaves out (`left_out`, the sources). The live server never sends it.
    */
-  snapshot?: { run: string; at: string; internals: boolean };
+  snapshot?: { run: string; at: string; internals: boolean; left_out: string[] };
 }
 
 const bootstrapWire = z.object({
@@ -47,7 +47,14 @@ const bootstrapWire = z.object({
   assets: z.array(z.unknown()),
   workflows: z.record(z.string(), z.object({ layout: z.string().optional() }).loose()),
   version: z.string(),
-  snapshot: z.object({ run: z.string(), at: z.string(), internals: z.boolean() }).optional(),
+  snapshot: z
+    .object({
+      run: z.string(),
+      at: z.string(),
+      internals: z.boolean(),
+      left_out: z.array(z.string()).default([]),
+    })
+    .optional(),
 });
 
 /**

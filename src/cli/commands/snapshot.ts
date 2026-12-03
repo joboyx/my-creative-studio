@@ -23,11 +23,25 @@ import { Refusal, printJson } from '../output.js';
 declare const __MYCS_VERSION__: string;
 
 /**
+ * The flag that ships the sources' files in a snapshot.
+ */
+export const SOURCES_FLAG = '--include-sources';
+
+/**
+ * The help text of `--include-sources`.
+ */
+export const SOURCES_HELP =
+  'also ship the files of the sources you brought in (left out by default: a source can be large)';
+
+/**
  * Returns a function that makes the snapshot of the context's run as it is now. The page build
  * sits beside the CLI bundle (dist/mycs.mjs and dist/viewer/); the workflow layouts come from the
  * shipped workflows and the home drop-ins, as `mycs serve` sends them.
  */
-export function snapshotMaker(context: RunContext, internals: boolean): () => PreparedSnapshot {
+export function snapshotMaker(
+  context: RunContext,
+  options: { includeInternals?: boolean; includeSources?: boolean },
+): () => PreparedSnapshot {
   const viewerDir = resolve(fileURLToPath(new URL('viewer/', import.meta.url)));
   const shippedDir = dirname(findInstalledFile(import.meta.url, 'workflows'));
   return () =>
@@ -36,7 +50,8 @@ export function snapshotMaker(context: RunContext, internals: boolean): () => Pr
       home: context.home,
       viewerDir,
       run: context.run,
-      internals,
+      internals: options.includeInternals === true,
+      includeSources: options.includeSources === true,
       workflows: workflowLayouts({ shippedDir, home: context.home }),
       version: __MYCS_VERSION__,
     });
@@ -65,14 +80,20 @@ export function register(program: Command): void {
     )
     .option('--zip', 'also write the folder as one zip file, <dir>.zip')
     .option('--include-internals', 'keep prompts, costs and local file paths (left out by default)')
+    .option(SOURCES_FLAG, SOURCES_HELP)
     .action(
       async (
-        options: { out?: string; zip?: boolean; includeInternals?: boolean },
+        options: {
+          out?: string;
+          zip?: boolean;
+          includeInternals?: boolean;
+          includeSources?: boolean;
+        },
         self: Command,
       ) => {
         const context = runContext(self);
         const internals = options.includeInternals === true;
-        const snapshot = snapshotMaker(context, internals)();
+        const snapshot = snapshotMaker(context, options)();
         // The check runs before anything is written, so a refusal keeps the last good copy.
         const refusal = termRefusal(snapshot, context.settings.share, homeSettingsFile(context));
         if (refusal !== null) throw new Refusal(refusal.code, refusal.message);
@@ -89,6 +110,7 @@ export function register(program: Command): void {
           ...(zip === undefined ? {} : { zip, bytes }),
           files: paths.length,
           media: snapshot.media.length,
+          sources_left_out: snapshot.json.snapshot.left_out.length,
           missing: snapshot.missing,
           internals,
         });

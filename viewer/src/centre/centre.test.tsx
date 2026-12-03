@@ -4,6 +4,7 @@ import { describe, expect, it } from 'vitest';
 import { type AssetRecord, type Stage, fold } from '../../../src/core/pure.js';
 import { defaultMode } from '../model/run-view.js';
 import { LogBuilder } from '../model/run-fixture.js';
+import { setLeftOut } from '../data/mode.js';
 import type { CentreProps, Selection } from '../shell/centre-slot.js';
 import { SelectionDetails } from './Details.js';
 import { Centre } from './index.js';
@@ -325,6 +326,19 @@ describe('selection details', () => {
       '/media/assets/image/as_p.png',
     );
     expect(details({ kind: 'asset', asset: 'as_b' }).querySelector('.sheet')).toBeNull();
+  });
+
+  it('marks a source that a snapshot leaves out, in place of its file', () => {
+    setLeftOut(['as_src']);
+    try {
+      const rows = [...details({ kind: 'asset', asset: 'as_a' }).querySelectorAll('.lin div')];
+      expect(rows.map((n) => n.textContent)).toEqual([
+        'import · assets/source/talk.mp4 · Not in this snapshot',
+        'video.cut · assets/video/as_a.mp4',
+      ]);
+    } finally {
+      setLeftOut([]);
+    }
   });
 
   it('shows the versions of a block', () => {

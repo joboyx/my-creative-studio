@@ -142,7 +142,71 @@ describe('snapshot run.json', () => {
     expect(take.rights.source).toBe('[local path]/downloads/talk.mp4');
     expect(JSON.stringify(json)).not.toContain(p.dir);
     expect(json.project).toEqual({ name: 'talks', dir: 'snapshot:r1' });
-    expect(json.snapshot).toEqual({ run: 'r1', at: '2026-12-03T01:00:00.000Z', internals: false });
+    expect(json.snapshot).toEqual({
+      run: 'r1',
+      at: '2026-12-03T01:00:00.000Z',
+      internals: false,
+      left_out: [],
+    });
+  });
+
+  it('leaves out the file of a source unless --include-sources, and keeps its record', () => {
+    const p = project();
+    // A long talk the user brought in, and a clip cut from it as a take.
+    mkdirSync(join(p.dir, 'sources'), { recursive: true });
+    writeFileSync(join(p.dir, 'sources', 'talk.mp4'), Buffer.alloc(4 * 1024 * 1024));
+    const source = appendAsset(
+      p.dir,
+      assetInput({
+        path: 'sources/talk.mp4',
+        hash: `sha256:${'5c'.repeat(32)}`,
+        made: { tool: 'asset.add', deterministic: false },
+      }),
+    );
+    appendEvent(p.dir, { run: 'r1', by: 'agent', type: 'asset.add', data: { asset: source.id } });
+
+    const without = snapshotOf(p);
+    const withSources = prepareSnapshot({
+      projectDir: p.dir,
+      home: p.home,
+      viewerDir: p.viewerDir,
+      run: 'r1',
+      internals: false,
+      includeSources: true,
+      workflows: {},
+      version: '0.0.0',
+    });
+
+    const sourcePath = `media/${'5c'.repeat(32)}.mp4`;
+    expect(without.media.map((entry) => entry.path)).not.toContain(sourcePath);
+    expect(without.json.snapshot.left_out).toEqual([source.id]);
+    expect(without.json.assets.map((asset) => asset.id)).toContain(source.id);
+    expect(withSources.media.map((entry) => entry.path)).toContain(sourcePath);
+    expect(withSources.json.snapshot.left_out).toEqual([]);
+  });
+
+  it('ships a brought-in file that is a take of a slot or a version', () => {
+    const p = project();
+    writeFileSync(join(p.dir, 'assets', 'video', 'own.mp4'), 'own take');
+    const own = appendAsset(
+      p.dir,
+      assetInput({
+        path: 'assets/video/own.mp4',
+        hash: `sha256:${'0e'.repeat(32)}`,
+        made: { tool: 'asset.add', deterministic: false },
+      }),
+    );
+    appendEvent(p.dir, {
+      run: 'r1',
+      by: 'agent',
+      type: 'asset.add',
+      data: { asset: own.id, slot: 'shot-2' },
+    });
+
+    const snapshot = snapshotOf(p);
+
+    expect(snapshot.json.snapshot.left_out).toEqual([]);
+    expect(snapshot.media.map((entry) => entry.asset)).toContain(own.id);
   });
 
   it('keeps the internals when asked', () => {
@@ -174,6 +238,7 @@ describe('snapshot run.json', () => {
       run: 'r1',
       projectName: 'p',
       internals: false,
+      includeSources: false,
       localDirs: [],
       workflows: {},
       version: '1',

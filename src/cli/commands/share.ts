@@ -24,7 +24,7 @@ import {
 import { type RunContext, projectDirOf, runContext } from '../context.js';
 import { example } from '../help.js';
 import { CliError, Refusal, printJson, printJsonError } from '../output.js';
-import { homeSettingsFile, snapshotMaker } from './snapshot.js';
+import { SOURCES_FLAG, SOURCES_HELP, homeSettingsFile, snapshotMaker } from './snapshot.js';
 
 function targetOption(): Option {
   return new Option(
@@ -108,9 +108,15 @@ function registerPush(share: Command): void {
       'keep running: push each change, at most every 30 s and at once on gates, versions and stage ends',
     )
     .addOption(internalsOption())
+    .option(SOURCES_FLAG, SOURCES_HELP)
     .action(
       async (
-        options: { target?: ShareTarget; follow?: boolean; includeInternals?: boolean },
+        options: {
+          target?: ShareTarget;
+          follow?: boolean;
+          includeInternals?: boolean;
+          includeSources?: boolean;
+        },
         self: Command,
       ) => {
         const context = runContext(self);
@@ -123,7 +129,7 @@ function registerPush(share: Command): void {
             publisher,
             settings,
             settingsFile: homeSettingsFile(context),
-            snapshot: snapshotMaker(context, options.includeInternals === true),
+            snapshot: snapshotMaker(context, options),
             force,
           });
         const first = await push(true);
@@ -175,9 +181,14 @@ function registerQuick(share: Command): void {
       ).choices([...TUNNELS, 'none']),
     )
     .addOption(internalsOption())
+    .option(SOURCES_FLAG, SOURCES_HELP)
     .action(
       async (
-        options: { tunnel?: TunnelKind | 'none'; includeInternals?: boolean },
+        options: {
+          tunnel?: TunnelKind | 'none';
+          includeInternals?: boolean;
+          includeSources?: boolean;
+        },
         self: Command,
       ) => {
         const context = runContext(self);
@@ -189,7 +200,7 @@ function registerQuick(share: Command): void {
           );
         }
         const folder = join(context.projectDir, STUDIO_DIR, 'snapshots', `quick-${context.run}`);
-        const make = snapshotMaker(context, options.includeInternals === true);
+        const make = snapshotMaker(context, options);
         const settingsFile = homeSettingsFile(context);
         // Only a snapshot that passes the private-term check reaches the served folder.
         const publish = async (): Promise<string | null> => {

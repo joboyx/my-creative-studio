@@ -12,7 +12,7 @@ import { type Server, createServer } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { dirname, extname, join, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { expect, test } from './studio.js';
+import { expect, recordedEvents, test } from './studio.js';
 
 /*
  * A shared snapshot follows the live run: the built CLI pushes the recorded run to a dir target
@@ -22,6 +22,9 @@ import { expect, test } from './studio.js';
  */
 
 const repo = fileURLToPath(new URL('..', import.meta.url));
+const firstTake = recordedEvents.find(
+  (event) => event.type === 'asset.add' && 'slot' in event.data,
+)!.data.asset as string;
 const FOLLOW_MS = 30_000;
 
 const TYPES: Record<string, string> = {
@@ -105,6 +108,17 @@ test('a snapshot opened on a phone follows the live run within 30 s', async ({
     );
     await expect(banner.getByRole('button')).toHaveCount(0);
     await expect(page.getByRole('button', { name: 'Pause' })).toHaveCount(0);
+
+    // A take plays from the snapshot's copy; the talk it was cut from is not in the snapshot.
+    await page
+      .getByTestId('stages')
+      .getByRole('button', { name: /^Production/ })
+      .click();
+    const take = page.getByTestId(`take-${firstTake}`);
+    await expect(take.locator('video')).toHaveAttribute('src', /^media\/[0-9a-f]{64}\.mp4/);
+    await take.getByRole('button', { name: 'take 1' }).click();
+    await expect(page.getByText('Made from', { exact: true })).toBeVisible();
+    await expect(page.getByText('Not in this snapshot').first()).toBeVisible();
 
     // The user passes the final gate on the live page: a gate pushes at once.
     studio.mycs('gate', 'resolve', 'final', 'approve', '--by', 'user');

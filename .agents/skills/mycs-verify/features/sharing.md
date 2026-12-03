@@ -1,6 +1,6 @@
 # Snapshots and sharing
 
-A snapshot is a read-only copy of a run page (the built page, `run.json` and the media named by their content hash) that opens from any static web host with no studio server. `mycs snapshot` writes it as Dailies (a folder, and a zip with `--zip`); `mycs share push` puts it on a share link at the target of the home settings (`dir`, `command` or `s3`), and `--follow` keeps the link up to date; `mycs share quick` serves it through a tunnel. Internals (prompts, costs, local paths) stay out unless `--include-internals`; every snapshot and push is checked against `share.private_terms` first, so a refusal leaves the last good copy.
+A snapshot is a read-only copy of a run page (the built page, `run.json` and the media named by their content hash) that opens from any static web host with no studio server. `mycs snapshot` writes it as Dailies (a folder, and a zip with `--zip`); `mycs share push` puts it on a share link at the target of the home settings (`dir`, `command` or `s3`), and `--follow` keeps the link up to date; `mycs share quick` serves it through a tunnel. Internals (prompts, costs, local paths) stay out unless `--include-internals`; the files of sources (brought in with `asset add`, not a take or a version) stay out unless `--include-sources`, listed in `snapshot.left_out` and shown as "Not in this snapshot"; every snapshot and push is checked against `share.private_terms` first, so a refusal leaves the last good copy.
 
 ## Sub-features
 
@@ -26,7 +26,7 @@ Preconditions:
 - A fresh `up` folder with `run start --title "Share proof" --size quick`, one `asset add` of a small media file and one `say`.
 - The `share` key written into `<dir>/home/settings.json` (the scratch home), never the real home.
 
-- **Snapshot.** Run `snapshot --zip`. Exit 0, `{"run","dir","zip","bytes","files","media","missing":[],"internals":false}`. `jq '.events[].type' <dir>/run.json` lists the run's events with no `spend.*`, `budget.set` or `share.push`; no text holds the project path.
+- **Snapshot.** Run `snapshot --zip`. Exit 0, `{"run","dir","zip","bytes","files","media","sources_left_out","missing":[],"internals":false}`; the source's file is not under `media/` (run again with `--include-sources`: it is). `jq '.events[].type' <dir>/run.json` lists the run's events with no `spend.*`, `budget.set` or `share.push`; no text holds the project path.
 - **Push.** Run `share push`. Exit 0, `{"share","url","location","expires_at","pushed"}`; run it again: `"pushed":2`. `node $D capture <dir>`: one `share.push` event, only on the first push.
 - **Private term.** Run `say "for zebra holdings"`, then `share push`. Exit 3, `{"refused":true,"code":"private_term","message":"… share.private_terms[0] at run.json events[N] (say ev_…) …"}`; the target's `run.json` is unchanged and no output holds the term.
 - **Pause.** `share pause`, then `share push`: exit 3 `share_paused`. `share resume` lets it go again.

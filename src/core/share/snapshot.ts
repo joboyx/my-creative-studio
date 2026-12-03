@@ -46,6 +46,10 @@ export interface SnapshotOptions {
    */
   internals: boolean;
   /**
+   * Ship the files of the sources too (default false: a source is often large).
+   */
+  includeSources?: boolean;
+  /**
    * The page layout of each workflow, by name.
    */
   workflows: Record<string, { layout?: string }>;
@@ -153,6 +157,7 @@ export function prepareSnapshot(options: SnapshotOptions): PreparedSnapshot {
     run: options.run,
     projectName: basename(options.projectDir),
     internals: options.internals,
+    includeSources: options.includeSources ?? false,
     localDirs: [options.projectDir, options.home],
     workflows: options.workflows,
     version: options.version,

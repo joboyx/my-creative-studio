@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { emptyRunState, fold } from '../../../src/core/pure.js';
 import { LogBuilder, waitingAtPilotGate } from './run-fixture.js';
 import {
+  detailLines,
   gateView,
   positionOfFeedLine,
   replayState,
@@ -9,6 +10,7 @@ import {
   sinceView,
   spendRing,
   stageMarks,
+  stageSummary,
   stateChip,
   stepPosition,
 } from './run-view.js';
@@ -94,6 +96,51 @@ describe('stage marks of a run that skips post and review', () => {
   });
 });
 
+describe('stage summary of an ended run', () => {
+  /*
+   * A run that never opens a pilot-take gate in production, answers the final gate in review,
+   * ends in delivery and never enters the wrap.
+   */
+  const ended = new LogBuilder()
+    .add('run.start', 'user', {
+      title: 'Cut',
+      size: 'standard',
+      budget_usd: 5,
+      gates: 'checkpoints',
+    })
+    .add('stage.enter', 'agent', { stage: 'W3' })
+    .add('stage.enter', 'agent', { stage: 'W5' })
+    .add('gate.open', 'agent', { gate: 'final', title: 'Ship it?', options: [] })
+    .add('gate.resolve', 'user', { gate: 'final', answer: 'approve' })
+    .add('stage.enter', 'agent', { stage: 'W6' })
+    .add('run.end', 'agent', {}).events;
+  const summary = (stage: string) =>
+    stageSummary(stageMarks(fold(ended)).find((mark) => mark.stage === stage)!);
+
+  it('says the stage the run ended in is done, in the stage list and the details alike', () => {
+    expect(summary('W6')).toEqual({ status: 'done', state: 'done', gates: 'none' });
+    expect(summary('W7')).toEqual({ status: 'todo', state: 'not reached', gates: 'none' });
+  });
+
+  it('names only the gates that were opened in a stage', () => {
+    expect(summary('W5').gates).toBe('final');
+    // Production closes with pilot-take by the rules, but no pilot-take gate was ever opened.
+    expect(stageMarks(fold(ended)).find((mark) => mark.stage === 'W3')?.gate).toBe('pilot-take');
+    expect(summary('W3').gates).toBe('none');
+  });
+});
+
+describe('gate detail', () => {
+  it('splits the detail into one line per item at each semicolon and line break', () => {
+    expect(detailLines('clip-1 v1 (24.2 s); clip-2 v2 (23.9 s);\nNo review ran.\n\n')).toEqual([
+      'clip-1 v1 (24.2 s)',
+      'clip-2 v2 (23.9 s)',
+      'No review ran.',
+    ]);
+    expect(detailLines(null)).toEqual([]);
+  });
+});
+
 describe('spend ring', () => {
   it('shows settled and reserved spend against the budget', () => {
     expect(spendRing(fold(events))).toMatchObject({
@@ -131,7 +178,7 @@ describe('gate answers', () => {
     expect(gateView(fold(events))).toEqual({
       gate: 'pilot-take',
       title: 'Approve the shot 2 pilot as the house style?',
-      detail: null,
+      lines: [],
       at: at(16),
       more: 0,
       answers: [

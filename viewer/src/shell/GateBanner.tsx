@@ -1,6 +1,7 @@
 import type { RefObject } from 'react';
 import { type GateView, clockText } from '../model/run-view.js';
 import { GateAnswers } from './GateAnswers.js';
+import { DetailLines } from './parts.js';
 
 /**
  * The gate banner: the question of the oldest open gate and one button per answer it accepts.
@@ -20,17 +21,23 @@ export function GateBanner(props: {
 }) {
   const { gate, primaryRef, notesRef } = props;
   return (
-    <section className="banner" aria-label="Gate" data-testid="gate-banner">
+    <section
+      className="banner"
+      aria-label="Gate"
+      aria-busy={props.pending}
+      data-testid="gate-banner"
+    >
       <b>Gate</b>
-      <span className="q">
+      {/* On a phone only the question and the answers show: the gate in the centre has the rest. */}
+      <div className="q">
         <strong>{gate.title}</strong>
-        {gate.detail !== null && <> {gate.detail}</>}
-        <span className="meta">
+        <span className="meta gmeta">
           {' '}
           · {gate.gate} · asked {clockText(gate.at)}
           {gate.more > 0 && ` · ${gate.more} more waiting`}
         </span>
-      </span>
+        <DetailLines lines={gate.lines} />
+      </div>
       <GateAnswers
         answers={gate.answers}
         replaying={props.replaying}

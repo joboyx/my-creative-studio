@@ -217,9 +217,26 @@ export interface StageMark {
    * Who gave the passing answer, or null.
    */
   signedBy: Author | null;
+  /**
+   * The gates the agent opened in this stage (open now or answered), oldest first. A gate that
+   * passed on its own (`auto`) with no `gate.open` is not in it.
+   */
+  asked: string[];
 }
 
 const STAGE_ORDER = STAGES.map((entry) => entry.stage);
+
+/*
+ * The gates opened in a stage: an answered gate counts only when an open gate matched its
+ * answer (its `title` is known), so an auto gate that passed unasked is left out.
+ */
+function askedGates(state: RunState, stage: Stage): string[] {
+  const answered = state.resolvedGates
+    .filter((entry) => entry.stage === stage && entry.title !== null)
+    .map((entry) => entry.gate);
+  const open = state.openGates.filter((entry) => entry.stage === stage).map((entry) => entry.gate);
+  return [...new Set([...answered, ...open])];
+}
 
 function isGate(name: string): name is Gate {
   return (GATES as readonly string[]).includes(name);
@@ -256,7 +273,15 @@ export function stageMarks(state: RunState): StageMark[] {
   const furthest = Math.max(-1, ...state.stages.map((stage) => STAGE_ORDER.indexOf(stage)));
   return STAGES.map(({ stage, name }, index) => {
     const gate = gateOfStage(state, stage);
-    const mark: StageMark = { stage, name, status: 'todo', gate, signedAt: null, signedBy: null };
+    const mark: StageMark = {
+      stage,
+      name,
+      status: 'todo',
+      gate,
+      signedAt: null,
+      signedBy: null,
+      asked: askedGates(state, stage),
+    };
     if (!state.stages.includes(stage)) {
       return index < furthest ? { ...mark, status: 'skipped' } : mark;
     }
@@ -307,6 +332,48 @@ export function statusText(mark: StageMark): string {
 }
 
 /**
+ * What the stage list and the details pane say about one stage, from one mark, so the two never
+ * disagree.
+ */
+export interface StageSummary {
+  /**
+   * Where the stage is: the class of the stage list row.
+   */
+  status: StageStatus;
+  /**
+   * The state in words: the row's tooltip and the details pane's `State`.
+   */
+  state: string;
+  /**
+   * The gates opened in the stage, or `none`: the details pane's `Gate`.
+   */
+  gates: string;
+}
+
+/**
+ * Summarises one stage mark for the stage list and the details pane.
+ */
+export function stageSummary(mark: StageMark): StageSummary {
+  return {
+    status: mark.status,
+    state: statusText(mark),
+    gates: mark.asked.length === 0 ? 'none' : mark.asked.join(', '),
+  };
+}
+
+/**
+ * Splits the detail text of a gate into one line per item: at each `;` and line break, without
+ * empty lines.
+ */
+export function detailLines(detail: string | null): string[] {
+  if (detail === null) return [];
+  return detail
+    .split(/;|\r?\n/)
+    .map((line) => line.trim())
+    .filter((line) => line !== '');
+}
+
+/**
  * One answer button of the gate banner.
  */
 export interface GateAnswer {
@@ -341,9 +408,9 @@ export interface GateView {
    */
   title: string;
   /**
-   * More detail, when the gate has it.
+   * More detail, one line per item (`detailLines`); empty when the gate has none.
    */
-  detail: string | null;
+  lines: string[];
   /**
    * When the gate opened.
    */
@@ -387,7 +454,7 @@ export function gateView(state: RunState): GateView | null {
   return {
     gate: open.gate,
     title: open.title,
-    detail: open.detail ?? null,
+    lines: detailLines(open.detail ?? null),
     at: open.at,
     answers: gateAnswers(open),
     more: rest.length,

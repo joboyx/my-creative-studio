@@ -5,7 +5,7 @@ import {
   type StudioEvent,
 } from '../../../src/core/pure.js';
 import { SelectionDetails } from '../centre/Details.js';
-import { type StageMark, defaultMode, statusText } from '../model/run-view.js';
+import { type StageMark, defaultMode, stageSummary } from '../model/run-view.js';
 import type { Selection } from './centre-slot.js';
 import { Rows } from './parts.js';
 
@@ -25,6 +25,7 @@ export function Inspector(props: {
   const { state, mark, layout } = props;
   const mode = defaultMode(mark.stage);
   const promise = state.promise;
+  const summary = stageSummary(mark);
   return (
     <aside className="insp" aria-label="Details" data-testid="inspector">
       <div className="ihead">
@@ -44,8 +45,8 @@ export function Inspector(props: {
         <Rows
           rows={[
             ['Name', `${mark.stage} ${mark.name}`],
-            ['State', statusText(mark)],
-            ['Gate', mark.gate ?? 'none'],
+            ['State', summary.state],
+            ['Gate', summary.gates],
             ['Default view', mode === 'media' && layout !== null ? `media · ${layout}` : mode],
           ]}
         />

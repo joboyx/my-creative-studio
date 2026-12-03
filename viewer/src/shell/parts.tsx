@@ -21,6 +21,20 @@ export function Rows({ rows }: { rows: readonly (readonly [string, string])[] })
 }
 
 /**
+ * The detail of a gate, one line per item (`detailLines`). Nothing when the gate has none.
+ */
+export function DetailLines({ lines }: { lines: readonly string[] }) {
+  if (lines.length === 0) return null;
+  return (
+    <ul className="glines" data-testid="gate-detail">
+      {lines.map((line, index) => (
+        <li key={index}>{line}</li>
+      ))}
+    </ul>
+  );
+}
+
+/**
  * The verdict of a check as a chip: pass, fail or not run (never shown as a pass). With `named`,
  * the chip starts with the check name.
  */

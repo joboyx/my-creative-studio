@@ -284,7 +284,17 @@ mycs(
   'A caption line runs past the safe zone',
 );
 mycs('say', 'clip-1 is delivered; clip-2 waits on its checks.');
-mycs('gate', 'open', 'final', '--title', 'Ship the clips?');
+// The detail names one item per line (split at `;`), as an agent writes it for the user.
+mycs(
+  'gate',
+  'open',
+  'final',
+  '--title',
+  'Ship the clips?',
+  '--detail',
+  'clip-1 v1 (6.0 s), reviewed; clip-2 v1 (5.5 s), the caption check failed; ' +
+    'No reviewer is set up for clip-2: it ships only when you answer accept-not-run',
+);
 
 mkdirSync(out, { recursive: true });
 for (const file of ['events.jsonl', 'assets.jsonl']) {

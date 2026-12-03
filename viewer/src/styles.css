@@ -280,6 +280,11 @@
     color: var(--ink-3);
     font-weight: 500;
   }
+  .meter .mlbl {
+    font-size: 11px;
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+  }
 
   .strip {
     display: flex;
@@ -330,6 +335,17 @@
   }
   .banner .q strong {
     font-weight: 600;
+  }
+  /* The detail of a gate: one line per item, in the gate bar and in the centre. */
+  .glines {
+    margin: 4px 0 0;
+    padding: 0 0 0 16px;
+    display: grid;
+    gap: 2px;
+    line-height: 1.45;
+  }
+  .glines li::marker {
+    color: var(--ink-3);
   }
   :is(.banner, .answers) .notes {
     flex-basis: 100%;
@@ -434,8 +450,17 @@
     border-width: 0 0 1.5px 1.5px;
     transform: rotate(-45deg) translate(1px, -1px);
   }
+  /* Done with no sign-off: the same tick as a signed stage, on an open ring. */
   .sg.done .m {
     border-color: var(--ok);
+  }
+  .sg.done .m::after {
+    content: '';
+    width: 5px;
+    height: 3px;
+    border: solid var(--ok);
+    border-width: 0 0 1.5px 1.5px;
+    transform: rotate(-45deg) translate(1px, -1px);
   }
   .sg.skipped {
     text-decoration: line-through;
@@ -647,11 +672,6 @@
   .doc h3 {
     margin: 0;
     font: 600 20px/1.25 var(--f-mono);
-  }
-  .doc h3 em {
-    font-style: normal;
-    color: var(--accent);
-    margin-right: 6px;
   }
   .say {
     margin: 0;
@@ -1445,8 +1465,18 @@
     .cards {
       grid-template-columns: minmax(0, 1fr);
     }
-    /* The gate bar above already asks the question: the gate in the centre starts with the media. */
-    .gate.decide > .q {
+    /*
+     * On a phone the gate bar shows only the question and the answers, so the clip stays above
+     * the fold; the detail shows once, in the gate in the centre, under the bar's question.
+     */
+    .banner .gmeta,
+    .banner .glines {
+      display: none;
+    }
+    .gate.decide > .q > b {
+      display: none;
+    }
+    .gate.decide > .q:not(:has(.glines)) {
       display: none;
     }
     .wb.sheet .insp {

@@ -72,9 +72,24 @@ export function TopBar(props: {
         <span className="ph">Jump to a stage, run or command</span>
         <span className="kbd">{paletteKey}</span>
       </button>
+      {/*
+       * The spend meter: a ring that fills with the settled (accent) and reserved (amber) share of
+       * the budget, then the settled amount. It is one image with one name for screen readers,
+       * and the same text as its tooltip.
+       */}
       {spend !== null && (
-        <span className="meter" title={spend.label} aria-label={`Spend: ${spend.label}`} role="img">
+        <span
+          className="meter"
+          title={`Spend: ${spend.label}`}
+          aria-label={`Spend: ${spend.label}`}
+          role="img"
+          data-testid="spend"
+        >
+          <span className="mlbl hide-s" aria-hidden="true">
+            Spend
+          </span>
           <i
+            aria-hidden="true"
             className={`ring${spend.budgetUsd === null ? ' none' : ''}${spend.over ? ' over' : ''}`}
             style={{ '--p': spend.settledPct, '--q': spend.committedPct } as CSSProperties}
           />

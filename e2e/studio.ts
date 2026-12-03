@@ -50,6 +50,10 @@ export interface LoggedEvent {
    */
   id: string;
   /**
+   * When it was written (ISO time).
+   */
+  at: string;
+  /**
    * Who wrote it.
    */
   by: string;

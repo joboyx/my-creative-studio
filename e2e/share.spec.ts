@@ -130,6 +130,8 @@ test('a snapshot opened on a phone follows the live run within 30 s', async ({
     const saidAt = Date.parse(studio.events().at(-1)!.at);
     await expect(page.getByTestId('latest')).toContainText(text, { timeout: FOLLOW_MS });
     const sayMs = Date.now() - saidAt;
+    // The copy is not live: the line shows its time, not "now".
+    await expect(page.getByTestId('latest')).not.toContainText(/\bnow\b/);
 
     console.log(
       `snapshot follow: gate ${gateMs} ms, feed line ${sayMs} ms (budget ${FOLLOW_MS} ms)`,

@@ -193,10 +193,11 @@ function RunView(props: {
   const layout = state.workflow === null ? null : (data.workflows[state.workflow]?.layout ?? null);
   const latest = latestLine(state);
   const at = position === null ? null : events[position - 1];
+  // A snapshot is not live: its newest line shows its time, not "now".
   const when =
     latest === null
       ? 'No feed lines yet.'
-      : `${at === null || at === undefined ? 'now' : `${clockText(at.at)} · replay`} · ${latest.text}`;
+      : `${at === null || at === undefined ? (data.snapshot === undefined ? 'now' : clockText(latest.at)) : `${clockText(at.at)} · replay`} · ${latest.text}`;
 
   const primaryRef = useRef<HTMLButtonElement>(null);
   const notesRef = useRef<HTMLTextAreaElement>(null);

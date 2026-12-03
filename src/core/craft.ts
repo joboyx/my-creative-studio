@@ -160,20 +160,33 @@ function unquote(value: string): string {
 
 /**
  * Reads the header lines of a note: `key: value`, `key: [a, b]`, and `key:` followed by
- * `  - item` lines. A line that starts with `#` is a comment (the notice of an adapted file).
- * Throws with the line for anything else.
+ * `  - item` lines. A `[a, b]` list may start on the next line and run over several lines
+ * (Prettier wraps a long one that way). A line that starts with `#` is a comment (the notice of an adapted file). Throws with
+ * the line for anything else.
  */
 export function parseHeader(lines: readonly string[]): Record<string, string | string[]> {
   const header: Record<string, string | string[]> = {};
   let list: string[] | null = null;
+  const joined: string[] = [];
   for (const line of lines) {
+    const open = joined.at(-1);
+    const unclosed = open !== undefined && /^[a-z][a-z0-9_-]*:\s*\[[^\]]*$/.test(open);
+    const opens = open !== undefined && /^[a-z][a-z0-9_-]*:\s*$/.test(open);
+    if (open !== undefined && (unclosed || (opens && line.trim().startsWith('[')))) {
+      joined[joined.length - 1] = `${open} ${line.trim()}`;
+    } else {
+      joined.push(line);
+    }
+  }
+  for (const line of joined) {
     if (line.trim() === '' || line.trim().startsWith('#')) continue;
     const item = /^\s+-\s+(.*)$/.exec(line);
     if (item !== null && list !== null) {
       list.push(unquote(item[1] as string));
       continue;
     }
-    const pair = /^([a-z][a-z0-9_]*):\s*(.*)$/.exec(line);
+    // A key may hold `-` for the workflow headers (`sub-workflows`); craft headers use `_`.
+    const pair = /^([a-z][a-z0-9_-]*):\s*(.*)$/.exec(line);
     if (pair === null) throw new Error(`the header line "${line.trim()}" is not "key: value"`);
     const [, key, raw] = pair as unknown as [string, string, string];
     const value = raw.trim();

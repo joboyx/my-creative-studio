@@ -1,0 +1,79 @@
+---
+# The reframing and variant readability rules are adapted from OpenMontage
+# skills/pipelines/hybrid/executive-producer.md and skills/creative/short-form.md (AGPL-3.0); modified.
+name: variants
+summary: Make platform cuts of one approved master video, in other aspects and lengths, with captions where the platform needs them
+inputs: [video]
+outputs: ['video:9x16', 'video:1x1', 'video:4x5', 'video:16x9']
+size: quick
+layout: batch
+gates: [brief, storyboard, version, final]
+sub-workflows: [transcribe, pick-moments, captions, review-rounds, platform-delivery]
+capabilities:
+  - video.edit
+  - frames.contact
+  - video.measure
+  - speech.transcribe
+  - captions.plan
+  - video.captions
+  - deliver.platform
+needs: [video.reframe, deliver.file]
+craft: [techniques/reframe-9x16, techniques/encoding, principles/composition]
+checks: social-9x16
+proven: 0 real runs
+---
+
+# Variants and platform cuts
+
+One finished master (an ad, a trailer, a talk recap) becomes a set of files: each aspect the platforms need, cut-downs to shorter lengths, captions for feeds that play muted. The master is approved; this job must not change what it says. Use `clips` instead when the source is a long raw video to mine for moments.
+
+Read [SKILL.md](../SKILL.md) first. `mycs workflow show variants` prints this with its sub-workflows and names the capabilities this machine lacks.
+
+## Brief (W0)
+
+```sh
+mycs run start --title "<title>" --size quick --workflow variants
+mycs stage W0
+```
+
+Ask, in one message, only what the user has not said:
+
+1. The master file and its rights (licence and source).
+2. The matrix: which platforms, and per platform the aspect and the lengths (for example: Reels 9:16 at 30 s and 15 s; feed 1:1 and 4:5 at 30 s; web 16:9 master length).
+3. Must-keeps that every cut holds: the product shot, the logo end card, the offer line, legal text and how long it must stay on screen.
+4. Captions: on every vertical and square cut (most feed views are muted), or none.
+
+Write the matrix into the brief: `"deliverables": [{"id": "reels-30", "aspect": "9:16", "length_s": 30, "platform": "reels"}]`. Bring the master in with `mycs asset add` and run the sub-workflow **transcribe** on it when it has speech.
+
+## Plan (W2)
+
+No concept stage: the creative is fixed. W2 is the cut list.
+
+- Make a contact sheet of the master (`mycs run frames.contact --source <master_id> --count 12`) and mark, per shot, where the subject sits. A 16:9 shot reframed to 9:16 keeps 32% of the width: a shot with two subjects far apart, wide text, or a pan across the frame does not survive the crop. List those shots in the plan with a fix (a different moment, a static crop on the main subject, or leave the shot out of the vertical cut).
+- Cut-downs: keep the hook (first 3 s), the product or payoff, and the end card. Drop middle beats whole, never trim inside a line of speech (sub-workflow **pick-moments**, sentence bounds). A 15 s cut is a new edit, not the 30 s cut sped up.
+- Write one `storyboard` row per deliverable with its in and out points and `crop_x`, then the plan gate:
+
+```sh
+mycs doc put storyboard plan --file work/plan.json --title "Variant plan"
+mycs gate open storyboard --title "Make these <N> variants?" --detail "<one line per variant: id, aspect, length>"
+mycs wait
+```
+
+## Production and post (W3, W4)
+
+- **9:16 cuts** run today: `mycs run video.cut --source <master_id> --in <in_s> --out <out_s> --crop-x <crop_x> --slot <variant id>`, then the sub-workflow **captions** with `<variant id>` as the deliverable. A master with burned-in supers in the lower third: captions at `top`.
+- **1:1, 4:5 and 16:9 cuts** need capability `video.reframe` (a crop or a pad to any aspect), and a cut-down with joined parts needs an edit on a timeline: neither has a tool yet. Tell the user at the brief which variants this machine can make; do not fake an aspect with a 9:16 file.
+- Check every variant on a contact sheet: no cut-off face, logo or legal line; the end card complete inside the frame.
+
+## Review (W5, standard and full only)
+
+A quick run skips W5. On a standard run, run the sub-workflow **review-rounds**. The reviewer checks each variant against the master: the same message, the hook in the first 3 s, the end card and legal text complete and long enough to read, no subject lost in the crop, captions clear of supers.
+
+## Delivery (W6)
+
+9:16 platform files go through the sub-workflow **platform-delivery** (`reels`, `shorts`, `tiktok`). The other aspects have no delivery preset yet (`deliver.file`): the approved version in `renders/<variant id>/` is the file. Check per file: size and aspect, length against the matrix, loudness −14 LUFS for social, the end card in the last seconds.
+
+## Sizes
+
+- **Quick** (default): the matrix, the cuts, delivery. The user checks the files at the final gate.
+- **Standard**: adds the independent review; use it for more than 10 variants or a paid media buy.

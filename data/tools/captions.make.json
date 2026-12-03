@@ -17,6 +17,11 @@
     "out": {
       "type": "number",
       "help": "where the clip ends in the source, in seconds; read from a video.cut clip when not given"
+    },
+    "position": {
+      "type": "string",
+      "default": "bottom",
+      "help": "where the captions sit: bottom, middle, top, or a number from 0 (top) to 1 (bottom) of the safe zone"
     }
   },
   "output": "text",

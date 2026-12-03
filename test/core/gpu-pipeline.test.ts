@@ -179,15 +179,15 @@ describe('previewSize and playablePath', () => {
 });
 
 describe('stepOutput and stepAudio', () => {
-  const prores = { settings: { hook_timeout_s: 10 } };
-  const h264 = { settings: { hook_timeout_s: 10, intermediates: 'h264' as const } };
+  const prores = { settings: { hook_timeout_s: 10, intermediates: 'prores' as const } };
+  const h264 = { settings: { hook_timeout_s: 10 } };
   const aac = ['-c:a', 'aac', '-b:a', '192k'];
 
-  it('writes an intermediate as ProRes .mov with PCM sound unless the setting says h264', () => {
-    expect(stepOutput(prores, '/out', 'clip', true)).toBe('/out/clip.mov');
-    expect(stepAudio(prores, true, aac)).toEqual(['-c:a', 'pcm_s16le', '-ar', '48000']);
+  it('writes an intermediate as H.264 .mp4 unless the setting says prores (.mov with PCM sound)', () => {
     expect(stepOutput(h264, '/out', 'clip', true)).toBe('/out/clip.mp4');
     expect(stepAudio(h264, true, aac)).toEqual(aac);
+    expect(stepOutput(prores, '/out', 'clip', true)).toBe('/out/clip.mov');
+    expect(stepAudio(prores, true, aac)).toEqual(['-c:a', 'pcm_s16le', '-ar', '48000']);
     expect(stepOutput(prores, '/out', 'final', false)).toBe('/out/final.mp4');
   });
 });
@@ -245,20 +245,37 @@ function vtHome(): string {
 describe('encodeVideo', () => {
   const steps = [{ cpu: 'scale=1080:1920:flags=lanczos', gpu: 'scale_vt=1080:1920' }];
 
-  it('keeps an all-GPU chain on GPU frames into the ProRes engine', async () => {
+  it('keeps an all-GPU chain on GPU frames into the H.264 engine, or the ProRes one when set', async () => {
+    const home = vtHome();
     const seen: PipeArgs[] = [];
-    const used = await encodeVideo(
-      { home: vtHome(), settings: { hook_timeout_s: 10 } },
+    const encode = async (args: PipeArgs) => {
+      seen.push(args);
+    };
+    const video = { codec: 'h264', steps, intermediate: true };
+
+    const h264 = await encodeVideo(
+      { home, settings: { hook_timeout_s: 10 } },
       'auto',
       { crf: 18 },
-      async (args) => {
-        seen.push(args);
-      },
-      { codec: 'h264', steps, intermediate: true },
+      encode,
+      video,
+    );
+    const prores = await encodeVideo(
+      { home, settings: { hook_timeout_s: 10, intermediates: 'prores' } },
+      'auto',
+      { crf: 18 },
+      encode,
+      video,
     );
 
-    expect(used).toEqual({ name: 'prores_videotoolbox', decoder: 'videotoolbox', gpuFrames: true });
+    expect(h264).toEqual({ name: 'h264_videotoolbox', decoder: 'videotoolbox', gpuFrames: true });
+    expect(prores).toEqual({
+      name: 'prores_videotoolbox',
+      decoder: 'videotoolbox',
+      gpuFrames: true,
+    });
     expect(seen.map((args) => [args.decode.join(' '), args.chain])).toEqual([
+      ['-hwaccel videotoolbox -hwaccel_output_format videotoolbox_vld', 'scale_vt=1080:1920'],
       ['-hwaccel videotoolbox -hwaccel_output_format videotoolbox_vld', 'scale_vt=1080:1920'],
     ]);
   });

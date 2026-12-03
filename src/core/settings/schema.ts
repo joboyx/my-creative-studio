@@ -53,7 +53,7 @@ export const settingsSchema = z.strictObject({
     .enum(['prores', 'h264'])
     .optional()
     .describe(
-      'prores (the default): a step whose output only feeds a later step (cut, captions, reframe, zoom, assemble) writes ProRes 422, so a clip is lossy-encoded once, at delivery; h264: those steps write H.264 as delivery does.',
+      'h264 (the default, fastest): a step whose output only feeds a later step (cut, captions, reframe, zoom, assemble) writes H.264 at CRF 18 quality on the hardware encoder; prores: those steps write ProRes 422 with an H.264 preview for the page, so a clip is lossy-encoded once, at delivery (slower, about 20 times the disk).',
     ),
   keep_intermediates: z
     .boolean()

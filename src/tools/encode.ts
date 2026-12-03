@@ -101,8 +101,8 @@ export interface FilterStep {
 
 /**
  * The video input of an encode: its codec and turn (from ffprobe), the filter chain, and whether
- * the output only feeds a later step (an intermediate: ProRes unless the setting `intermediates`
- * is `h264`).
+ * the output only feeds a later step (an intermediate: H.264, or ProRes with the setting
+ * `intermediates: prores`).
  */
 export interface VideoInput {
   /**
@@ -134,11 +134,12 @@ export interface PipeArgs extends EncodeArgs {
 }
 
 /**
- * True when the run writes ProRes intermediates (the default); the setting `intermediates: h264`
- * turns them off.
+ * True when the run writes ProRes intermediates: only with the setting `intermediates: prores`.
+ * The default is hardware H.264, which measured faster end to end on Apple Silicon (a ProRes
+ * clip makes the CPU caption overlay slower and needs a preview encode for the page).
  */
 export function proresIntermediates(input: Pick<ToolRunInput, 'settings'>): boolean {
-  return input.settings.intermediates !== 'h264';
+  return input.settings.intermediates === 'prores';
 }
 
 /**
@@ -264,7 +265,7 @@ function encodersFor(
 }
 
 /**
- * Runs one video encode on the studio's shared path. The encoder: for an intermediate (see
+ * Runs one video encode on the studio's shared path. The encoder: for a ProRes intermediate (see
  * `VideoInput`) ProRes 422 on the VideoToolbox ProRes engine, else `prores_ks`; otherwise H.264
  * with the hardware encoder of this machine (tested once and cached in the studio home), else
  * libx264. The decoder, when the tool names its video input: VideoToolbox when its test decode

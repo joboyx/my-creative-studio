@@ -202,7 +202,7 @@ export function makeReframe(runner: SubjectsRunner): ToolRun {
     const { script, first } = cropCommands(frames, fps, windowAt);
     const commands = join(input.outDir, 'crop.cmd');
     writeFileSync(commands, script);
-    // The reframed video feeds captions or the delivery: a ProRes intermediate by default.
+    // The reframed video feeds captions or the delivery: an intermediate (see proresIntermediates).
     const out = stepOutput(input, input.outDir, 'reframed', true);
     const used = await encodeVideo(
       input,

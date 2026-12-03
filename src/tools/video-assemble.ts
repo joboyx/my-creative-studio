@@ -420,7 +420,7 @@ export const videoAssemble: ToolRun = async (input) => {
     return fileOf(record);
   });
 
-  // The assembled version feeds the delivery: a ProRes intermediate by default.
+  // The assembled version feeds the delivery: an intermediate (see proresIntermediates).
   const out = stepOutput(input, input.outDir, deliverable, true);
   // assembleArgs sets the sample rate; a ProRes intermediate carries PCM, else AAC.
   const audioCodec = out.endsWith('.mov') ? ['-c:a', 'pcm_s16le'] : ['-c:a', 'aac', '-b:a', '192k'];

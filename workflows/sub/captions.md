@@ -18,7 +18,7 @@ mycs run frames.contact --source <version_id> --count 3
 mycs check record --asset <version_id> --kind looked --name captions --verdict pass --note "<what you looked at and found>"
 ```
 
-- `<plan_id>` is the `asset_id` of `captions.make`; `<version_id>` is the `asset_id` of `captions.burn`, which also prints `"version":{"deliverable","version","path"}`: the file is `renders/<deliverable>/v<N>.mov`, a ProRes intermediate that only the delivery encodes lossy (`.mp4`, H.264, with the setting `"intermediates": "h264"`).
+- `<plan_id>` is the `asset_id` of `captions.make`; `<version_id>` is the `asset_id` of `captions.burn`, which also prints `"version":{"deliverable","version","path"}`: the file is `renders/<deliverable>/v<N>.mp4` (`.mov`, ProRes, with the setting `"intermediates": "prores"`).
 - `captions.make` reads the clip's stretch of the source from a `video.cut` clip. For a clip made another way, pass `--in` and `--out`: the seconds of the source the clip covers.
 - Run `captions.burn` only when all 4 checks of `captions.make` pass (`within_clip`, `min_on_screen`, `chars_per_line`, `safe_zone`).
 - On the contact sheet: the caption lines are readable, inside the frame, and cover no face and no graphic. Use `--verdict fail` and fix it when they do; when you cannot read images, record `--verdict not_run --note "cannot view images"`.

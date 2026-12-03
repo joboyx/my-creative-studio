@@ -94,8 +94,8 @@ function checkRange(info: MediaInfo, start: number, end: number, cropX: number):
  * `social-9x16` profile (1080x1920): a crop of the largest 9:16 window of the source's picture
  * area (inside any black bands of a letterboxed, pillarboxed or windowboxed source, found over
  * `in`–`out` and recorded as `picture` in the record settings), centred at `crop_x`, scaled to
- * size. The clip is an intermediate: ProRes 422 and PCM audio in a `.mov` with an H.264 preview
- * for the page (H.264 and AAC in an `.mp4` with the setting `intermediates: h264`), decoded on
+ * size. The clip is an intermediate: H.264 and AAC in an `.mp4` (ProRes 422 and PCM audio in a
+ * `.mov` with an H.264 preview for the page with the setting `intermediates: prores`), decoded on
  * the GPU when the machine can (see `encodeVideo`). The cut seeks
  * frame-accurately (input seek with a re-encode). Checks the clip: duration within one frame of
  * `out - in`, frame size, no black stretch, no black band at an edge, audio present.
@@ -134,7 +134,7 @@ export const videoCut: ToolRun = async (input) => {
     { width: limits.width, height: limits.height },
     cropX,
   );
-  // The clip only feeds the captions and the delivery: a ProRes intermediate by default.
+  // The clip only feeds the captions and the delivery: an intermediate (see proresIntermediates).
   const out = stepOutput(input, input.outDir, 'clip', true);
   const scale = `${limits.width}:${limits.height}`;
   // -ss before -i seeks the input; with a re-encode the first frame is the one at --in.

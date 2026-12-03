@@ -37,11 +37,7 @@ const cli = cliRunner({
   env: () => env,
 });
 
-/**
- * The encoder settings of an edit tool's output with hardware video off: the edit tools write
- * ProRes intermediates, so the software encoder is prores_ks.
- */
-const SOFTWARE = { encoder: 'prores_ks', encoder_fallback: 'MYCS_HW_VIDEO=0 is set' };
+const SOFTWARE = { encoder: 'libx264', encoder_fallback: 'MYCS_HW_VIDEO=0 is set' };
 
 function startRun(): void {
   cli.ok('init');
@@ -140,7 +136,7 @@ describe('mycs run video.assemble', SLOW, () => {
     expect(made).toMatchObject({
       type: 'video',
       parents: [list, clip, still],
-      version: { deliverable: 'cut-16x9', version: 1, path: 'renders/cut-16x9/v1.mov' },
+      version: { deliverable: 'cut-16x9', version: 1, path: 'renders/cut-16x9/v1.mp4' },
     });
     expect(verdicts(made)).toEqual({
       duration: 'pass',
@@ -150,12 +146,12 @@ describe('mycs run video.assemble', SLOW, () => {
       audio: 'pass',
     });
     // 2 + 3 + 2 s, less the 0.5 s crossfade and the 0.5 s dip.
-    expect(duration('renders/cut-16x9/v1.mov')).toBe(6);
-    const video = ffprobe(project, 'renders/cut-16x9/v1.mov').streams[0];
+    expect(duration('renders/cut-16x9/v1.mp4')).toBe(6);
+    const video = ffprobe(project, 'renders/cut-16x9/v1.mp4').streams[0];
     expect([video?.width, video?.height, video?.avg_frame_rate]).toEqual([640, 360, '30/1']);
     // The title card's dark background, then the red still after the dip.
-    expect(colourAt('renders/cut-16x9/v1.mov', 0.1)[0]).toBeLessThan(40);
-    const red = colourAt('renders/cut-16x9/v1.mov', 5.5);
+    expect(colourAt('renders/cut-16x9/v1.mp4', 0.1)[0]).toBeLessThan(40);
+    const red = colourAt('renders/cut-16x9/v1.mp4', 5.5);
     expect(red[0]).toBeGreaterThan(150);
     expect(red[2]).toBeLessThan(60);
     expect(settingsOf(made['asset_id'] as string)).toMatchObject({
@@ -279,11 +275,11 @@ describe('mycs run video.zoom', SLOW, () => {
 });
 
 describe('the encoder of the edit tools', SLOW, () => {
-  it('records prores_ks and the reason when the hardware ProRes encoder of this machine fails', () => {
+  it('records libx264 and the reason when the hardware encoder of this machine fails', () => {
     startRun();
     env = {};
-    // An encoder ffmpeg cannot open here, so the hardware encode fails and prores_ks runs.
-    seedMachineEncoder(home, 'h264_nvenc_missing', 'prores_nvenc_missing');
+    // An encoder ffmpeg cannot open here, so the hardware encode fails and libx264 runs.
+    seedMachineEncoder(home, 'h264_nvenc_missing');
     const source = add(
       makeSource(
         project,
@@ -302,8 +298,8 @@ describe('the encoder of the edit tools', SLOW, () => {
 
     expect(verdicts(made)['duration']).toBe('pass');
     expect(settingsOf(made['asset_id'] as string)).toMatchObject({
-      encoder: 'prores_ks',
-      encoder_fallback: expect.stringMatching(/^the prores_nvenc_missing encode failed: /),
+      encoder: 'libx264',
+      encoder_fallback: expect.stringMatching(/^the h264_nvenc_missing encode failed: /),
     });
   });
 });

@@ -221,7 +221,7 @@ export const videoZoom: ToolRun = async (input) => {
   const options = Object.entries(corners)
     .map(([name, expression]) => `${name}='${withTime(expression)}'`)
     .join(':');
-  // The zoomed recording feeds captions or the delivery: a ProRes intermediate by default.
+  // The zoomed recording feeds captions or the delivery: an intermediate (see proresIntermediates).
   const out = stepOutput(input, input.outDir, 'zoomed', true);
   const audio =
     out.endsWith('.mp4') && info.audio !== undefined && info.audio.codec.startsWith('pcm_')

@@ -218,8 +218,8 @@ async function visibleCheck(
  * empty image for the gaps become one image layer through ffmpeg's concat demuxer, with each
  * image's duration taken from the word times, and one `overlay` puts the layer on the clip: one
  * input and one filter for any number of words, with the timing exact to the frame. The video is
- * encoded again as an intermediate (ProRes 422 in a `.mov` with an H.264 preview for the page;
- * H.264 with the setting `intermediates: h264`), the audio copied. Checks: duration within one frame of the clip, frame
+ * encoded again as an intermediate (H.264; ProRes 422 in a `.mov` with an H.264 preview for the
+ * page with the setting `intermediates: prores`), the audio copied. Checks: duration within one frame of the clip, frame
  * size, captions visible in the line boxes, and the line checks of the plan (`planChecks`), which
  * on the plan itself are information only. `position` moves the plan's captions before they are
  * drawn and checked (see `placePlan`); the position drawn is recorded in the asset settings.
@@ -247,7 +247,7 @@ export const captionsBurn: ToolRun = async (input) => {
   mkdirSync(states);
   const list = join(states, 'layer.ffconcat');
   writeFileSync(list, concatList(drawLayer(plan, states)));
-  // The captioned version only feeds the delivery: a ProRes intermediate by default.
+  // The captioned version only feeds the delivery: an intermediate (see proresIntermediates).
   const out = stepOutput(input, input.outDir, 'captioned', true);
   // The audio goes through as it is; only PCM into an .mp4 (intermediates turned off mid-run)
   // needs AAC.

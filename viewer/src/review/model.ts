@@ -103,6 +103,14 @@ export function roundNoteCount(state: RunState): number {
 }
 
 /**
+ * A count of pinned notes in words, as the Send buttons, the palette and the gate answer write
+ * it: `1 pinned note`, `3 pinned notes`.
+ */
+export function pinnedNotesText(count: number): string {
+  return `${count} pinned ${count === 1 ? 'note' : 'notes'}`;
+}
+
+/**
  * A time in seconds as m:ss.s, for example 0:02.5.
  */
 export function pinTime(seconds: number): string {

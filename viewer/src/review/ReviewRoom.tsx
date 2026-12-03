@@ -14,7 +14,7 @@ import { SNAPSHOT_MODE } from '../data/mode.js';
 import { authorName, stageOfGate } from '../model/run-view.js';
 import type { CentreProps } from '../shell/centre-slot.js';
 import { useAction } from '../shell/hooks.js';
-import { CheckSummary } from '../shell/parts.js';
+import { CheckSummary, EmptyIcon } from '../shell/parts.js';
 import {
   CHANGE_TEXT,
   type ReviewNote,
@@ -22,6 +22,7 @@ import {
   dragRegion,
   noteTime,
   pinTime,
+  pinnedNotesText,
   reviewDeliverables,
   reviewFocus,
   roundNoteCount,
@@ -641,9 +642,13 @@ function RoundBar(props: {
             type="button"
             className="btn primary"
             disabled={off || props.saving || pinned === 0}
+            aria-keyshortcuts="S"
             onClick={props.onSend}
           >
-            Send {pinned} {pinned === 1 ? 'note' : 'notes'}
+            Send {pinned} {pinned === 1 ? 'note' : 'notes'}{' '}
+            <span className="kbd" aria-hidden="true">
+              S
+            </span>
           </button>
         </span>
       )}
@@ -674,7 +679,7 @@ export function ReviewRoom({ centre, review }: { centre: CentreProps; review: Re
   if (focus === null) {
     return (
       <div className="empty" data-testid="review-empty">
-        <span className="ico" aria-hidden="true" />
+        <EmptyIcon kind="review" />
         <b>No version to review yet</b>
         <span>
           The review room opens when the agent records a version (captions.burn or mycs version
@@ -857,13 +862,7 @@ export function ReviewRoom({ centre, review }: { centre: CentreProps; review: Re
             centre={centre}
             pinned={pinned}
             saving={review.saving}
-            onSend={() =>
-              void centre.answer(
-                'final',
-                'notes',
-                `${pinned} pinned ${pinned === 1 ? 'note' : 'notes'}`,
-              )
-            }
+            onSend={() => void centre.answer('final', 'notes', pinnedNotesText(pinned))}
           />
           <NoteList
             name={deliverable.name}

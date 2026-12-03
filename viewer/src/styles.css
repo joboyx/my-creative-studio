@@ -141,10 +141,6 @@
     font: 500 var(--fs-ui) / 1 var(--f-body);
     white-space: nowrap;
     cursor: pointer;
-    transition:
-      background-color var(--dur-fast) var(--ease-out),
-      border-color var(--dur-fast) var(--ease-out),
-      color var(--dur-fast) var(--ease-out);
   }
   .btn:hover:not(:disabled) {
     border-color: var(--accent);
@@ -340,7 +336,6 @@
     color: var(--ink-3);
     font: 400 var(--fs-sm) / 1 var(--f-body);
     cursor: pointer;
-    transition: border-color var(--dur-fast) var(--ease-out);
   }
   .cmdk-btn:hover {
     border-color: var(--line-2);
@@ -452,12 +447,15 @@
    * question as the headline of the page, and the answers with their keys.
    */
   .banner {
+    position: relative;
     display: flex;
     align-items: center;
-    gap: 10px 16px;
+    gap: 8px 16px;
     flex: none;
     flex-wrap: wrap;
-    padding: 10px 14px;
+    min-height: var(--dock-h);
+    box-sizing: border-box;
+    padding: 7px 14px;
     background: var(--decide-bg);
     border-bottom: 1px solid color-mix(in srgb, var(--decide) 35%, var(--line));
   }
@@ -479,12 +477,76 @@
     border-radius: 50%;
     background: var(--decide);
   }
+  /* The question on one line: it gives way (an ellipsis) before the answers do. */
   .banner .q {
-    flex: 1;
-    min-width: 240px;
+    position: relative;
+    flex: 1 1 240px;
+    min-width: 0;
+    display: flex;
+    align-items: baseline;
+    gap: 10px;
+    white-space: nowrap;
   }
   .banner .q strong {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
     font: 600 var(--fs-md) / 1.3 var(--f-body);
+  }
+  .banner .gmeta {
+    flex: none;
+  }
+  /* The detail lines open over the page, under the question, so the dock keeps its one line. */
+  .gmore {
+    flex: none;
+  }
+  .banner:has(.gmore[open]) {
+    z-index: 6;
+  }
+  .gmore > summary {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    list-style: none;
+    font: 500 var(--fs-sm) / 1.45 var(--f-body);
+    color: var(--ink-2);
+    cursor: pointer;
+    border-radius: var(--r-xs);
+  }
+  .gmore > summary::-webkit-details-marker {
+    display: none;
+  }
+  .gmore > summary::after {
+    content: '';
+    width: 5px;
+    height: 5px;
+    border-right: 1.5px solid currentColor;
+    border-bottom: 1.5px solid currentColor;
+    transform: translateY(-2px) rotate(45deg);
+  }
+  .gmore[open] > summary::after {
+    transform: translateY(1px) rotate(-135deg);
+  }
+  .gmore > summary:hover {
+    color: var(--ink);
+  }
+  .gmore > summary:focus-visible {
+    box-shadow: var(--focus-ring);
+  }
+  .gmore > .glines {
+    position: absolute;
+    top: calc(100% + 12px);
+    left: 0;
+    min-width: 360px;
+    max-width: min(640px, 80vw);
+    margin: 0;
+    padding: 10px 14px 10px 30px;
+    white-space: normal;
+    background: var(--surface-2);
+    border: 1px solid var(--line-2);
+    border-radius: var(--r);
+    box-shadow: var(--shadow-lg);
+    color: var(--ink);
   }
   .banner .acts {
     display: flex;
@@ -555,8 +617,35 @@
     color: var(--accent-ink);
     font-weight: 600;
   }
+  /*
+   * The now line: the newest feed line in the dock's place while no gate asks, at the dock's
+   * height, so the dock replaces it with nothing below it moving.
+   */
   .latest {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    flex: none;
+    min-height: var(--dock-h);
+    box-sizing: border-box;
+    padding: 0 14px;
+    border-bottom: 1px solid var(--line);
+    background: var(--surface);
+    font-size: var(--fs-sm);
+    color: var(--ink-2);
+  }
+  .latest span:last-child {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .banner + .latest {
     display: none;
+  }
+  /* The feed bar repeats the newest line only while the dock hides the now line. */
+  .wb:not(:has(> .banner)) .dhead .when {
+    visibility: hidden;
   }
 
   .panes {
@@ -603,9 +692,6 @@
     color: var(--ink-3);
     cursor: pointer;
     white-space: nowrap;
-    transition:
-      background-color var(--dur-fast) var(--ease-out),
-      color var(--dur-fast) var(--ease-out);
   }
   /* The line through the nodes: a top half and a bottom half per stage. */
   .sg::before,
@@ -848,9 +934,6 @@
     font: 500 var(--fs-sm) / 1 var(--f-body);
     color: var(--ink-3);
     cursor: pointer;
-    transition:
-      background-color var(--dur-fast) var(--ease-out),
-      color var(--dur-fast) var(--ease-out);
   }
   .seg button:hover {
     color: var(--ink);
@@ -880,11 +963,14 @@
     font-size: var(--fs-ui);
   }
   .empty .ico {
-    width: 36px;
-    height: 36px;
+    display: grid;
+    place-items: center;
+    width: 40px;
+    height: 40px;
     margin-bottom: 4px;
-    border-radius: 50%;
-    border: 2px solid var(--line-2);
+    border-radius: var(--r);
+    background: var(--surface-2);
+    color: var(--ink-2);
   }
   .empty b {
     font: 600 var(--fs-md) / 1.3 var(--f-body);
@@ -896,12 +982,11 @@
     border-radius: var(--r-xs);
   }
   .empty.failed .ico {
-    border-color: var(--risk);
     background: var(--risk-bg);
+    color: var(--risk);
   }
   .empty.loading .ico {
-    border-color: var(--line-2);
-    border-top-color: var(--accent);
+    color: var(--accent-ink);
   }
   .empty .btn {
     margin-top: 6px;
@@ -1297,9 +1382,9 @@
   .media {
     display: flex;
     flex-direction: column;
-    gap: 12px;
+    gap: 10px;
     min-height: 100%;
-    padding: 12px 18px 8px;
+    padding: 10px 16px 6px;
     box-sizing: border-box;
   }
   .mbar {
@@ -1332,7 +1417,7 @@
     display: grid;
     grid-template: minmax(0, 1fr) / minmax(0, 1fr);
     place-items: center;
-    padding: 14px;
+    padding: 8px;
   }
   /*
    * The stage is a size container: the frame takes the largest box of its aspect (--ar, set per
@@ -1361,6 +1446,11 @@
     height: 100%;
     object-fit: contain;
   }
+  /* The player takes the keyboard (space, arrows): a ring shows when it, or its controls, has it. */
+  .spot-frame > video:is(:focus-visible, :focus-within) {
+    outline: 2px solid var(--accent);
+    outline-offset: 2px;
+  }
   .spot.sound {
     flex: none;
     min-height: 0;
@@ -1388,7 +1478,9 @@
     align-items: center;
     flex-wrap: wrap;
     gap: 6px 10px;
-    padding: 10px 14px;
+    min-height: 40px;
+    box-sizing: border-box;
+    padding: 5px 8px 5px 14px;
     background: var(--surface);
     border-top: 1px solid var(--line);
   }
@@ -1406,19 +1498,72 @@
     order: 1;
   }
 
-  .board {
-    /* Small enough that the stage keeps most of the pane, large enough to tell takes apart. */
-    --thumb: 124px;
-    display: flex;
-    gap: 22px;
+  /*
+   * The filmstrip: one short row under the stage, so the stage keeps the pane. A take is a small
+   * card, its frame beside its name, status and checks. When takes lie past an edge, the edge
+   * fades and a button says how many.
+   */
+  .film {
+    position: relative;
     flex: none;
+  }
+  .board {
+    --thumb: 60px;
+    display: flex;
+    gap: 20px;
     overflow-x: auto;
-    padding: 2px 2px 6px;
+    padding: 2px 2px 4px;
     align-items: flex-start;
+    scrollbar-width: none;
+  }
+  .film[data-after] .board {
+    mask-image: linear-gradient(to right, #000 calc(100% - 96px), transparent);
+  }
+  .film[data-before] .board {
+    mask-image: linear-gradient(to right, transparent, #000 64px);
+  }
+  .film[data-before][data-after] .board {
+    mask-image: linear-gradient(
+      to right,
+      transparent,
+      #000 64px,
+      #000 calc(100% - 96px),
+      transparent
+    );
+  }
+  /* Level with the middle of the first row of cards, however tall a stems card makes the strip. */
+  .film .more {
+    position: absolute;
+    z-index: 1;
+    top: 42px;
+    display: inline-flex;
+    align-items: center;
+    gap: 2px;
+    height: 26px;
+    padding: 0 6px 0 9px;
+    border: 1px solid var(--line-2);
+    border-radius: var(--r-sm);
+    background: var(--surface-2);
+    color: var(--ink);
+    font: 500 var(--fs-sm) / 1 var(--f-body);
+    cursor: pointer;
+  }
+  .film .more.after {
+    right: 0;
+  }
+  .film .more.before {
+    left: 0;
+    padding: 0 9px 0 6px;
+  }
+  .film .more:hover {
+    border-color: var(--accent);
+  }
+  .film .more:focus-visible {
+    box-shadow: var(--focus-ring);
   }
   .col {
     display: grid;
-    gap: 8px;
+    gap: 6px;
     flex: none;
     min-width: 0;
     align-content: start;
@@ -1436,29 +1581,48 @@
   }
   .reel {
     display: flex;
-    gap: 10px;
+    gap: 6px;
     align-items: flex-start;
   }
-  /* One take of the filmstrip: its frame, then its name, status and checks. */
+  /* One take of the filmstrip: a card with its frame, then its name, status and checks. */
   .tk {
     display: grid;
+    grid-template-columns: auto minmax(0, max-content);
+    align-items: center;
+    gap: 10px;
+    padding: 4px 12px 4px 4px;
+    border-radius: var(--r);
+    max-width: 320px;
+  }
+  .tk:hover {
+    background: var(--surface);
+  }
+  .tk.on {
+    background: var(--surface-2);
+  }
+  /* The stems of one source stack: their player, then each stem's caption. */
+  .tk.stemset {
     grid-template-columns: minmax(0, 1fr);
-    gap: 5px;
-    width: max-content;
-    min-width: 124px;
-    max-width: 300px;
+    align-items: start;
+    gap: 6px;
+    padding-right: 4px;
   }
   .tile {
+    --ar: 0.8;
     position: relative;
     height: var(--thumb);
-    width: calc(var(--thumb) * 0.8);
+    width: auto;
+    max-width: 160px;
+    aspect-ratio: var(--ar);
     border-radius: var(--r-sm);
     background: var(--stage);
     display: grid;
     place-items: center;
     overflow: hidden;
     cursor: pointer;
-    transition: box-shadow var(--dur-fast) var(--ease-out);
+  }
+  .tile.model3d {
+    --ar: 1.3333;
   }
   /* Not stretched to the card: a tile keeps the size its height and aspect give it. */
   .tk > .tile {
@@ -1469,16 +1633,21 @@
     height: 100%;
     object-fit: contain;
   }
-  .tile:hover {
-    box-shadow: 0 0 0 1px var(--line-2);
+  .tmeta {
+    display: grid;
+    gap: 4px;
+    justify-items: start;
+    min-width: 0;
   }
   .tile.sound {
-    width: 240px;
+    width: 200px;
+    max-width: none;
     height: auto;
+    aspect-ratio: auto;
     display: block;
     /* Block layout honours justify-items too: the waveform spans the tile, not its own width. */
     place-items: normal;
-    padding: 8px;
+    padding: 7px;
     overflow: visible;
     cursor: default;
     background: var(--surface);
@@ -1570,10 +1739,8 @@
    * checkerboard, so a cutout's transparency reads as transparency.
    */
   .tile.img {
-    width: auto;
-    max-width: 300px;
-    background: repeating-conic-gradient(var(--surface-2) 0 25%, var(--surface) 0 50%) 0 0 / 14px
-      14px;
+    background: repeating-conic-gradient(var(--surface-2) 0 25%, var(--surface) 0 50%) 0 0 / 10px
+      10px;
   }
   /* Out of the flow, so a large picture never widens its column past the filmstrip. */
   .tile.img img {
@@ -1594,7 +1761,7 @@
   }
   .tk.on .tile {
     box-shadow:
-      0 0 0 2px var(--bg),
+      0 0 0 2px var(--surface-2),
       0 0 0 4px var(--accent);
   }
   .tk.rejected .tile {
@@ -1603,8 +1770,7 @@
   .tk .cap {
     display: flex;
     align-items: center;
-    justify-content: space-between;
-    gap: 6px;
+    gap: 8px;
     font: 500 var(--fs-sm) / 1.2 var(--f-body);
     color: var(--ink-2);
   }
@@ -2018,25 +2184,8 @@
       display: none;
     }
     .latest {
-      display: flex;
-      align-items: center;
-      gap: 8px;
-      flex: none;
-      padding: 6px 12px;
-      border-bottom: 1px solid var(--line);
-      background: var(--surface);
-      font-size: var(--fs-sm);
-      color: var(--ink-2);
-    }
-    .latest span:last-child {
-      min-width: 0;
-      overflow: hidden;
-      text-overflow: ellipsis;
-      white-space: nowrap;
-    }
-    /* With a gate open, the dock already says what happens: the latest line steps aside. */
-    .banner ~ .latest {
-      display: none;
+      min-height: 36px;
+      padding: 0 12px;
     }
     .panes,
     .wb.noinsp .panes {
@@ -2074,6 +2223,7 @@
     .banner .q {
       min-width: 0;
       flex-basis: calc(100% - 110px);
+      white-space: normal;
     }
     .banner .q strong {
       font-size: var(--fs-ui);
@@ -2104,7 +2254,6 @@
       min-height: 0;
     }
     .board {
-      --thumb: 128px;
       gap: 16px;
     }
     .cards {
@@ -2115,7 +2264,7 @@
      * fold; the detail shows once, in the gate in the centre, under the dock's question.
      */
     .banner .gmeta,
-    .banner .glines {
+    .banner .gmore {
       display: none;
     }
     .gate.decide > .q > b {
@@ -2170,15 +2319,15 @@
   }
 
   /*
-   * Motion. Each one has a job: the dock drops in (200 ms) and its mark pulses once when a gate
-   * opens (your turn); the stage fades to a new take (what changed); the phone sheet rises from
-   * where it lives (280 ms, a layout move); the centre fades when its view changes. Feedback
-   * runs 140–200 ms; only opacity and transform move. With reduced motion nothing travels: the state
-   * still changes at once.
+   * Motion. Each one has a job: the dock drops into the now line's place (280 ms, nothing under
+   * it moves) and its mark pulses once when a gate opens (your turn); the stage fades to a new
+   * take (what changed); the phone sheet rises from where it lives (280 ms); the centre fades
+   * when its view changes. Feedback runs 140–200 ms. Only opacity and transform move; a colour
+   * changes at once. With reduced motion nothing travels: the state still changes at once.
    */
   @media (prefers-reduced-motion: no-preference) {
     .banner {
-      animation: drop-in var(--dur) var(--ease-out) backwards;
+      animation: drop-in var(--dur-layout) var(--ease-out) backwards;
     }
     .banner .pulse::after {
       content: '';
@@ -2194,13 +2343,6 @@
     }
     .banner .acts {
       transition: opacity var(--dur-fast) var(--ease-out);
-    }
-    .chip,
-    .sg .m {
-      transition:
-        background-color var(--dur-fast) var(--ease-out),
-        border-color var(--dur-fast) var(--ease-out),
-        color var(--dur-fast) var(--ease-out);
     }
     .spot-frame {
       animation: fade-in var(--dur) var(--ease-out) backwards;
@@ -2224,8 +2366,11 @@
     .pal-overlay {
       animation: fade-in var(--dur) var(--ease-out) backwards;
     }
-    .empty.loading .ico {
+    .empty.loading .ico svg {
       animation: spin 1s linear infinite;
+    }
+    .board {
+      scroll-behavior: smooth;
     }
   }
   @keyframes drop-in {

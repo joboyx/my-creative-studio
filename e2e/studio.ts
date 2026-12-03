@@ -104,6 +104,10 @@ export interface Studio {
    * Runs the built CLI in the project, as the agent would, and expects exit 0.
    */
   mycs(...args: string[]): void;
+  /**
+   * Stops `mycs serve` before the test ends, as when the user stops it or it crashes.
+   */
+  stop(): Promise<void>;
 }
 
 /*
@@ -156,12 +160,17 @@ export async function serve(
     });
     child.once('exit', (code) => fail(new Error(`mycs serve exited ${code}: ${err}`)));
   });
+  // One stop for the test and the fixture: a second call waits for the same exit.
+  let stopped: Promise<void> | null = null;
   return {
     url,
-    stop: async () => {
-      const exited = once(child, 'exit');
-      child.kill('SIGTERM');
-      await exited;
+    stop: () => {
+      stopped ??= (async () => {
+        const exited = once(child, 'exit');
+        child.kill('SIGTERM');
+        await exited;
+      })();
+      return stopped;
     },
   };
 }
@@ -217,6 +226,7 @@ export const test = base.extend<{ studio: Studio }, { media: string }>({
         });
         expect(result.status, `mycs ${args.join(' ')}: ${result.stderr}`).toBe(0);
       },
+      stop: server.stop,
     });
     await server.stop();
     rmSync(root, { recursive: true, force: true });

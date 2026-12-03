@@ -68,6 +68,9 @@
   --sp-5: 24px;
   --sp-6: 32px;
 
+  /* The one-line row under the top bar: the dock when a gate asks, else the latest line. */
+  --dock-h: 46px;
+
   /* Radii: controls small, panels a step up; pills only for status. */
   --r-xs: 4px;
   --r-sm: 6px;

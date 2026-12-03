@@ -200,6 +200,27 @@ export function boardColumns(
 }
 
 /**
+ * The take on stage: the selected one when it is on the board, else the first picked, else the
+ * first that is not rejected, else the first; with its slot and its number in the slot. Null for
+ * an empty board. The next and previous take commands step from it.
+ */
+export function stagedTake(
+  columns: readonly Column[],
+  selected: string | null,
+): { take: Take; slot: string; n: number } | null {
+  const all = columns.flatMap((column) =>
+    column.takes.map((take, index) => ({ take, slot: column.slot, n: index + 1 })),
+  );
+  return (
+    all.find((entry) => entry.take.id === selected) ??
+    all.find((entry) => entry.take.status === 'picked') ??
+    all.find((entry) => entry.take.status !== 'rejected') ??
+    all[0] ??
+    null
+  );
+}
+
+/**
  * Orders board columns: in the order their first take came, except that numbered slots of one
  * series (`slide-1`, `slide-2`, … `slide-10`) stand in number order where the series first shows,
  * so a carousel reads in slide order even when a slide was made again later.

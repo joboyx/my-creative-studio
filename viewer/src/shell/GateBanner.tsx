@@ -1,6 +1,7 @@
 import type { RefObject } from 'react';
 import { SNAPSHOT_MODE } from '../data/mode.js';
 import { type GateView, clockText } from '../model/run-view.js';
+import { pinnedNotesText } from '../review/model.js';
 import { GateAnswers } from './GateAnswers.js';
 import { DetailLines } from './parts.js';
 
@@ -45,16 +46,26 @@ export function GateBanner(props: {
         <i className={SNAPSHOT_MODE ? 'mark' : 'pulse'} aria-hidden="true" />
         {SNAPSHOT_MODE ? 'Waiting at a gate' : 'Your turn'}
       </span>
-      {/* On a phone only the question and the answers show: the gate in the centre has the rest. */}
+      {/*
+       * One line: the question, then the gate and its time. The detail lines open on request over
+       * the page, so the dock never grows. On a phone only the question and the answers show: the
+       * gate in the centre has the rest.
+       */}
       <div className="q">
-        <strong>{gate.title}</strong>
+        <strong title={gate.title}>{gate.title}</strong>
         <span className="meta gmeta">
-          {' '}
-          · <span className="mono">{gate.gate}</span> gate · asked{' '}
-          <span className="mono">{clockText(gate.at)}</span>
+          <span className="mono">{gate.gate}</span> gate · asked{' '}
+          <span className="num">{clockText(gate.at)}</span>
           {gate.more > 0 && ` · ${gate.more} more waiting`}
         </span>
-        <DetailLines lines={gate.lines} />
+        {gate.lines.length > 0 && (
+          <details className="gmore">
+            <summary>
+              {gate.lines.length} {gate.lines.length === 1 ? 'detail' : 'details'}
+            </summary>
+            <DetailLines lines={gate.lines} />
+          </details>
+        )}
       </div>
       <div className="acts">
         {pinned !== null && (
@@ -62,10 +73,14 @@ export function GateBanner(props: {
             type="button"
             className="btn pinned"
             disabled={blocked}
+            aria-keyshortcuts="S"
             data-testid="dock-send-notes"
             onClick={pinned.onSend}
           >
-            Send {pinned.count} pinned {pinned.count === 1 ? 'note' : 'notes'}
+            Send {pinnedNotesText(pinned.count)}{' '}
+            <span className="kbd" aria-hidden="true">
+              S
+            </span>
           </button>
         )}
         <GateAnswers

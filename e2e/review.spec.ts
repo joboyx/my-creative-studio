@@ -228,6 +228,39 @@ test('the details show the check diff of v2 against v1 and the promise against d
   );
 });
 
+test('the dock offers the pinned notes from any view, and sends them as the user', async ({
+  page,
+  studio,
+  isMobile,
+}) => {
+  const room = await openRoom(page, studio);
+  const dock = page.getByTestId('gate-banner');
+  const send = dock.getByTestId('dock-send-notes');
+  await expect(send).toHaveCount(0);
+  await page.keyboard.press('p');
+  await room.getByLabel('Note for the agent').fill('Hold the last frame longer');
+  await room.getByRole('button', { name: 'Pin note' }).click();
+  await expect(room.getByTestId('note-form')).toHaveCount(0);
+  // Away from the room, in another stage and mode, the dock still counts the note.
+  await page
+    .getByTestId('stages')
+    .getByRole('button', { name: /^Production/ })
+    .click();
+  await expect(room).toHaveCount(0);
+  await expect(send).toHaveText(/^Send 1 pinned note/);
+  await expect(send).toBeEnabled();
+  await expect(send).toHaveAttribute('aria-keyshortcuts', 'S');
+  // A phone taps the button; a desktop presses its key, S.
+  if (isMobile) await send.tap();
+  else await page.keyboard.press('s');
+  await expect(dock).toHaveCount(0);
+  expect(studio.events().at(-1)).toMatchObject({
+    by: 'user',
+    type: 'gate.resolve',
+    data: { gate: 'final', answer: 'notes', note: '1 pinned note' },
+  });
+});
+
 test('Send notes answers the final gate with notes, as the user', async ({ page, studio }) => {
   const room = await openRoom(page, studio);
   const round = room.getByTestId('review-round');

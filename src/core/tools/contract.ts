@@ -137,6 +137,13 @@ export interface ToolRunOutput {
    */
   settings?: Record<string, unknown>;
   /**
+   * The absolute path of a light H.264 copy of the output for the studio page, when the output is
+   * a file browsers cannot play (a ProRes intermediate). The runtime puts it beside the asset as
+   * `assets/<capability>/<asset_id>.preview.mp4` and records its path as `preview` in the
+   * record's `made.settings`; the page and snapshots play it in place of the file.
+   */
+  preview?: string;
+  /**
    * The ids of more assets the output was made from, which the tool read from a file it was
    * given rather than from an asset input (the images a `design.render` layout names). The
    * runtime adds them to the parents and the rights of the record.

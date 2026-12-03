@@ -1,4 +1,5 @@
 import { extname } from 'node:path';
+import { playablePath } from '../playable.js';
 import type { AssetRecord } from '../schema/asset.js';
 import type { StudioEvent } from '../schema/event.js';
 
@@ -236,11 +237,14 @@ function runAssetIds(events: readonly StudioEvent[], assets: readonly AssetRecor
 }
 
 /**
- * The media path of an asset in a snapshot: its content hash and its extension, so a file with
- * the same content is stored and uploaded once.
+ * The media path of an asset in a snapshot: its content hash and the extension of the file the
+ * page plays (`playablePath`: the H.264 preview of a ProRes intermediate), so a file with the same
+ * content is stored and uploaded once.
  */
 export function mediaPath(record: AssetRecord): string {
-  return `media/${record.hash.slice('sha256:'.length)}${extname(record.path).toLowerCase()}`;
+  const ext = extname(playablePath(record)).toLowerCase();
+  const preview = playablePath(record) === record.path ? '' : '.preview';
+  return `media/${record.hash.slice('sha256:'.length)}${preview}${ext}`;
 }
 
 /**
@@ -265,7 +269,11 @@ export function buildRunJson(input: RunJsonInput): { json: RunJson; media: Snaps
   const leftOut = new Set([...sources, ...previews]);
   const media = records
     .filter((record) => !leftOut.has(record.id))
-    .map((record) => ({ asset: record.id, source: record.path, path: mediaPath(record) }));
+    .map((record) => ({
+      asset: record.id,
+      source: playablePath(record),
+      path: mediaPath(record),
+    }));
   const assets = records.map((record) => {
     const moved = { ...record, path: mediaPath(record) };
     return input.internals ? moved : stripAsset(moved, input.localDirs);

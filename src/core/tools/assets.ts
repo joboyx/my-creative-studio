@@ -3,6 +3,7 @@ import { closeSync, constants, copyFileSync, mkdirSync, openSync, readSync } fro
 import { extname, join } from 'node:path';
 import { z } from 'zod';
 import { RunFormatError, appendAsset, readAssets } from '../log.js';
+import { previewPath } from '../playable.js';
 import { type AssetRecord, type AssetType, assetRecord } from '../schema/asset.js';
 import { FORMAT_VERSION, eventData } from '../schema/event.js';
 import { newAssetId } from '../schema/ids.js';
@@ -24,6 +25,11 @@ export interface NewAsset {
    * The absolute path of the file. It is copied; the file itself is not changed.
    */
   file: string;
+  /**
+   * The absolute path of the file's preview for the page, copied to
+   * `assets/<capability>/<asset_id>.preview.mp4` (see `ToolRunOutput.preview`).
+   */
+  preview?: string;
   /**
    * The capability that made the file; the copy goes to `assets/<capability>/`.
    */
@@ -121,6 +127,13 @@ export function addAsset(
     join(context.projectDir, path),
     constants.COPYFILE_EXCL | constants.COPYFILE_FICLONE,
   );
+  if (asset.preview !== undefined) {
+    copyFileSync(
+      asset.preview,
+      join(context.projectDir, previewPath(asset.capability, id)),
+      constants.COPYFILE_EXCL | constants.COPYFILE_FICLONE,
+    );
+  }
   appendAsset(context.projectDir, record);
   const added = writeEvent(context, event);
   return { record, added };

@@ -82,7 +82,14 @@ export interface MediaInfo {
   /**
    * The first video stream, or undefined when the file has none.
    */
-  video?: { codec: string; width: number; height: number; fps: number; bit_rate?: number };
+  video?: {
+    codec: string;
+    width: number;
+    height: number;
+    fps: number;
+    bit_rate?: number;
+    rotation?: number;
+  };
   /**
    * The first audio stream, or undefined when the file has none.
    */
@@ -98,6 +105,7 @@ interface ProbeStream {
   r_frame_rate?: string;
   sample_rate?: string;
   bit_rate?: string;
+  side_data_list?: { rotation?: number }[];
 }
 
 /**
@@ -125,7 +133,7 @@ export async function probeMedia(file: string): Promise<MediaInfo> {
     '-v',
     'error',
     '-show_entries',
-    'format=duration:stream=codec_type,codec_name,width,height,avg_frame_rate,r_frame_rate,sample_rate,bit_rate',
+    'format=duration:stream=codec_type,codec_name,width,height,avg_frame_rate,r_frame_rate,sample_rate,bit_rate:stream_side_data=rotation',
     '-of',
     'json',
     file,
@@ -138,12 +146,15 @@ export async function probeMedia(file: string): Promise<MediaInfo> {
   if (video !== undefined) {
     // avg_frame_rate is 0/0 for some streams; r_frame_rate is then the declared rate.
     const average = frameRate(video.avg_frame_rate);
+    // A phone video carries its turn as side data; ffmpeg turns the frames when it decodes.
+    const rotation = video.side_data_list?.find((data) => data.rotation !== undefined)?.rotation;
     info.video = {
       codec: video.codec_name ?? 'unknown',
       width: video.width ?? 0,
       height: video.height ?? 0,
       fps: Number.isFinite(average) ? average : frameRate(video.r_frame_rate),
       ...bitRate(video),
+      ...(rotation === undefined || rotation === 0 ? {} : { rotation }),
     };
   }
   if (audio !== undefined) {
@@ -315,14 +326,16 @@ export interface Analysis {
 /**
  * Decodes the file once and runs the detection filters on its first video and audio stream:
  * `blackdetect` and `freezedetect` on the video, `silencedetect` and `loudnorm` (measure only;
- * the output is discarded) on the audio.
+ * the output is discarded) on the audio. `decode` holds the decode options of the input (see
+ * `analysisDecode`).
  */
 export async function analyzeMedia(
   file: string,
   info: MediaInfo,
   detect: DetectSettings,
+  decode: readonly string[] = [],
 ): Promise<Analysis> {
-  const args = ['-hide_banner', '-nostats', '-i', file];
+  const args = ['-hide_banner', '-nostats', ...decode, '-i', file];
   if (info.video !== undefined) {
     args.push(
       '-map',

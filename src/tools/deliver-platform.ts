@@ -1,11 +1,20 @@
 import { join } from 'node:path';
-import { type ToolCheckResult, ToolFailure, type ToolRun } from '../core/tools/contract.js';
+import {
+  type ToolCheckResult,
+  ToolFailure,
+  type ToolRun,
+  type ToolRunInput,
+  type ToolRunOutput,
+} from '../core/tools/contract.js';
 import type { LoadedSettings } from '../core/settings/schema.js';
 import { labelC2pa } from './c2pa.js';
 import { deliveryPreflight, freeTarget } from './delivery-rules.js';
-import { type EncodeArgs, videoEncodeArgs, withEncodeFilter } from '../core/accel.js';
 import {
+  type EncoderChoice,
   type EncoderUsed,
+  type FilterStep,
+  type PipeArgs,
+  analysisDecode,
   encodeVideo,
   encoderCheck,
   encoderChoice,
@@ -38,6 +47,39 @@ function choosePreset(name: string, settings: LoadedSettings): PlatformPreset {
     );
   }
   return preset;
+}
+
+/**
+ * The filter chain of a delivery: the video fitted inside the preset size (its aspect kept),
+ * padded to the size, square pixels, and the frame rate capped. When the fit fills the preset
+ * size (the usual case: a 9:16 clip to a 9:16 preset) there is no pad, so every filter has a GPU
+ * form and the frames stay on the GPU (`scale_vt` when the size changes); a pad runs on the CPU.
+ */
+export function deliverySteps(
+  video: { width: number; height: number; fps: number },
+  preset: Pick<PlatformPreset, 'width' | 'height' | 'fps_max'>,
+): FilterStep[] {
+  const { width, height } = preset;
+  const fps: FilterStep[] =
+    video.fps > preset.fps_max
+      ? [{ cpu: `fps=${preset.fps_max}`, gpu: `fps=${preset.fps_max}` }]
+      : [];
+  const scale = Math.min(width / video.width, height / video.height);
+  const fills =
+    Math.round(video.width * scale) === width && Math.round(video.height * scale) === height;
+  if (fills) {
+    const resize: FilterStep[] =
+      video.width === width && video.height === height
+        ? []
+        : [{ cpu: `scale=${width}:${height}:flags=lanczos`, gpu: `scale_vt=${width}:${height}` }];
+    return [...resize, { cpu: 'setsar=1', gpu: 'setsar=1' }, ...fps];
+  }
+  return [
+    { cpu: `scale=${width}:${height}:force_original_aspect_ratio=decrease:flags=lanczos` },
+    { cpu: `pad=${width}:${height}:(ow-iw)/2:(oh-ih)/2` },
+    { cpu: 'setsar=1', gpu: 'setsar=1' },
+    ...fps,
+  ];
 }
 
 /**
@@ -131,7 +173,22 @@ export const deliverPlatform: ToolRun = async (input) => {
   const preset = choosePreset(platform, input.settings);
   const deliverable = String(input.values['deliverable']);
   freeTarget(input.projectDir, platform, deliverable, '.mp4');
-  const choice = encoderChoice(input);
+  return platformFile(input, preset, platform, deliverable, encoderChoice(input));
+};
+
+/**
+ * The work of `deliver.platform` after its rules passed: the encode for `preset`, the C2PA label
+ * and the checks of the delivered file (see `deliverPlatform`). `mycs bench` measures it as is.
+ */
+export async function platformFile(
+  input: ToolRunInput,
+  preset: PlatformPreset,
+  platform: string,
+  deliverable: string,
+  choice: EncoderChoice,
+): Promise<ToolRunOutput> {
+  const source = input.assets['source'];
+  if (source === undefined) throw new Error('the source input is required');
   const file = sourceFile(input);
   const info = await probeMedia(file);
   if (info.video === undefined) {
@@ -145,12 +202,7 @@ export const deliverPlatform: ToolRun = async (input) => {
   }
 
   const { width, height } = preset;
-  const filters = [
-    `scale=${width}:${height}:force_original_aspect_ratio=decrease:flags=lanczos`,
-    `pad=${width}:${height}:(ow-iw)/2:(oh-ih)/2`,
-    'setsar=1',
-    ...(info.video.fps > preset.fps_max ? [`fps=${preset.fps_max}`] : []),
-  ];
+  const steps = deliverySteps(info.video, preset);
   const audio =
     info.audio === undefined
       ? []
@@ -174,34 +226,22 @@ export const deliverPlatform: ToolRun = async (input) => {
         ];
   const out = join(input.outDir, `${deliverable}.mp4`);
   const target = { crf: 20, maxKbps: preset.video_bitrate_max_kbps };
-  const encode = (args: EncodeArgs) =>
+  const encode = (args: PipeArgs) =>
     runMedia('ffmpeg', [
-      '-v',
-      'error',
-      '-y',
-      ...args.input,
-      '-i',
-      file,
-      '-map',
-      '0:v:0',
-      '-vf',
-      withEncodeFilter(filters.join(','), args),
-      ...args.output,
+      ...['-v', 'error', '-y', ...args.input, ...args.decode, '-i', file],
+      ...['-map', '0:v:0', '-vf', args.chain, ...args.output],
       ...audio,
-      '-map_metadata',
-      '-1',
-      '-movflags',
-      '+faststart',
-      out,
+      ...['-map_metadata', '-1', '-movflags', '+faststart', out],
     ]);
-  let used: EncoderUsed = await encodeVideo(input, choice, target, encode);
+  const video = { codec: info.video.codec, rotated: info.video.rotation !== undefined, steps };
+  let used: EncoderUsed = await encodeVideo(input, choice, target, encode, video);
   let encoded = await probeMedia(out);
   const kbps = (encoded.video?.bit_rate ?? 0) / 1000;
   // The hardware encoder has no CRF; a file over the cap goes again in software when allowed.
   if (choice === 'auto' && used.name !== 'libx264' && kbps > preset.video_bitrate_max_kbps) {
-    await encode(videoEncodeArgs('libx264', target));
+    const again = await encodeVideo(input, 'software', target, encode, video);
     used = {
-      name: 'libx264',
+      ...again,
       fallback: `the hardware encode was ${round3(kbps)} kbit/s, over the ${preset.video_bitrate_max_kbps} cap`,
     };
     encoded = await probeMedia(out);
@@ -221,7 +261,12 @@ export const deliverPlatform: ToolRun = async (input) => {
     loudness_tolerance_lu: preset.loudness_tolerance_lu,
     true_peak_max_dbtp: preset.true_peak_max_dbtp,
   };
-  const analysis = await analyzeMedia(label.file, made, limits);
+  const analysis = await analyzeMedia(
+    label.file,
+    made,
+    limits,
+    analysisDecode(input, made.video?.codec),
+  );
   return {
     file: label.file,
     checks: [
@@ -234,4 +279,4 @@ export const deliverPlatform: ToolRun = async (input) => {
     settings: { ...encoderSettings(used), c2pa: label.c2pa },
     deliver: { platform, deliverable },
   };
-};
+}

@@ -1,0 +1,220 @@
+import type { Page } from '@playwright/test';
+import { type Studio, expect, recordedEvents, test } from './studio.js';
+
+/*
+ * The review room (W5, media mode) against the recorded clips run: clip-2 has v1 with two notes
+ * from review round 1, both answered and addressed in v2, and the final gate waits in round 2.
+ */
+
+const versions = recordedEvents.filter((event) => event.type === 'version.add');
+const versionAsset = (deliverable: string, version: number) =>
+  versions.find(
+    (event) => event.data.deliverable === deliverable && event.data.version === version,
+  )!.data.asset as string;
+const roundOneNotes = recordedEvents
+  .filter((event) => event.type === 'note.add')
+  .map((event) => event.data.note as string);
+
+async function openRoom(page: Page, studio: Studio) {
+  await page.goto(studio.url);
+  const room = page.getByTestId('review-room');
+  await expect(room).toBeVisible();
+  return room;
+}
+
+const versionButton = (page: Page, name: string) =>
+  page.getByRole('group', { name: 'Version' }).getByRole('button', { name, exact: true });
+
+async function runCommand(page: Page, title: string): Promise<void> {
+  await page.keyboard.press('ControlOrMeta+k');
+  const palette = page.getByRole('dialog');
+  await expect(palette).toBeVisible();
+  await page.keyboard.type(title);
+  await page.keyboard.press('Enter');
+  await expect(palette).toHaveCount(0);
+}
+
+test('the review room opens on the newest version, with the notes of round 1 and their answers', async ({
+  page,
+  studio,
+}) => {
+  const room = await openRoom(page, studio);
+  await expect(versionButton(page, 'v2')).toHaveAttribute('aria-pressed', 'true');
+  await expect(room.getByTestId('review-player').locator('video')).toHaveAttribute(
+    'src',
+    new RegExp(`/${versionAsset('clip-2', 2)}\\.mp4#t=0\\.001$`),
+  );
+  const [late, safe] = roundOneNotes.map((id) => room.getByTestId(`note-${id}`));
+  await expect(late!).toContainText('v1 · 0:00.0–0:00.6');
+  await expect(late!).toContainText('Start on "nobody", not before it');
+  await expect(late!.getByTestId('note-answer')).toHaveText(
+    'agent: v2 starts on "nobody", 0.4 s later',
+  );
+  await expect(late!.locator('.chip')).toHaveText('addressed in v2');
+  await expect(safe!).toContainText('v1 · 0:02.5 · region');
+  await expect(safe!.getByTestId('note-answer')).toHaveText(
+    'agent: Captions moved up into the safe zone',
+  );
+  await expect(room.getByTestId('review-round')).toContainText('Round 2 · 0 notes pinned');
+});
+
+test('a tap on the video pins a note at that time as the user, and the agent reply shows under it', async ({
+  page,
+  studio,
+  isMobile,
+}) => {
+  const room = await openRoom(page, studio);
+  const hit = room.getByTestId('review-hit');
+  if (isMobile) await hit.tap();
+  else await hit.click();
+  const form = room.getByTestId('note-form');
+  await expect(form).toContainText('at 0:00.0');
+  await form.getByLabel('Note for the agent').fill('Hold the last word a beat longer');
+  await form.getByRole('button', { name: 'Pin note' }).click();
+  await expect(form).toHaveCount(0);
+
+  const added = studio.events().at(-1)!;
+  expect(added).toMatchObject({
+    by: 'user',
+    type: 'note.add',
+    data: { asset: versionAsset('clip-2', 2), at_s: 0, text: 'Hold the last word a beat longer' },
+  });
+  expect(added.data).not.toHaveProperty('region');
+  const note = room.getByTestId(`note-${added.data.note as string}`);
+  await expect(note).toContainText('v2 · 0:00.0');
+  await expect(note.locator('.chip')).toHaveText('waits for an answer');
+  await expect(room.getByTestId('pin-1')).toBeVisible();
+  await expect(room.getByTestId('review-round')).toContainText('Round 2 · 1 note pinned');
+
+  // The agent answers from the CLI; the answer shows under the note without a reload.
+  studio.mycs('note', 'reply', added.data.note as string, 'The last word now holds 0.5 s');
+  await expect(note.getByTestId('note-answer')).toHaveText('agent: The last word now holds 0.5 s');
+  await expect(note.locator('.chip')).toHaveText('answered');
+});
+
+test('a drag on the video pins a note to a region of the frame', async ({ page, studio }) => {
+  const room = await openRoom(page, studio);
+  const box = (await room.getByTestId('review-hit').boundingBox())!;
+  await page.mouse.move(box.x + box.width * 0.2, box.y + box.height * 0.6);
+  await page.mouse.down();
+  await page.mouse.move(box.x + box.width * 0.8, box.y + box.height * 0.8, { steps: 4 });
+  await page.mouse.up();
+  const form = room.getByTestId('note-form');
+  await expect(form).toContainText('at 0:00.0 · region');
+  await form.getByLabel('Note for the agent').fill('Too busy down here');
+  await form.getByLabel('Note for the agent').press('ControlOrMeta+Enter');
+  await expect(form).toHaveCount(0);
+  const region = studio.events().at(-1)!.data.region as Record<string, number>;
+  expect(region.x).toBeCloseTo(0.2, 1);
+  expect(region.y).toBeCloseTo(0.6, 1);
+  expect(region.w).toBeCloseTo(0.6, 1);
+  expect(region.h).toBeCloseTo(0.2, 1);
+});
+
+test('V and the palette switch versions; a click on a note shows its version', async ({
+  page,
+  studio,
+}) => {
+  const room = await openRoom(page, studio);
+  const video = room.getByTestId('review-player').locator('video');
+  await page.keyboard.press('v');
+  await expect(versionButton(page, 'v1')).toHaveAttribute('aria-pressed', 'true');
+  await expect(video).toHaveAttribute('src', new RegExp(`/${versionAsset('clip-2', 1)}\\.mp4`));
+  // The notes on v1 show their pins on its timeline.
+  await expect(room.getByTestId('pin-1')).toBeVisible();
+  await expect(room.getByTestId('pin-2')).toBeVisible();
+  await runCommand(page, 'Show clip-2 v2');
+  await expect(versionButton(page, 'v2')).toHaveAttribute('aria-pressed', 'true');
+  await expect(room.getByTestId('pin-1')).toHaveCount(0);
+  await runCommand(page, 'Show clip-1 v1');
+  await expect(room.getByRole('group', { name: 'Deliverable' })).toBeVisible();
+  await expect(
+    room.getByRole('group', { name: 'Deliverable' }).getByRole('button', { name: 'clip-1' }),
+  ).toHaveAttribute('aria-pressed', 'true');
+  await expect(video).toHaveAttribute('src', new RegExp(`/${versionAsset('clip-1', 1)}\\.mp4`));
+  await runCommand(page, 'Show clip-2 v2');
+  await room
+    .getByTestId(`note-${roundOneNotes[1]!}`)
+    .getByRole('button', { name: /^Show note 2 on v1/ })
+    .click();
+  await expect(versionButton(page, 'v1')).toHaveAttribute('aria-pressed', 'true');
+});
+
+test('a desktop compares v2 with v1 as a wipe or side by side; a phone toggles only', async ({
+  page,
+  studio,
+  isMobile,
+}) => {
+  const room = await openRoom(page, studio);
+  const compare = room.getByRole('group', { name: 'Compare' });
+  if (isMobile) {
+    await expect(compare).toHaveCount(0);
+    await page.keyboard.press('ControlOrMeta+k');
+    await page.keyboard.type('Compare: side by side');
+    await expect(page.getByRole('dialog')).toContainText(
+      'Needs a wider screen; switch versions with V',
+    );
+    return;
+  }
+  await compare.getByRole('button', { name: 'Side by side' }).click();
+  const before = room.getByTestId('review-before');
+  await expect(before.locator('video')).toHaveAttribute(
+    'src',
+    new RegExp(`/${versionAsset('clip-2', 1)}\\.mp4`),
+  );
+  await expect(before).toContainText('v1');
+  await runCommand(page, 'Compare: wipe over the version before');
+  await expect(before).toHaveCount(0);
+  await expect(room.getByRole('slider', { name: 'Wipe position' })).toBeVisible();
+  await expect(room.locator('.rv-wipe video')).toHaveAttribute(
+    'src',
+    new RegExp(`/${versionAsset('clip-2', 1)}\\.mp4`),
+  );
+});
+
+test('the details show the check diff of v2 against v1 and the promise against delivered', async ({
+  page,
+  studio,
+  isMobile,
+}) => {
+  await openRoom(page, studio);
+  if (isMobile) await page.getByRole('button', { name: 'Show or hide details' }).click();
+  const diff = page.getByTestId('check-diff');
+  await expect(diff.locator('.lbl')).toHaveText('Check diff · clip-2 v1 → v2');
+  const row = (name: string) => diff.locator(`li:has(b:text-is("${name}"))`);
+  await expect(row('captions')).toContainText('fixed');
+  await expect(row('captions')).toContainText('v1 fail → v2 pass');
+  await expect(row('reviewer')).toContainText('still failing');
+  await expect(row('reviewer')).toContainText('v1 not run → v2 not run');
+  await expect(row('duration')).toContainText('still passing');
+  // Broken and failing checks come first.
+  await expect(diff.locator('li').first()).toHaveAttribute('data-change', 'still_failing');
+
+  const promise = page.getByTestId('promise');
+  await expect(promise.getByTestId('promise-clip-1-reels')).toContainText('delivered');
+  await expect(promise.getByTestId('promise-clip-1-reels')).toContainText(
+    'Delivered: deliver/reels/clip-1.mp4',
+  );
+  await expect(promise.getByTestId('promise-clip-2-reels')).toContainText(
+    'Delivered: nothing; latest is v2',
+  );
+  await expect(promise.getByTestId('promise-clip-3-reels')).toContainText(
+    'Delivered: nothing, no version yet',
+  );
+});
+
+test('Send notes answers the final gate with notes, as the user', async ({ page, studio }) => {
+  const room = await openRoom(page, studio);
+  const round = room.getByTestId('review-round');
+  await expect(round.getByRole('button', { name: 'Send 0 notes' })).toBeDisabled();
+  await page.keyboard.press('p');
+  await room.getByLabel('Note for the agent').fill('End on the question');
+  await room.getByRole('button', { name: 'Pin note' }).click();
+  await round.getByRole('button', { name: 'Send 1 note' }).click();
+  await expect(page.getByTestId('gate-banner')).toHaveCount(0);
+  expect(studio.events().at(-1)).toMatchObject({
+    by: 'user',
+    type: 'gate.resolve',
+    data: { gate: 'final', answer: 'notes', note: '1 pinned note' },
+  });
+});

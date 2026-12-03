@@ -1,5 +1,6 @@
 import type { AssetRecord, RunState, Stage, StudioEvent } from '../../../src/core/pure.js';
 import type { CentreMode } from '../model/run-view.js';
+import type { ReviewControl } from '../review/useReview.js';
 
 /**
  * What the centre can select for the details pane.
@@ -78,4 +79,9 @@ export interface CentreProps {
    * one.
    */
   answering: { pending: boolean; message: string | null; retry: (() => void) | null };
+  /**
+   * The review room's state and player, shared with the page commands. W5 media mode shows the
+   * review room when it is given.
+   */
+  review?: ReviewControl;
 }

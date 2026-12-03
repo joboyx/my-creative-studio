@@ -59,6 +59,9 @@ test('opens the newest run at its current stage with the waiting gate', async ({
   await expect(page.locator('.top .proj')).toHaveText('project / Lecture clips');
   await expect(page.getByTestId('gate-banner')).toContainText('Ship the clips?');
   await expect(page.locator('.chead h2')).toHaveText('W5 Review rounds');
+  // Review rounds opens in media mode, the review room; document mode shows the gate's decision.
+  await expect(page.getByTestId('review-room')).toBeVisible();
+  await modeButton(page, 'Document').click();
   await expect(page.getByTestId('gate-decision')).toContainText('Ship the clips?');
   await expect(page.getByTestId('stages').getByRole('button', { name: /^Concept/ })).toHaveClass(
     /signed/,
@@ -157,28 +160,29 @@ test('the final gate shows each deliverable playing in place, its checks and blo
   isMobile,
 }, testInfo) => {
   await open(page, studio);
+  const height = page.viewportSize()!.height;
+  if (isMobile) {
+    // The page opens on the review room: on a phone the clip starts above the fold.
+    const video = (await page.getByTestId('review-player').locator('video').boundingBox())!;
+    expect(video.y, 'top of the clip').toBeLessThan(height * 0.6);
+  }
+  await modeButton(page, 'Document').click();
   const decision = page.getByTestId('gate-decision');
   await expect(decision).toContainText('Ship the clips?');
   const banner = page.getByTestId('gate-banner');
   const detail = [
-    'clip-1 v1 (6.0 s), delivered to reels',
-    'clip-2 v1 (5.5 s), the caption check failed',
-    'No reviewer is set up for clip-2: it ships only when you answer accept-not-run',
+    'clip-1 v1, delivered to reels',
+    'clip-2 v2, both notes addressed',
+    'No reviewer for clip-2: it ships only with accept-not-run',
   ];
   // The gate detail shows one line per item, in the centre at both sizes.
   await expect(decision.getByTestId('gate-detail').locator('li')).toHaveText(detail);
   if (isMobile) {
-    // On a phone the bar has only the question and the answers; the clip starts above the fold.
+    // On a phone the bar has only the question and the answers.
     await expect(banner.getByTestId('gate-detail')).toBeHidden();
     await expect(banner.getByText(/asked \d\d:\d\d/)).toBeHidden();
-    const height = page.viewportSize()!.height;
     const bar = (await banner.boundingBox())!;
     expect(bar.height, 'gate bar height').toBeLessThanOrEqual(height * 0.2);
-    const video = (await decision
-      .getByTestId('deliverable-clip-1')
-      .locator('video')
-      .boundingBox())!;
-    expect(video.y, 'top of the first clip').toBeLessThan(height * 0.6);
   } else {
     await expect(banner.getByTestId('gate-detail').locator('li')).toHaveText(detail);
   }
@@ -190,16 +194,16 @@ test('the final gate shows each deliverable playing in place, its checks and blo
   await expect(clip1).toContainText('duration · pass');
   await expect(clip1).toContainText('reviewer · pass');
   await expect(clip1.locator('.vfree')).toHaveText('Nothing blocks it.');
-  await expect(clip2.locator('.row')).toHaveText('clip-2v1 · 5.5 s');
+  // Round 2 replaced clip-2 v1: v2 passes the caption check, and only the reviewer did not run.
+  await expect(clip2.locator('.row')).toHaveText('clip-2v2 · 5.1 s');
   await expect(clip2.locator('.vblocks li')).toHaveText([
     'reviewer did not run (No reviewer is set up): accept-not-run ships it without this check.',
-    'captions failed (A caption line runs past the safe zone): it needs a fix and a new version.',
   ]);
   // The latest version plays in place, opens on a frame of the clip itself, and fits the screen.
   const viewport = page.viewportSize()!;
   for (const [card, mid] of [
     [clip1, '3'],
-    [clip2, '2.75'],
+    [clip2, '2.55'],
   ] as const) {
     const video = card.locator('video');
     await expect(video).toHaveAttribute(
@@ -217,8 +221,6 @@ test('the final gate shows each deliverable playing in place, its checks and blo
   await expect(decision.getByTestId('approval-changes')).toContainText(
     'Clips plan changed after your storyboard answer',
   );
-  // The takes production made show under the gate.
-  await expect(page.getByTestId('centre')).toContainText('3 slots · 4 takes · whole run');
   await shot(page, testInfo, 'final-gate');
 
   await decision.getByRole('button', { name: 'Accept-not-run' }).click();
@@ -236,6 +238,7 @@ test('a plan changed after the user approved it is marked, with its rows before 
   studio,
 }, testInfo) => {
   await open(page, studio);
+  await modeButton(page, 'Document').click();
   await page
     .getByTestId('approval-changes')
     .getByRole('button', { name: 'Show changes in Pre-production' })
@@ -250,7 +253,7 @@ test('a plan changed after the user approved it is marked, with its rows before 
   await expect(change).toBeInViewport();
   await expect(page.getByTestId('block-plan')).toHaveClass(/\bchanged\b/);
   await expect(change.locator('.rd')).toHaveCount(1);
-  await expect(change.locator('.rd')).toContainText('c2 · The flat earth');
+  await expect(change.locator('.rd')).toContainText('clip-2 · The flat earth');
   await expect(change.locator('.rf s')).toHaveText('0:12.0–0:19.0 · 7.0 s');
   await expect(change.locator('.rf > span.num')).toHaveText('→ 0:13.0–0:18.5 · 5.5 s');
   await expect(page.getByTestId('block-plan')).toBeInViewport({ ratio: 0.5 });
@@ -262,13 +265,15 @@ test('media mode shows the takes of the whole run, or of the stage only', async 
   studio,
 }) => {
   await open(page, studio);
+  // Post made versions only, no takes.
+  await stage(page, /^Post/);
   const centre = page.getByTestId('centre');
   await expect(modeButton(page, 'Media')).toHaveAttribute('aria-pressed', 'true');
-  await expect(centre).toContainText('3 slots · 4 takes · whole run');
+  await expect(centre).toContainText('2 slots · 3 takes · whole run');
   await centre.getByRole('button', { name: 'This stage only' }).click();
   await expect(centre).toContainText('No takes were made in this stage.');
   await centre.getByRole('button', { name: 'This stage only' }).click();
-  await expect(centre).toContainText('3 slots · 4 takes · whole run');
+  await expect(centre).toContainText('2 slots · 3 takes · whole run');
 });
 
 test('the feed bar never draws its text, scrubber and controls over each other', async ({
@@ -348,21 +353,22 @@ test('media mode shows the batch board: one column per slot, pick and reject sta
     workflows: Record<string, { layout?: string }>;
   };
   await expect(page.locator('.chead .chip.shape')).toHaveText(workflows.clips?.layout ?? 'media');
-  await expect(centre).toContainText('3 slots · 4 takes');
-  for (const slot of ['c1', 'c2', 'c3']) {
+  // clip-3 of the plan has no take yet, so the board has no column for it.
+  await expect(centre).toContainText('2 slots · 3 takes');
+  for (const slot of ['clip-1', 'clip-2']) {
     await expect(centre.getByRole('region', { name: `Slot ${slot}` })).toBeVisible();
   }
-  const picked = page.getByTestId(`take-${takeOf('c1', 1)}`);
-  const rejected = page.getByTestId(`take-${takeOf('c1', 2)}`);
-  const review = page.getByTestId(`take-${takeOf('c2', 1)}`);
-  const draft = page.getByTestId(`take-${takeOf('c3', 1)}`);
+  const picked = page.getByTestId(`take-${takeOf('clip-1', 1)}`);
+  // Review round 2 replaced clip-2's first take; the agent has not picked the new one.
+  const rejected = page.getByTestId(`take-${takeOf('clip-2', 1)}`);
+  const draft = page.getByTestId(`take-${takeOf('clip-2', 2)}`);
   await expect(picked.locator('.cap .chip')).toHaveText('picked');
   await expect(picked).toContainText('duration · pass');
   await expect(picked).toContainText('reviewer · pass');
   await expect(rejected.locator('.cap .chip')).toHaveText('rejected');
   await expect(rejected).toHaveClass(/rejected/);
-  await expect(rejected).toContainText('framing · fail');
-  await expect(review).toContainText('reviewer · not run');
+  await expect(rejected).toContainText('captions · fail');
+  await expect(draft).toContainText('reviewer · not run');
   await expect(draft.locator('.cap .chip')).toHaveText('draft');
   // The take file loads through /media/ and opens on the middle of the 6 s take.
   const video = picked.locator('video');
@@ -397,8 +403,8 @@ test('the delivery table lists each deliverable and what blocks it in plain word
   await expect(rows).toHaveCount(2);
   await expect(rows.nth(0)).toContainText('clip-1 v1');
   await expect(rows.nth(0).locator('td').nth(2)).toHaveText('none');
-  await expect(rows.nth(1)).toContainText('clip-2 v1');
-  await expect(rows.nth(1).locator('td').nth(2)).toHaveText('reviewer, captions');
+  await expect(rows.nth(1)).toContainText('clip-2 v2');
+  await expect(rows.nth(1).locator('td').nth(2)).toHaveText('reviewer');
   // The file delivered to the platform, with its spec checks.
   const files = delivery.getByTestId('delivered').locator('tbody tr');
   await expect(files).toHaveCount(1);
@@ -409,8 +415,8 @@ test('the delivery table lists each deliverable and what blocks it in plain word
   }
   await expect(files.nth(0).locator('td').nth(2)).toHaveText('none');
   await expect(page.getByTestId('blockers')).toHaveText(
-    'Blocks delivery: reviewer on clip-2 v1 (not run), captions on clip-2 v1 (fail). A failed ' +
-      'check needs a fix and a new run; a check that did not run can be accepted at the final gate.',
+    'Blocks delivery: reviewer on clip-2 v2 (not run). A failed check needs a fix and a new ' +
+      'run; a check that did not run can be accepted at the final gate.',
   );
   // On a phone the delivered files sit below the fold.
   await delivery.getByTestId('delivered').scrollIntoViewIfNeeded();
@@ -430,11 +436,12 @@ test('a gate answered on the page is written to the log by the user', async ({ p
     type: 'gate.resolve',
     data: { gate: 'final', answer: 'accept-not-run' },
   });
-  // The accepted check no longer blocks; the failed one still does.
+  // The accepted check no longer blocks, and v2 passed the caption check that failed on v1.
   await stage(page, /^Delivery/);
-  await expect(page.getByTestId('blockers')).toContainText(
-    'Blocks delivery: captions on clip-2 v1 (fail).',
+  await expect(page.getByTestId('delivery').locator('.bh').first()).toHaveText(
+    'Delivery nothing blocks delivery',
   );
+  await expect(page.getByTestId('blockers')).toHaveCount(0);
 });
 
 test('pause and resume from the feed drawer are written by the user', async ({ page, studio }) => {
@@ -473,11 +480,14 @@ test('replay shows the run at a past event, and Esc goes back to live', async ({
   await page.keyboard.press('Escape');
   await expect(page.getByTestId('replay')).toHaveCount(0);
 
-  // The scrubber goes to the moment the user paused: the run shows as paused in Pre-production.
-  const pause = recordedEvents.findIndex((event) => event.type === 'run.pause') + 1;
-  await page.getByRole('slider', { name: 'Replay the run at a past event' }).fill(String(pause));
-  await expect(page.getByTestId('replay')).toContainText(`Replay · event ${pause} of ${total}`);
-  await expect(page.getByTestId('run-state')).toHaveText('paused by you');
+  // The scrubber goes to the moment the plan was asked: the storyboard gate waits on the user.
+  const asked =
+    recordedEvents.findIndex(
+      (event) => event.type === 'gate.open' && event.data.gate === 'storyboard',
+    ) + 1;
+  await page.getByRole('slider', { name: 'Replay the run at a past event' }).fill(String(asked));
+  await expect(page.getByTestId('replay')).toContainText(`Replay · event ${asked} of ${total}`);
+  await expect(page.getByTestId('gate-banner')).toContainText('Approve the clips plan?');
   await expect(page.getByTestId('centre').locator('h3')).toHaveText('Pre-production');
   await page
     .getByTestId('replay')
@@ -573,12 +583,11 @@ test('keyboard shortcuts switch the mode, open the feed and the palette', async 
   await page.keyboard.press('d');
   await expect(modeButton(page, 'Document')).toHaveAttribute('aria-pressed', 'true');
   await expect(centre.locator('h3')).toHaveText('Review rounds');
-  // The waiting gate shows what it decides in both modes.
+  // The waiting gate shows what it decides in document mode; media mode is the review room.
   await expect(centre.getByTestId('gate-decision')).toBeVisible();
   await page.keyboard.press('m');
   await expect(modeButton(page, 'Media')).toHaveAttribute('aria-pressed', 'true');
-  await expect(centre.getByTestId('gate-decision')).toBeVisible();
-  await expect(centre).toContainText('3 slots · 4 takes');
+  await expect(centre.getByTestId('review-room')).toBeVisible();
   const feedToggle = page.getByTestId('feed').getByRole('button', { name: /^Feed/ });
   await page.keyboard.press('f');
   await expect(feedToggle).toHaveAttribute('aria-expanded', 'true');

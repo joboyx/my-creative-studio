@@ -15,7 +15,9 @@ import {
   type ToolRunInput,
 } from '../core/tools/contract.js';
 import { DELIVERABLE_NAME } from '../core/versions.js';
+import { withEncodeFilter } from '../core/accel.js';
 import { drawCaption } from './caption-render.js';
+import { encodeVideo, encoderSettings } from './encode.js';
 import { probeMedia, runMedia, runMediaBytes } from './ffmpeg.js';
 import { planChecks } from './captions-make.js';
 import { round3, sizeCheck } from './measure.js';
@@ -241,39 +243,36 @@ export const captionsBurn: ToolRun = async (input) => {
   const list = join(states, 'layer.ffconcat');
   writeFileSync(list, concatList(drawLayer(plan, states)));
   const out = join(input.outDir, 'captioned.mp4');
-  await runMedia('ffmpeg', [
-    '-v',
-    'error',
-    '-i',
-    clip.file,
-    '-f',
-    'concat',
-    '-safe',
-    '0',
-    '-i',
-    list,
-    '-filter_complex',
-    '[0:v][1:v]overlay=0:0[v]',
-    '-map',
-    '[v]',
-    '-map',
-    '0:a:0?',
-    '-c:v',
-    'libx264',
-    '-preset',
-    'medium',
-    '-crf',
-    '18',
-    '-pix_fmt',
-    'yuv420p',
-    '-c:a',
-    'copy',
-    '-map_metadata',
-    '-1',
-    '-movflags',
-    '+faststart',
-    out,
-  ]);
+  const used = await encodeVideo(input, 'auto', { crf: 18 }, (args) =>
+    runMedia('ffmpeg', [
+      '-v',
+      'error',
+      '-y',
+      ...args.input,
+      '-i',
+      clip.file,
+      '-f',
+      'concat',
+      '-safe',
+      '0',
+      '-i',
+      list,
+      '-filter_complex',
+      `[0:v][1:v]${withEncodeFilter('overlay=0:0', args)}[v]`,
+      '-map',
+      '[v]',
+      '-map',
+      '0:a:0?',
+      ...args.output,
+      '-c:a',
+      'copy',
+      '-map_metadata',
+      '-1',
+      '-movflags',
+      '+faststart',
+      out,
+    ]),
+  );
 
   const made = await probeMedia(out);
   const frame = 1 / info.video.fps;
@@ -292,5 +291,5 @@ export const captionsBurn: ToolRun = async (input) => {
     // The plan's line checks again, on the version that ships, so a failed one blocks delivery.
     ...planChecks(plan),
   ];
-  return { file: out, checks, version: deliverable };
+  return { file: out, checks, version: deliverable, settings: encoderSettings(used) };
 };

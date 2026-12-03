@@ -52,6 +52,53 @@ describe('runDoctor', () => {
     });
   });
 
+  it('shows the hardware encoder that passed its test encode, else libx264 and why', () => {
+    const tools = { ffmpeg: FFMPEG, ffprobe: FFPROBE };
+    const mac = doctor({ tools, encoders: encoderListing(['h264_videotoolbox']) });
+    const broken = doctor({
+      platform: 'linux',
+      tools,
+      encoders: encoderListing(['h264_nvenc', 'h264_vaapi']),
+      failingEncoders: {
+        h264_nvenc: 'Cannot load libcuda.so.1',
+        h264_vaapi: 'No VA display found for device /dev/dri/renderD128.',
+      },
+    });
+    const forced = doctor({
+      tools,
+      encoders: encoderListing(['h264_videotoolbox']),
+      env: { MYCS_HW_VIDEO: '0' },
+    });
+
+    expect(mac.byId('video-encoder')).toMatchObject({
+      status: 'ok',
+      found: 'h264_videotoolbox (its test encode works)',
+    });
+    expect(broken.byId('video-encoder')).toMatchObject({
+      status: 'warn',
+      found:
+        'libx264 (software): the hardware encoders failed their test encode: h264_nvenc, h264_vaapi',
+    });
+    expect(forced.byId('video-encoder')).toMatchObject({
+      status: 'ok',
+      found: 'libx264 (software): MYCS_HW_VIDEO=0 is set',
+      fix: null,
+    });
+  });
+
+  it('reports c2patool when it is on PATH, and the skip and the install when it is not', () => {
+    const labelled = doctor({ tools: { c2patool: 'c2patool 0.29.0' } });
+    const plain = doctor({ platform: 'darwin', tools: { ffmpeg: FFMPEG, ffprobe: FFPROBE } });
+
+    expect(labelled.byId('c2patool')).toMatchObject({ status: 'ok', found: 'c2patool 0.29.0' });
+    expect(plain.byId('c2patool')).toMatchObject({
+      status: 'warn',
+      found: 'not found on PATH: delivered files get no C2PA label (the skip is recorded)',
+      fix: 'brew install c2patool',
+    });
+    expect(plain.exitCode).toBe(0);
+  });
+
   it('fails Windows without ffmpeg and gives winget commands', () => {
     const { byId, exitCode } = doctor({ platform: 'win32' });
 

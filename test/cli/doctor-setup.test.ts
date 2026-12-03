@@ -202,6 +202,7 @@ describe('mycs setup', () => {
     expect(block?.split('\n')).toEqual([
       '  winget install --id Gyan.FFmpeg -e',
       '  winget install --id astral-sh.uv -e',
+      '  cargo install c2patool',
       '  Set a provider key in the environment, or set keys_command in ' +
         join(home, 'settings.json'),
     ]);

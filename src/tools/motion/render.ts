@@ -1,4 +1,8 @@
+// The hardware encode of a render is adapted from OpenMontage lib/render_profile.py (AGPL-3.0);
+// modified: Remotion's Node API, the shared encoder choice and a software retry.
+import { availableParallelism } from 'node:os';
 import { join } from 'node:path';
+import { chooseH264 } from '../../core/accel.js';
 import {
   type ToolCheckResult,
   ToolFailure,
@@ -6,6 +10,7 @@ import {
   type ToolRunInput,
 } from '../../core/tools/contract.js';
 import { DELIVERABLE_NAME } from '../../core/versions.js';
+import { type EncoderUsed, encoderSettings } from '../encode.js';
 import { analyzeMedia, probeMedia } from '../ffmpeg.js';
 import { notRun, round3, stretchCheck } from '../measure.js';
 import { socialThresholds } from '../profile.js';
@@ -40,9 +45,40 @@ interface Renderer {
 }
 
 /**
- * The quality of the H.264 encode (lower is better; 18 looks the same as the frames).
+ * The quality of the software H.264 encode (lower is better; 18 looks the same as the frames).
  */
 const CRF = 18;
+
+/**
+ * The bits per pixel per frame of a hardware render: 16 Mbit/s at 1080x1920 and 60 fps, which
+ * measured VMAF 96.2 against libx264 CRF 16 (the OpenMontage render profile notes).
+ */
+const HARDWARE_BITS_PER_PIXEL = 0.13;
+
+/**
+ * The Remotion encode options of a hardware render, or undefined when Remotion cannot encode
+ * with `encoder` (it has hardware encode through VideoToolbox only): `required` hardware
+ * acceleration (a failure falls back in software, with the reason), a bit rate from
+ * `HARDWARE_BITS_PER_PIXEL` (Remotion's hardware path has no CRF), and half the CPU cores for
+ * OffthreadVideo decode, which the encoder no longer uses (the two only gave a gain together).
+ */
+export function remotionHardware(
+  encoder: string,
+  composition: Pick<SelectedComposition, 'width' | 'height' | 'fps'>,
+): Record<string, unknown> | undefined {
+  if (encoder !== 'h264_videotoolbox') return undefined;
+  const kbps = Math.max(
+    2000,
+    Math.round(
+      (composition.width * composition.height * composition.fps * HARDWARE_BITS_PER_PIXEL) / 1000,
+    ),
+  );
+  return {
+    hardwareAcceleration: 'required',
+    videoBitrate: `${kbps}k`,
+    offthreadVideoThreads: Math.max(2, Math.floor(availableParallelism() / 2)),
+  };
+}
 
 function message(error: unknown): string {
   return (error instanceof Error ? error.message : String(error)).split('\n')[0] ?? '';
@@ -91,7 +127,8 @@ export function durationCheck(measured: number, composition: SelectedComposition
  * next version of `deliverable`. The steps are the brittle part of motion work, so the tool
  * owns them: bundle `src/index.ts` with Remotion's bundler against the motion cache, select the
  * composition with the props, render every frame in Remotion's headless browser and encode
- * H.264 (CRF 18, yuv420p) with an AAC track (silent when the composition has no audio, since
+ * H.264 (yuv420p; VideoToolbox when it is the machine's encoder, see `remotionHardware`, else
+ * libx264 CRF 18; recorded as `encoder`) with an AAC track (silent when the composition has no audio, since
  * feeds expect one). Checks the file: duration within one frame of the composition, frame size
  * equal to the composition's, no black stretch (the `social-9x16` black thresholds), audio
  * present.
@@ -139,37 +176,70 @@ export const motionRender: ToolRun = async (input) => {
     );
   });
   const out = join(input.outDir, 'motion.mp4');
-  let reported = -1;
   const media = await serveProjectMedia(input.projectDir);
-  await remotionStep(cacheDir, () =>
-    renderer.renderMedia({
-      composition,
-      serveUrl,
-      inputProps,
-      envVariables: { [MEDIA_BASE_ENV]: media.base },
-      codec: 'h264',
-      crf: CRF,
-      pixelFormat: 'yuv420p',
-      enforceAudioTrack: true,
-      outputLocation: out,
-      logLevel: 'error',
-      onProgress: ({ progress }: { progress: number }) => {
-        // One stderr line per 10%, so a long render shows that it moves.
-        const step = Math.floor(progress * 10);
-        if (step > reported) {
-          reported = step;
-          process.stderr.write(`motion.render: ${step * 10}%\n`);
-        }
-      },
-    }),
-  )
-    .catch((error: unknown) => {
-      throw new ToolFailure(
-        `the render of "${id}" failed: ${message(error)}`,
-        'fix the composition (a frame threw, or a file did not load: give media as projectFile("<path of an asset record>")); mycs run motion.preview shows it on the studio page first',
-      );
-    })
-    .finally(() => media.stop());
+  const render = (encode: Record<string, unknown>) => {
+    let reported = -1;
+    return remotionStep(cacheDir, () =>
+      renderer.renderMedia({
+        composition,
+        serveUrl,
+        inputProps,
+        envVariables: { [MEDIA_BASE_ENV]: media.base },
+        codec: 'h264',
+        ...encode,
+        pixelFormat: 'yuv420p',
+        enforceAudioTrack: true,
+        outputLocation: out,
+        overwrite: true,
+        logLevel: 'error',
+        onProgress: ({ progress }: { progress: number }) => {
+          // One stderr line per 10%, so a long render shows that it moves.
+          const step = Math.floor(progress * 10);
+          if (step > reported) {
+            reported = step;
+            process.stderr.write(`motion.render: ${step * 10}%\n`);
+          }
+        },
+      }),
+    );
+  };
+  const failed = (error: unknown) =>
+    new ToolFailure(
+      `the render of "${id}" failed: ${message(error)}`,
+      'fix the composition (a frame threw, or a file did not load: give media as projectFile("<path of an asset record>")); mycs run motion.preview shows it on the studio page first',
+    );
+  const software = { crf: CRF, hardwareAcceleration: 'disable' };
+  const chosen = chooseH264({ home: input.home, setting: input.settings.video_encoder });
+  const hardware = remotionHardware(chosen.name, composition);
+  let encoder: EncoderUsed;
+  let encodeSettings: Record<string, unknown>;
+  try {
+    if (hardware === undefined) {
+      await render(software).catch((error: unknown) => {
+        throw failed(error);
+      });
+      encoder =
+        chosen.reason === undefined
+          ? { name: 'libx264', fallback: `Remotion has no hardware encode for ${chosen.name}` }
+          : { name: 'libx264', fallback: chosen.reason };
+      encodeSettings = { crf: CRF };
+    } else {
+      try {
+        await render(hardware);
+        encoder = { name: chosen.name };
+        encodeSettings = { video_bitrate: hardware['videoBitrate'] };
+      } catch (error) {
+        // A frame that throws fails in software too; only an encoder failure is worth the retry.
+        await render(software).catch((again: unknown) => {
+          throw failed(again);
+        });
+        encoder = { name: 'libx264', fallback: `the hardware encode failed: ${message(error)}` };
+        encodeSettings = { crf: CRF };
+      }
+    }
+  } finally {
+    media.stop();
+  }
 
   const made = await probeMedia(out);
   const analysis = await analyzeMedia(out, made, limits);
@@ -211,7 +281,8 @@ export const motionRender: ToolRun = async (input) => {
       duration_in_frames: composition.durationInFrames,
       source_hash: source.hash,
       codec: 'h264',
-      crf: CRF,
+      ...encodeSettings,
+      ...encoderSettings(encoder),
     },
     checks,
     version: deliverable,

@@ -20,7 +20,7 @@ The mycs tools encode their own outputs. This note is for the files you make wit
 ## Working files (feed a later step)
 
 - **H.264, 8-bit, `yuv420p`, constant frame rate.** `-c:v libx264 -crf 10 -preset medium -pix_fmt yuv420p` keeps quality for the next encode.
-- **On a Mac with VideoToolbox** (`mycs doctor` lists `h264_videotoolbox`), `-c:v h264_videotoolbox -b:v 80M` is about twice as fast for the same job. At equal quality its file is 2 to 3 times larger; fine for a working file.
+- **With a hardware encoder** (`mycs doctor` shows it under Video encoder), use it: on a Mac, `-c:v h264_videotoolbox -b:v 80M` is about twice as fast for the same job. At equal quality its file is 2 to 3 times larger; fine for a working file. The mycs tools already use it (`techniques/hardware-encode`).
 - Hardware decode (`-hwaccel videotoolbox`) did not help a decode-and-crop pass: the gain is in the encode. Leave decode on the CPU.
 - No ProRes as a Remotion source: its 10-bit software decode made renders slower than H.264 sources.
 
@@ -29,7 +29,7 @@ The mycs tools encode their own outputs. This note is for the files you make wit
 - `-crf 18` to `20` for a master you keep; 23 is the default and fine for a review copy.
 - `-movflags +faststart` so a web player starts before the whole file loads.
 - AAC 48 kHz stereo at 192 kbps or more.
-- Delivery files come from `deliver.platform`: it sets the size, rate and loudness per platform.
+- Delivery files come from `deliver.platform`: it sets the size, rate and loudness per platform. A master, subtitles and other files go through `deliver.file` (`techniques/delivery-files`).
 
 ## Frame rate
 

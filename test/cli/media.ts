@@ -1,4 +1,5 @@
 import { execFileSync } from 'node:child_process';
+import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 
 /*
@@ -85,4 +86,25 @@ export function ffprobe(project: string, path: string): Probe {
       { encoding: 'utf8' },
     ),
   ) as Probe;
+}
+
+/**
+ * Writes the video encoder cache of this machine into a studio home, so the tools take `h264`
+ * (null: none) as the machine's hardware H.264 encoder without a real test encode.
+ */
+export function seedMachineEncoder(home: string, h264: string | null): void {
+  const version = execFileSync('ffmpeg', ['-hide_banner', '-version'], { encoding: 'utf8' });
+  mkdirSync(join(home, 'cache'), { recursive: true });
+  writeFileSync(
+    join(home, 'cache', 'video-encoders.json'),
+    JSON.stringify({
+      ffmpeg: version.split('\n')[0]?.trim(),
+      platform: process.platform,
+      arch: process.arch,
+      checked_at: '2026-12-03T00:00:00.000Z',
+      h264,
+      hevc: null,
+      tried: [],
+    }),
+  );
 }

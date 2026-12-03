@@ -1,5 +1,5 @@
 import type { CheckResult, RunState } from '../run-state.js';
-import { APPROVE, type Gate, countsAsAnswer, effectiveGateMode } from './gates.js';
+import { APPROVE, type Gate, countsAsAnswer, effectiveGateMode, isGatePassed } from './gates.js';
 
 /**
  * The answer on the `final` gate by which the user accepts the checks that did not run.
@@ -199,6 +199,44 @@ export function checkDelivery(
   }
   sentences.push('To quit without delivery, use mycs stop.');
   return { ok: false, code: 'delivery_blocked', message: sentences.join(' ') };
+}
+
+/**
+ * The answer to a request to deliver a file or end the run: go on, or a `final_missing` refusal.
+ */
+export type FinalDecision = { ok: true } | { ok: false; code: 'final_missing'; message: string };
+
+/**
+ * The steps that need the user's answer at the final gate, with the words the refusal uses.
+ */
+const FINAL_STEPS = {
+  end: { what: 'the run cannot end', retry: 'end the run again (mycs end)' },
+  deliver: {
+    what: 'no file can be delivered to a platform',
+    retry: 'run deliver.platform again',
+  },
+} as const;
+
+/**
+ * Decides whether a file may be delivered to a platform or the run may end: when the `final` gate
+ * asks the user (Steer and Checkpoints), the user must have passed it (`approve`, another option
+ * or `accept-not-run`; see `isGatePassed`). With the final gate `auto`, the run needs no answer.
+ * A final gate that is open and waits is the `gate_open` rule's (see `checkEventHold`).
+ */
+export function checkFinalGate(state: RunState, step: keyof typeof FINAL_STEPS): FinalDecision {
+  const mode = effectiveGateMode(state, 'final');
+  if (mode !== 'ask' || isGatePassed(state, 'final')) return { ok: true };
+  const { what, retry } = FINAL_STEPS[step];
+  const latest = state.resolvedGates.findLast(
+    (resolved) => resolved.gate === 'final' && countsAsAnswer(resolved, mode),
+  );
+  const ask =
+    'open the final gate (mycs gate open final --title <question>), wait for the user (mycs wait, or relay their answer: mycs gate resolve final approve --by user)';
+  const message =
+    latest === undefined
+      ? `The final gate asks the user, and the user has not answered it, so ${what}. To unblock: ${ask}, then ${retry}.`
+      : `The user answered ${latest.answer} at the final gate, so ${what}. To unblock: do what the answer asks, ${ask}, then ${retry}.`;
+  return { ok: false, code: 'final_missing', message };
 }
 
 /**

@@ -14,7 +14,8 @@ Runs one behaviour eval of the skill and checks what the run left in its project
 Without --project, set MYCS_EVAL_AGENT to the command of a fresh agent that reads its prompt on
 stdin and works in its working folder (such as `claude -p` or `codex exec -`, with the
 permission flags your tool needs to run commands unattended). run.sh then:
-  1. makes a scratch folder with a studio home (mycs setup --yes) and a work folder,
+  1. makes a scratch folder with a studio home (mycs setup --yes, plus the eval user's standing
+     budget_usd 0) and a work folder,
   2. puts the job's source into the work folder (the job's fetch.sh),
   3. starts the job's answer-gates.mjs, when it has one, to answer the gates on the page,
   4. starts the agent in the work folder with bin/ on PATH and a prompt of SKILL.md and task.md,
@@ -64,6 +65,13 @@ export PATH="$repo/bin:$PATH"
 mkdir -p "$work" "$MY_CREATIVE_STUDIO_HOME"
 echo "run.sh: scratch folder $scratch" >&2
 mycs setup --yes --json >/dev/null
+# setup writes no budget (a user decision); the eval user keeps a standing $0 budget, as a user
+# may set in settings.json: the eval jobs make no paid call.
+node --input-type=module -e '
+import { readFileSync, writeFileSync } from "node:fs";
+const file = process.argv[1];
+writeFileSync(file, JSON.stringify({ ...JSON.parse(readFileSync(file, "utf8")), budget_usd: 0 }, null, 2) + "\n");
+' "$MY_CREATIVE_STUDIO_HOME/settings.json"
 if [ -d "$dir/input" ]; then cp -R "$dir/input/." "$work/"; fi
 if [ -f "$dir/fetch.sh" ]; then bash "$dir/fetch.sh" "$work"; fi
 

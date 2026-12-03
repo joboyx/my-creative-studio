@@ -139,6 +139,12 @@ function applyKnown(draft: RunState, event: KnownEvent): void {
       return;
     case 'run.end':
       draft.ended = true;
+      /*
+       * An ended run waits for nobody. The CLI refuses the end while a gate waits, but a log
+       * written before that rule can hold an open gate and an end: the gate closes unanswered
+       * (it is in neither list), so no page or status offers an answer on an ended run.
+       */
+      draft.openGates = [];
       return;
     case 'gate.open': {
       const open: OpenGate = { ...event.data, at: event.at, stage: draft.stage };

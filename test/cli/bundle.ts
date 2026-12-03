@@ -115,3 +115,12 @@ export function cliRunner(options: {
   };
   return { at, text, json, ok, start };
 }
+
+/**
+ * Passes the final gate as a user does: the agent opens it and relays the user's `approve`.
+ * Delivery and the end of a run need it while the final gate asks (Steer and Checkpoints).
+ */
+export function approveFinal(cli: Pick<CliRunner, 'ok'>): void {
+  cli.ok('gate', 'open', 'final', '--title', 'Deliver these files?');
+  cli.ok('gate', 'resolve', 'final', 'approve', '--by', 'user');
+}

@@ -71,7 +71,7 @@ export function register(program: Command): Command {
       if (budget === undefined) {
         throw new CliError(
           'no budget: --budget is missing and the home settings have no budget_usd',
-          `ask the user for a budget, then pass --budget <usd> --by user, or set budget_usd in ${join(context.home, SETTINGS_FILE)}`,
+          `ask the user for a budget, then pass --budget <usd> --by user with their answer; only the user sets a standing budget (budget_usd in ${join(context.home, SETTINGS_FILE)})`,
         );
       }
       /*

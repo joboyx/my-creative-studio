@@ -4,7 +4,7 @@ import { withLogLock } from './log-lock.js';
 import { readEvents } from './log.js';
 import type { AssetRecord } from './schema/asset.js';
 import { type Author, isKnownEvent } from './schema/event.js';
-import { type WriteResult, type WriterContext, writeEvent } from './writer.js';
+import { type WriteResult, type WriterContext, checkWrite, writeEvent } from './writer.js';
 
 /**
  * A deliverable name: lowercase letters, digits and `-`. It is also a folder name under
@@ -55,18 +55,22 @@ export function addVersion(
     );
     const version = Math.max(0, ...taken) + 1;
     const path = `renders/${deliverable}/v${version}${extname(asset.path)}`;
+    const event = {
+      run,
+      by,
+      type: 'version.add',
+      data: { deliverable, version, asset: asset.id },
+    } as const;
+    // A refused version (a gate waits for the user) must leave no file in renders/.
+    const refusal = checkWrite(context, event);
+    if (refusal !== null) return { written: refusal, version, path };
     mkdirSync(join(context.projectDir, 'renders', deliverable), { recursive: true });
     copyFileSync(
       join(context.projectDir, asset.path),
       join(context.projectDir, path),
       constants.COPYFILE_EXCL | constants.COPYFILE_FICLONE,
     );
-    const written = writeEvent(context, {
-      run,
-      by,
-      type: 'version.add',
-      data: { deliverable, version, asset: asset.id },
-    });
+    const written = writeEvent(context, event);
     return { written, version, path };
   });
 }

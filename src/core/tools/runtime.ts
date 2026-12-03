@@ -2,6 +2,9 @@ import { constants, copyFileSync, mkdirSync, mkdtempSync, rmSync } from 'node:fs
 import { tmpdir } from 'node:os';
 import { extname, join } from 'node:path';
 import { z } from 'zod';
+import { readEvents } from '../log.js';
+import { fold } from '../projection.js';
+import { checkToolHold } from '../rules/gate-hold.js';
 import { deliveredPath } from '../run-state.js';
 import type { AssetRecord } from '../schema/asset.js';
 import { eventData } from '../schema/event.js';
@@ -51,7 +54,8 @@ export interface ToolRunRequest {
  * event per check of the registry entry are written. A check the tool did not report is recorded
  * as `not_run`. A tool that asks for it also gets its output recorded as the next version of a
  * deliverable, or copied to `deliver/<platform>/` when all its checks pass (otherwise it is
- * recorded, not copied, and the run is refused with `delivery_blocked`). A tool that throws or
+ * recorded, not copied, and the run is refused with `delivery_blocked`). While a gate waits for
+ * the user, only a tool that informs runs (`checkToolHold`, else `gate_open`). A tool that throws or
  * refuses records nothing; the error goes to the caller. Returns the tool contract, or a refusal
  * of the tool or the writer.
  */
@@ -60,6 +64,13 @@ export async function runTool(
   request: ToolRunRequest,
 ): Promise<ToolContract | Refused> {
   const { entry } = request.tool;
+  // A gate that waits for the user holds every tool but the ones that only inform, before any work.
+  const hold = checkToolHold(
+    fold(readEvents(context.projectDir), request.run),
+    entry,
+    request.slot,
+  );
+  if (!hold.ok) return refused(hold.code, hold.message);
   const outDir = mkdtempSync(join(tmpdir(), 'mycs-tool-'));
   try {
     const assets = Object.fromEntries(

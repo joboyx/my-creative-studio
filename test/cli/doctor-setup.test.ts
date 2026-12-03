@@ -95,10 +95,11 @@ describe('mycs setup', () => {
     expect(loaded.sources).toContainEqual({ layer: 'home', path: file });
     expect(loaded.settings).toMatchObject({
       gates: { preset: 'checkpoints' },
-      budget_usd: 10,
       spend_caps: {},
       hooks: {},
     });
+    // A budget is the user's decision, and the agent may run setup: the starter file has none.
+    expect(loaded.settings.budget_usd).toBeUndefined();
     expect(loaded.settings.$schema).toBe('./settings.schema.json');
     expect(readFileSync(join(home, 'settings.schema.json'), 'utf8')).toBe(
       readFileSync(join(repoRoot, 'schemas', 'settings.schema.json'), 'utf8'),
@@ -124,30 +125,22 @@ describe('mycs setup', () => {
     const file = join(home, 'settings.json');
 
     const dry = await runCommand(setup, ['setup', '--json']);
-    expect(JSON.parse(dry.stdout)).toMatchObject({
-      settings_path: file,
-      written: false,
-      budget_usd: null,
-    });
+    expect(JSON.parse(dry.stdout)).toMatchObject({ settings_path: file, written: false });
     expect(existsSync(file)).toBe(false);
 
     const wet = await runCommand(setup, ['setup', '--json', '--yes']);
-    expect(JSON.parse(wet.stdout)).toMatchObject({
-      settings_path: file,
-      written: true,
-      budget_usd: 10,
-    });
+    expect(JSON.parse(wet.stdout)).toMatchObject({ settings_path: file, written: true });
     expect(existsSync(file)).toBe(true);
   });
 
-  it('names the starter budget it wrote', async () => {
+  it('says the starter settings hold no budget, so each run asks the user', async () => {
     const home = tempDir();
     const { setup } = machine(READY_MAC, home);
 
     const result = await runCommand(setup, ['setup', '--yes']);
 
     expect(result.stdout).toContain(
-      `Settings: wrote a starter ${join(home, 'settings.json')} with a $10.00 budget per run`,
+      `Settings: wrote a starter ${join(home, 'settings.json')} with no budget: each run asks you for one. To give every run the same budget, set budget_usd there yourself.`,
     );
   });
 

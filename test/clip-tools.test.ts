@@ -3,7 +3,7 @@ import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { readAssets, readEvents } from '../src/core/index.js';
-import { BUNDLE, cliRunner } from './cli/bundle.js';
+import { BUNDLE, approveFinal, cliRunner } from './cli/bundle.js';
 import {
   type Probe,
   ffprobe as probeFile,
@@ -417,6 +417,7 @@ describe('mycs run video.probe', SLOW, () => {
 
     const probe = cli.ok('run', 'video.probe', '--source', source);
     const status = cli.ok('status', '--json');
+    approveFinal(cli);
     const ended = cli.json('end');
 
     expect(probe['checks']).toEqual(

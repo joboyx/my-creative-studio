@@ -1,3 +1,4 @@
+import { spawnSync } from 'node:child_process';
 import { loadModels, promiseCapability } from '../../core/models.js';
 import { PROVIDER_KEY_ENV, providerKeys } from '../../core/provider-keys.js';
 import {
@@ -68,7 +69,7 @@ function pickModel(capability: PaidCapability, input: Base): ModelEntry {
 function resolveSettings(entry: ModelEntry, input: Base): ModelSettings {
   const settings: ModelSettings = {};
   const given = (name: ModelInputName): string | number | undefined => {
-    if (name === 'image') return input.assets['image']?.record.id;
+    if (name === 'image' || name === 'mask') return input.assets[name]?.record.id;
     const value = input.values[name];
     return typeof value === 'boolean' ? undefined : value;
   };
@@ -135,6 +136,39 @@ function keyFor(provider: Provider, input: Base): string {
 }
 
 /**
+ * The pixel count of the input image, for a model priced per input megapixel (read with ffprobe;
+ * the quote step runs before the call and cannot wait). Empty for any other cost model.
+ */
+function inputPixels(entry: ModelEntry, input: Base): { inputPixels?: number } {
+  if (entry.cost.per !== 'input-megapixel') return {};
+  const image = input.assets['image'];
+  if (image === undefined) throw new ToolFailure(`${entry.id} needs --image`, 'pass --image');
+  const probe = spawnSync(
+    'ffprobe',
+    [
+      '-v',
+      'error',
+      '-select_streams',
+      'v:0',
+      '-show_entries',
+      'stream=width,height',
+      '-of',
+      'csv=p=0',
+      image.file,
+    ],
+    { encoding: 'utf8' },
+  );
+  const [width, height] = (probe.stdout ?? '').trim().split(',').map(Number);
+  if (probe.status !== 0 || !(Number(width) > 0) || !(Number(height) > 0)) {
+    throw new ToolFailure(
+      `ffprobe could not read the size of ${image.record.id}`,
+      'pass an image asset ffmpeg can read; mycs doctor checks ffprobe',
+    );
+  }
+  return { inputPixels: Number(width) * Number(height) };
+}
+
+/**
  * Makes the quote step of a paid tool: the model, the resolved inputs, the key check and the
  * worst-case cost to reserve. It sends nothing.
  */
@@ -148,7 +182,7 @@ export function paidQuote(capability: PaidCapability): ToolQuote {
       model: entry.model,
       modelId: entry.id,
       capability,
-      usd: estimateCost(entry, settings, { worstCase: true }),
+      usd: estimateCost(entry, settings, { worstCase: true, ...inputPixels(entry, input) }),
       promiseCapability: promiseCapability(loadModels(input.home), input.promise),
       settings: { ...settings, model: entry.id },
     };
@@ -210,10 +244,13 @@ async function runPaid(
     for (const [name, value] of Object.entries(settings)) {
       const spec = entry.inputs[name as ModelInputName];
       const field = spec?.param ?? name;
-      const image = input.assets['image'];
-      if (name === 'image') {
+      if (name === 'image' || name === 'mask') {
+        const image = input.assets[name];
         if (image === undefined || image.record.type !== 'image') {
-          throw new ToolFailure('--image must be an image asset', 'pass the id of an image asset');
+          throw new ToolFailure(
+            `--${name} must be an image asset`,
+            'pass the id of an image asset',
+          );
         }
         fields[field] = dataUri(image.file);
       } else {
@@ -231,6 +268,7 @@ async function runPaid(
     const info = await probeMedia(made.file).catch(() => undefined);
     const decoded = await decodesFirst(made.file, capability !== 'speech.generate');
     const checks = measure(capability, entry, settings, decoded ? info : undefined);
+    const pixels = inputPixels(entry, input);
     const prompt = settings.prompt ?? settings.text;
     const seed = made.seed ?? (typeof settings.seed === 'number' ? settings.seed : undefined);
     return {
@@ -247,20 +285,22 @@ async function runPaid(
         ...outputShape(entry, info),
         ...(made.usage === undefined ? {} : { provider_usage: made.usage }),
       },
-      cost: madeCost(entry, settings, made, info),
+      cost: madeCost(entry, settings, made, info, pixels),
     };
   }
 }
 
 /*
  * The cost of a made call: the provider's own cost when it reports one; else its billed units
- * (tokens, or seconds of output) at the list price; else the cost model on the measured file.
+ * (tokens, or seconds of output) at the list price; else the cost model on the measured file (or
+ * on the input size, for a model priced per input megapixel).
  */
 function madeCost(
   entry: ModelEntry,
   settings: ModelSettings,
   made: AdapterResult,
   info: MediaInfo | undefined,
+  pixels: { inputPixels?: number },
 ): { usd: number; basis: 'provider' | 'cost_model' } {
   if (made.providerUsd !== undefined) return { usd: made.providerUsd, basis: 'provider' };
   if (made.tokens !== undefined && entry.cost.per === 'image' && entry.cost.tokens !== undefined) {
@@ -276,7 +316,7 @@ function madeCost(
       return { usd, basis: 'cost_model' };
     }
   }
-  return { usd: estimateCost(entry, settings), basis: 'cost_model' };
+  return { usd: estimateCost(entry, settings, pixels), basis: 'cost_model' };
 }
 
 /*
@@ -353,7 +393,7 @@ function measure(
         ? `ffmpeg decoded no ${wantsVideo ? 'picture' : 'audio'} from the file`
         : `ffmpeg decoded the first ${wantsVideo ? 'picture' : 'second of audio'}`,
   };
-  if (capability === 'image.generate') return [decodes];
+  if (capability === 'image.generate' || capability === 'image.edit') return [decodes];
   const seconds = info === undefined ? undefined : round3(info.duration_s);
   const asked =
     entry.cost.per === 'second'

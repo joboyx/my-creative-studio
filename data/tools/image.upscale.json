@@ -1,0 +1,19 @@
+{
+  "$schema": "../../schemas/registry.schema.json",
+  "id": "image.upscale",
+  "capability": "image.upscale",
+  "description": "Make an image 2 or 4 times as large on this machine, on the CPU (Real-ESRGAN General x4v3 through uv; the first run downloads the 4.5 MB model to the studio home cache). Use it before a crop or a layout that would enlarge a small source.",
+  "inputs": {
+    "source": { "type": "asset", "required": true, "help": "the image to enlarge" },
+    "scale": { "type": "number", "default": 4, "help": "2 or 4" }
+  },
+  "output": "image",
+  "deterministic": true,
+  "checks": [
+    { "name": "size", "kind": "measured" },
+    { "name": "not_blank", "kind": "measured" }
+  ],
+  "cost_usd": 0,
+  "craft": ["techniques/cutout-and-upscale"],
+  "example": "mycs run image.upscale --source as_01JD0000000000000000000000 --scale 2"
+}

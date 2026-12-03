@@ -4,6 +4,7 @@ import { type TypedBlock, blockBodies } from './blocks.js';
 import { editList } from './edit-list.js';
 import { settingsSchema } from '../settings/schema.js';
 import { envelope, knownEvent } from './event.js';
+import { designSpec } from './design.js';
 import { modelFile } from './models.js';
 import { toolEntry } from './registry.js';
 
@@ -105,6 +106,14 @@ export function renderJsonSchemas(): Record<string, string> {
         title: 'my-creative-studio edit list',
         description:
           'The edit list that mycs run video.assemble renders into a version: clips with in and out, transitions, title cards, overlays and sound tracks, at one frame size and rate.',
+      }),
+      { io: 'input' },
+    ),
+    'design.schema.json': z.toJSONSchema(
+      designSpec.meta({
+        title: 'my-creative-studio design spec',
+        description:
+          'The layout file that mycs run design.render --spec <file> draws: canvas, layers (image, shape, text) and carousel slides.',
       }),
       { io: 'input' },
     ),

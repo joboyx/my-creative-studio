@@ -137,6 +137,12 @@ export interface ToolRunOutput {
    */
   settings?: Record<string, unknown>;
   /**
+   * The ids of more assets the output was made from, which the tool read from a file it was
+   * given rather than from an asset input (the images a `design.render` layout names). The
+   * runtime adds them to the parents and the rights of the record.
+   */
+  parents?: string[];
+  /**
    * Also record the output as the next version of this deliverable (`renders/<deliverable>/v<N>`
    * and `version.add`, as `mycs version add` does).
    */
@@ -156,11 +162,6 @@ export interface ToolRunOutput {
    * that gives none settles at the reserved worst case.
    */
   cost?: { usd: number; basis: 'provider' | 'cost_model' };
-  /**
-   * More assets the output was made from, beyond the asset inputs: the clips an edit list names
-   * (`video.assemble`). They become parents of the output, so lineage and rights reach them.
-   */
-  parents?: AssetRecord[];
   /**
    * The rights of the output when the tool knows them (the licence record of a file fetched
    * from an archive, `source.get`). Without it the runtime derives them from the parents.

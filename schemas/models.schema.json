@@ -41,6 +41,7 @@
             "type": "string",
             "enum": [
               "image.generate",
+              "image.edit",
               "video.generate",
               "speech.generate"
             ]
@@ -57,6 +58,7 @@
                 "prompt",
                 "text",
                 "image",
+                "mask",
                 "seconds",
                 "aspect",
                 "size",
@@ -182,6 +184,7 @@
                         "prompt",
                         "text",
                         "image",
+                        "mask",
                         "seconds",
                         "aspect",
                         "size",
@@ -255,6 +258,7 @@
                       "prompt",
                       "text",
                       "image",
+                      "mask",
                       "seconds",
                       "aspect",
                       "size",
@@ -329,6 +333,7 @@
                         "prompt",
                         "text",
                         "image",
+                        "mask",
                         "seconds",
                         "aspect",
                         "size",
@@ -355,6 +360,34 @@
                     "description": "The provider page the price was read from."
                   },
                   "note": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "per",
+                  "usd",
+                  "source"
+                ],
+                "additionalProperties": false
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "per": {
+                    "type": "string",
+                    "const": "input-megapixel"
+                  },
+                  "usd": {
+                    "type": "number",
+                    "minimum": 0
+                  },
+                  "source": {
+                    "type": "string",
+                    "format": "uri",
+                    "description": "The provider page the price was read from."
+                  },
+                  "note": {
+                    "description": "Priced per megapixel of the input image (the output has its size), rounded up to a whole megapixel.",
                     "type": "string"
                   }
                 },

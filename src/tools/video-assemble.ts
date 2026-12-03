@@ -499,7 +499,7 @@ export const videoAssemble: ToolRun = async (input) => {
   return {
     file: out,
     checks,
-    parents,
+    parents: parents.map((record) => record.id),
     version: deliverable,
     settings: {
       duration_s: expected,

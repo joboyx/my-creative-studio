@@ -1,0 +1,33 @@
+{
+  "$schema": "../../schemas/registry.schema.json",
+  "id": "image.crop",
+  "capability": "image.crop",
+  "description": "Crop an image to one size of a crop set: a named size (youtube.thumbnail, instagram.post, instagram.square, instagram.story, instagram.carousel, x.post, linkedin.post, web.og, poster.portrait) or WxH. The source fills the size, and the window puts the subject (a cutout) or the focus point in the size's safe area. Writes an RGBA PNG; run one per member of the set, each in its own slot.",
+  "inputs": {
+    "source": { "type": "asset", "required": true, "help": "the image to crop" },
+    "size": {
+      "type": "string",
+      "required": true,
+      "help": "a named size such as instagram.post, or WxH such as 1200x800"
+    },
+    "subject": {
+      "type": "asset",
+      "help": "a cutout of the source (image.cutout): its opaque area is the subject to keep in the safe area"
+    },
+    "focus": {
+      "type": "string",
+      "help": "the point to keep, as x,y fractions of the source (0.4,0.35), when there is no cutout; the default is the centre"
+    }
+  },
+  "output": "image",
+  "deterministic": true,
+  "checks": [
+    { "name": "size", "kind": "measured" },
+    { "name": "subject_in_safe", "kind": "measured" },
+    { "name": "no_upscale", "kind": "measured" },
+    { "name": "not_blank", "kind": "measured" }
+  ],
+  "cost_usd": 0,
+  "craft": ["techniques/image-sets", "principles/composition"],
+  "example": "mycs run image.crop --source as_01JD0000000000000000000000 --size instagram.story --subject as_01JD0000000000000000000001 --slot instagram-story"
+}

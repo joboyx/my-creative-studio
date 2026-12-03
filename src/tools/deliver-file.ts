@@ -441,7 +441,7 @@ export const deliverFile: ToolRun = async (input) => {
     type: KIND_TYPE[kind],
     checks: [made.decodes, made.spec],
     settings: { kind, ...made.settings, ...(c2pa === undefined ? {} : { c2pa }) },
-    ...(made.parents === undefined ? {} : { parents: made.parents }),
+    ...(made.parents === undefined ? {} : { parents: made.parents.map((record) => record.id) }),
     deliver: { platform: folder, deliverable },
   };
 };

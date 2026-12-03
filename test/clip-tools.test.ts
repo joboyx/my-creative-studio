@@ -10,18 +10,14 @@ import {
   makeSource as makeLavfiSource,
   talk as makeTalk,
 } from './cli/media.js';
+import { SLOW } from './slow.js';
 import { makeTempDir, removeTempDir } from './temp-dir.js';
 
 /*
  * The clip tools run the real ffmpeg and ffprobe on media made here with ffmpeg's lavfi test
- * sources; no media file is committed.
+ * sources; no media file is committed. Each test encodes real video, which takes several seconds
+ * on a shared CI runner (SLOW).
  */
-
-/*
- * Each test encodes real video, which takes several seconds on a shared CI runner; the
- * 5 s default is too short there.
- */
-const SLOW = { timeout: 30_000 };
 
 let project: string;
 let home: string;

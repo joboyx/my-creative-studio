@@ -4,6 +4,7 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { cliRunner } from './cli/bundle.js';
+import { SLOW } from './slow.js';
 import { makeTempDir, removeTempDir } from './temp-dir.js';
 
 /*
@@ -106,7 +107,7 @@ afterEach(() => {
   removeTempDir(project);
 });
 
-describe('the eval checker', { timeout: 30_000 }, () => {
+describe('the eval checker', SLOW, () => {
   it('passes a finished run that delivered the clip', () => {
     cli.ok('end');
     const result = checkJob('clip-test-pattern');

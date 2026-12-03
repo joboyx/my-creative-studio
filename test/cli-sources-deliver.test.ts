@@ -7,6 +7,7 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from
 import { readAssets } from '../src/core/index.js';
 import { FAKE_TOOL_BUNDLE, approveFinal, cliRunner } from './cli/bundle.js';
 import { ffprobe, makeSource } from './cli/media.js';
+import { SLOW } from './slow.js';
 import { makeTempDir, removeTempDir } from './temp-dir.js';
 
 /*
@@ -14,12 +15,6 @@ import { makeTempDir, removeTempDir } from './temp-dir.js';
  * bundle points every archive at MYCS_TEST_ARCHIVE_URL); deliver.file runs the real ffmpeg on
  * short media made here with lavfi.
  */
-
-/*
- * Each test encodes or probes real media, which takes several seconds on a shared CI runner; the
- * 5 s default is too short there.
- */
-const SLOW = { timeout: 60_000 };
 
 // The archive keys of the machine that runs the tests never reach the CLI.
 delete process.env['PEXELS_API_KEY'];
@@ -200,7 +195,7 @@ const TRANSCRIPT = {
   ],
 };
 
-describe('mycs run source.search', () => {
+describe('mycs run source.search', SLOW, () => {
   it('writes each result with its licence record, and skips a keyed archive with no key', async () => {
     startRun();
 
@@ -284,68 +279,64 @@ describe('mycs run source.search', () => {
   });
 });
 
-describe('source.get, the master and the rights log', () => {
-  it(
-    'downloads a NASA rendition with its rights, delivers it, and lists it in the rights log',
-    SLOW,
-    async () => {
-      startRun();
-      media = join(home, 'launch.mp4');
-      execFileSync('ffmpeg', [
-        ...['-v', 'error', '-f', 'lavfi', '-i', 'testsrc2=duration=2:size=640x360:rate=30'],
-        ...['-f', 'lavfi', '-i', 'sine=duration=2', '-c:v', 'libx264', '-pix_fmt', 'yuv420p'],
-        ...['-c:a', 'aac', '-shortest', media],
-      ]);
-      const search = (await cli.start('run', 'source.search', '--query', 'launch')).json?.[
-        'asset_id'
-      ] as string;
+describe('source.get, the master and the rights log', SLOW, () => {
+  it('downloads a NASA rendition with its rights, delivers it, and lists it in the rights log', async () => {
+    startRun();
+    media = join(home, 'launch.mp4');
+    execFileSync('ffmpeg', [
+      ...['-v', 'error', '-f', 'lavfi', '-i', 'testsrc2=duration=2:size=640x360:rate=30'],
+      ...['-f', 'lavfi', '-i', 'sine=duration=2', '-c:v', 'libx264', '-pix_fmt', 'yuv420p'],
+      ...['-c:a', 'aac', '-shortest', media],
+    ]);
+    const search = (await cli.start('run', 'source.search', '--query', 'launch')).json?.[
+      'asset_id'
+    ] as string;
 
-      const got = await cli.start('run', 'source.get', '--search', search, '--pick', '1');
+    const got = await cli.start('run', 'source.get', '--search', search, '--pick', '1');
 
-      expect(got).toMatchObject({ status: 0, json: { type: 'video', parents: [search] } });
-      const source = got.json?.['asset_id'] as string;
-      expect(verdicts(got.json ?? {})).toEqual({ licence: 'pass', decodes: 'pass' });
-      expect(seen.map((request) => request.path).slice(-2)).toEqual([
-        '/nasa/asset/launch-1/collection.json',
-        '/nasa/files/launch-1~large.mp4',
-      ]);
-      expect(readAssets(project).find((asset) => asset.id === source)?.rights).toEqual({
-        source: 'https://images.nasa.gov/details/launch-1',
-        licence: 'NASA-media-guidelines',
-        ai_made: false,
-        people: [],
-        author: 'Test Photographer',
-        attribution: '"Test launch", NASA/KSC/Test Photographer, NASA Image and Video Library',
-      });
+    expect(got).toMatchObject({ status: 0, json: { type: 'video', parents: [search] } });
+    const source = got.json?.['asset_id'] as string;
+    expect(verdicts(got.json ?? {})).toEqual({ licence: 'pass', decodes: 'pass' });
+    expect(seen.map((request) => request.path).slice(-2)).toEqual([
+      '/nasa/asset/launch-1/collection.json',
+      '/nasa/files/launch-1~large.mp4',
+    ]);
+    expect(readAssets(project).find((asset) => asset.id === source)?.rights).toEqual({
+      source: 'https://images.nasa.gov/details/launch-1',
+      licence: 'NASA-media-guidelines',
+      ai_made: false,
+      people: [],
+      author: 'Test Photographer',
+      attribution: '"Test launch", NASA/KSC/Test Photographer, NASA Image and Video Library',
+    });
 
-      approveFinal(cli);
-      const master = cli.ok(
-        ...['run', 'deliver.file', '--kind', 'video', '--source', source],
-        ...['--deliverable', 'launch-master'],
-      );
-      expect(master).toMatchObject({ delivered: 'deliver/master/launch-master.mp4' });
-      expect(verdicts(master)).toEqual({ decodes: 'pass', spec: 'pass' });
-      expect(readFileSync(join(project, 'deliver/master/launch-master.mp4'))).toEqual(
-        readFileSync(media),
-      );
+    approveFinal(cli);
+    const master = cli.ok(
+      ...['run', 'deliver.file', '--kind', 'video', '--source', source],
+      ...['--deliverable', 'launch-master'],
+    );
+    expect(master).toMatchObject({ delivered: 'deliver/master/launch-master.mp4' });
+    expect(verdicts(master)).toEqual({ decodes: 'pass', spec: 'pass' });
+    expect(readFileSync(join(project, 'deliver/master/launch-master.mp4'))).toEqual(
+      readFileSync(media),
+    );
 
-      const rights = cli.ok(
-        ...['run', 'deliver.file', '--kind', 'rights', '--deliverable', 'rights-log'],
-      );
-      expect(verdicts(rights)).toEqual({ decodes: 'pass', spec: 'pass' });
-      const log = readFileSync(join(project, 'deliver/rights/rights-log.md'), 'utf8');
-      expect(log.split('\n').slice(2, 7)).toEqual([
-        '1 delivered files, made from 1 media sources.',
-        '',
-        '## Delivered',
-        '',
-        '- `deliver/master/launch-master.mp4`',
-      ]);
-      expect(log).toContain(
-        `| \`${source}\` | video | NASA-media-guidelines | Test Photographer | https://images.nasa.gov/details/launch-1 | "Test launch", NASA/KSC/Test Photographer, NASA Image and Video Library | \`deliver/master/launch-master.mp4\` |`,
-      );
-    },
-  );
+    const rights = cli.ok(
+      ...['run', 'deliver.file', '--kind', 'rights', '--deliverable', 'rights-log'],
+    );
+    expect(verdicts(rights)).toEqual({ decodes: 'pass', spec: 'pass' });
+    const log = readFileSync(join(project, 'deliver/rights/rights-log.md'), 'utf8');
+    expect(log.split('\n').slice(2, 7)).toEqual([
+      '1 delivered files, made from 1 media sources.',
+      '',
+      '## Delivered',
+      '',
+      '- `deliver/master/launch-master.mp4`',
+    ]);
+    expect(log).toContain(
+      `| \`${source}\` | video | NASA-media-guidelines | Test Photographer | https://images.nasa.gov/details/launch-1 | "Test launch", NASA/KSC/Test Photographer, NASA Image and Video Library | \`deliver/master/launch-master.mp4\` |`,
+    );
+  });
 
   it('fails with the result count when --pick is past the results', async () => {
     startRun();
@@ -363,7 +354,7 @@ describe('source.get, the master and the rights log', () => {
   });
 });
 
-describe('mycs run deliver.file', () => {
+describe('mycs run deliver.file', SLOW, () => {
   it('refuses with final_missing before the user passes the final gate, and writes nothing', () => {
     startRun();
     const source = add(pattern());
@@ -389,7 +380,7 @@ describe('mycs run deliver.file', () => {
     expect(result).toMatchObject({ status: 3, json: { refused: true, code: 'delivery_blocked' } });
   });
 
-  it('writes SRT and VTT subtitles that a player reads back, timed to the video', SLOW, () => {
+  it('writes SRT and VTT subtitles that a player reads back, timed to the video', () => {
     startRun();
     const video = add(pattern());
     writeFileSync(join(project, 'sources', 'transcript.json'), JSON.stringify(TRANSCRIPT));
@@ -437,7 +428,7 @@ describe('mycs run deliver.file', () => {
     );
   });
 
-  it('fails the spec check of subtitles that run past the video, and ships nothing', SLOW, () => {
+  it('fails the spec check of subtitles that run past the video, and ships nothing', () => {
     startRun();
     const video = add(pattern(1));
     writeFileSync(join(project, 'sources', 'transcript.json'), JSON.stringify(TRANSCRIPT));
@@ -453,7 +444,7 @@ describe('mycs run deliver.file', () => {
     expect(existsSync(join(project, 'deliver/subtitles/cut.srt'))).toBe(false);
   });
 
-  it('encodes a master in H.264 on request and records the encoder', SLOW, () => {
+  it('encodes a master in H.264 on request and records the encoder', () => {
     startRun();
     const source = add(pattern());
     approveFinal(cli);
@@ -479,7 +470,7 @@ describe('mycs run deliver.file', () => {
     });
   });
 
-  it('never replaces a delivered file', SLOW, () => {
+  it('never replaces a delivered file', () => {
     startRun();
     const source = add(pattern());
     approveFinal(cli);
@@ -497,7 +488,7 @@ describe('mycs run deliver.file', () => {
     );
   });
 
-  it('delivers a zip and lists its entries', SLOW, () => {
+  it('delivers a zip and lists its entries', () => {
     startRun();
     writeFileSync(join(project, 'work', 'notes.txt'), 'notes');
     execFileSync('zip', ['-q', join(project, 'sources', 'project.zip'), 'notes.txt'], {

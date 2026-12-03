@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { readAssets } from '../src/core/index.js';
 import { FAKE_TOOL_BUNDLE, cliRunner } from './cli/bundle.js';
 import { ffprobe, makeSource, seedMachineEncoder } from './cli/media.js';
+import { SLOW } from './slow.js';
 import { makeTempDir, removeTempDir } from './temp-dir.js';
 
 /*
@@ -13,12 +14,6 @@ import { makeTempDir, removeTempDir } from './temp-dir.js';
  * so no model is downloaded. MYCS_HW_VIDEO=0 makes every encode libx264, so the encoder the
  * tools record is the same on every machine.
  */
-
-/*
- * Each test encodes real video, which takes several seconds on a shared CI runner; the
- * 5 s default is too short there.
- */
-const SLOW = { timeout: 60_000 };
 
 let project: string;
 let home: string;
@@ -109,71 +104,67 @@ function threeShots(): string {
   );
 }
 
-describe('mycs run video.assemble', () => {
-  it(
-    'renders an edit list with a title card, a crossfade and a dip, and keeps the list as a parent',
-    SLOW,
-    () => {
-      startRun();
-      const clip = add(
-        makeSource(
-          project,
-          'pattern.mp4',
-          6,
-          ['testsrc2=duration=6:size=1280x720:rate=30'],
-          '[0:v]null[v]',
-        ),
-      );
-      execFileSync('ffmpeg', [
-        ...['-v', 'error', '-f', 'lavfi', '-i', 'color=c=0xc02020:size=800x600'],
-        ...['-frames:v', '1', join(project, 'sources', 'still.png')],
-      ]);
-      const still = add('sources/still.png');
-      const list = addJson('sources/cut.json', {
-        size: { width: 640, height: 360 },
-        fps: 30,
-        clips: [
-          { title: 'Field notes', subtitle: 'A short test', duration: 2 },
-          { asset: clip, in: 1, out: 4, transition: { type: 'crossfade', duration: 0.5 } },
-          { asset: still, duration: 2, transition: { type: 'dip', duration: 0.5 } },
-        ],
-      });
+describe('mycs run video.assemble', SLOW, () => {
+  it('renders an edit list with a title card, a crossfade and a dip, and keeps the list as a parent', () => {
+    startRun();
+    const clip = add(
+      makeSource(
+        project,
+        'pattern.mp4',
+        6,
+        ['testsrc2=duration=6:size=1280x720:rate=30'],
+        '[0:v]null[v]',
+      ),
+    );
+    execFileSync('ffmpeg', [
+      ...['-v', 'error', '-f', 'lavfi', '-i', 'color=c=0xc02020:size=800x600'],
+      ...['-frames:v', '1', join(project, 'sources', 'still.png')],
+    ]);
+    const still = add('sources/still.png');
+    const list = addJson('sources/cut.json', {
+      size: { width: 640, height: 360 },
+      fps: 30,
+      clips: [
+        { title: 'Field notes', subtitle: 'A short test', duration: 2 },
+        { asset: clip, in: 1, out: 4, transition: { type: 'crossfade', duration: 0.5 } },
+        { asset: still, duration: 2, transition: { type: 'dip', duration: 0.5 } },
+      ],
+    });
 
-      const made = cli.ok('run', 'video.assemble', '--list', list, '--deliverable', 'cut-16x9');
+    const made = cli.ok('run', 'video.assemble', '--list', list, '--deliverable', 'cut-16x9');
 
-      expect(made).toMatchObject({
-        type: 'video',
-        parents: [list, clip, still],
-        version: { deliverable: 'cut-16x9', version: 1, path: 'renders/cut-16x9/v1.mp4' },
-      });
-      expect(verdicts(made)).toEqual({
-        duration: 'pass',
-        size: 'pass',
-        fps: 'pass',
-        black_gaps: 'pass',
-        audio: 'pass',
-      });
-      // 2 + 3 + 2 s, less the 0.5 s crossfade and the 0.5 s dip.
-      expect(duration('renders/cut-16x9/v1.mp4')).toBe(6);
-      const video = ffprobe(project, 'renders/cut-16x9/v1.mp4').streams[0];
-      expect([video?.width, video?.height, video?.avg_frame_rate]).toEqual([640, 360, '30/1']);
-      // The title card's dark background, then the red still after the dip.
-      expect(colourAt('renders/cut-16x9/v1.mp4', 0.1)[0]).toBeLessThan(40);
-      const red = colourAt('renders/cut-16x9/v1.mp4', 5.5);
-      expect(red[0]).toBeGreaterThan(150);
-      expect(red[2]).toBeLessThan(60);
-      expect(settingsOf(made['asset_id'] as string)).toMatchObject({
-        duration_s: 6,
-        clips: 3,
-        timeline: [
-          { start: 0, end: 2, kind: 'title', label: 'Field notes', transition: 'cut' },
-          { start: 1.5, end: 4.5, kind: 'video', label: `${clip} 1–4 s`, transition: 'crossfade' },
-          { start: 4, end: 6, kind: 'image', label: still, transition: 'dip' },
-        ],
-        ...SOFTWARE,
-      });
-    },
-  );
+    expect(made).toMatchObject({
+      type: 'video',
+      parents: [list, clip, still],
+      version: { deliverable: 'cut-16x9', version: 1, path: 'renders/cut-16x9/v1.mp4' },
+    });
+    expect(verdicts(made)).toEqual({
+      duration: 'pass',
+      size: 'pass',
+      fps: 'pass',
+      black_gaps: 'pass',
+      audio: 'pass',
+    });
+    // 2 + 3 + 2 s, less the 0.5 s crossfade and the 0.5 s dip.
+    expect(duration('renders/cut-16x9/v1.mp4')).toBe(6);
+    const video = ffprobe(project, 'renders/cut-16x9/v1.mp4').streams[0];
+    expect([video?.width, video?.height, video?.avg_frame_rate]).toEqual([640, 360, '30/1']);
+    // The title card's dark background, then the red still after the dip.
+    expect(colourAt('renders/cut-16x9/v1.mp4', 0.1)[0]).toBeLessThan(40);
+    const red = colourAt('renders/cut-16x9/v1.mp4', 5.5);
+    expect(red[0]).toBeGreaterThan(150);
+    expect(red[2]).toBeLessThan(60);
+    expect(settingsOf(made['asset_id'] as string)).toMatchObject({
+      duration_s: 6,
+      clips: 3,
+      timeline: [
+        { start: 0, end: 2, kind: 'title', label: 'Field notes', transition: 'cut' },
+        { start: 1.5, end: 4.5, kind: 'video', label: `${clip} 1–4 s`, transition: 'crossfade' },
+        { start: 4, end: 6, kind: 'image', label: still, transition: 'dip' },
+      ],
+      ...SOFTWARE,
+    });
+  });
 
   it('fails with the field that does not fit the edit list', () => {
     startRun();
@@ -186,8 +177,8 @@ describe('mycs run video.assemble', () => {
   });
 });
 
-describe('mycs run video.reframe', () => {
-  it('crops to 9:16 along the subject path and measures subject_in_frame', SLOW, () => {
+describe('mycs run video.reframe', SLOW, () => {
+  it('crops to 9:16 along the subject path and measures subject_in_frame', () => {
     startRun();
     const source = add(
       makeSource(
@@ -225,8 +216,8 @@ describe('mycs run video.reframe', () => {
   });
 });
 
-describe('mycs run video.zoom', () => {
-  it('zooms to the regions of a zoom list and keeps the length and size', SLOW, () => {
+describe('mycs run video.zoom', SLOW, () => {
+  it('zooms to the regions of a zoom list and keeps the length and size', () => {
     startRun();
     const source = add(
       makeSource(
@@ -283,8 +274,8 @@ describe('mycs run video.zoom', () => {
   });
 });
 
-describe('the encoder of the edit tools', () => {
-  it('records libx264 and the reason when the hardware encoder of this machine fails', SLOW, () => {
+describe('the encoder of the edit tools', SLOW, () => {
+  it('records libx264 and the reason when the hardware encoder of this machine fails', () => {
     startRun();
     env = {};
     // An encoder ffmpeg cannot open here, so the hardware encode fails and libx264 runs.
@@ -313,8 +304,8 @@ describe('the encoder of the edit tools', () => {
   });
 });
 
-describe('mycs run scene.detect', () => {
-  it('lists the shots between hard cuts', SLOW, () => {
+describe('mycs run scene.detect', SLOW, () => {
+  it('lists the shots between hard cuts', () => {
     startRun();
     const source = add(threeShots());
 
@@ -332,8 +323,8 @@ describe('mycs run scene.detect', () => {
   });
 });
 
-describe('mycs run video.search', () => {
-  it('finds a phrase in the transcript and a shot by its frame score, best first', SLOW, () => {
+describe('mycs run video.search', SLOW, () => {
+  it('finds a phrase in the transcript and a shot by its frame score, best first', () => {
     startRun();
     const source = add(threeShots());
     const shots = cli.ok('run', 'scene.detect', '--source', source)['asset_id'] as string;

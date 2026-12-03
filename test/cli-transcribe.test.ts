@@ -4,6 +4,7 @@ import { delimiter, join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { readAssets, readEvents, transcript } from '../src/core/index.js';
 import { BUNDLE, FAKE_TOOL_BUNDLE, cliRunner } from './cli/bundle.js';
+import { SLOW } from './slow.js';
 import { makeTempDir, removeTempDir } from './temp-dir.js';
 
 let project: string;
@@ -89,7 +90,7 @@ const TALK = {
   ],
 };
 
-describe('mycs run speech.transcribe', () => {
+describe('mycs run speech.transcribe', SLOW, () => {
   it('writes the transcript as a text asset made from the source, with a passing coverage check', () => {
     const source = addSource('talk.wav');
     helperReturns(TALK);
@@ -322,6 +323,7 @@ const slow = process.env['MYCS_SLOW'] === '1' && has('uv', '--version') && has('
 
 describe.skipIf(!slow)(
   'mycs run speech.transcribe with faster-whisper (MYCS_SLOW=1, macOS say)',
+  SLOW,
   () => {
     it('transcribes a spoken clip with word times inside the source', () => {
       cli.ok('init');

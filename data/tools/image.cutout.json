@@ -1,0 +1,24 @@
+{
+  "$schema": "../../schemas/registry.schema.json",
+  "id": "image.cutout",
+  "capability": "image.cutout",
+  "description": "Remove the background of an image on this machine (rembg through uv; the first run downloads the model to the studio home cache) and write an RGBA PNG of the subject. Feed it to image.crop --subject or place it in a design.render layout.",
+  "inputs": {
+    "source": { "type": "asset", "required": true, "help": "the image with the subject" },
+    "model": {
+      "type": "string",
+      "default": "isnet-general-use",
+      "help": "the rembg model: isnet-general-use (any subject), u2net, u2net_human_seg (people) or birefnet-general-lite (finer edges, slower)"
+    }
+  },
+  "output": "image",
+  "deterministic": true,
+  "checks": [
+    { "name": "size", "kind": "measured" },
+    { "name": "alpha", "kind": "measured" },
+    { "name": "not_blank", "kind": "measured" }
+  ],
+  "cost_usd": 0,
+  "craft": ["techniques/cutout-and-upscale"],
+  "example": "mycs run image.cutout --source as_01JD0000000000000000000000"
+}

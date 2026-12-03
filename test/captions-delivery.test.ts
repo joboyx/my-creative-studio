@@ -2,7 +2,7 @@ import { execFileSync, spawnSync } from 'node:child_process';
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { captionPlan, readEvents } from '../src/core/index.js';
+import { captionPlan, readAssets, readEvents } from '../src/core/index.js';
 import { approveFinal, cliRunner } from './cli/bundle.js';
 import { ffprobe, makeSource, talk } from './cli/media.js';
 import { makeTempDir, removeTempDir } from './temp-dir.js';
@@ -528,6 +528,123 @@ describe('mycs run captions.burn', MEDIA, () => {
     });
     expect(readEvents(project)).toHaveLength(before);
     expect(existsSync(join(project, 'renders', 'clip-1'))).toBe(false);
+  });
+});
+
+function readPlanFile(contract: Record<string, unknown>) {
+  return captionPlan.parse(
+    JSON.parse(readFileSync(join(project, contract['path'] as string), 'utf8')),
+  );
+}
+
+function settingsOf(asset: string): Record<string, unknown> | undefined {
+  return readAssets(project).find((record) => record.id === asset)?.made.settings;
+}
+
+// The safe zone of social-9x16 on 1080x1920 runs from y 268.8 to 1536.
+const SAFE_TOP = 268.8;
+const SAFE_BOTTOM = 1536;
+
+describe('the caption position', MEDIA, () => {
+  it('puts the captions at the top edge of the safe zone and records the position', () => {
+    const { clip, transcript } = prepare();
+
+    const contract = cli.ok(
+      'run',
+      'captions.make',
+      '--clip',
+      clip,
+      '--transcript',
+      transcript,
+      '--position',
+      'top',
+    );
+
+    expect(verdicts(contract)['safe_zone']).toBe('pass');
+    const plan = readPlanFile(contract);
+    expect(plan.position).toBe('top');
+    expect(Math.min(...plan.lines.map((line) => line.box.y))).toBeCloseTo(SAFE_TOP, 2);
+    expect(settingsOf(contract['asset_id'] as string)).toMatchObject({ position: 'top' });
+    expect(checkData(contract['asset_id'] as string)['safe_zone']).toMatchObject({
+      evidence: 'every line is drawn inside the safe zone (captions at top)',
+    });
+  });
+
+  it('centres the captions in the safe zone for middle and 0.5, and keeps bottom where it was', () => {
+    const { clip, transcript } = prepare();
+    const make = (...position: string[]) =>
+      readPlanFile(
+        cli.ok('run', 'captions.make', '--clip', clip, '--transcript', transcript, ...position),
+      );
+
+    const middle = make('--position', 'middle');
+    const half = make('--position', '0.5');
+    const bottom = make();
+
+    const band = (plan: typeof middle) => ({
+      top: Math.min(...plan.lines.map((line) => line.box.y)),
+      bottom: Math.max(...plan.lines.map((line) => line.box.y + line.box.height)),
+    });
+    const centre = band(middle);
+    expect(centre.top - SAFE_TOP).toBeCloseTo(SAFE_BOTTOM - centre.bottom, 1);
+    expect(half.lines.map((line) => line.box)).toEqual(middle.lines.map((line) => line.box));
+    expect(half.position).toBe(0.5);
+    // The default: the last row's baseline at 70% of 1920.
+    expect(bottom.position).toBe('bottom');
+    expect(bottom.style.baseline_y).toBe(1344);
+    expect(band(bottom).bottom).toBeLessThanOrEqual(SAFE_BOTTOM);
+  });
+
+  it('refuses a position outside the safe zone and records nothing', () => {
+    const { clip, transcript } = prepare();
+    const before = readEvents(project).length;
+
+    for (const position of ['1.5', 'left', '2']) {
+      const result = cli.json(
+        'run',
+        'captions.make',
+        '--clip',
+        clip,
+        '--transcript',
+        transcript,
+        '--position',
+        position,
+      );
+      expect(result.status, position).toBe(1);
+      expect(JSON.parse(result.stderr)).toMatchObject({
+        error: `--position ${position} is not a caption position`,
+      });
+    }
+    expect(readEvents(project)).toHaveLength(before);
+  });
+
+  it('moves the captions of a plan when captions.burn gets --position, and records it', () => {
+    const { clip, transcript } = prepare();
+    const plan = cli.ok('run', 'captions.make', '--clip', clip, '--transcript', transcript)[
+      'asset_id'
+    ] as string;
+    const clipPath = `assets/video.edit/${clip}.mp4`;
+
+    const contract = cli.ok(
+      'run',
+      'captions.burn',
+      '--clip',
+      clip,
+      '--plan',
+      plan,
+      '--deliverable',
+      'clip-1',
+      '--position',
+      'top',
+    );
+
+    expect(verdicts(contract)).toMatchObject({ captions_visible: 'pass', safe_zone: 'pass' });
+    expect(settingsOf(contract['asset_id'] as string)).toMatchObject({ position: 'top' });
+    const render = (contract['version'] as { path: string }).path;
+    // "Short clips need" shows at 1.0 s: drawn in the top band, not in the bottom band.
+    const top = { x: 0, y: 268, w: 1080, h: 140 };
+    expect(difference(clipPath, render, 1.0, top)).toBeGreaterThan(10);
+    expect(difference(clipPath, render, 1.0, BAND)).toBeLessThan(2);
   });
 });
 

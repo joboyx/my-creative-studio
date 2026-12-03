@@ -39,8 +39,10 @@ export const flatHelp: Partial<Help> = {
 export const FLOW_HELP = `
 Flow:
   The run loop; SKILL.md and workflows/*.md of the install hold the full steps.
-  1. mycs doctor; mycs init <dir>; mycs run start --title <title> --size standard
-     --workflow <name>. Start mycs serve in the background and give the user its URL.
+  1. mycs doctor; mycs init <dir>; mycs workflow find --inputs <kinds> --outputs <outputs>
+     picks a workflow (or none), mycs workflow show <name> prints it; mycs run start
+     --title <title> --size standard --workflow <name>. Start mycs serve in the background
+     and give the user its URL.
   2. Enter each stage when its work starts: mycs stage <stage>. Stages: W0 brief,
      W1 concept, W2 pre-production, W3 production, W4 post, W5 review rounds,
      W6 delivery, W7 wrap.

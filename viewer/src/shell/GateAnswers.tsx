@@ -9,6 +9,10 @@ import type { GateAnswer } from '../model/run-view.js';
  */
 export function GateAnswers(props: {
   answers: readonly GateAnswer[];
+  /**
+   * Why the suggested answer is not the gate's first option (`gateAdvice`), or null.
+   */
+  advice?: string | null;
   replaying: boolean;
   /**
    * Why an answer cannot reach the studio now (the server stopped answering), or null.
@@ -125,6 +129,11 @@ export function GateAnswers(props: {
             Send notes
           </button>
         </form>
+      )}
+      {props.advice != null && (
+        <span className="said meta" data-testid="gate-advice">
+          {props.advice}
+        </span>
       )}
       {replaying && <span className="said meta">Answers are off while you replay the run.</span>}
       {offline !== null && !replaying && <span className="said meta">{offline}</span>}

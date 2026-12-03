@@ -85,6 +85,7 @@ export function GateBanner(props: {
         )}
         <GateAnswers
           answers={gate.answers}
+          advice={gate.advice}
           replaying={props.replaying}
           offline={props.offline}
           pending={props.pending}

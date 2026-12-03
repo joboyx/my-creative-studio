@@ -507,7 +507,7 @@ test('the dock folds the gate details under one line, and opens them over the pa
     // centre.
     await expect(details).toBeHidden();
     const answers = dock.locator('.acts > .btn');
-    await expect(answers).toHaveText([/^Approve/, /^Notes/, 'Accept missing checks', 'Reject']);
+    await expect(answers).toHaveText([/^Accept missing checks/, 'Approve', /^Notes/, 'Reject']);
     const tops = await answers.evaluateAll((buttons) =>
       buttons.map((button) => Math.round(button.getBoundingClientRect().top)),
     );
@@ -846,8 +846,9 @@ test('keyboard shortcuts switch the mode, open the feed and the palette', async 
   await expect(palette).toHaveCount(0);
   await expect(centre.locator('h3')).toHaveText('Brief');
 
+  // A focuses the suggested answer: here accepting the check that did not run.
   await page.keyboard.press('a');
   await expect(
-    page.getByTestId('gate-banner').getByRole('button', { name: /^Approve/ }),
+    page.getByTestId('gate-banner').getByRole('button', { name: /^Accept missing checks/ }),
   ).toBeFocused();
 });

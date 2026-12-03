@@ -13,6 +13,7 @@ import {
   type StudioEvent,
   allowedAnswers,
   countsAsAnswer,
+  deliveryBlockers,
   effectiveGateMode,
   fold,
   isGatePassed,
@@ -397,7 +398,7 @@ export interface GateAnswer {
    */
   label: string;
   /**
-   * True for the first answer: the one the A key focuses.
+   * True for the answer the page suggests, shown first: the one the A key focuses.
    */
   primary: boolean;
   /**
@@ -427,9 +428,13 @@ export interface GateView {
    */
   at: string;
   /**
-   * The answers the gate accepts (`allowedAnswers`), in order.
+   * The answers the gate accepts (`gateAnswers`), the suggested one first.
    */
   answers: GateAnswer[];
+  /**
+   * Why the suggested answer is not the gate's first option, in one line, or null.
+   */
+  advice: string | null;
   /**
    * How many more gates wait after this one.
    */
@@ -448,17 +453,46 @@ function answerLabel(answer: string): string {
   return answer.charAt(0).toUpperCase() + answer.slice(1);
 }
 
-/**
- * One button per answer an open gate accepts (`allowedAnswers`), in order: the gate bar and the
- * gate in the centre show the same answers.
+/*
+ * The number of checks that did not run and are all that block delivery, when the open gate can
+ * accept them (`accept-not-run` at the final gate); else 0. Then approve alone passes the gate
+ * but leaves delivery blocked, and accepting them is the answer that lets the run ship. With a
+ * failed check, no answer ships, so the gate keeps its own order.
  */
-export function gateAnswers(open: OpenGate): GateAnswer[] {
-  return allowedAnswers(open).map((answer, index) => ({
+function acceptableNotRun(state: RunState, open: OpenGate): number {
+  if (open.gate !== 'final' || !allowedAnswers(open).includes(ACCEPT_NOT_RUN)) return 0;
+  const blockers = deliveryBlockers(state);
+  return blockers.some((check) => check.verdict !== 'not_run') ? 0 : blockers.length;
+}
+
+/**
+ * One button per answer an open gate accepts (`allowedAnswers`): the gate bar and the gate in the
+ * centre show the same answers. The first is the suggested one (primary): the gate's first
+ * option, or "Accept missing checks" when approving alone would leave delivery blocked.
+ */
+export function gateAnswers(state: RunState, open: OpenGate): GateAnswer[] {
+  const answers = allowedAnswers(open);
+  const ordered =
+    acceptableNotRun(state, open) > 0
+      ? [ACCEPT_NOT_RUN, ...answers.filter((answer) => answer !== ACCEPT_NOT_RUN)]
+      : answers;
+  return ordered.map((answer, index) => ({
     answer,
     label: answerLabel(answer),
     primary: index === 0,
     needsNote: answer === NOTES,
   }));
+}
+
+/**
+ * Why `gateAnswers` suggests "Accept missing checks" over the gate's first option, in one line,
+ * or null when it does not.
+ */
+export function gateAdvice(state: RunState, open: OpenGate): string | null {
+  const count = acceptableNotRun(state, open);
+  if (count === 0) return null;
+  const checks = count === 1 ? '1 check did not run' : `${count} checks did not run`;
+  return `${checks}: approve alone keeps delivery blocked; “${ACCEPT_LABEL}” lets it ship.`;
 }
 
 /**
@@ -473,7 +507,8 @@ export function gateView(state: RunState): GateView | null {
     title: open.title,
     lines: detailLines(open.detail ?? null),
     at: open.at,
-    answers: gateAnswers(open),
+    answers: gateAnswers(state, open),
+    advice: gateAdvice(state, open),
     more: rest.length,
   };
 }

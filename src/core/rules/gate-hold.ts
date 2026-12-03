@@ -42,6 +42,11 @@ export const INFORMING_TOOLS: ReadonlySet<string> = new Set([
   'speech.transcribe',
   'frames.contact',
   'video.probe',
+  'scene.detect',
+  'video.search',
+  // A search result and a fetched archive file are input, like `asset add` of a source.
+  'source.search',
+  'source.get',
 ]);
 
 /**

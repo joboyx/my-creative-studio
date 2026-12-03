@@ -1,0 +1,39 @@
+{
+  "$schema": "../../schemas/registry.schema.json",
+  "id": "video.reframe",
+  "capability": "video.reframe",
+  "description": "Reframe a video to 9:16, 1:1 or 4:5 (1080 wide, H.264 and AAC) with a crop window that follows the main subject: the largest face, else a person, else the most eye-catching area (OpenCV through uv; the first run downloads it once). The path is smoothed, restarts at hard cuts and keeps the subject in the safe zone.",
+  "inputs": {
+    "source": {
+      "type": "asset",
+      "required": true,
+      "help": "the video to reframe, such as a 16:9 version"
+    },
+    "aspect": { "type": "string", "default": "9:16", "help": "the aspect: 9:16, 1:1 or 4:5" },
+    "smooth": {
+      "type": "number",
+      "default": 1,
+      "help": "the moving average window of the subject path in seconds; longer is calmer"
+    },
+    "max_pan": {
+      "type": "number",
+      "default": 0.25,
+      "help": "the fastest pan in source frame widths per second"
+    },
+    "deliverable": {
+      "type": "string",
+      "help": "also record the output as the next version of this deliverable, such as cut-9x16"
+    }
+  },
+  "output": "video",
+  "deterministic": true,
+  "checks": [
+    { "name": "duration", "kind": "measured" },
+    { "name": "size", "kind": "measured" },
+    { "name": "subject_in_frame", "kind": "measured" },
+    { "name": "audio", "kind": "measured" }
+  ],
+  "cost_usd": 0,
+  "example": "mycs run video.reframe --source as_01JD0000000000000000000006 --aspect 9:16 --deliverable cut-9x16",
+  "craft": ["techniques/reframe-9x16"]
+}

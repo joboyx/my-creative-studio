@@ -1,0 +1,517 @@
+import { execFileSync } from 'node:child_process';
+import { existsSync, readFileSync, writeFileSync } from 'node:fs';
+import { type IncomingMessage, type Server, type ServerResponse, createServer } from 'node:http';
+import type { AddressInfo } from 'node:net';
+import { join } from 'node:path';
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { readAssets } from '../src/core/index.js';
+import { FAKE_TOOL_BUNDLE, approveFinal, cliRunner } from './cli/bundle.js';
+import { ffprobe, makeSource } from './cli/media.js';
+import { makeTempDir, removeTempDir } from './temp-dir.js';
+
+/*
+ * source.search and source.get run against a fake archive server in this process (the test
+ * bundle points every archive at MYCS_TEST_ARCHIVE_URL); deliver.file runs the real ffmpeg on
+ * short media made here with lavfi.
+ */
+
+/*
+ * Each test encodes or probes real media, which takes several seconds on a shared CI runner; the
+ * 5 s default is too short there.
+ */
+const SLOW = { timeout: 60_000 };
+
+// The archive keys of the machine that runs the tests never reach the CLI.
+delete process.env['PEXELS_API_KEY'];
+delete process.env['PIXABAY_API_KEY'];
+
+let project: string;
+let home: string;
+let media: string;
+let server: Server;
+let base: string;
+const seen: { path: string; authorization?: string }[] = [];
+
+/**
+ * The fake archives: NASA (a search, a rendition list, an MP4 file), Wikimedia Commons (a CC BY
+ * image) and Pexels (one video, only with the made-up key).
+ */
+function answer(request: IncomingMessage, response: ServerResponse): void {
+  const url = new URL(request.url ?? '/', base);
+  seen.push({
+    path: url.pathname,
+    ...(request.headers.authorization === undefined
+      ? {}
+      : { authorization: request.headers.authorization }),
+  });
+  const json = (body: unknown, status = 200) => {
+    response.writeHead(status, { 'Content-Type': 'application/json' });
+    response.end(JSON.stringify(body));
+  };
+  if (url.pathname === '/nasa/search') {
+    json({
+      collection: {
+        items: [
+          {
+            href: `${base}/nasa/asset/launch-1/collection.json`,
+            data: [
+              {
+                nasa_id: 'launch-1',
+                title: 'Test launch',
+                media_type: 'video',
+                center: 'KSC',
+                photographer: 'Test Photographer',
+              },
+            ],
+            links: [{ href: `${base}/nasa/thumb.jpg`, rel: 'preview' }],
+          },
+        ],
+      },
+    });
+  } else if (url.pathname === '/nasa/asset/launch-1/collection.json') {
+    json([
+      `${base}/nasa/files/launch-1~orig.mp4`,
+      `${base}/nasa/files/launch-1~large.mp4`,
+      `${base}/nasa/files/launch-1~thumb.jpg`,
+    ]);
+  } else if (url.pathname === '/nasa/files/launch-1~large.mp4') {
+    const bytes = readFileSync(media);
+    response.writeHead(200, { 'Content-Type': 'video/mp4', 'Content-Length': bytes.length });
+    response.end(bytes);
+  } else if (url.pathname === '/wikimedia/w/api.php') {
+    // Commons has the one test image, so a video search finds nothing.
+    if (url.searchParams.get('gsrsearch')?.includes('filetype:bitmap') !== true) return json({});
+    json({
+      query: {
+        pages: {
+          '7': {
+            title: 'File:Test sky.png',
+            imageinfo: [
+              {
+                url: `${base}/wikimedia/files/Test_sky.png`,
+                descriptionurl: `${base}/wikimedia/wiki/File:Test_sky.png`,
+                mediatype: 'BITMAP',
+                width: 800,
+                height: 600,
+                extmetadata: {
+                  LicenseShortName: { value: 'CC BY 4.0' },
+                  LicenseUrl: { value: 'https://creativecommons.org/licenses/by/4.0' },
+                  Artist: { value: '<a href="https://example.org/u">Example Author</a>' },
+                },
+              },
+            ],
+          },
+        },
+      },
+    });
+  } else if (url.pathname === '/pexels/videos/search') {
+    if (request.headers.authorization !== 'test-pexels-key') return json({}, 401);
+    json({
+      videos: [
+        {
+          id: 42,
+          url: 'https://www.pexels.com/video/42/',
+          width: 1920,
+          height: 1080,
+          duration: 9,
+          user: { name: 'Example Filmmaker' },
+          video_files: [
+            { link: `${base}/pexels/42-hd.mp4`, width: 1920, file_type: 'video/mp4' },
+            { link: `${base}/pexels/42-4k.mp4`, width: 3840, file_type: 'video/mp4' },
+          ],
+        },
+      ],
+    });
+  } else {
+    response.writeHead(404);
+    response.end();
+  }
+}
+
+beforeAll(async () => {
+  server = createServer(answer);
+  await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
+  base = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
+});
+
+afterAll(async () => {
+  await new Promise<void>((resolve) => {
+    server.closeAllConnections();
+    server.close(() => resolve());
+  });
+});
+
+beforeEach(() => {
+  project = makeTempDir('mycs-deliver-');
+  home = makeTempDir('mycs-home-');
+  seen.length = 0;
+  extraEnv = {};
+});
+
+afterEach(() => {
+  removeTempDir(project);
+  removeTempDir(home);
+});
+
+const cli = cliRunner({
+  project: () => project,
+  home: () => home,
+  bundle: FAKE_TOOL_BUNDLE,
+  env: () => ({ MYCS_TEST_ARCHIVE_URL: base, MYCS_HW_VIDEO: '0', ...extraEnv }),
+});
+
+let extraEnv: NodeJS.ProcessEnv = {};
+
+function startRun(): void {
+  cli.ok('init');
+  cli.ok('run', 'start', '--title', 'Archive cut', '--size', 'quick');
+}
+
+function verdicts(contract: Record<string, unknown>): Record<string, string> {
+  const checks = contract['checks'] as { name: string; verdict: string }[];
+  return Object.fromEntries(checks.map((check) => [check.name, check.verdict]));
+}
+
+function readProjectJson<T>(path: string): T {
+  return JSON.parse(readFileSync(join(project, path), 'utf8')) as T;
+}
+
+function pattern(seconds = 3): string {
+  return makeSource(
+    project,
+    'pattern.mp4',
+    seconds,
+    [`testsrc2=duration=${seconds}:size=640x360:rate=30`],
+    '[0:v]null[v]',
+  );
+}
+
+function add(path: string, type?: string): string {
+  const args = ['asset', 'add', path, '--licence', 'public-domain', '--source', 'lavfi'];
+  return cli.ok(...args, ...(type === undefined ? [] : ['--type', type]))['asset_id'] as string;
+}
+
+const TRANSCRIPT = {
+  language: 'en',
+  duration_s: 3,
+  segments: [
+    { start: 0.2, end: 1.4, text: 'Here is the test card.', words: [] },
+    { start: 1.6, end: 2.9, text: 'It ends here.', words: [] },
+  ],
+};
+
+describe('mycs run source.search', () => {
+  it('writes each result with its licence record, and skips a keyed archive with no key', async () => {
+    startRun();
+
+    const result = await cli.start('run', 'source.search', '--query', 'launch', '--archive', 'all');
+
+    expect(result).toMatchObject({ status: 0 });
+    const found = readProjectJson<Record<string, unknown>>(result.json?.['path'] as string);
+    expect(found).toEqual({
+      query: 'launch',
+      kind: 'video',
+      archives: ['nasa', 'wikimedia', 'pexels', 'pixabay'],
+      skipped: [
+        { archive: 'pexels', reason: 'no key: set PEXELS_API_KEY (or keys_command) to search it' },
+        {
+          archive: 'pixabay',
+          reason: 'no key: set PIXABAY_API_KEY (or keys_command) to search it',
+        },
+      ],
+      results: [
+        {
+          archive: 'nasa',
+          id: 'launch-1',
+          kind: 'video',
+          title: 'Test launch',
+          page_url: 'https://images.nasa.gov/details/launch-1',
+          manifest_url: `${base}/nasa/asset/launch-1/collection.json`,
+          preview_url: `${base}/nasa/thumb.jpg`,
+          licence: 'NASA-media-guidelines',
+          licence_url: 'https://www.nasa.gov/nasa-brand-center/images-and-media/',
+          author: 'Test Photographer',
+          attribution: '"Test launch", NASA/KSC/Test Photographer, NASA Image and Video Library',
+        },
+      ],
+    });
+  });
+
+  it('searches Pexels with its key and keeps the largest MP4 up to 1920 wide', async () => {
+    startRun();
+    extraEnv = { PEXELS_API_KEY: 'test-pexels-key' };
+
+    const result = await cli.start(
+      ...['run', 'source.search', '--query', 'sky', '--archive', 'pexels'],
+    );
+
+    expect(result).toMatchObject({ status: 0 });
+    expect(seen.at(-1)).toEqual({
+      path: '/pexels/videos/search',
+      authorization: 'test-pexels-key',
+    });
+    const found = readProjectJson<{ results: unknown[] }>(result.json?.['path'] as string);
+    expect(found.results).toEqual([
+      expect.objectContaining({
+        archive: 'pexels',
+        download_url: `${base}/pexels/42-hd.mp4`,
+        licence: 'Pexels-License',
+        author: 'Example Filmmaker',
+        attribution: 'Video by Example Filmmaker on Pexels',
+      }),
+    ]);
+  });
+
+  it('reads a CC BY licence, its author and credit line from Wikimedia Commons', async () => {
+    startRun();
+
+    const result = await cli.start(
+      ...['run', 'source.search', '--query', 'sky', '--kind', 'image', '--archive', 'wikimedia'],
+    );
+
+    const found = readProjectJson<{ results: unknown[] }>(result.json?.['path'] as string);
+    expect(found.results).toEqual([
+      expect.objectContaining({
+        id: 'File:Test sky.png',
+        kind: 'image',
+        licence: 'CC BY 4.0',
+        licence_url: 'https://creativecommons.org/licenses/by/4.0',
+        author: 'Example Author',
+        attribution:
+          '"Test sky.png" by Example Author, CC BY 4.0 (https://creativecommons.org/licenses/by/4.0), via Wikimedia Commons',
+      }),
+    ]);
+  });
+});
+
+describe('source.get, the master and the rights log', () => {
+  it(
+    'downloads a NASA rendition with its rights, delivers it, and lists it in the rights log',
+    SLOW,
+    async () => {
+      startRun();
+      media = join(home, 'launch.mp4');
+      execFileSync('ffmpeg', [
+        ...['-v', 'error', '-f', 'lavfi', '-i', 'testsrc2=duration=2:size=640x360:rate=30'],
+        ...['-f', 'lavfi', '-i', 'sine=duration=2', '-c:v', 'libx264', '-pix_fmt', 'yuv420p'],
+        ...['-c:a', 'aac', '-shortest', media],
+      ]);
+      const search = (await cli.start('run', 'source.search', '--query', 'launch')).json?.[
+        'asset_id'
+      ] as string;
+
+      const got = await cli.start('run', 'source.get', '--search', search, '--pick', '1');
+
+      expect(got).toMatchObject({ status: 0, json: { type: 'video', parents: [search] } });
+      const source = got.json?.['asset_id'] as string;
+      expect(verdicts(got.json ?? {})).toEqual({ licence: 'pass', decodes: 'pass' });
+      expect(seen.map((request) => request.path).slice(-2)).toEqual([
+        '/nasa/asset/launch-1/collection.json',
+        '/nasa/files/launch-1~large.mp4',
+      ]);
+      expect(readAssets(project).find((asset) => asset.id === source)?.rights).toEqual({
+        source: 'https://images.nasa.gov/details/launch-1',
+        licence: 'NASA-media-guidelines',
+        ai_made: false,
+        people: [],
+        author: 'Test Photographer',
+        attribution: '"Test launch", NASA/KSC/Test Photographer, NASA Image and Video Library',
+      });
+
+      approveFinal(cli);
+      const master = cli.ok(
+        ...['run', 'deliver.file', '--kind', 'video', '--source', source],
+        ...['--deliverable', 'launch-master'],
+      );
+      expect(master).toMatchObject({ delivered: 'deliver/master/launch-master.mp4' });
+      expect(verdicts(master)).toEqual({ decodes: 'pass', spec: 'pass' });
+      expect(readFileSync(join(project, 'deliver/master/launch-master.mp4'))).toEqual(
+        readFileSync(media),
+      );
+
+      const rights = cli.ok(
+        ...['run', 'deliver.file', '--kind', 'rights', '--deliverable', 'rights-log'],
+      );
+      expect(verdicts(rights)).toEqual({ decodes: 'pass', spec: 'pass' });
+      const log = readFileSync(join(project, 'deliver/rights/rights-log.md'), 'utf8');
+      expect(log.split('\n').slice(2, 7)).toEqual([
+        '1 delivered files, made from 1 media sources.',
+        '',
+        '## Delivered',
+        '',
+        '- `deliver/master/launch-master.mp4`',
+      ]);
+      expect(log).toContain(
+        `| \`${source}\` | video | NASA-media-guidelines | Test Photographer | https://images.nasa.gov/details/launch-1 | "Test launch", NASA/KSC/Test Photographer, NASA Image and Video Library | \`deliver/master/launch-master.mp4\` |`,
+      );
+    },
+  );
+
+  it('fails with the result count when --pick is past the results', async () => {
+    startRun();
+    const search = (await cli.start('run', 'source.search', '--query', 'launch')).json?.[
+      'asset_id'
+    ] as string;
+
+    const got = await cli.start('run', 'source.get', '--search', search, '--pick', '3');
+
+    expect(got.status).toBe(1);
+    expect(JSON.parse(got.stderr)).toEqual({
+      error: `--pick 3 is not a result of ${search} (it has 1)`,
+      hint: 'pass --pick 1 to 1',
+    });
+  });
+});
+
+describe('mycs run deliver.file', () => {
+  it('refuses with final_missing before the user passes the final gate, and writes nothing', () => {
+    startRun();
+    const source = add(pattern());
+
+    const result = cli.json(
+      ...['run', 'deliver.file', '--kind', 'video', '--source', source, '--deliverable', 'cut'],
+    );
+
+    expect(result).toMatchObject({ status: 3, json: { refused: true, code: 'final_missing' } });
+    expect(existsSync(join(project, 'deliver', 'master'))).toBe(false);
+  });
+
+  it('refuses a rejected source with delivery_blocked', () => {
+    startRun();
+    const source = add(pattern());
+    cli.ok('asset', 'status', source, 'reject');
+    approveFinal(cli);
+
+    const result = cli.json(
+      ...['run', 'deliver.file', '--kind', 'video', '--source', source, '--deliverable', 'cut'],
+    );
+
+    expect(result).toMatchObject({ status: 3, json: { refused: true, code: 'delivery_blocked' } });
+  });
+
+  it('writes SRT and VTT subtitles that a player reads back, timed to the video', SLOW, () => {
+    startRun();
+    const video = add(pattern());
+    writeFileSync(join(project, 'sources', 'transcript.json'), JSON.stringify(TRANSCRIPT));
+    const transcript = add('sources/transcript.json', 'text');
+    approveFinal(cli);
+
+    const srt = cli.ok(
+      ...['run', 'deliver.file', '--kind', 'subtitles', '--source', transcript],
+      ...['--video', video, '--deliverable', 'cut'],
+    );
+    const vtt = cli.ok(
+      ...['run', 'deliver.file', '--kind', 'subtitles', '--source', transcript],
+      ...['--video', video, '--format', 'vtt', '--deliverable', 'cut'],
+    );
+
+    expect(srt).toMatchObject({
+      delivered: 'deliver/subtitles/cut.srt',
+      parents: [transcript, video],
+    });
+    expect(verdicts(srt)).toEqual({ decodes: 'pass', spec: 'pass' });
+    expect(readFileSync(join(project, 'deliver/subtitles/cut.srt'), 'utf8')).toBe(
+      [
+        '1',
+        '00:00:00,200 --> 00:00:01,400',
+        'Here is the test card.',
+        '',
+        '2',
+        '00:00:01,600 --> 00:00:02,900',
+        'It ends here.',
+        '',
+      ].join('\n'),
+    );
+    expect(vtt).toMatchObject({ delivered: 'deliver/subtitles/cut.vtt' });
+    expect(readFileSync(join(project, 'deliver/subtitles/cut.vtt'), 'utf8')).toBe(
+      [
+        'WEBVTT',
+        '',
+        '00:00:00.200 --> 00:00:01.400',
+        'Here is the test card.',
+        '',
+        '00:00:01.600 --> 00:00:02.900',
+        'It ends here.',
+        '',
+      ].join('\n'),
+    );
+  });
+
+  it('fails the spec check of subtitles that run past the video, and ships nothing', SLOW, () => {
+    startRun();
+    const video = add(pattern(1));
+    writeFileSync(join(project, 'sources', 'transcript.json'), JSON.stringify(TRANSCRIPT));
+    const transcript = add('sources/transcript.json', 'text');
+    approveFinal(cli);
+
+    const result = cli.json(
+      ...['run', 'deliver.file', '--kind', 'subtitles', '--source', transcript],
+      ...['--video', video, '--deliverable', 'cut'],
+    );
+
+    expect(result).toMatchObject({ status: 3, json: { code: 'delivery_blocked' } });
+    expect(existsSync(join(project, 'deliver/subtitles/cut.srt'))).toBe(false);
+  });
+
+  it('encodes a master in H.264 on request and records the encoder', SLOW, () => {
+    startRun();
+    const source = add(pattern());
+    approveFinal(cli);
+
+    const master = cli.ok(
+      ...['run', 'deliver.file', '--kind', 'video', '--source', source, '--encode', 'h264'],
+      ...['--deliverable', 'cut-16x9'],
+    );
+
+    expect(verdicts(master)).toEqual({ decodes: 'pass', spec: 'pass' });
+    const probe = ffprobe(project, 'deliver/master/cut-16x9.mp4');
+    expect(probe.streams.map((stream) => [stream.codec_type, stream.codec_name])).toEqual([
+      ['video', 'h264'],
+      ['audio', 'aac'],
+    ]);
+    expect(
+      readAssets(project).find((asset) => asset.id === master['asset_id'])?.made.settings,
+    ).toMatchObject({
+      kind: 'video',
+      encoder: 'libx264',
+      encoder_fallback: 'MYCS_HW_VIDEO=0 is set',
+      c2pa: expect.objectContaining({ status: expect.stringMatching(/^(applied|skipped)$/) }),
+    });
+  });
+
+  it('never replaces a delivered file', SLOW, () => {
+    startRun();
+    const source = add(pattern());
+    approveFinal(cli);
+    const deliver = () =>
+      cli.json(
+        ...['run', 'deliver.file', '--kind', 'video', '--source', source, '--deliverable', 'cut'],
+      );
+    expect(deliver().status).toBe(0);
+
+    const again = deliver();
+
+    expect(again.status).toBe(1);
+    expect(JSON.parse(again.stderr)['error']).toBe(
+      'deliver/master/cut.mp4 exists: a delivered file is never replaced',
+    );
+  });
+
+  it('delivers a zip and lists its entries', SLOW, () => {
+    startRun();
+    writeFileSync(join(project, 'work', 'notes.txt'), 'notes');
+    execFileSync('zip', ['-q', join(project, 'sources', 'project.zip'), 'notes.txt'], {
+      cwd: join(project, 'work'),
+    });
+    const archive = add('sources/project.zip', 'other');
+    approveFinal(cli);
+
+    const zip = cli.ok(
+      ...['run', 'deliver.file', '--kind', 'archive', '--source', archive],
+      ...['--deliverable', 'project-files'],
+    );
+
+    expect(zip).toMatchObject({ delivered: 'deliver/archive/project-files.zip' });
+    expect(verdicts(zip)).toEqual({ decodes: 'pass', spec: 'pass' });
+  });
+});

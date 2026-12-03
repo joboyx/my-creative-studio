@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import { assetRecord } from './asset.js';
 import { type TypedBlock, blockBodies } from './blocks.js';
+import { editList } from './edit-list.js';
 import { settingsSchema } from '../settings/schema.js';
 import { envelope, knownEvent } from './event.js';
 import { modelFile } from './models.js';
@@ -96,6 +97,14 @@ export function renderJsonSchemas(): Record<string, string> {
       toolEntry.meta({
         title: 'my-creative-studio tool registry entry',
         description: 'One file data/tools/<id>.json: a tool that mycs run <id> starts.',
+      }),
+      { io: 'input' },
+    ),
+    'edit-list.schema.json': z.toJSONSchema(
+      editList.meta({
+        title: 'my-creative-studio edit list',
+        description:
+          'The edit list that mycs run video.assemble renders into a version: clips with in and out, transitions, title cards, overlays and sound tracks, at one frame size and rate.',
       }),
       { io: 'input' },
     ),

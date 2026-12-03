@@ -1,0 +1,25 @@
+{
+  "$schema": "../../schemas/registry.schema.json",
+  "id": "video.zoom",
+  "capability": "video.zoom",
+  "description": "Zoom a screen recording to regions or cursor points from a zoom list (JSON array of {start, end, region {x, y, w, h}} or {start, end, x, y, scale}, optional ease in seconds), each eased in and out, at the recording's own size and frame rate (H.264, sound copied).",
+  "inputs": {
+    "source": { "type": "asset", "required": true, "help": "the screen recording" },
+    "zooms": {
+      "type": "string",
+      "required": true,
+      "help": "the zoom list JSON file; it is recorded in the asset's settings"
+    }
+  },
+  "output": "video",
+  "deterministic": true,
+  "checks": [
+    { "name": "duration", "kind": "measured" },
+    { "name": "size", "kind": "measured" },
+    { "name": "zoom_targets", "kind": "measured" },
+    { "name": "audio", "kind": "measured" }
+  ],
+  "cost_usd": 0,
+  "example": "mycs run video.zoom --source as_01JD0000000000000000000007 --zooms zooms.json --slot step-2",
+  "craft": ["techniques/screen-zoom"]
+}

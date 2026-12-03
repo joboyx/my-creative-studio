@@ -1,10 +1,14 @@
 {
   "id": "frames.contact",
   "capability": "frames.contact",
-  "description": "Make a PNG contact sheet of frames taken at even steps through a video, to look at before a looked check.",
+  "description": "Make a PNG contact sheet of frames taken at even steps through a video, or of the middle frame of each shot of a scene.detect shot list (up to 24, in order, 4 per row), to look at before a looked check.",
   "inputs": {
     "source": { "type": "asset", "required": true, "help": "the video to sample" },
-    "count": { "type": "number", "default": 3, "help": "how many frames, 1 to 12" }
+    "count": { "type": "number", "default": 3, "help": "how many frames, 1 to 12" },
+    "shots": {
+      "type": "asset",
+      "help": "a shot list of the source from scene.detect: one frame per shot instead of --count"
+    }
   },
   "output": "image",
   "deterministic": true,

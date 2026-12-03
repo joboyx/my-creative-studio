@@ -18,6 +18,25 @@ export function notRun(name: string, reason: string): ToolCheckResult {
 }
 
 /**
+ * The `audio` check of a tool that keeps the sound of its source: it passes when the output has
+ * sound and the source had, or when neither has; it fails when the sound was lost.
+ */
+export function carriedAudioCheck(source: MediaInfo, made: MediaInfo): ToolCheckResult {
+  if (source.audio === undefined) {
+    return made.audio === undefined
+      ? {
+          name: 'audio',
+          verdict: 'pass',
+          evidence: 'the source has no sound, and the output has none',
+        }
+      : { name: 'audio', verdict: 'fail', evidence: 'the source has no sound, but the output has' };
+  }
+  return made.audio === undefined
+    ? { name: 'audio', verdict: 'fail', evidence: 'the source has sound; the output has none' }
+    : { name: 'audio', value: `${made.audio.codec} ${made.audio.sample_rate} Hz`, verdict: 'pass' };
+}
+
+/**
  * Checks the frame size against the profile (`width`x`height`).
  */
 export function sizeCheck(info: MediaInfo, limits: Thresholds): ToolCheckResult {

@@ -2,13 +2,20 @@ import type { ToolQuote, ToolRun } from '../core/tools/contract.js';
 import { captionsBurn } from './captions-burn.js';
 import { paidQuote, paidRun } from './paid/generate.js';
 import { captionsMake } from './captions-make.js';
+import { deliverFile } from './deliver-file.js';
 import { deliverPlatform } from './deliver-platform.js';
 import { framesContact } from './frames-contact.js';
 import { motionPreview } from './motion/preview.js';
 import { motionRender } from './motion/render.js';
+import { sceneDetect } from './scene-detect.js';
+import { sourceGet, sourceSearch } from './sources/source-tools.js';
 import { transcribeTool } from './transcribe.js';
+import { videoAssemble } from './video-assemble.js';
 import { videoCut } from './video-cut.js';
 import { videoProbe } from './video-probe.js';
+import { videoReframe } from './video-reframe.js';
+import { videoSearch } from './video-search.js';
+import { videoZoom } from './video-zoom.js';
 
 /**
  * The implementation of each local tool, by tool id. Each tool also has a registry entry,
@@ -18,13 +25,21 @@ import { videoProbe } from './video-probe.js';
 export const TOOL_RUNS: Record<string, ToolRun> = {
   'captions.burn': captionsBurn,
   'captions.make': captionsMake,
+  'deliver.file': deliverFile,
   'deliver.platform': deliverPlatform,
   'frames.contact': framesContact,
   'motion.preview': motionPreview,
   'motion.render': motionRender,
+  'scene.detect': sceneDetect,
+  'source.get': sourceGet,
+  'source.search': sourceSearch,
   'speech.transcribe': transcribeTool,
+  'video.assemble': videoAssemble,
   'video.cut': videoCut,
   'video.probe': videoProbe,
+  'video.reframe': videoReframe,
+  'video.search': videoSearch,
+  'video.zoom': videoZoom,
   'image.generate': paidRun('image.generate'),
   'video.generate': paidRun('video.generate'),
   'speech.generate': paidRun('speech.generate'),

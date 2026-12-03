@@ -26,6 +26,25 @@ export interface LiveSnapshot {
   data: Bootstrap | null;
 }
 
+/**
+ * Where the page gets the project from: the live studio server (`LiveStore`) or a snapshot's
+ * `run.json` (`SnapshotStore`).
+ */
+export interface DataStore {
+  /**
+   * Adds a change listener and returns the function that removes it.
+   */
+  subscribe(listener: () => void): () => void;
+  /**
+   * Returns the current snapshot.
+   */
+  getSnapshot(): LiveSnapshot;
+  /**
+   * Loads the project and starts to follow it; call again to retry after a failed load.
+   */
+  start(): Promise<void>;
+}
+
 /*
  * Stream messages come in bursts (the stream can replay the log when it connects), so they are
  * applied in one batch per frame instead of one render per message.
@@ -36,7 +55,7 @@ const BATCH_MS = 50;
  * Loads the project and follows the event stream. Events and assets are kept once each, by id:
  * every connect sends all asset records again.
  */
-export class LiveStore {
+export class LiveStore implements DataStore {
   private snapshot: LiveSnapshot = { connection: { kind: 'loading' }, data: null };
   private readonly listeners = new Set<() => void>();
   private source: EventSource | null = null;
@@ -161,6 +180,6 @@ export class LiveStore {
 /**
  * Returns the current snapshot of a live store and re-renders on each change.
  */
-export function useLive(store: LiveStore): LiveSnapshot {
+export function useLive(store: DataStore): LiveSnapshot {
   return useSyncExternalStore(store.subscribe, store.getSnapshot);
 }

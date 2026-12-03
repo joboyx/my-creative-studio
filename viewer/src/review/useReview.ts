@@ -1,5 +1,6 @@
 import { useRef, useState } from 'react';
 import type { RunState } from '../../../src/core/pure.js';
+import { SNAPSHOT_MODE } from '../data/mode.js';
 import type { Command } from '../shell/commands.js';
 import { reviewDeliverables, reviewFocus, roundNoteCount } from './model.js';
 
@@ -119,6 +120,8 @@ export function useReview(args: {
           : null));
   const finalOpen = state.openGates.some((gate) => gate.gate === 'final');
   const pinned = roundNoteCount(state);
+  // A snapshot shows the notes and their answers; notes are pinned and sent on the studio page.
+  const readOnly = SNAPSHOT_MODE ? 'This is a read-only snapshot' : undefined;
 
   const commands: Command[] = [
     {
@@ -144,22 +147,27 @@ export function useReview(args: {
       title: 'Pin a note at the playhead',
       key: 'p',
       unavailable:
-        notShown ?? noVersion ?? (replaying ? 'Notes are off while you replay the run' : undefined),
+        readOnly ??
+        notShown ??
+        noVersion ??
+        (replaying ? 'Notes are off while you replay the run' : undefined),
       run: () => player.current?.pinAtPlayhead(),
     },
     {
       id: 'review.send',
       group: 'Review',
       title: `Send ${pinned} pinned ${pinned === 1 ? 'note' : 'notes'} to the agent`,
-      unavailable: !finalOpen
-        ? 'The final gate is not open'
-        : replaying
-          ? 'Answers are off while you replay the run'
-          : saving
-            ? 'Your last note is still saving'
-            : pinned === 0
-              ? 'Pin a note first'
-              : undefined,
+      unavailable: readOnly
+        ? readOnly
+        : !finalOpen
+          ? 'The final gate is not open'
+          : replaying
+            ? 'Answers are off while you replay the run'
+            : saving
+              ? 'Your last note is still saving'
+              : pinned === 0
+                ? 'Pin a note first'
+                : undefined,
       run: () => args.sendNotes(pinned),
     },
     ...(['single', 'wipe', 'side'] as const).map((mode): Command => ({

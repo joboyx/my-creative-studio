@@ -80,16 +80,73 @@
       "type": "object",
       "properties": {
         "target": {
+          "description": "The default target of mycs share push.",
           "type": "string",
           "enum": [
             "s3",
             "dir",
-            "command",
-            "tunnel"
+            "command"
           ]
+        },
+        "url": {
+          "description": "The public web address of the place the shares land; a link is <url>/<share id>/index.html.",
+          "type": "string",
+          "pattern": "^https?:\\/\\/[^\\s/]+"
+        },
+        "path": {
+          "description": "dir: the folder that gets one folder per share.",
+          "type": "string",
+          "minLength": 1
+        },
+        "command": {
+          "description": "command: runs through the shell with MYCS_SHARE_DIR (the snapshot folder) and MYCS_SHARE_ID set; it uploads the folder to <url>/<share id>/.",
+          "type": "string",
+          "minLength": 1
+        },
+        "prune_command": {
+          "description": "command: removes one share; runs with MYCS_SHARE_ID set. Used by mycs share prune.",
+          "type": "string",
+          "minLength": 1
+        },
+        "endpoint": {
+          "description": "s3: the endpoint, such as https://s3.example.com.",
+          "type": "string",
+          "pattern": "^https?:\\/\\/[^\\s/]+"
+        },
+        "region": {
+          "description": "s3: the region (default us-east-1).",
+          "type": "string",
+          "minLength": 1
+        },
+        "bucket": {
+          "description": "s3: the bucket.",
+          "type": "string",
+          "minLength": 1
+        },
+        "prefix": {
+          "description": "s3: the key prefix of the shares (default none).",
+          "type": "string"
+        },
+        "path_style": {
+          "description": "s3: address the bucket in the path (default true), not as a subdomain.",
+          "type": "boolean"
+        },
+        "private_terms": {
+          "description": "Words that must never leave the machine; a push that holds one is refused and the last good copy stays.",
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "expire_days": {
+          "description": "Days a share link lives before mycs share prune removes it (default 30).",
+          "type": "integer",
+          "exclusiveMinimum": 0,
+          "maximum": 9007199254740991
         }
       },
-      "additionalProperties": {}
+      "additionalProperties": false
     },
     "hooks": {
       "type": "object",

@@ -305,6 +305,13 @@
     background: var(--warn-bg);
     color: var(--warn);
   }
+  .strip.snapshot {
+    gap: 4px 8px;
+    color: var(--ink-2);
+  }
+  .strip.snapshot strong {
+    color: var(--ink);
+  }
   .strip.refusal {
     background: var(--risk-bg);
     color: var(--ink);

@@ -17,10 +17,13 @@ import {
 } from '@tanstack/react-router';
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
-import { LiveStore } from './data/live.js';
+import { type DataStore, LiveStore } from './data/live.js';
+import { SNAPSHOT_MODE } from './data/mode.js';
+import { SnapshotStore } from './data/snapshot.js';
 import { Workbench } from './shell/Workbench.js';
 
-const store = new LiveStore();
+// A snapshot reads its run.json; the live page follows the studio server.
+const store: DataStore = SNAPSHOT_MODE ? new SnapshotStore() : new LiveStore();
 void store.start();
 
 /*

@@ -1,7 +1,8 @@
 import { withLogLock } from '../log-lock.js';
 import { readEvents } from '../log.js';
 import { fold } from '../projection.js';
-import { checkDelivery, checkReview } from '../rules/delivery.js';
+import { checkDelivery, checkFinalGate, checkReview } from '../rules/delivery.js';
+import { checkEventHold } from '../rules/gate-hold.js';
 import type { Author } from '../schema/event.js';
 import { type WriteResult, type WriterContext, refused, writeEvent } from '../writer.js';
 
@@ -39,9 +40,12 @@ export interface RunControl {
 
 /**
  * Pauses, resumes, stops or ends a run. `resume` of a pause the user or the studio made is
- * refused with `needs_user` for the agent. `end` is refused with `review_missing` on a standard or
- * full run with no `reviewed` check (see `checkReview`), and with `delivery_blocked` while a check
- * blocks delivery (see `checkDelivery`); its checks and write are one step under the log lock.
+ * refused with `needs_user` for the agent. `end` is refused, also for the user, with `gate_open`
+ * while a gate waits for the user (see `checkEventHold`), with `review_missing` on a standard or
+ * full run with no `reviewed` check (see `checkReview`), with `delivery_blocked` while a check
+ * blocks delivery (see `checkDelivery`), and with `final_missing` while the final gate asks and
+ * the user has not passed it (see `checkFinalGate`); its checks and write are one step under the
+ * log lock.
  */
 export function controlRun(
   context: WriterContext,
@@ -59,10 +63,15 @@ export function controlRun(
     case 'end':
       return withLogLock(context.projectDir, () => {
         const state = fold(readEvents(context.projectDir), run);
+        // A waiting gate is named first: the user's answer comes before any other step.
+        const hold = checkEventHold(state, { run, by, type: 'run.end', data: {} });
+        if (!hold.ok) return refused(hold.code, hold.message);
         const review = checkReview(state, 'end');
         if (!review.ok) return refused(review.code, review.message);
         const decision = checkDelivery(state);
         if (!decision.ok) return refused(decision.code, decision.message);
+        const final = checkFinalGate(state, 'end');
+        if (!final.ok) return refused(final.code, final.message);
         return writeEvent(context, { run, by, type: 'run.end', data: {} });
       });
   }

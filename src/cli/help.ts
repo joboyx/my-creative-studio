@@ -52,8 +52,10 @@ Flow:
      or full run needs an independent review (--kind reviewed) before the final gate.
   6. Gates: mycs gate open <gate> --title <question>, then mycs wait (call again on
      "waiting"). The user answers on the studio page, or in chat: relay the user's own
-     words with mycs gate resolve <gate> <answer> --by user.
-  7. Deliver and end: mycs run deliver.platform, then mycs end.
+     words with mycs gate resolve <gate> <answer> --by user. While a gate waits, the
+     run cannot move past it (exit 3 gate_open).
+  7. Deliver and end, after the user passes the final gate: mycs run deliver.platform,
+     then mycs end.
   The concept-and-budget gate guards money: no paid call (mycs spend reserve) before the
   user approves it.
   Never answer for the user: --by user only relays what the user said.`;

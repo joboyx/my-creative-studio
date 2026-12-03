@@ -48,7 +48,7 @@ mycs run start --title "<title>" --size standard --workflow clips
 mycs stage W0
 ```
 
-- `run start` exit 1 with `no budget`: ask the user for a budget ($0 is enough: this workflow makes no paid call), then relay it: `mycs run start --title "<title>" --size standard --workflow clips --budget <usd> --by user`.
+- `run start` exit 1 with `no budget` (normal: `mycs setup` writes no budget): ask the user for a budget ($0 is enough: this workflow makes no paid call), then relay it: `mycs run start --title "<title>" --size standard --workflow clips --budget <usd> --by user`.
 - Start the page in the background now (see SKILL.md, step 3) and give the user the URL.
 
 Ask the user in one message, and only for what they have not said yet:
@@ -107,7 +107,7 @@ mycs gate open storyboard --title "Cut these <N> clips?" --detail "<one line per
 mycs wait
 ```
 
-Handle the answer as SKILL.md says. On `notes`: change the rows, `doc put` the plan again with the same id (`plan`), and open the gate again. Never cut before this gate passes.
+Handle the answer as SKILL.md says. On `notes`: change the rows, `doc put` the plan again with the same id (`plan`), and open the gate again. Never cut before this gate passes: while it waits, `mycs stage W3` and `video.cut` are exit 3 `gate_open`. You may still run `frames.contact` and `speech.transcribe` (they only inform) to answer the user's notes.
 
 When you must change a row after the gate passed (a check forces new in and out points), keep the change small: same moment, same id. `doc put` the plan again, and write the change and its reason to the feed: `mycs say "<row id> now starts at <s>" --why "<the check and its value>"`. The user sees it at the final gate. A different moment needs the gate again.
 
@@ -190,6 +190,7 @@ mycs end
 
 - Run `deliver.platform` once for each clip and each platform the user picked. It prints `"delivered":"deliver/<platform>/<row id>.mp4"`.
 - Exit 3 `delivery_blocked` with "failed its checks": the platform file missed a spec (most often `loudness`: speech with sharp peaks cannot reach −14 LUFS under the −1 dBTP peak limit). Nothing went to `deliver/`, and the failed file ships nowhere, so it does not block the other clips. Do not change the thresholds. Tell the user which clip, platform, check and value, deliver the other clips, and write it to the feed with `mycs say`. The user decides: leave that clip out, or change the threshold in their settings themselves.
+- Exit 3 `final_missing`: the user has not passed the final gate (step 5). Go back to it: `mycs gate open final --title "<question>"`, then `mycs wait`. Exit 3 `gate_open`: a gate still waits for the user; ask them, or `mycs wait`.
 - `mycs end` exit 0 closes the run. Tell the user where the files are: `deliver/<platform>/`.
 
 ## Craft

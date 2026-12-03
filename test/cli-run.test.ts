@@ -590,12 +590,7 @@ describe('read-only commands through the bundle', () => {
     const result = mycs('setup', '--yes', '--json');
 
     const file = join(home, 'settings.json');
-    expect(result.json).toMatchObject({
-      home,
-      settings_path: file,
-      written: true,
-      budget_usd: 10,
-    });
+    expect(result.json).toMatchObject({ home, settings_path: file, written: true });
     expect(Array.isArray(result.json?.['missing'])).toBe(true);
     // The bundle in dist/ must find the installed schema and copy it next to the settings.
     const settings = JSON.parse(readFileSync(file, 'utf8')) as { $schema: string };
@@ -603,6 +598,23 @@ describe('read-only commands through the bundle', () => {
     expect(existsSync(join(home, settings.$schema))).toBe(true);
     const checks = mycs('doctor', '--json').json as unknown as { id: string; status: string }[];
     expect(checks.find((check) => check.id === 'settings')?.status).toBe('ok');
+  });
+
+  it('writes no budget with setup --yes, so a standard run asks the user for one', () => {
+    mycs('setup', '--yes', '--json');
+    mycs('init');
+
+    const settings = JSON.parse(readFileSync(join(home, 'settings.json'), 'utf8')) as object;
+    const start = mycs('run', 'start', '--title', 'No budget yet', '--size', 'standard');
+
+    expect(settings).not.toHaveProperty('budget_usd');
+    expect(start.status).toBe(1);
+    expect(JSON.parse(start.stderr)).toMatchObject({
+      error: 'no budget: --budget is missing and the home settings have no budget_usd',
+      hint: expect.stringContaining(
+        'ask the user for a budget, then pass --budget <usd> --by user',
+      ),
+    });
   });
 });
 

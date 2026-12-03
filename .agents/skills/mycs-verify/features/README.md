@@ -7,7 +7,7 @@ The maintained source for proving the user-facing behavior of mycs. Read this in
 - `npm run check` passed on the current checkout (it builds `dist/`).
 - `D=.agents/skills/mycs-verify/scripts/drive.mjs`, run from the repo root.
 - `node $D up --name <feature>` printed a `dir`, and `node $D doctor <dir>` is ok.
-- The scratch home holds the starter settings from `mycs setup --yes`: preset `checkpoints`, budget $10.
+- The scratch home holds the starter settings from `mycs setup --yes` (preset `checkpoints`, no budget) plus `budget_usd: 10`, which `up` sets as the scratch user's standing budget.
 - Never drive the real studio home or a project you did not make with `up`.
 
 ## Driving conventions
@@ -31,7 +31,7 @@ Each feature file has an H1 title, one paragraph on the user-visible behavior, t
 
 - [Setup and doctor](./setup-and-doctor.md): the end user's machine check and starter settings.
 - [Projects and runs](./runs.md): init, run start, stages, feed, blocks, promise lock, pause, resume, stop, end.
-- [Gates](./gates.md): gate presets, open, wait, resolve, and the `needs_user` rule.
+- [Gates](./gates.md): gate presets, open, wait, resolve, the `needs_user` rule, the `gate_open` hold while a gate waits, and the `final_missing` rule before delivery and the end.
 - [Spend](./spend.md): reserve, settle, release, budget and the over-budget pause.
 - [Status and the event log](./status-and-events.md): `status`, `status --json` and `events.jsonl`.
 - [Assets and checks](./assets-and-checks.md): asset add and status, check record, version add, and the `review_missing` rule at the final gate.

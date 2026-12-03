@@ -35,7 +35,7 @@ Preconditions:
 - **Block.** Write `project/work/brief.json` with `{"goal":"A 30 s launch cut"}`, then run `doc put brief brief --file work/brief.json`. Stdout has `"type":"doc.put","block":"brief","block_id":"brief"`.
 - **Promise.** Run `promise lock --provider example --model video-1 --length 30 --format 9:16 --motion "live action"`. Stdout has `"type":"promise.lock"`.
 - **User pause.** Run `pause --by user --reason "Waiting for the logo files"`, then `resume`. The resume exits 3 with code `needs_user`; `resume --by user` exits 0 and `status --json` has `"paused":false`.
-- **End.** Run `end`. Exit 0 with `"type":"run.end"` when no check failed or did not run; exit 3 with code `delivery_blocked` while one did and the user has not accepted it at the `final` gate. A `standard` or `full` run with no `reviewed` check is refused first with code `review_missing` (see [assets-and-checks.md](./assets-and-checks.md)).
+- **End.** Run `end`. Refused in this order: exit 3 `gate_open` while a gate waits for the user (also with `--by user`; see [gates.md](./gates.md)); `review_missing` on a `standard` or `full` run with no `reviewed` check (see [assets-and-checks.md](./assets-and-checks.md)); `delivery_blocked` while a check failed or did not run and the user has not accepted it at the `final` gate; `final_missing` while the final gate asks (Steer, Checkpoints) and the user has not passed it. Exit 0 with `"type":"run.end"` after `gate open final --title Ship?` and `gate resolve final approve --by user`.
 - **Proof.** `node $D capture <dir>`; `evidence/events.jsonl` has one line per command above, each with `"run"` and `"by"`.
 
 ## Gotchas

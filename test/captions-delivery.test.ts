@@ -3,7 +3,7 @@ import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { captionPlan, readEvents } from '../src/core/index.js';
-import { cliRunner } from './cli/bundle.js';
+import { approveFinal, cliRunner } from './cli/bundle.js';
 import { ffprobe, makeSource, talk } from './cli/media.js';
 import { makeTempDir, removeTempDir } from './temp-dir.js';
 
@@ -574,6 +574,7 @@ describe('mycs run deliver.platform', MEDIA, () => {
       '--verdict',
       'fail',
     );
+    approveFinal(cli);
     const before = readEvents(project).length;
 
     const refused = cli.json(
@@ -671,6 +672,7 @@ describe('mycs run deliver.platform', MEDIA, () => {
     );
     const { contract } = burned();
     const version = contract['asset_id'] as string;
+    approveFinal(cli);
     const deliver = () =>
       cli.json(
         'run',
@@ -735,6 +737,7 @@ describe('mycs run deliver.platform', MEDIA, () => {
     const source = cli.ok('asset', 'add', spiky, '--licence', 'public-domain', '--source', 'lavfi')[
       'asset_id'
     ] as string;
+    approveFinal(cli);
 
     const delivered = cli.ok(
       'run',
@@ -756,6 +759,7 @@ describe('mycs run deliver.platform', MEDIA, () => {
   it('never replaces a delivered file and names the presets for an unknown platform', () => {
     const { contract } = burned();
     const version = contract['asset_id'] as string;
+    approveFinal(cli);
     const deliver = (platform: string) =>
       cli.json(
         'run',

@@ -1,0 +1,343 @@
+import { existsSync, readdirSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { appendEvent, readAssets, readEvents } from '../src/core/index.js';
+import { FAKE_TOOL_BUNDLE, cliRunner } from './cli/bundle.js';
+import { talk } from './cli/media.js';
+import { makeTempDir, removeTempDir } from './temp-dir.js';
+
+/*
+ * A gate that waits for the user holds the run: the agent cannot move past it, deliver, or end
+ * the run until the user answers. Driven through the test bundle (the real CLI plus the fake tool
+ * test.fake, which makes a take with --slot).
+ */
+
+const SLOW = { timeout: 30_000 };
+
+let project: string;
+let home: string;
+
+beforeEach(() => {
+  project = makeTempDir('mycs-gates-');
+  home = makeTempDir('mycs-home-');
+});
+
+afterEach(() => {
+  removeTempDir(project);
+  removeTempDir(home);
+});
+
+const cli = cliRunner({ project: () => project, home: () => home, bundle: FAKE_TOOL_BUNDLE });
+
+const PLAN_TITLE = 'Cut these 2 clips?';
+
+/**
+ * Starts a run with the preset the user picked, brings in a text source and returns its id.
+ */
+function startRun(size: 'quick' | 'standard', gates = 'checkpoints'): string {
+  cli.ok('init');
+  cli.ok(
+    'run',
+    'start',
+    ...['--title', 'Talk clips', '--size', size],
+    ...['--budget', '0', '--gates', gates, '--by', 'user'],
+  );
+  writeFileSync(join(project, 'sources', 'talk.txt'), 'A public-domain talk, as text.');
+  return cli.ok('asset', 'add', 'sources/talk.txt', '--licence', 'own', '--source', 'test')[
+    'asset_id'
+  ] as string;
+}
+
+/**
+ * Starts a standard Checkpoints run at W2 with the storyboard gate open: before a promise is
+ * locked the run counts as paid, so the gate asks the user. Returns the source id.
+ */
+function waitAtStoryboard(): string {
+  const source = startRun('standard');
+  cli.ok('stage', 'W2');
+  writeFileSync(join(project, 'work', 'plan.json'), JSON.stringify(plan('Why it fell')));
+  cli.ok('doc', 'put', 'storyboard', 'plan', '--file', 'work/plan.json');
+  expect(cli.ok('gate', 'open', 'storyboard', '--title', PLAN_TITLE)).toMatchObject({
+    waiting: true,
+  });
+  return source;
+}
+
+function plan(title: string) {
+  return { rows: [{ id: 'clip-1', title, in_s: 1, out_s: 7, hook: 'A claim', why: 'Standalone' }] };
+}
+
+function review(asset: string): void {
+  cli.ok(
+    ...['check', 'record', '--asset', asset, '--kind', 'reviewed', '--name', 'reviewer'],
+    ...['--verdict', 'pass'],
+  );
+}
+
+const UNBLOCK = `To unblock: ask the user, then relay their answer: mycs gate resolve storyboard <answer> --by user (answers: approve, notes, reject); or, when the user answers on the page, wait for it: mycs wait.`;
+
+describe('a gate that waits for the user', () => {
+  it('refuses every step past it with gate_open, names the gate and the unblock step, and writes nothing', () => {
+    const source = waitAtStoryboard();
+    const before = readEvents(project).length;
+    const assetsBefore = readAssets(project).length;
+
+    const steps: [string, string[]][] = [
+      ['enter W3', ['stage', 'W3']],
+      ['make a take for clip-1', ['run', 'test.fake', '--source', source, '--slot', 'clip-1']],
+      [
+        'make a take for clip-1',
+        [
+          ...['asset', 'add', 'sources/talk.txt', '--licence', 'own', '--source', 'test'],
+          ...['--slot', 'clip-1'],
+        ],
+      ],
+      ['run test.fake', ['run', 'test.fake', '--source', source]],
+      ['record a version of clip-1', ['version', 'add', 'clip-1', '--asset', source]],
+      [
+        'run deliver.platform',
+        [
+          ...['run', 'deliver.platform', '--source', source, '--platform', 'reels'],
+          ...['--deliverable', 'clip-1'],
+        ],
+      ],
+      ['open or pass the version gate', ['gate', 'open', 'version', '--title', 'All cut?']],
+      ['end', ['end']],
+    ];
+    const results = steps.map(([, args]) => cli.json(...args));
+    // The end is held for the user too: an ended run never keeps a gate waiting.
+    const userEnd = cli.json('end', '--by', 'user');
+
+    for (const [index, [step]] of steps.entries()) {
+      expect(results[index], step).toMatchObject({
+        status: 3,
+        json: {
+          refused: true,
+          code: 'gate_open',
+          message: expect.stringContaining(
+            `The storyboard gate waits for the user ("${PLAN_TITLE}"), so the run cannot ${step} yet. ${UNBLOCK}`,
+          ),
+        },
+      });
+    }
+    expect(userEnd).toMatchObject({ status: 3, json: { code: 'gate_open' } });
+    expect(readEvents(project)).toHaveLength(before);
+    // A refused step leaves no file or record: no version, no take, no delivery.
+    expect(readAssets(project)).toHaveLength(assetsBefore);
+    expect(readdirSync(join(project, 'assets'))).toEqual(['source']);
+    expect(readdirSync(join(project, 'assets', 'source'))).toHaveLength(1);
+    expect(existsSync(join(project, 'renders', 'clip-1'))).toBe(false);
+    expect(readdirSync(join(project, 'deliver'))).toEqual([]);
+    expect(cli.ok('status', '--json')).toMatchObject({
+      stage: 'W2',
+      ended: false,
+      waiting: [{ gate: 'storyboard', title: PLAN_TITLE }],
+    });
+  });
+
+  it(
+    'still allows reads, feed lines, block revisions, checks, sources, the same gate and the tools that only inform',
+    SLOW,
+    () => {
+      const source = waitAtStoryboard();
+      const video = cli.ok('asset', 'add', talk(project), '--licence', 'own', '--source', 'lavfi')[
+        'asset_id'
+      ] as string;
+      writeFileSync(
+        join(project, 'work', 'plan.json'),
+        JSON.stringify(plan('Why the bridge fell')),
+      );
+
+      cli.ok('say', 'The plan has a new title', '--why', 'The user asked for it');
+      cli.ok('doc', 'put', 'storyboard', 'plan', '--file', 'work/plan.json');
+      cli.ok(
+        ...['check', 'record', '--asset', source, '--kind', 'looked', '--name', 'framing'],
+        ...['--verdict', 'pass'],
+      );
+      const reopened = cli.ok('gate', 'open', 'storyboard', '--title', 'Cut these 2 clips now?');
+      const contact = cli.ok('run', 'frames.contact', '--source', video, '--count', '2');
+      const probe = cli.ok('run', 'video.probe', '--source', video);
+      const waited = cli.json('wait', '--timeout', '1');
+      const status = cli.ok('status', '--json');
+
+      expect(reopened).toMatchObject({ type: 'gate.open', waiting: true, gate: 'storyboard' });
+      expect(contact).toMatchObject({ type: 'image', parents: [video] });
+      expect(probe).toMatchObject({ type: 'text', parents: [video] });
+      expect(waited).toMatchObject({
+        status: 0,
+        json: { status: 'waiting', gate: 'storyboard', title: 'Cut these 2 clips now?' },
+      });
+      expect(status).toMatchObject({ stage: 'W2', waiting: [{ gate: 'storyboard' }] });
+      // A tool that only informs still cannot make a take while the gate waits.
+      expect(
+        cli.json('run', 'frames.contact', '--source', video, '--slot', 'clip-1'),
+      ).toMatchObject({ status: 3, json: { code: 'gate_open' } });
+    },
+  );
+
+  it('lets the run go on once the user answers', () => {
+    const source = waitAtStoryboard();
+
+    cli.ok('gate', 'resolve', 'storyboard', 'approve', '--by', 'user');
+
+    expect(cli.ok('stage', 'W3')).toMatchObject({ stage: 'W3' });
+    expect(cli.ok('run', 'test.fake', '--source', source, '--slot', 'clip-1')).toMatchObject({
+      type: 'text',
+    });
+  });
+
+  it('does not hold the run once the user sets that gate to auto', () => {
+    const source = waitAtStoryboard();
+
+    cli.ok('gates', 'set', '--gate', 'storyboard', '--mode', 'auto', '--by', 'user');
+
+    expect(cli.ok('stage', 'W3')).toMatchObject({ stage: 'W3' });
+    expect(cli.ok('run', 'test.fake', '--source', source, '--slot', 'clip-1')).toMatchObject({
+      type: 'text',
+    });
+  });
+
+  it('never waits at a gate in auto mode (Autopilot)', () => {
+    const source = startRun('quick', 'autopilot');
+    cli.ok('stage', 'W2');
+
+    expect(cli.ok('gate', 'open', 'storyboard', '--title', PLAN_TITLE)).toMatchObject({
+      waiting: false,
+      mode: 'auto',
+    });
+    cli.ok('stage', 'W3');
+    cli.ok('run', 'test.fake', '--source', source);
+    // The final gate is auto too, so the run ends with no answer from the user.
+    expect(cli.ok('end')).toMatchObject({ type: 'run.end' });
+  });
+
+  it('holds a tool whose id is not listed as informing, even on an informing capability', () => {
+    const source = waitAtStoryboard();
+
+    // test.slow has the capability speech.transcribe, but only the listed tool ids inform.
+    expect(cli.json('run', 'test.slow', '--source', source)).toMatchObject({
+      status: 3,
+      json: { code: 'gate_open', message: expect.stringContaining('cannot run test.slow yet') },
+    });
+  });
+
+  it('refuses a tool whose gate opened while it ran, and writes nothing it made', async () => {
+    const source = startRun('quick');
+    cli.ok('stage', 'W2');
+    const events = readEvents(project).length;
+    const records = readAssets(project).length;
+
+    const running = cli.start(
+      ...['run', 'test.slow', '--source', source],
+      ...['--release', 'work/go', '--deliverable', 'clip-1'],
+    );
+    await until(() => existsSync(join(project, 'work', 'go.started')));
+    // The tool passed the first check; the agent opens a gate before it ends.
+    cli.ok('gate', 'open', 'storyboard', '--title', PLAN_TITLE);
+    writeFileSync(join(project, 'work', 'go'), '');
+    const result = await running;
+
+    expect(result).toMatchObject({
+      status: 3,
+      json: { code: 'gate_open', message: expect.stringContaining('cannot run test.slow yet') },
+    });
+    expect(readdirSync(join(project, 'deliver'))).toEqual([]);
+    expect(readAssets(project)).toHaveLength(records);
+    expect(readdirSync(join(project, 'assets'))).toEqual(['source']);
+    expect(
+      readEvents(project)
+        .slice(events)
+        .map((event) => event.type),
+    ).toEqual(['gate.open']);
+  });
+});
+
+/**
+ * Resolves once `done` is true; fails after 10 s.
+ */
+async function until(done: () => boolean): Promise<void> {
+  const deadline = Date.now() + 10_000;
+  while (!done()) {
+    if (Date.now() > deadline) throw new Error('timed out');
+    await new Promise((resolve) => setTimeout(resolve, 50));
+  }
+}
+
+describe('the final gate before delivery and the end', () => {
+  it('refuses the end and delivery with final_missing until the user passes the final gate', () => {
+    const source = startRun('quick');
+
+    const end = cli.json('end');
+    const deliver = cli.json(
+      ...['run', 'deliver.platform', '--source', source, '--platform', 'reels'],
+      ...['--deliverable', 'clip-1'],
+    );
+    cli.ok('gate', 'open', 'final', '--title', 'Deliver clip-1?');
+    cli.ok('gate', 'resolve', 'final', 'notes', '--by', 'user', '--note', 'Shorter, please');
+    const afterNotes = cli.json('end');
+
+    expect(end).toMatchObject({
+      status: 3,
+      json: {
+        code: 'final_missing',
+        message:
+          'The final gate asks the user, and the user has not answered it, so the run cannot end. To unblock: open the final gate (mycs gate open final --title <question>), wait for the user (mycs wait, or relay their answer: mycs gate resolve final approve --by user), then end the run again (mycs end).',
+      },
+    });
+    expect(deliver).toMatchObject({
+      status: 3,
+      json: {
+        code: 'final_missing',
+        message: expect.stringContaining(
+          'so no file can be delivered to a platform. To unblock: open the final gate (mycs gate open final',
+        ),
+      },
+    });
+    expect(afterNotes).toMatchObject({
+      status: 3,
+      json: {
+        code: 'final_missing',
+        message: expect.stringContaining('The user answered notes at the final gate'),
+      },
+    });
+  });
+
+  it('ends a standard run with exit 0 when the user answered every gate that asked', () => {
+    const source = waitAtStoryboard();
+    cli.ok('gate', 'resolve', 'storyboard', 'approve', '--by', 'user');
+    cli.ok('stage', 'W3');
+    const take = cli.ok('run', 'test.fake', '--source', source, '--slot', 'clip-1')[
+      'asset_id'
+    ] as string;
+    cli.ok('asset', 'status', take, 'pick', '--slot', 'clip-1');
+    cli.ok('stage', 'W5');
+    review(take);
+    // test.fake does not report its spelling check, so the final gate offers accept-not-run.
+    cli.ok('gate', 'open', 'final', '--title', 'Deliver clip-1?');
+    cli.ok('gate', 'resolve', 'final', 'accept-not-run', '--by', 'user');
+
+    expect(cli.json('end')).toMatchObject({ status: 0, json: { type: 'run.end' } });
+    expect(cli.ok('status', '--json')).toMatchObject({ ended: true, waiting: [] });
+  });
+});
+
+describe('a log with an open gate and an end', () => {
+  it('shows the gate as closed, not waiting, on the ended run', () => {
+    startRun('quick');
+    // A log written before the end was held: the gate opened, then the run ended.
+    appendEvent(project, {
+      run: 'r1',
+      by: 'agent',
+      type: 'gate.open',
+      data: { gate: 'storyboard', title: PLAN_TITLE, options: [] },
+    });
+    appendEvent(project, { run: 'r1', by: 'agent', type: 'run.end', data: {} });
+
+    const status = cli.ok('status', '--json');
+    const text = cli.text('status');
+
+    expect(status).toMatchObject({ ended: true, waiting: [] });
+    expect(text.stdout.split('\n')[0]).toBe('Nothing waiting.');
+    expect(cli.json('wait', '--timeout', '1')).toMatchObject({ json: { status: 'idle' } });
+  });
+});

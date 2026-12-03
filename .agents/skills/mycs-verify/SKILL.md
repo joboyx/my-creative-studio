@@ -24,7 +24,7 @@ D=.agents/skills/mycs-verify/scripts/drive.mjs
 node $D up --name <feature>    # prints {"dir","home","project","evidence"}
 ```
 
-`up` makes `<tmp>/mycs-verify/<feature>-<time>/` (`<tmp>` is the system temp folder), runs `mycs setup --yes` with `MY_CREATIVE_STUDIO_HOME` set to its `home/` (starter settings: preset `checkpoints`, budget $10), and `mycs init` in its `project/`. It never reads or writes the real studio home. Two runs never share a folder, so parallel proofs are safe.
+`up` makes `<tmp>/mycs-verify/<feature>-<time>/` (`<tmp>` is the system temp folder), runs `mycs setup --yes` with `MY_CREATIVE_STUDIO_HOME` set to its `home/` (starter settings: preset `checkpoints`, no budget), sets `budget_usd` to 10 in that file as the scratch user's own standing budget, and `mycs init` in its `project/`. It never reads or writes the real studio home. Two runs never share a folder, so parallel proofs are safe.
 
 ## 3. Doctor and capabilities
 

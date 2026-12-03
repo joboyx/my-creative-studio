@@ -120,7 +120,10 @@ export const GATE_STAGE: Record<Gate, Stage> = {
   final: 'W5',
 };
 
-const STAGE_ORDER: readonly Stage[] = ['W0', 'W1', 'W2', 'W3', 'W4', 'W5', 'W6', 'W7'];
+/**
+ * The production stages in the order a run goes through them.
+ */
+export const STAGE_ORDER: readonly Stage[] = ['W0', 'W1', 'W2', 'W3', 'W4', 'W5', 'W6', 'W7'];
 
 /**
  * Tells whether a gate has passed. A gate that is open again (a `gate.open` after its last

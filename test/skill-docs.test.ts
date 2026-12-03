@@ -1,28 +1,32 @@
 import { spawnSync } from 'node:child_process';
 import { readFileSync, readdirSync } from 'node:fs';
-import { join } from 'node:path';
+import { join, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import { BUNDLE } from './cli/bundle.js';
 
 /*
- * The agent docs (SKILL.md, workflows/*.md, techniques/*.md, README.md) name mycs commands with their flags. An
- * agent runs them as written, so each one must exist in the built CLI, and each flag, flag value
- * and argument with a fixed set of values must match the command's --help. This reads every
- * `mycs …` line of a code block and every inline `mycs …` span, and checks it against --help.
+ * The agent docs (SKILL.md, workflows/*.md, craft/**\/*.md, README.md) name mycs commands with
+ * their flags. An agent runs them as written, so each one must exist in the built CLI, and each
+ * flag, flag value and argument with a fixed set of values must match the command's --help. This
+ * reads every `mycs …` line of a code block and every inline `mycs …` span, and checks it against
+ * --help.
  */
 
 const repoRoot = fileURLToPath(new URL('..', import.meta.url));
 
-const docs = [
-  'SKILL.md',
-  'README.md',
-  ...['workflows', 'techniques'].flatMap((folder) =>
-    readdirSync(join(repoRoot, folder))
-      .filter((name) => name.endsWith('.md'))
-      .map((name) => `${folder}/${name}`),
-  ),
-];
+function markdownIn(folder: string): string[] {
+  return readdirSync(join(repoRoot, folder), { recursive: true, encoding: 'utf8' })
+    .filter((name) => name.endsWith('.md'))
+    .map((name) => `${folder}/${name.split(sep).join('/')}`)
+    .sort();
+}
+
+// The docs that must name commands: the skill, the README and the workflows.
+const commandDocs = ['SKILL.md', 'README.md', ...markdownIn('workflows')];
+
+// Every doc whose commands are checked; a craft note may name none.
+const docs = [...commandDocs, ...markdownIn('craft')];
 
 /**
  * One option of a command, as its --help shows it.
@@ -190,7 +194,7 @@ function problems(command: string): string[] {
 
 describe('the commands in the agent docs', () => {
   it('finds commands in every doc', () => {
-    for (const doc of docs) expect(docCommands(doc).length, doc).toBeGreaterThan(0);
+    for (const doc of commandDocs) expect(docCommands(doc).length, doc).toBeGreaterThan(0);
   });
 
   /*

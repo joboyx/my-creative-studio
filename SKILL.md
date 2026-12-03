@@ -24,7 +24,7 @@ You direct a creative job with the `mycs` CLI. Every step you take is a command;
 mycs doctor
 ```
 
-- Exit 0 and `✓` for Node.js, ffmpeg and ffprobe: the studio works. The clips workflow also needs `✓ uv` (speech to text).
+- Exit 0 and `✓` for Node.js, ffmpeg and ffprobe: the studio works. The clips workflow also needs `✓ uv` (speech to text). `! Remotion (motion)` is fine until a job needs motion (step 4).
 - Exit 1 or a `!` line: show the user the `fix:` line under it, and stop until they have fixed it. `mycs setup` prints the install commands for this machine.
 - `mycs: command not found`: run `bin/mycs doctor` from the folder of this file. When it says `not built`, run `npm ci && npm run build` in that folder (it needs Node 22.12 or later).
 
@@ -109,6 +109,15 @@ Run every command in the project folder (or add `--project <dir>`). `--run <id>`
     ```
     When the final gate asks (the default), `deliver.platform` and `mycs end` need the user's pass at it first (`final_missing` until then). When a check did not run (`not_run`), `gate open final` adds the answer `accept-not-run`. Tell the user which checks did not run and why: only the answer `accept-not-run` lets those files ship; `approve` alone leaves delivery blocked.
     `mycs status` shows at any time what waits, what blocks and the spend. To quit without delivery, ask the user, then `mycs stop --by user --reason "<their reason>"`.
+
+## 4. Motion from code (Remotion)
+
+For a title card, a lower third, captions drawn over a video or kinetic type, write Remotion code; read [techniques/remotion.md](techniques/remotion.md) first.
+
+- **Write the code yourself.** `mycs motion init <name>` writes a 9:16 title card project to `work/motion/<name>/`. Edit its `src/*.tsx`, `src/compositions.tsx` and `props.json` directly; no command wraps that.
+- **Preview before a render.** `mycs run motion.preview --code work/motion/<name> --composition <id> --deliverable <name> --props work/motion/<name>/props.json` builds it in about a second and records it as the next version; the review room plays it live, and the user can pin notes on it. Preview again after each change.
+- **Render with the tool only.** `mycs run motion.render` with the same flags renders, encodes and checks the video (`duration`, `size`, `black_frames`, `audio`) and records it as the next version. Never run `npx remotion render` yourself. Render when the user is happy with the preview.
+- **Remotion is not installed by default.** When a motion command fails with `Remotion is not ready`, ask the user, then run `mycs motion install` (about 250 MB, once per machine). Tell them the licence: free for individuals and for companies of up to 3 people.
 
 ## Output contract
 

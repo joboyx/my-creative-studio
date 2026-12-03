@@ -6,7 +6,7 @@ import { describe, expect, it } from 'vitest';
 import { BUNDLE } from './cli/bundle.js';
 
 /*
- * The agent docs (SKILL.md, workflows/*.md, README.md) name mycs commands with their flags. An
+ * The agent docs (SKILL.md, workflows/*.md, techniques/*.md, README.md) name mycs commands with their flags. An
  * agent runs them as written, so each one must exist in the built CLI, and each flag, flag value
  * and argument with a fixed set of values must match the command's --help. This reads every
  * `mycs …` line of a code block and every inline `mycs …` span, and checks it against --help.
@@ -17,9 +17,11 @@ const repoRoot = fileURLToPath(new URL('..', import.meta.url));
 const docs = [
   'SKILL.md',
   'README.md',
-  ...readdirSync(join(repoRoot, 'workflows'))
-    .filter((name) => name.endsWith('.md'))
-    .map((name) => `workflows/${name}`),
+  ...['workflows', 'techniques'].flatMap((folder) =>
+    readdirSync(join(repoRoot, folder))
+      .filter((name) => name.endsWith('.md'))
+      .map((name) => `${folder}/${name}`),
+  ),
 ];
 
 /**

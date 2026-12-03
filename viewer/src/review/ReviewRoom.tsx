@@ -431,7 +431,9 @@ function Player(props: {
             ? 'Live preview of the motion code, before render. Click or tap it to pin a note at that time; drag to mark a region. P pins at the playhead.'
             : isVideo
               ? 'Click or tap the video to pin a note at that time; drag to mark a region. P pins at the playhead.'
-              : 'Click the image to pin a note; drag to mark an area.'}
+              : record?.type === 'model3d'
+                ? 'Drag to turn the model, pinch or scroll to zoom. P pins a note on this version.'
+                : 'Click the image to pin a note; drag to mark an area.'}
       </p>
     </div>
   );

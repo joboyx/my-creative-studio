@@ -106,5 +106,12 @@ test('a GLB version shows in the 3D view, loaded on demand, and the turntable as
   expect(box.height).toBeGreaterThan(300);
   // A 3D model takes the pointer to turn, so there is no pin layer over it.
   await expect(room.getByTestId('review-hit')).toHaveCount(0);
+  await expect(room).toContainText('Drag to turn the model');
+  // P still pins a note on the version, with no time and no region.
+  await page.keyboard.press('p');
+  const form = room.getByTestId('note-form');
+  await form.getByLabel('Note for the agent').fill('Warmer key light on the front');
+  await form.getByRole('button', { name: 'Pin note' }).click();
+  await expect(room.getByTestId('review-notes')).toContainText('Warmer key light on the front');
   expect(problems).toEqual([]);
 });

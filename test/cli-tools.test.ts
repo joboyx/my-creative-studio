@@ -4,6 +4,7 @@ import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { fold, readAssets, readEvents } from '../src/core/index.js';
 import { FAKE_TOOL_BUNDLE, approveFinal, cliRunner } from './cli/bundle.js';
+import { SLOW } from './slow.js';
 import { makeTempDir, removeTempDir } from './temp-dir.js';
 
 let project: string;
@@ -54,7 +55,7 @@ function sha256(text: string): string {
   return `sha256:${createHash('sha256').update(text).digest('hex')}`;
 }
 
-describe('mycs run <tool> through the bundle', () => {
+describe('mycs run <tool> through the bundle', SLOW, () => {
   it('writes one asset record, one asset.add and one check per registry check, and prints the contract', () => {
     startRun();
     const source = addSource();
@@ -241,7 +242,7 @@ describe('mycs run <tool> through the bundle', () => {
   });
 });
 
-describe('mycs tools', () => {
+describe('mycs tools', SLOW, () => {
   it('lists the shipped tools in the bundle users run, and the fake tool only in the test bundle', () => {
     const shipped = cli.ok('tools', '--json')['tools'] as { id: string }[];
     const withFake = fake.ok('tools', '--json')['tools'] as { id: string }[];
@@ -312,7 +313,7 @@ describe('mycs tools', () => {
   });
 });
 
-describe('mycs asset', () => {
+describe('mycs asset', SLOW, () => {
   it('copies a source into assets/source/ with its rights and keeps the original', () => {
     startRun();
     writeFileSync(join(project, 'sources', 'film.mp4'), 'not really a film');
@@ -383,7 +384,7 @@ describe('mycs asset', () => {
   });
 });
 
-describe('mycs check record', () => {
+describe('mycs check record', SLOW, () => {
   it('records a check on an asset with its value and evidence', () => {
     startRun();
     const source = addSource();
@@ -586,7 +587,7 @@ describe('mycs check record', () => {
   });
 });
 
-describe('mycs version add', () => {
+describe('mycs version add', SLOW, () => {
   it('numbers the versions of a deliverable and copies each to renders/', () => {
     startRun();
     const first = addSource('a.txt');
@@ -617,7 +618,7 @@ describe('mycs version add', () => {
   });
 });
 
-describe('the final gate of a standard run', () => {
+describe('the final gate of a standard run', SLOW, () => {
   it('opens only after a reviewed check exists; a review that did not run then blocks delivery', () => {
     startRun('standard');
     const source = addSource('talk.txt', '--slot', 'clip-1');

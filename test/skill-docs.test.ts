@@ -4,6 +4,7 @@ import { join, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import { BUNDLE } from './cli/bundle.js';
+import { SLOW } from './slow.js';
 
 /*
  * The agent docs (SKILL.md, workflows/*.md, craft/**\/*.md, README.md) name mycs commands with
@@ -201,7 +202,7 @@ describe('the commands in the agent docs', () => {
    * Each command path starts the bundle once for its --help; SKILL.md names over 20, which takes
    * longer than the 5 s default while the rest of the suite encodes video in parallel.
    */
-  it.each(docs)('match the CLI help in %s', { timeout: 30_000 }, (doc) => {
+  it.each(docs)('match the CLI help in %s', SLOW, (doc) => {
     const wrong = docCommands(doc).flatMap((command) =>
       problems(command).map((problem) => `${command}\n    ${problem}`),
     );

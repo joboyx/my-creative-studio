@@ -7,6 +7,7 @@ import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest
 import { appendEvent, initProject, onEventAppended, readEvents } from '../../src/core/index.js';
 import { matchHooks, startHooks } from '../../src/core/hooks/index.js';
 import type { Settings } from '../../src/core/settings/index.js';
+import { SLOW } from '../slow.js';
 import { ev, tempProject } from './builders.js';
 
 // The hook runner is the CLI bundle's hidden mode; the global setup builds the bundle.
@@ -146,7 +147,7 @@ describe('onEventAppended', () => {
   });
 });
 
-describe('startHooks', () => {
+describe('startHooks', SLOW, () => {
   it('gives the command the event JSON on stdin, the studio home as cwd and the env', async () => {
     const dir = project();
     const home = studioHome();

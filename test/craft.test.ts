@@ -17,6 +17,7 @@ import { SHIPPED_KINDS } from '../src/core/schema/craft.js';
 import { cliRunner } from './cli/bundle.js';
 import { runCommand } from './cli/harness.js';
 import { fakeProbe } from './core/fake-probe.js';
+import { SLOW } from './slow.js';
 import { makeTempDir, removeTempDir } from './temp-dir.js';
 
 const repoRoot = fileURLToPath(new URL('..', import.meta.url));
@@ -355,7 +356,7 @@ describe('the craft doctor check', () => {
   });
 });
 
-describe('mycs craft', () => {
+describe('mycs craft', SLOW, () => {
   let home: string;
   let project: string;
   const cli = cliRunner({ project: () => project, home: () => home });

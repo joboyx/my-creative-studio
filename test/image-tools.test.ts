@@ -5,16 +5,15 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { type KnownEvent, readAssets, readEvents } from '../src/core/index.js';
 import { FAKE_TOOL_BUNDLE, cliRunner } from './cli/bundle.js';
 import { FAKE_IMAGE_REQUEST_ENV } from './fixtures/fake-tool/fake-image.js';
+import { SLOW } from './slow.js';
 import { makeTempDir, removeTempDir } from './temp-dir.js';
 
 /*
- * The image tools (T1 local edits, T10 crop and format sets, T15 design.render) through the test
- * bundle. Crop, format and design run for real (ffmpeg and resvg); cutout and upscale run their
- * real tool around a fake runner that starts no uv and downloads no model. Images are made here
- * with ffmpeg; no media file is committed.
+ * The image tools (local edits, crop and format sets, design.render) through the test bundle.
+ * Crop, format and design run for real (ffmpeg and resvg); cutout and upscale run their real tool
+ * around a fake runner that starts no uv and downloads no model. Images are made here with
+ * ffmpeg; no media file is committed.
  */
-
-const SLOW = { timeout: 30_000 };
 
 let project: string;
 let home: string;

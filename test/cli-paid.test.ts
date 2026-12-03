@@ -5,6 +5,7 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from
 import { type KnownEvent, fold, readAssets, readEvents } from '../src/core/index.js';
 import { FAKE_TOOL_BUNDLE, cliRunner } from './cli/bundle.js';
 import { type FakeProviders, makeFakeMedia, startFakeProviders } from './cli/fake-providers.js';
+import { SLOW } from './slow.js';
 import { makeTempDir, removeTempDir } from './temp-dir.js';
 
 /*
@@ -110,7 +111,7 @@ function expectNoKeyWritten(stdout: string, stderr: string): void {
   for (const key of Object.values(KEYS)) expect(written).not.toContain(key);
 }
 
-describe('paid tools through each adapter', () => {
+describe('paid tools through each adapter', SLOW, () => {
   it('OpenAI image: announces, reserves the worst case, calls, settles, records the take', async () => {
     approvedRun('openai', 'openai-gpt-image-2');
 
@@ -477,7 +478,7 @@ describe('paid tools through each adapter', () => {
   });
 });
 
-describe('paid tool refusals', () => {
+describe('paid tool refusals', SLOW, () => {
   it('refuses before the concept and budget gate passes, and calls no provider', async () => {
     cli.ok('init');
     cli.ok('run', 'start', '--title', 'T', '--size', 'standard', '--budget', '2', '--by', 'user');
@@ -653,7 +654,7 @@ describe('paid tool refusals', () => {
   });
 });
 
-describe('failed paid calls', () => {
+describe('failed paid calls', SLOW, () => {
   it('releases a call whose key the provider refuses, and writes no part of the key', async () => {
     approvedRun('openai', 'openai-gpt-image-2');
     fake.behaviour.submitStatus = 401;
@@ -825,7 +826,7 @@ describe('failed paid calls', () => {
   });
 });
 
-describe('steps taken while a paid call runs', () => {
+describe('steps taken while a paid call runs', SLOW, () => {
   // Waits until the running call polls fal, so it is past its reservation and the provider has the job.
   async function untilPolled(): Promise<void> {
     for (
@@ -908,7 +909,7 @@ describe('steps taken while a paid call runs', () => {
   });
 });
 
-describe('what the agent sees of paid models', () => {
+describe('what the agent sees of paid models', SLOW, () => {
   it('shows a paid tool only with the models of providers that have a key', () => {
     env = { MYCS_TEST_PROVIDER_URL: fake.url, OPENAI_API_KEY: KEYS.OPENAI_API_KEY };
     cli.ok('init');

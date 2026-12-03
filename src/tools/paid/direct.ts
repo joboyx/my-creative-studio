@@ -3,6 +3,7 @@ import { join } from 'node:path';
 import type { TokenUsage } from '../../core/schema/models.js';
 import { PaidCallError } from '../../core/tools/contract.js';
 import type { Adapter } from './adapter.js';
+import { elevenlabsAudio } from './elevenlabs.js';
 import { PROVIDER_URLS, send, sendJson } from './http.js';
 
 /*
@@ -70,8 +71,11 @@ function openaiTokens(usage: OpenAiUsage): TokenUsage | undefined {
 /**
  * ElevenLabs speech: `POST /v1/text-to-speech/<voice_id>?output_format=mp3_44100_128` with the
  * text, the model id and the seed, and the `xi-api-key` header. The answer is the audio file.
+ * Music, sound effects, voice design and dubbing go to their own endpoints (`elevenlabs.ts`).
  */
-export const elevenlabsAdapter: Adapter = async ({ entry, fields, key, outDir, stage }) => {
+export const elevenlabsAdapter: Adapter = async (request) => {
+  const { entry, fields, key, outDir, stage } = request;
+  if (entry.capability !== 'speech.generate') return elevenlabsAudio(request);
   const { voice_id: voice, ...rest } = fields;
   if (typeof voice !== 'string') {
     throw new PaidCallError('elevenlabs needs a voice id (--voice)', 'pass --voice', false);

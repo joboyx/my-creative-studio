@@ -1,9 +1,10 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { findInstalledFile } from '../core/installed-file.js';
 import { type Transcript, transcript } from '../core/schema/transcript.js';
 import { valid } from '../core/tools/assets.js';
 import { type ToolCheckResult, ToolFailure, type ToolRun } from '../core/tools/contract.js';
-import { runUvScript } from './uv.js';
+import { runHelper, uvArgs, uvMissing } from './helper.js';
 
 /**
  * The pinned Python packages and Python version of the speech-to-text helper. uv caches them, so
@@ -131,26 +132,31 @@ function coveredSeconds(text: Transcript): number {
 
 /**
  * The shipped runner: `uv run --no-project --python 3.12 --with faster-whisper==… python
- * python/transcribe.py …`, on the CPU with int8 (see `runUvScript`).
+ * python/transcribe.py …`, on the CPU with int8. `--no-project` keeps uv from reading a
+ * pyproject.toml in the user's project folder. The helper's stdout and stderr (the model
+ * download notice, uv's install lines) go to the CLI's stderr, so stdout keeps only the contract
+ * line. A missing uv is a ToolFailure with the install hint. uv and the Python it starts stop
+ * with mycs (see `spawnTool`).
  */
-export const uvRunner: TranscribeRunner = ({ media, out, model, language }) =>
-  runUvScript(
-    'transcribe.py',
-    SPEECH_PYTHON,
-    [
-      media,
-      '--out',
-      out,
-      '--model',
-      model,
-      ...(language === undefined ? [] : ['--language', language]),
-    ],
-    {
-      uses: 'speech.transcribe runs faster-whisper through uv',
-      what: 'speech to text',
-      hint: 'check that the source has an audio track; the lines above on stderr show the full error',
-    },
-  );
+export const uvRunner: TranscribeRunner = async ({ media, out, model, language }) => {
+  const script = findInstalledFile(import.meta.url, join('python', 'transcribe.py'));
+  const args = [
+    media,
+    '--out',
+    out,
+    '--model',
+    model,
+    ...(language === undefined ? [] : ['--language', language]),
+  ];
+  await runHelper('uv', uvArgs(SPEECH_PYTHON, script, args), {
+    missing: () => uvMissing('speech.transcribe runs faster-whisper through uv'),
+    failed: (code, last) =>
+      new ToolFailure(
+        `speech to text failed (exit ${String(code)}): ${last}`,
+        'check that the source has an audio track; the lines above on stderr show the full error',
+      ),
+  });
+};
 
 /**
  * The `speech.transcribe` tool users run.

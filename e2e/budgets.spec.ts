@@ -28,9 +28,20 @@ const EVENT_TO_PAGE_MS = 300;
 const BOOTSTRAP_BYTES = 24_000;
 
 /**
- * The page scripts, gzipped, in bytes.
+ * The page scripts but the 3D view, gzipped, in bytes.
  */
 const SCRIPTS_GZIP_BYTES = 245_000;
+
+/**
+ * The 3D view (`<model-viewer>` with three.js), gzipped, in bytes. It loads only when a 3D model
+ * is on screen, so it has its own budget and the page's stays as it was.
+ */
+const MODEL_VIEW_GZIP_BYTES = 345_000;
+
+/**
+ * The file name start of the 3D view's chunk (`viewer/src/review/ModelView.tsx`).
+ */
+const MODEL_VIEW_CHUNK = 'ModelView-';
 
 const assets = fileURLToPath(new URL('../dist/viewer/assets/', import.meta.url));
 
@@ -110,12 +121,24 @@ test('the bootstrap payload of the recorded run stays within its budget', async 
 test('the page scripts stay within the gzip budget', async ({ isMobile }, testInfo) => {
   test.skip(isMobile, 'The scripts do not depend on the screen size.');
   const scripts = readdirSync(assets).filter((name) => name.endsWith('.js'));
-  expect(scripts.length).toBeGreaterThan(0);
-  const bytes = scripts.reduce(
-    (sum, name) => sum + gzipSync(readFileSync(join(assets, name))).length,
-    0,
-  );
+  const gzip = (names: string[]) =>
+    names.reduce((sum, name) => sum + gzipSync(readFileSync(join(assets, name))).length, 0);
+  const modelView = scripts.filter((name) => name.startsWith(MODEL_VIEW_CHUNK));
+  expect(modelView).toHaveLength(1);
+  const bytes = gzip(scripts.filter((name) => !name.startsWith(MODEL_VIEW_CHUNK)));
+  const model = gzip(modelView);
   console.log(`page scripts: ${bytes} bytes gzip (budget ${SCRIPTS_GZIP_BYTES})`);
+  console.log(`3D view: ${model} bytes gzip (budget ${MODEL_VIEW_GZIP_BYTES})`);
   testInfo.annotations.push({ type: 'scripts gzip', description: `${bytes} bytes` });
+  testInfo.annotations.push({ type: '3D view gzip', description: `${model} bytes` });
   expect(bytes).toBeLessThan(SCRIPTS_GZIP_BYTES);
+  expect(model).toBeLessThan(MODEL_VIEW_GZIP_BYTES);
+});
+
+test('the page loads the 3D view only when a 3D model is on screen', async ({ page, studio }) => {
+  const loaded: string[] = [];
+  page.on('request', (request) => loaded.push(new URL(request.url()).pathname));
+  await page.goto(studio.url);
+  await expect(page.getByTestId('review-player')).toBeVisible();
+  expect(loaded.filter((path) => path.includes(MODEL_VIEW_CHUNK))).toEqual([]);
 });

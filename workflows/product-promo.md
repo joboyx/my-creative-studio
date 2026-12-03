@@ -17,10 +17,11 @@ capabilities:
   - motion.render
   - frames.contact
   - deliver.platform
+  - music.generate
+  - audio.mix
   - video.assemble
   - video.reframe
   - deliver.file
-needs: [music.generate, audio.mix]
 craft:
   - principles/story-and-hooks
   - principles/shot-variety
@@ -75,7 +76,15 @@ mycs wait
 
 ## Post (W4)
 
-Join the shots, the rendered motion cards, the voice and a music track the user supplies into one timeline with an edit list (`mycs craft show techniques/assemble-edit-list`): the takes and cards as clips, the voice and the music as tracks at fixed levels. Render it with `mycs run video.assemble --list <list id> --deliverable <name>`. Ducking the music under the voice needs capability `audio.mix`, and generated music needs `music.generate`: say so at the storyboard gate when the brief asks for either.
+- **Music**: a track the user owns, or a generated instrumental bed of the promo's length (paid; in the cost at `concept-and-budget`).
+- **Soundtrack**: one mix spec with the voice lines as `voice` tracks at their shot times and the music as a `music` track that ducks under them, brought to −14 LUFS for social (`mycs craft show techniques/mixing-and-ducking`).
+
+```sh
+mycs run music.generate --model <model id> --prompt "<genre, mood, tempo, instruments>" --seconds <s> --slot music
+mycs run audio.mix --spec work/mix.json --slot soundtrack
+```
+
+- **Picture**: join the takes and the rendered motion cards into one timeline with an edit list, the mixed soundtrack as its one track and the clips' own sound at `level_db` −60 (`mycs craft show techniques/assemble-edit-list`). Render it with `mycs run video.assemble --list <list id> --deliverable <name>`.
 
 ## Review (W5)
 

@@ -9,6 +9,14 @@ export interface FakeMachine {
    */
   platform?: NodeJS.Platform;
   /**
+   * The CPU architecture; defaults to `x64`.
+   */
+  arch?: string;
+  /**
+   * What `nvidia-smi -L` prints; no NVIDIA GPU when absent.
+   */
+  nvidia?: string;
+  /**
    * The environment variables.
    */
   env?: NodeJS.ProcessEnv;
@@ -29,10 +37,6 @@ export interface FakeMachine {
    */
   osRelease?: string;
   /**
-   * The CPU type; defaults to `arm64`.
-   */
-  arch?: string;
-  /**
    * The listed encoders whose one-frame test encode fails, with ffmpeg's last error line.
    */
   failingEncoders?: Record<string, string>;
@@ -46,11 +50,16 @@ export function fakeProbe(machine: FakeMachine = {}): SystemProbe {
   const tools: Record<string, string | undefined> = machine.tools ?? {};
   return {
     platform: machine.platform ?? 'darwin',
+    arch: machine.arch ?? 'x64',
     env: machine.env ?? {},
     homedir: '/home/example',
     nodeVersion: machine.nodeVersion ?? '22.12.0',
-    arch: machine.arch ?? 'arm64',
     run(command, args) {
+      if (command === 'nvidia-smi') {
+        return machine.nvidia === undefined
+          ? { code: null, stdout: '' }
+          : { code: 0, stdout: machine.nvidia };
+      }
       const version = tools[command];
       if (version === undefined) return { code: null, stdout: '' };
       if (command === 'ffmpeg' && args.includes('-encoders')) {

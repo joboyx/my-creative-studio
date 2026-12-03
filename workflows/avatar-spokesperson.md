@@ -19,10 +19,17 @@ capabilities:
   - captions.plan
   - video.captions
   - deliver.platform
+  - avatar.generate
+  - video.lipsync
   - video.assemble
   - deliver.file
-needs: [avatar.generate]
-craft: [principles/pacing, principles/ai-look, techniques/word-highlight-captions]
+craft:
+  [
+    principles/pacing,
+    principles/ai-look,
+    techniques/avatar-lipsync,
+    techniques/word-highlight-captions,
+  ]
 checks: social-9x16
 proven: 0 real runs
 ---
@@ -64,8 +71,20 @@ mycs wait
 ## Production (W3)
 
 1. Voice: the sub-workflow **voiceover**, one take per paragraph, each proved by its transcript.
-2. Presenter video: a talking head driven by the voice (capability `avatar.generate`: a portrait plus an audio track in, a lip-synced video out). No tool has it yet: tell the user at the brief that this machine can make the voice, the script, the still and the captions, and that the presenter video needs that tool or an outside avatar service whose output the user brings in with `mycs asset add`.
+2. Presenter video: a talking head driven by the voice, one paid take per paragraph (sub-workflow **paid-takes**; read `mycs craft show techniques/avatar-lipsync` first). The portrait is the approved still, the audio the paragraph's voice take; the video runs as long as the audio, and the cost follows that length:
+
+   ```sh
+   mycs run avatar.generate --model <model id> --image <portrait asset> --audio <voice asset> --slot presenter-1
+   ```
+
+   Its checks: `duration` against the audio, `face` in the frames, and `av_sync`, the offset between the mouth and the sound. An `av_sync` that did not run (a weak mouth signal) needs the user's eye at review, not a pass.
+
 3. Pilot: the first paragraph, end to end, at `pilot-take`. Judge the mouth against the words, the eyes (blinks, no stare), the head movement, the hands if in frame. An uncanny pilot stops the run: ask the user, offer voice-over on b-roll instead.
+4. A changed line on a take that is already right: redraw only the mouth on the new voice with `video.lipsync`, instead of a new avatar take:
+
+   ```sh
+   mycs run video.lipsync --model <model id> --video <presenter asset> --audio <new voice asset> --slot presenter-1
+   ```
 
 ## Post (W4)
 

@@ -13,17 +13,19 @@ capabilities:
   - speech.transcribe
   - frames.contact
   - video.measure
+  - audio.beats
+  - audio.mix
   - scene.detect
   - video.search
   - video.assemble
   - deliver.file
-needs: [audio.mix]
 craft:
   - principles/editing-grammar
   - principles/shot-variety
   - principles/pacing
   - principles/sound-design
   - techniques/cut-on-beats
+  - techniques/mixing-and-ducking
   - techniques/footage-search
   - techniques/assemble-edit-list
   - techniques/delivery-files
@@ -56,6 +58,11 @@ Ask:
 2. **Beat sheet**: 5 to 8 beats (opening image, setting, people, the build, the peak, the close). Per beat, search the footage for candidates (`mycs run video.search --source <clip_id> --query "<what the beat shows>" --shots <shot list id> --transcript <transcript id>`), look at each hit on the contact sheet, then pick by fit to the beat first and visual quality second.
 3. **Diversity**: no two adjacent shots with the same size, subject and motion; vary wide, medium and close (`principles/shot-variety`).
 4. **Interview audio** as the spine, when there is some: pick the lines with the sub-workflow **pick-moments**, then lay shots over them.
+5. **Beat map** of the music, when there is a track: its tempo, beats and downbeats, so the beat sheet puts cuts on real beat times (`techniques/cut-on-beats`):
+
+```sh
+mycs run audio.beats --source <music_id>
+```
 
 ```sh
 mycs doc put storyboard plan --file work/plan.json --title "Beat sheet"
@@ -67,8 +74,13 @@ mycs wait
 
 - Cut to the sound: on the music's beats in the build and the peak, on phrase ends in calm parts (`techniques/cut-on-beats`); hold shots longer than feels safe. Montage lives in the hold, not the jump.
 - Never add narration to fill a thin edit; fix the edit (a better shot, a longer hold) instead.
-- Write the cut as an edit list (`mycs craft show techniques/assemble-edit-list`): the shots in beat order with their in and out, crossfades or dips where the beats change, title cards, and the music as a track. Bring it in and render it: `mycs asset add work/cut.json --licence own-work --source "edit list" --type text`, then `mycs run video.assemble --list <list id> --deliverable <name>`. Each change is a new list and a new version.
-- Natural sound under music at about −20 dB (`level_db` on the clips), rising for a moment that needs it (a laugh, a crowd) (`principles/sound-design`). Ducking the music under speech and a full mix need capability `audio.mix`.
+- **Sound**: one mix spec makes the whole soundtrack (`mycs craft show techniques/mixing-and-ducking`): interview lines as `voice` tracks (the music ducks under them), the music as a `music` track, and natural sound from the clips as `sfx` tracks at their shot times (`from` and `to` in the clip; a clip with sound is a valid track). Natural sound under music at about −20 dB, rising for a moment that needs it (a laugh, a crowd) (`principles/sound-design`).
+
+```sh
+mycs run audio.mix --spec work/mix.json --slot soundtrack
+```
+
+- **Picture**: write the cut as an edit list (`mycs craft show techniques/assemble-edit-list`): the shots in beat order with their in and out, crossfades or dips where the beats change, title cards, every clip at `level_db` −60 (the soundtrack carries their sound), and the soundtrack as the one track from 0 s. Bring it in and render it: `mycs asset add work/cut.json --licence own-work --source "edit list" --type text`, then `mycs run video.assemble --list <list id> --deliverable <name>`. Each change is a new list and a new version.
 
 ## Review (W5)
 

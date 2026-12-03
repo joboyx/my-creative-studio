@@ -100,5 +100,9 @@ function priceText(model: ModelEntry): string {
       : Object.entries(cost.usd)
           .map(([key, value]) => `${key} $${value}`)
           .join(', ');
-  return `${usd} per ${cost.per}`;
+  const unit: Record<string, string> = {
+    'run-second': 'second of run time',
+    'input-minute': 'started minute of the source',
+  };
+  return `${usd} per ${unit[cost.per] ?? cost.per}`;
 }

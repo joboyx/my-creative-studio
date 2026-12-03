@@ -12,6 +12,7 @@ export * from './schema/asset.js';
 export * from './schema/blocks.js';
 export * from './schema/transcript.js';
 export * from './schema/edit-list.js';
+export * from './schema/beats.js';
 export * from './schema/models.js';
 export * from './run-state.js';
 export * from './projection.js';

@@ -15,7 +15,18 @@ export default defineConfig({
   base: '/',
   plugins: [react(), tailwindcss()],
   resolve: {
-    alias: { '@': fileURLToPath(new URL('./src', import.meta.url)) },
+    alias: [
+      { find: '@', replacement: fileURLToPath(new URL('./src', import.meta.url)) },
+      /*
+       * The 3D view (model-viewer) imports three.js's meshopt decoder, which compiles WebAssembly
+       * on load: the page CSP refuses that, so the page builds with a stand-in that has no
+       * decoder (src/review/meshopt-stub.ts).
+       */
+      {
+        find: /^three\/examples\/jsm\/libs\/meshopt_decoder\.module\.js$/,
+        replacement: fileURLToPath(new URL('./src/review/meshopt-stub.ts', import.meta.url)),
+      },
+    ],
   },
   build: {
     outDir: '../dist/viewer',

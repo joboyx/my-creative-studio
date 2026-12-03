@@ -9,9 +9,21 @@ size: standard
 layout: clock
 gates: [brief, concept-and-budget, storyboard, version, final]
 sub-workflows: [voiceover, paid-takes, transcribe, pick-moments, review-rounds]
-capabilities: [speech.generate, speech.transcribe, deliver.file]
-needs: [audio.clean, audio.mix]
-craft: [principles/sound-design, principles/pacing, techniques/two-pass-loudness]
+capabilities:
+  - speech.generate
+  - speech.transcribe
+  - speech.design
+  - music.generate
+  - audio.clean
+  - audio.mix
+  - deliver.file
+craft:
+  - principles/sound-design
+  - principles/pacing
+  - techniques/two-pass-loudness
+  - techniques/voice-cleanup
+  - techniques/mixing-and-ducking
+  - techniques/delivery-files
 proven: 0 real runs
 ---
 
@@ -35,11 +47,11 @@ Ask:
 
 1. Voiceover: the script or its facts, the voice (gender, age range, accent, tone), the length to fit, the use (an ad, a guide, narration under a video). Podcast: the recording(s) per speaker and their rights, the show's intro and outro, the target length.
 2. The spec: loudness target (−16 LUFS for podcasts and the web, −23 LUFS for broadcast), file format (WAV for a master, MP3 for publishing).
-3. Music: none, or a bed the user owns.
+3. Music: none, a bed the user owns, or a generated instrumental bed (`music.generate`, paid).
 
 ## Concept (W1, voiceover)
 
-Two or three voice samples of the same line, one per candidate voice (sub-workflow **paid-takes**, W1 part, then the **voiceover** voice step); the user picks at `concept-and-budget` with the cost of the full script.
+Two or three voice samples of the same line, one per candidate voice (sub-workflow **paid-takes**, W1 part, then the **voiceover** voice step); the user picks at `concept-and-budget` with the cost of the full script. When no stock voice fits the brief, the **voiceover** sub-workflow designs one (`speech.design`). A generated bed is one more line of the cost: the length of the piece at the model's price (`mycs models music.generate --json`).
 
 ## Pre-production (W2)
 
@@ -55,11 +67,24 @@ mycs wait
 ## Production (W3)
 
 - **Voiceover**: the sub-workflow **voiceover**, one take per line, each proved by its transcript. Make the version from the takes in order: `mycs version add <deliverable> --asset <take_id>` when the piece is one take.
-- **Podcast**: the cuts of the paper edit.
+- **Podcast**: clean each speaker's recording first (noise, hum, level; `mycs craft show techniques/voice-cleanup`). The cuts of the paper edit are `from` and `to` of the tracks in the mix spec (W4).
+- **Music**: a bed the user owns comes in with `mycs asset add`; a generated one, after the user's pass at `concept-and-budget`:
+
+```sh
+mycs run audio.clean --source <recording_id> --lufs -16 --slot <speaker>
+mycs run music.generate --model <model id> --prompt "<genre, mood, tempo, instruments>" --seconds <s> --slot bed
+```
 
 ## Post (W4)
 
-Joining takes or cuts, noise removal, the levelling of two voices and the music bed need capabilities `audio.clean` and `audio.mix`: no tool yet. Tell the user at the brief; deliver the takes and the paper edit, so the user can finish the mix in their own editor. Mixing rules for when the tool exists: voices at the same level within 1 LU, music 15 to 20 dB under the voice and ducked under speech, loudness to the spec with two-pass normalising and a true peak at −1 dBTP (`techniques/two-pass-loudness`).
+One mix spec joins the takes or cuts, levels the voices, ducks the bed under speech and brings the whole to the spec's loudness (format and defaults: `mycs craft show techniques/mixing-and-ducking`). Write it to `work/mix.json`: one `voice` track per take or kept stretch (`at` on the timeline, `from` and `to` in the source), the bed as a `music` track (`loop` when it is shorter than the piece), stings as `sfx`, and `lufs` from the brief. Then mix and make the version:
+
+```sh
+mycs run audio.mix --spec work/mix.json --slot mix
+mycs version add <deliverable> --asset <mix_id>
+```
+
+The mix records its measured checks: `loudness` to the spec, `true_peak` at −1 dBTP or under, `clipping`, `duration`, `ducking` (the bed's dip under speech, within 2 dB of `depth_db`) and `silence` (no dead air). A failed check names the value: fix the spec (a gain, a gap, the length) and mix again. Rules the spec cannot check: voices at the same level within 1 LU (each track is levelled to one loudness first; move one by `gain_db`), music 15 to 20 dB under the voice.
 
 ## Review (W5)
 
@@ -67,7 +92,7 @@ The sub-workflow **review-rounds**: notes pin to a time. The reviewer listens th
 
 ## Delivery (W6)
 
-Deliver each approved version with `mycs run deliver.file --kind audio --source <version id> --deliverable <name>` (`mycs craft show techniques/delivery-files`). Check per file: loudness and true peak to the spec, sample rate 48 kHz (44.1 kHz for music-led podcasts), silence under 1 s at head and tail, chapter marks when asked.
+Deliver each approved version with `mycs run deliver.file --kind audio --source <version id> --deliverable <name>` (`mycs craft show techniques/delivery-files`). `audio.mix` writes a 48 kHz stereo WAV master and has measured its loudness, true peak and dead air. Check per file: silence under 1 s at head and tail, chapter marks when asked.
 
 ## Sizes
 

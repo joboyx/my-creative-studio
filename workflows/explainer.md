@@ -19,10 +19,17 @@ capabilities:
   - captions.plan
   - video.captions
   - deliver.platform
+  - music.generate
+  - audio.mix
   - video.assemble
   - deliver.file
-needs: [audio.mix]
-craft: [principles/pacing, principles/typography, principles/composition, techniques/remotion]
+craft:
+  - principles/pacing
+  - principles/typography
+  - principles/composition
+  - techniques/remotion
+  - techniques/mixing-and-ducking
+  - techniques/assemble-edit-list
 proven: 0 real runs
 ---
 
@@ -69,7 +76,13 @@ mycs wait
 
 ## Post (W4)
 
-- The voice placed on the composition's timeline (`projectFile()`, `mycs craft show techniques/remotion`) renders the whole explainer with `motion.render`. Separate renders join with an edit list (`mycs craft show techniques/assemble-edit-list`, then `mycs run video.assemble --list <list id> --deliverable <name>`), which can also lay a music track under the voice at a fixed level; ducking the music under speech needs capability `audio.mix`.
+- **Sound**: with music under the voice (a bed the user owns, or one from `music.generate` through the sub-workflow **paid-takes**), mix the voice takes and the bed into one track first: each take a `voice` track at its scene time, the bed a `music` track that ducks under speech (`mycs craft show techniques/mixing-and-ducking`). With no music, the voice takes go on the timeline as they are.
+
+```sh
+mycs run audio.mix --spec work/mix.json --slot soundtrack
+```
+
+- The soundtrack placed on the composition's timeline (`projectFile()`, `mycs craft show techniques/remotion`) renders the whole explainer with `motion.render`. Separate renders join with an edit list, the soundtrack as its one track (`mycs craft show techniques/assemble-edit-list`), rendered with `mycs run video.assemble --list <list id> --deliverable <name>`.
 - Captions: the sub-workflow **captions** on the render, with the transcript of the voice and `--in 0 --out <length>`; put them at `top` when the scenes carry text in the lower third.
 
 ## Review (W5)

@@ -17,6 +17,15 @@ export const PROVIDER_URLS: Record<Provider, string> = {
 };
 
 /**
+ * The base URL of the file storage API of a provider that takes input files as URLs: fal's REST
+ * API, whose `storage/upload/initiate` gives an upload URL and the file URL to send. The test
+ * bundle points it at the fake server.
+ */
+export const STORAGE_URLS = {
+  fal: 'https://rest.fal.ai',
+};
+
+/**
  * How the adapters wait, in milliseconds: the pause between two status polls (it grows after a
  * failed poll, up to `maxPollMs`), the longest a job may take, the longest one API request may
  * take, and the longest one output download may take. The test bundle shortens them.
@@ -162,7 +171,20 @@ export async function download(
   }, stage);
 }
 
-const MEDIA_EXTS = new Set(['png', 'jpg', 'jpeg', 'webp', 'mp4', 'mov', 'webm', 'mp3', 'wav']);
+const MEDIA_EXTS = new Set([
+  'png',
+  'jpg',
+  'jpeg',
+  'webp',
+  'mp4',
+  'mov',
+  'webm',
+  'mp3',
+  'wav',
+  'flac',
+  'm4a',
+  'ogg',
+]);
 
 function mediaExt(url: string): string | undefined {
   const ext = extname(new URL(url).pathname).slice(1).toLowerCase();
@@ -174,14 +196,27 @@ const MIME: Record<string, string> = {
   '.jpg': 'image/jpeg',
   '.jpeg': 'image/jpeg',
   '.webp': 'image/webp',
+  '.mp3': 'audio/mpeg',
+  '.wav': 'audio/wav',
+  '.m4a': 'audio/mp4',
+  '.ogg': 'audio/ogg',
+  '.mp4': 'video/mp4',
+  '.mov': 'video/quicktime',
+  '.webm': 'video/webm',
 };
 
 /**
- * Returns an image file as a `data:` URI, the form both gateways take for an input image.
+ * Returns the media type of an input file from its extension.
+ */
+export function mimeOf(file: string): string {
+  return MIME[extname(file).toLowerCase()] ?? 'application/octet-stream';
+}
+
+/**
+ * Returns a media file as a `data:` URI, the form both gateways take for an input image or clip.
  */
 export function dataUri(file: string): string {
-  const mime = MIME[extname(file).toLowerCase()] ?? 'application/octet-stream';
-  return `data:${mime};base64,${readFileSync(file).toString('base64')}`;
+  return `data:${mimeOf(file)};base64,${readFileSync(file).toString('base64')}`;
 }
 
 /**

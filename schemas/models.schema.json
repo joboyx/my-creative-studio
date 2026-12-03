@@ -43,7 +43,13 @@
               "image.generate",
               "image.edit",
               "video.generate",
-              "speech.generate"
+              "speech.generate",
+              "music.generate",
+              "sfx.generate",
+              "speech.design",
+              "speech.dub",
+              "avatar.generate",
+              "video.lipsync"
             ]
           },
           "description": {
@@ -65,7 +71,11 @@
                 "quality",
                 "resolution",
                 "voice",
-                "seed"
+                "seed",
+                "audio",
+                "video",
+                "source",
+                "language"
               ]
             },
             "additionalProperties": {
@@ -102,6 +112,11 @@
                     "string",
                     "number"
                   ]
+                },
+                "scale": {
+                  "description": "The factor a number is sent times, for a provider field in other units (1000 sends seconds as milliseconds).",
+                  "type": "number",
+                  "exclusiveMinimum": 0
                 }
               },
               "additionalProperties": false
@@ -191,7 +206,11 @@
                         "quality",
                         "resolution",
                         "voice",
-                        "seed"
+                        "seed",
+                        "audio",
+                        "video",
+                        "source",
+                        "language"
                       ]
                     }
                   },
@@ -265,7 +284,11 @@
                       "quality",
                       "resolution",
                       "voice",
-                      "seed"
+                      "seed",
+                      "audio",
+                      "video",
+                      "source",
+                      "language"
                     ],
                     "description": "The input that sets the image size."
                   },
@@ -340,7 +363,11 @@
                         "quality",
                         "resolution",
                         "voice",
-                        "seed"
+                        "seed",
+                        "audio",
+                        "video",
+                        "source",
+                        "language"
                       ]
                     }
                   },
@@ -351,6 +378,26 @@
                   },
                   "extra_s": {
                     "description": "How much longer than asked the output can run; the reservation adds it.",
+                    "type": "number",
+                    "minimum": 0
+                  },
+                  "length_of": {
+                    "description": "For a model whose output runs as long as an input asset (a talking head as long as its audio): the inputs whose length sets the output length. The estimate measures them and takes the longest.",
+                    "minItems": 1,
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "enum": [
+                        "image",
+                        "mask",
+                        "audio",
+                        "video",
+                        "source"
+                      ]
+                    }
+                  },
+                  "min_usd": {
+                    "description": "The least one call costs, for a model with a flat price up to some length.",
                     "type": "number",
                     "minimum": 0
                   },
@@ -414,6 +461,68 @@
                     "type": "integer",
                     "exclusiveMinimum": 0,
                     "maximum": 9007199254740991
+                  },
+                  "source": {
+                    "type": "string",
+                    "format": "uri",
+                    "description": "The provider page the price was read from."
+                  },
+                  "note": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "per",
+                  "usd",
+                  "source"
+                ],
+                "additionalProperties": false
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "per": {
+                    "type": "string",
+                    "const": "run-second"
+                  },
+                  "usd": {
+                    "type": "number",
+                    "minimum": 0,
+                    "description": "The price of one second of the provider hardware the job runs on."
+                  },
+                  "max_s": {
+                    "type": "number",
+                    "exclusiveMinimum": 0,
+                    "description": "The longest run the reservation allows for, in seconds; the settlement prices the run time the provider reports."
+                  },
+                  "source": {
+                    "type": "string",
+                    "format": "uri",
+                    "description": "The provider page the price was read from."
+                  },
+                  "note": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "per",
+                  "usd",
+                  "max_s",
+                  "source"
+                ],
+                "additionalProperties": false
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "per": {
+                    "type": "string",
+                    "const": "input-minute"
+                  },
+                  "usd": {
+                    "type": "number",
+                    "minimum": 0,
+                    "description": "The price of one started minute of the input media (`source`)."
                   },
                   "source": {
                     "type": "string",

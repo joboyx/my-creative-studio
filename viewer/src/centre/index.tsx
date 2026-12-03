@@ -1,4 +1,5 @@
-import { Fragment } from 'react';
+import { Fragment, Suspense, lazy } from 'react';
+import type { AssetRecord } from '../../../src/core/pure.js';
 import { type CheckResult, type Stage, deliveryBlockers } from '../../../src/core/pure.js';
 import {
   STAGES,
@@ -10,6 +11,7 @@ import {
   stageOfGate,
   statusText,
 } from '../model/run-view.js';
+import { Model3D } from '../review/Model3D.js';
 import { ReviewRoom } from '../review/ReviewRoom.js';
 import type { CentreProps } from '../shell/centre-slot.js';
 import { VerdictChip } from '../shell/parts.js';
@@ -17,9 +19,12 @@ import { Block, type ChangedBlock } from './blocks.js';
 import { type ApprovalChange, approvalChanges } from './decisions.js';
 import { GateDecision } from './GateDecision.js';
 import {
+  type BoardItem,
   type Column,
   type Take,
+  beatsOf,
   boardColumns,
+  boardItems,
   checkSubject,
   deliveredRows,
   deliveryRows,
@@ -27,6 +32,15 @@ import {
   mediaUrl,
   videoUrl,
 } from './model.js';
+
+// The audio views load on first use, so a run with no audio does not download them.
+const Waveform = lazy(() => import('./audio.js').then((module) => ({ default: module.Waveform })));
+const Stems = lazy(() => import('./audio.js').then((module) => ({ default: module.Stems })));
+
+/*
+ * The place of an audio view while its module loads: the same height, so nothing jumps.
+ */
+const AUDIO_LOADING = <div className="wave" aria-hidden="true" />;
 
 const NOT_REACHED: Record<Stage, string> = {
   W0: 'The brief shows here when the agent writes it.',
@@ -292,10 +306,56 @@ function DocumentMode({ props, mark }: { props: CentreProps; mark: StageMark }) 
   );
 }
 
-function Tile(props: { take: Take; n: number; on: boolean; safe: boolean; onSelect: () => void }) {
+/*
+ * The waveform of an audio take, or, for a beats take, of the audio it was made from with its
+ * beats as ticks; null for any other take.
+ */
+function audioMedia(take: Take, assets: readonly AssetRecord[]) {
+  const record = take.record;
+  if (record === undefined) return null;
+  let audio: AssetRecord | undefined;
+  let beats: AssetRecord | undefined;
+  if (record.type === 'audio') {
+    audio = record;
+    beats = beatsOf(record.id, assets);
+  } else if (record.made.tool === 'audio.beats') {
+    audio = assets.find((asset) => asset.id === record.parents[0] && asset.type !== 'text');
+    beats = record;
+  }
+  if (audio === undefined) return null;
+  return (
+    <Suspense fallback={AUDIO_LOADING}>
+      <Waveform
+        src={mediaUrl(audio)}
+        label={`take ${take.id}`}
+        beatsSrc={beats === undefined ? undefined : mediaUrl(beats)}
+      />
+    </Suspense>
+  );
+}
+
+function Tile(props: {
+  take: Take;
+  n: number;
+  on: boolean;
+  safe: boolean;
+  assets: readonly AssetRecord[];
+  onSelect: () => void;
+}) {
   const { take, on } = props;
   const record = take.record;
   let media = <span className="meta">{record?.type ?? 'loading'}</span>;
+  const sound = audioMedia(take, props.assets);
+  if (sound !== null) {
+    return (
+      <div className={`tk ${take.status}${on ? ' on' : ''}`} data-testid={`take-${take.id}`}>
+        <div className="tile sound" onClick={props.onSelect}>
+          {sound}
+        </div>
+        <TileFoot take={take} n={props.n} on={on} onSelect={props.onSelect} />
+      </div>
+    );
+  }
   if (record?.type === 'video') {
     media = (
       <video
@@ -308,6 +368,8 @@ function Tile(props: { take: Take; n: number; on: boolean; safe: boolean; onSele
     );
   } else if (record?.type === 'image') {
     media = <img src={mediaUrl(record)} alt={`Take ${props.n}`} />;
+  } else if (record?.type === 'model3d') {
+    media = <Model3D src={mediaUrl(record)} alt={`Take ${props.n}, 3D model`} interactive={on} />;
   }
   // An image tile takes the aspect of its picture, on a checkerboard that shows transparency.
   const image = record?.type === 'image';
@@ -326,9 +388,27 @@ function Tile(props: { take: Take; n: number; on: boolean; safe: boolean; onSele
         {media}
         {props.safe && !image && <span className="safe" aria-hidden="true" />}
       </div>
+      <TileFoot take={take} n={props.n} on={on} onSelect={props.onSelect} />
+    </div>
+  );
+}
+
+/*
+ * The caption of a take (its number and status) and its check chips.
+ */
+function TileFoot(props: {
+  take: Take;
+  n: number;
+  on: boolean;
+  label?: string;
+  onSelect: () => void;
+}) {
+  const { take } = props;
+  return (
+    <>
       <div className="cap">
-        <button type="button" aria-pressed={on} onClick={props.onSelect}>
-          take {props.n}
+        <button type="button" aria-pressed={props.on} onClick={props.onSelect}>
+          {props.label ?? `take ${props.n}`}
         </button>
         <span className="chip" data-tone={STATUS_TONE[take.status]}>
           {take.status}
@@ -341,6 +421,44 @@ function Tile(props: { take: Take; n: number; on: boolean; safe: boolean; onSele
           ))}
         </div>
       )}
+    </>
+  );
+}
+
+/*
+ * The stems of one source as one tile: the stems with play-all, mute and solo, then each stem's
+ * caption and checks, so each stays selectable as its own take.
+ */
+function StemsTile(props: {
+  item: Extract<BoardItem, { kind: 'stems' }>;
+  selected: string | null;
+  onSelect: (asset: string) => void;
+}) {
+  const { stems } = props.item;
+  const on = stems.some((stem) => stem.take.id === props.selected);
+  return (
+    <div className={`tk stemset${on ? ' on' : ''}`} data-testid={`stems-${props.item.source}`}>
+      <div className="tile sound">
+        <Suspense fallback={AUDIO_LOADING}>
+          <Stems
+            stems={stems.flatMap((stem) =>
+              stem.take.record === undefined
+                ? []
+                : [{ id: stem.take.id, stem: stem.stem, src: mediaUrl(stem.take.record) }],
+            )}
+          />
+        </Suspense>
+      </div>
+      {stems.map((stem) => (
+        <TileFoot
+          key={stem.take.id}
+          take={stem.take}
+          n={stem.n}
+          on={stem.take.id === props.selected}
+          label={`take ${stem.n} · ${stem.stem}`}
+          onSelect={() => props.onSelect(stem.take.id)}
+        />
+      ))}
     </div>
   );
 }
@@ -441,16 +559,26 @@ function MediaMode({ props, mark }: { props: CentreProps; mark: StageMark }) {
               {column.slot}
               {sizeLabel(column) !== null && <span className="sz num">{sizeLabel(column)}</span>}
             </span>
-            {column.takes.map((take, index) => (
-              <Tile
-                key={take.id}
-                take={take}
-                n={index + 1}
-                on={selection?.kind === 'asset' && selection.asset === take.id}
-                safe={props.safeZones}
-                onSelect={() => props.select({ kind: 'asset', asset: take.id })}
-              />
-            ))}
+            {boardItems(column.takes).map((item) =>
+              item.kind === 'stems' ? (
+                <StemsTile
+                  key={`stems-${item.source}`}
+                  item={item}
+                  selected={selection?.kind === 'asset' ? selection.asset : null}
+                  onSelect={(asset) => props.select({ kind: 'asset', asset })}
+                />
+              ) : (
+                <Tile
+                  key={item.take.id}
+                  take={item.take}
+                  n={item.n}
+                  on={selection?.kind === 'asset' && selection.asset === item.take.id}
+                  safe={props.safeZones}
+                  assets={props.assets}
+                  onSelect={() => props.select({ kind: 'asset', asset: item.take.id })}
+                />
+              ),
+            )}
           </section>
         ))}
       </div>

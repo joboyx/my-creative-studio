@@ -30,6 +30,10 @@ export interface SystemProbe {
    */
   platform: NodeJS.Platform;
   /**
+   * The CPU architecture, as `process.arch` names it (`arm64` on Apple Silicon).
+   */
+  arch: string;
+  /**
    * The environment variables.
    */
   env: NodeJS.ProcessEnv;
@@ -41,10 +45,6 @@ export interface SystemProbe {
    * The Node version without the `v`, for example `22.12.0`.
    */
   nodeVersion: string;
-  /**
-   * The CPU type, as `process.arch` names it, for example `arm64`.
-   */
-  arch: string;
   /**
    * Runs a command found on PATH, with no shell, and returns its exit code and stdout.
    */
@@ -63,10 +63,10 @@ const OS_RELEASE = '/etc/os-release';
 export function systemProbe(): SystemProbe {
   return {
     platform: process.platform,
+    arch: process.arch,
     env: process.env,
     homedir: homedir(),
     nodeVersion: process.versions.node,
-    arch: process.arch,
     run(command, args) {
       // A tool that hangs must not hang the doctor.
       const result = spawnSync(command, args, { encoding: 'utf8', timeout: 15_000 });

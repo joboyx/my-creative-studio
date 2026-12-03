@@ -36,9 +36,15 @@ Motion (title cards, lower thirds, captions over video) is Remotion code the age
 
 Stills (thumbnails, posters, carousels, crop and format sets) are made locally at no cost: background removal and upscaling run on the CPU through `uv` (the models download once, on first use), and `design.render` draws a layout spec with the shipped fonts and checks its text size, safe area and contrast.
 
+3D (a product turntable, a model to look at) is a Blender Python script the agent writes: `mycs run scene3d.build` makes a GLB that the studio page shows in a 3D view, and `mycs run scene3d.render` renders a turntable or camera move with Eevee on the GPU. Blender is your own install (`mycs doctor` prints the install line); the studio never installs it.
+
 ## Paid generation
 
-Image generation and editing, video and speech generation go through fal, Replicate, OpenAI, ElevenLabs or Google. Set the provider's key in the environment (`FAL_KEY`, `REPLICATE_API_TOKEN`, `OPENAI_API_KEY`, `ELEVENLABS_API_KEY`, `GEMINI_API_KEY`), or set `keys_command` in the home `settings.json` to a command that prints `NAME=value` lines. `mycs models` lists the models you have keys for, with their prices. The agent makes no paid call before you approve the concept and budget; each call reserves its worst case first, and `spend_caps` in the home settings caps what one provider may spend in each run (`{"spend_caps":{"replicate":5}}`: at most $5 on Replicate per run; it is not a total across runs).
+Image generation and editing, video, speech, talking-head and lip-sync, music and sound effect generation, voice design and dubbing go through fal, Replicate, OpenAI, ElevenLabs or Google. Set the provider's key in the environment (`FAL_KEY`, `REPLICATE_API_TOKEN`, `OPENAI_API_KEY`, `ELEVENLABS_API_KEY`, `GEMINI_API_KEY`), or set `keys_command` in the home `settings.json` to a command that prints `NAME=value` lines. `mycs models` lists the models you have keys for, with their prices. The agent makes no paid call before you approve the concept and budget; each call reserves its worst case first, and `spend_caps` in the home settings caps what one provider may spend in each run (`{"spend_caps":{"replicate":5}}`: at most $5 on Replicate per run; it is not a total across runs).
+
+## Audio
+
+The local audio tools cost nothing: `audio.clean` (denoise and loudness), `audio.mix` (voice, music and effects from a JSON mix spec, with the music ducked under the voice), `audio.separate` (vocals, drums, bass and other stems with Demucs) and `audio.beats` (tempo, beats and downbeats with librosa). The last two run Python through uv; the first stem split downloads about 1 GB of packages once. The studio page shows audio as a waveform with play, stems of one source side by side with mute and solo, and beats as ticks on the music.
 
 ## Craft notes
 

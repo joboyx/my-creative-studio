@@ -183,7 +183,7 @@ export async function runTool(
         ...(paid === undefined ? {} : { call: paid.call }),
       },
       cost_usd: spend?.settled_usd ?? entry.cost_usd,
-      rights: output.rights ?? derivedRights(parentRecords),
+      rights: output.rights ?? derivedRights(parentRecords, entry.generative),
       ...(request.slot === undefined || keepOnly ? {} : { slot: request.slot }),
       ...(deliver === undefined ? {} : { deliver }),
     });
@@ -281,6 +281,15 @@ function closeFailedCall(
   const message = redactText(error instanceof Error ? error.message : String(error));
   const job = error instanceof PaidCallError ? error.job : undefined;
   const where = job === undefined ? '' : ` (${paid.provider} job ${job})`;
+  if (error instanceof PaidCallError && error.billedUsd !== undefined) {
+    settleCall(context, run, {
+      call: paid.call,
+      usd: error.billedUsd,
+      basis: 'provider',
+      reason: `${message}${where}; the provider bills the usage it reported for it`,
+    });
+    return;
+  }
   if (error instanceof PaidCallError && error.accepted) {
     settleCall(context, run, {
       call: paid.call,

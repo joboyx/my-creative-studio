@@ -17,9 +17,11 @@ capabilities:
   - frames.contact
   - motion.preview
   - motion.render
+  - music.generate
+  - sfx.generate
+  - audio.mix
   - video.assemble
   - deliver.file
-needs: [music.generate, sfx.generate, audio.mix]
 craft:
   - principles/story-and-hooks
   - principles/editing-grammar
@@ -80,7 +82,15 @@ This gate is the last cheap point to change the film.
 
 ## Post (W4)
 
-Assemble the shots, the voice and any music the user supplies with an edit list (`mycs craft show techniques/assemble-edit-list`): the takes as clips with their cuts and transitions, title and credit cards, the voice and the music as tracks at fixed levels. Render it with `mycs run video.assemble --list <list id> --deliverable <name>`. Sound effects (`sfx.generate`), a score (`music.generate`) and a full mix (`audio.mix`) have no tool yet. Grade for one look across shots (`principles/colour`): match the shots to the pilot, do not push a style the look bible does not name.
+- **Sound**: a score (`music.generate`, instrumental) and sound effects (`sfx.generate`: from a prompt, or foley in sync with a take through `--video` when the model takes one), both paid and in the cost at `concept-and-budget`. One mix spec places them: voice-over lines as `voice` tracks, the score as `music` (it ducks under the voice), each effect as `sfx` at its shot time (`mycs craft show techniques/mixing-and-ducking`).
+
+```sh
+mycs run sfx.generate --model <model id> --prompt "<the sound>" --seconds <s> --slot sfx-<shot>
+mycs run music.generate --model <model id> --prompt "<genre, mood, tempo, instruments>" --seconds <s> --slot score
+mycs run audio.mix --spec work/mix.json --slot soundtrack
+```
+
+- **Picture**: assemble the takes with an edit list (`mycs craft show techniques/assemble-edit-list`): the takes as clips with their cuts and transitions, title and credit cards, the clips' own sound at `level_db` −60 and the mixed soundtrack as the one track. Render it with `mycs run video.assemble --list <list id> --deliverable <name>`. Grade for one look across shots (`principles/colour`): match the shots to the pilot, do not push a style the look bible does not name.
 
 ## Review (W5)
 

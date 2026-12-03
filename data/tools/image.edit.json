@@ -26,6 +26,7 @@
   "checks": [{ "name": "decodes", "kind": "measured" }],
   "cost_usd": 0,
   "paid": true,
+  "generative": true,
   "craft": ["engines/flux-kontext", "principles/ai-look"],
   "example": "mycs run image.edit --model fal-flux-kontext-pro --image as_01JD0000000000000000000000 --prompt \"make the sky a clear dusk blue\" --slot hero"
 }

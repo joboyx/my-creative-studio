@@ -248,6 +248,14 @@ describe('mycs tools', SLOW, () => {
     const withFake = fake.ok('tools', '--json')['tools'] as { id: string }[];
 
     expect(shipped).toEqual([
+      expect.objectContaining({ id: 'audio.beats', capability: 'audio.beats', output: 'text' }),
+      expect.objectContaining({ id: 'audio.clean', capability: 'audio.clean', output: 'audio' }),
+      expect.objectContaining({ id: 'audio.mix', capability: 'audio.mix', output: 'audio' }),
+      expect.objectContaining({
+        id: 'audio.separate',
+        capability: 'audio.separate',
+        output: 'audio',
+      }),
       expect.objectContaining({ id: 'captions.burn', capability: 'video.captions' }),
       expect.objectContaining({ id: 'captions.make', capability: 'captions.plan' }),
       expect.objectContaining({ id: 'deliver.file', capability: 'deliver.file' }),
@@ -280,6 +288,21 @@ describe('mycs tools', SLOW, () => {
       expect.objectContaining({ id: 'source.get', capability: 'source.get', output: 'other' }),
       expect.objectContaining({ id: 'source.search', capability: 'source.search' }),
       expect.objectContaining({
+        id: 'scene3d.build',
+        capability: 'scene3d.build',
+        output: 'model3d',
+      }),
+      expect.objectContaining({
+        id: 'scene3d.render',
+        capability: 'scene3d.render',
+        output: 'video',
+      }),
+      expect.objectContaining({
+        id: 'scene3d.still',
+        capability: 'scene3d.render',
+        output: 'image',
+      }),
+      expect.objectContaining({
         id: 'speech.transcribe',
         capability: 'speech.transcribe',
         output: 'text',
@@ -302,6 +325,10 @@ describe('mycs tools', SLOW, () => {
         .stdout.split('\n')
         .map((line) => line.split('  ')[0]),
     ).toEqual([
+      'audio.beats',
+      'audio.clean',
+      'audio.mix',
+      'audio.separate',
       'captions.burn',
       'captions.make',
       'deliver.file',
@@ -315,6 +342,9 @@ describe('mycs tools', SLOW, () => {
       'motion.preview',
       'motion.render',
       'scene.detect',
+      'scene3d.build',
+      'scene3d.render',
+      'scene3d.still',
       'source.get',
       'source.search',
       'speech.transcribe',

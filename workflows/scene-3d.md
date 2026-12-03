@@ -7,9 +7,16 @@ size: standard
 layout: storyboard
 gates: [brief, concept-and-budget, storyboard, pilot-take, final]
 sub-workflows: [paid-takes, review-rounds]
-capabilities: [image.generate, frames.contact, video.measure, deliver.file]
-needs: [scene3d.build, scene3d.render]
-craft: [principles/composition, principles/colour, principles/shot-variety]
+capabilities:
+  - image.generate
+  - frames.contact
+  - video.measure
+  - scene3d.build
+  - scene3d.render
+  - deliver.platform
+  - deliver.file
+craft:
+  [techniques/blender-scenes, principles/composition, principles/colour, principles/shot-variety]
 proven: 0 real runs
 ---
 
@@ -21,7 +28,7 @@ Read [SKILL.md](../SKILL.md) first. `mycs workflow show scene-3d` prints this wi
 
 ## What this machine can do
 
-Building the scene (models, materials, light, camera paths) needs capability `scene3d.build`, and rendering it needs `scene3d.render` (Blender, installed on demand). Neither has a tool yet. Run `mycs workflow show scene-3d` at the brief and tell the user what is missing. Until then, this workflow can still run W0 to W2 (brief, concept frames with `image.generate`, the block-out plan), so the 3D work starts from an approved plan.
+The scene is a Blender Python script you write: `scene3d.build` runs it in the user's Blender and makes a GLB, which the studio page shows in a 3D view the user can turn; `scene3d.render` renders a turntable or the scene's own camera path to video, and `scene3d.still` one frame to a PNG. Renders run on the GPU (Eevee). Blender is the user's install: when `mycs doctor` shows it missing, give the user its install line and run W0 to W2 meanwhile (brief, concept frames with `image.generate`, the block-out plan). Never install Blender yourself. Read `mycs craft show techniques/blender-scenes` before the first script.
 
 ## Brief (W0)
 
@@ -32,14 +39,14 @@ mycs stage W0
 
 Ask:
 
-1. The subject: a product (the user's 3D file, CAD export or photos from all sides), a space (plans, photos), or an invented world.
+1. The subject: a product (its sizes, colours and materials, photos from all sides), a space (plans, photos), or an invented world. The scripts build shapes from primitives, bevels and materials; a detailed model the user owns can be imported by the script from `work/`.
 2. The outputs: a turntable video, a fly-through, stills from set cameras, or the 3D file itself (`.glb`).
 3. Look: realistic or stylised, the materials, the mood of the light; references described.
 4. Length, aspects, and resolution (a 4K still for print, 1080p video for the web).
 
 ## Concept (W1)
 
-One concept (standard) or three (full): a style frame per concept from `image.generate` (sub-workflow **paid-takes**: these are the only paid parts here), the light idea (studio three-point, golden hour, night with practicals), the camera idea, and the time to render. 3D rendering is local, so its cost is time: estimate frames × seconds per frame.
+One concept (standard) or three (full): a style frame per concept from `image.generate` (sub-workflow **paid-takes**: these are the only paid parts here), the light idea (studio three-point, golden hour, night with practicals), the camera idea, and the time to render. 3D rendering is local, so its cost is time: a simple Eevee product frame at 1080×1080 takes about a second on a GPU, so a 4 s turntable takes about 2 minutes.
 
 ## Pre-production (W2): the block-out
 
@@ -51,21 +58,45 @@ mycs gate open storyboard --title "Build and render this block-out?"
 mycs wait
 ```
 
-## Production (W3, with `scene3d.build`)
+## Production (W3)
 
-Model or import the objects, then materials, then light, then cameras. Render a low-quality pilot of the hero shot (the `pilot-take` gate) before any full render: it proves scale, light and framing cheaply.
+Write the scene script at `work/scene3d/<name>/scene.py`: objects, then materials, then light, then the camera. Mark the set (a floor, a wall) with `obj["backdrop"] = True`: it stays still in a turntable, the auto camera frames the product without it, and the GLB leaves it out, so the page's 3D view shows the product. Build, and record the GLB as the first version so the user can turn it on the page:
 
-## Post (W4, with `scene3d.render`)
+```sh
+mycs run scene3d.build --script work/scene3d/product/scene.py
+mycs version add product --asset <glb asset>
+```
 
-Render the stills and the image sequence at full quality; denoise; grade lightly to the concept's palette (`principles/colour`). A turntable loops: the last frame meets the first.
+The `polygons` check fails above `--max-triangles` (default 500,000); keep a model for the page under 100,000. The `textures` check fails on an image that is neither packed nor next to the script.
+
+Pilot (the `pilot-take` gate): one still, or a short low-resolution turntable, of the hero shot. It proves scale, light and framing in seconds:
+
+```sh
+mycs run scene3d.still --scene <glb asset> --width 540 --height 540
+mycs run scene3d.render --scene <glb asset> --frames 24 --width 540 --height 540
+mycs gate open pilot-take --title "Render this look at full size?"
+mycs wait
+```
+
+## Post (W4)
+
+Render the full length and the stills from the approved build. A turntable is one full turn, so its last frame meets the first; a camera path plays the scene's own keyframes (`--mode camera`). Eevee is the default; `--engine cycles` (true reflections, 10 to 50 times slower) is for a hero still.
+
+```sh
+mycs run scene3d.render --scene <glb asset> --frames 120 --fps 30 --width 1920 --height 1080
+mycs run scene3d.still --scene <glb asset> --width 3840 --height 2160 --engine cycles --samples 128
+mycs version add product --asset <render asset>
+```
+
+Any change to the scene is an edit of the script and a new build: a render refuses a `.blend` that changed after its build. Grade lightly to the concept's palette (`principles/colour`).
 
 ## Review (W5)
 
-The sub-workflow **review-rounds**. The reviewer checks: scale reads right (a door is 2 m), no intersecting or floating objects, no flicker or noise in motion, the product true to the user's reference, the camera moves smooth, the light matches the concept.
+The sub-workflow **review-rounds**. The reviewer checks: scale reads right (a door is 2 m), no intersecting or floating objects, no flicker or noise in motion, the product true to the user's reference, the camera moves smooth, the light matches the concept. On the page the GLB version turns in the 3D view and a render plays as video; notes pin on either.
 
 ## Delivery (W6)
 
-Deliver each approved version with `mycs run deliver.file --kind <video|image> --source <version id> --deliverable <name>`, and the `.glb` when asked as an archive (`--kind archive`, a zip you made of it; `mycs craft show techniques/delivery-files`). Check: resolution, frame rate, a loop that loops, the file opens in a standard viewer.
+Deliver each approved version with `mycs run deliver.file --kind <video|image> --source <version id> --deliverable <name>`, and the `.glb` when asked as an archive (`--kind archive`, a zip you made of it; `mycs craft show techniques/delivery-files`). A vertical turntable (1080×1920) for Reels, Shorts or TikTok goes through `mycs run deliver.platform --source <render asset> --platform reels --deliverable product`. Check: resolution, frame rate, a loop that loops, the GLB opens in a standard viewer.
 
 ## Sizes
 

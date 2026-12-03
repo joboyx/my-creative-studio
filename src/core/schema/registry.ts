@@ -63,6 +63,12 @@ export const toolEntry = z
       .describe(
         'True for a tool that calls a paid provider: the model (--model) comes from data/models.json with its cost model; each run is announced, reserved, then settled.',
       ),
+    generative: z
+      .boolean()
+      .default(false)
+      .describe(
+        'True when a generative model makes the content of the output (every paid generation, a local upscaler that invents detail): its asset is recorded ai_made, whatever its parents. A model that only selects or splits what its input holds (a cutout, stems, a transcript) is not generative; its output inherits ai_made from its parents.',
+      ),
     example: z.string().min(1).describe('One example command, shown in the tool help.'),
     craft: z
       .array(craftNoteId)

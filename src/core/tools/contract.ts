@@ -222,7 +222,9 @@ export class ToolFailure extends Error {
  * A paid call failed. `accepted` tells the runtime what to do with the money: false when the
  * provider never took the job or reported that it failed (the reservation is released), true
  * when the provider took the job and its outcome is unknown (a lost connection or a timeout
- * while it ran), so it may still charge: the call settles at the reserved worst case.
+ * while it ran), so it may still charge: the call settles at the reserved worst case. A job that
+ * ended with no output but that the provider bills by what it reports (`billedUsd`) settles at
+ * that amount instead.
  */
 export class PaidCallError extends ToolFailure {
   /**
@@ -234,15 +236,22 @@ export class PaidCallError extends ToolFailure {
    * gave one; the spend log keeps it, so the output can be found on the provider's dashboard.
    */
   readonly job: string | undefined;
+  /**
+   * What the provider bills for a job that ended with no output, priced from the usage it
+   * reported (a canceled run of a model billed by run time); the call settles at it on the
+   * provider basis. Undefined when the provider bills nothing or its bill is unknown.
+   */
+  readonly billedUsd: number | undefined;
 
   /**
    * Makes the error.
    */
-  constructor(message: string, hint: string, accepted: boolean, job?: string) {
+  constructor(message: string, hint: string, accepted: boolean, job?: string, billedUsd?: number) {
     super(message, hint);
     this.name = 'PaidCallError';
     this.accepted = accepted;
     this.job = job;
+    this.billedUsd = billedUsd;
   }
 }
 

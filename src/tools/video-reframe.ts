@@ -1,6 +1,7 @@
 import { readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { withEncodeFilter } from '../core/accel.js';
+import { findInstalledFile } from '../core/installed-file.js';
 import { valid } from '../core/tools/assets.js';
 import { type ToolCheckResult, ToolFailure, type ToolRun } from '../core/tools/contract.js';
 import { DELIVERABLE_NAME } from '../core/versions.js';
@@ -21,13 +22,13 @@ import {
   subjectFile,
   subjectInFrame,
 } from './subject-path.js';
-import { type PythonEnv, runUvScript } from './uv.js';
+import { type UvPython, runHelper, uvArgs, uvMissing } from './helper.js';
 
 /**
  * The pinned Python packages of the subject finder: OpenCV with its contrib modules (the
  * saliency module), headless.
  */
-export const SUBJECTS_PYTHON: PythonEnv = {
+export const SUBJECTS_PYTHON: UvPython = {
   python: '3.12',
   packages: ['opencv-contrib-python-headless==4.12.0.88'],
 };
@@ -82,11 +83,24 @@ export type SubjectsRunner = (request: SubjectsRequest) => Promise<void>;
  * `python/subjects.py` through uv.
  */
 export const uvSubjects: SubjectsRunner = ({ video, out, fps }) =>
-  runUvScript('subjects.py', SUBJECTS_PYTHON, [video, '--out', out, '--fps', String(fps)], {
-    uses: 'video.reframe runs OpenCV through uv',
-    what: 'the subject finder',
-    hint: 'check that the source is a video OpenCV can read; the lines above on stderr show the full error',
-  });
+  runHelper(
+    'uv',
+    uvArgs(SUBJECTS_PYTHON, findInstalledFile(import.meta.url, join('python', 'subjects.py')), [
+      video,
+      '--out',
+      out,
+      '--fps',
+      String(fps),
+    ]),
+    {
+      missing: () => uvMissing('video.reframe runs OpenCV through uv'),
+      failed: (code, last) =>
+        new ToolFailure(
+          `the subject finder failed (exit ${String(code)}): ${last}`,
+          'check that the source is a video OpenCV can read; the lines above on stderr show the full error',
+        ),
+    },
+  );
 
 /**
  * Escapes a file path for a filter option value: `\` as `/`, and `:` and `'` with a backslash.

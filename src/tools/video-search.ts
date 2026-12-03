@@ -1,6 +1,7 @@
 import { readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { z } from 'zod';
+import { findInstalledFile } from '../core/installed-file.js';
 import { transcript } from '../core/schema/transcript.js';
 import { valid } from '../core/tools/assets.js';
 import { ToolFailure, type ToolRun } from '../core/tools/contract.js';
@@ -8,13 +9,13 @@ import { probeMedia, runMedia } from './ffmpeg.js';
 import { numberValue } from './inputs.js';
 import { round3 } from './measure.js';
 import { type ShotList, detectCuts, shotList, shotsFromCuts } from './scene-detect.js';
-import { type PythonEnv, runUvScript } from './uv.js';
+import { type UvPython, runHelper, uvArgs, uvMissing } from './helper.js';
 
 /**
  * The pinned Python packages of the frame scorer: ONNX Runtime and the CLIP tokenizer, and the
  * Hugging Face client that fetches the pinned model once.
  */
-export const FRAME_SEARCH_PYTHON: PythonEnv = {
+export const FRAME_SEARCH_PYTHON: UvPython = {
   python: '3.12',
   packages: [
     'onnxruntime==1.23.2',
@@ -140,14 +141,20 @@ export type FrameSearchRunner = (request: FrameSearchRequest) => Promise<void>;
  * The shipped frame scorer: CLIP ViT-B/32 (quantized ONNX) through uv.
  */
 export const uvFrameSearch: FrameSearchRunner = ({ frames, query, out }) =>
-  runUvScript(
-    'frame_search.py',
-    FRAME_SEARCH_PYTHON,
-    ['--frames', frames, '--query', query, '--out', out],
+  runHelper(
+    'uv',
+    uvArgs(
+      FRAME_SEARCH_PYTHON,
+      findInstalledFile(import.meta.url, join('python', 'frame_search.py')),
+      ['--frames', frames, '--query', query, '--out', out],
+    ),
     {
-      uses: 'video.search runs CLIP (ONNX Runtime) through uv',
-      what: 'the frame search',
-      hint: 'the lines above on stderr show the full error; the first run needs the network to fetch the model',
+      missing: () => uvMissing('video.search runs CLIP (ONNX Runtime) through uv'),
+      failed: (code, last) =>
+        new ToolFailure(
+          `the frame search failed (exit ${String(code)}): ${last}`,
+          'the lines above on stderr show the full error; the first run needs the network to fetch the model',
+        ),
     },
   );
 

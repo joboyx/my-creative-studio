@@ -17,7 +17,8 @@ A cut that lands on the music feels intended; a cut a few frames off feels like 
 
 ## Find the beats
 
-- Get the beat times from the music file, not by ear: a beat tracker (for example librosa's `beat_track`, run through `uv`) gives the tempo and the time of each beat. Check the first and last few against the waveform.
+- Get the beat times from the music file, not by ear: `mycs run audio.beats --source <music>` writes a beats asset (librosa through uv) with `tempo_bpm`, `beats`, `downbeats` and the `strength` of each beat. The studio page draws them as ticks on the music's waveform (downbeats taller). Check the first and last few against the waveform.
+- Run it on the `accompaniment` or `drums` stem (`audio.separate`) when vocals or a busy mix hide the pulse; a `steady` check that fails means the tracker lost the pulse or the music changes tempo, so place those cuts by ear.
 - Mark the downbeats (beat 1 of each bar) and the section changes (verse to chorus, a drop). Those carry the big cuts.
 - Tempo sets the cut rate: at 120 BPM a beat is 0.5 s; cutting every 2 beats is 1 s a shot, every bar (4 beats) 2 s.
 
@@ -33,7 +34,7 @@ A cut that lands on the music feels intended; a cut a few frames off feels like 
 
 - Speech wins over the beat. Never cut a word to land on a beat; move the picture cut, keep the audio (a J-cut or L-cut of 0.3 to 0.5 s).
 - Cut at word bounds from the transcript times, in the gaps between sentences.
-- Duck the music 6 to 12 dB under speech; let it come up on the beat where the speech stops.
+- Duck the music 6 to 12 dB under speech; let it come up on the beat where the speech stops (`techniques/mixing-and-ducking`).
 
 ## Check
 

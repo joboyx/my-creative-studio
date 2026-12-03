@@ -176,7 +176,8 @@ describe('mycs snapshot', SLOW, () => {
     cli.ok('snapshot', '--include-internals', '--out', 'dailies');
 
     const text = readFileSync(join(project, 'dailies', 'run.json'), 'utf8');
-    expect(text).toContain(project);
+    // As JSON writes it: a Windows path has its backslashes escaped.
+    expect(text).toContain(JSON.stringify(project).slice(1, -1));
     expect(text).toContain('"internals":true');
   });
 

@@ -5,6 +5,7 @@ import {
   BLENDER_INSTALL,
   type FoundBlender,
   MIN_BLENDER,
+  blenderCommand,
   blenderGpu,
   locateBlender,
 } from '../../core/doctor/blender.js';
@@ -51,19 +52,16 @@ export function runBlender(
   hint: string,
 ): Promise<void> {
   const script = findInstalledFile(import.meta.url, join('python', 'blender', `${name}.py`));
-  return runHelper(
-    blender.path,
-    [
-      ...['--background', ...blenderGpu(process.platform).args, '--factory-startup'],
-      ...['--python-exit-code', '1'],
-      ...['--python', script, '--', ...args],
-    ],
-    {
-      missing: () => new ToolFailure(`Blender at ${blender.path} did not start`, 'run mycs doctor'),
-      failed: (code, last) =>
-        new ToolFailure(`${what} failed (Blender exit ${String(code)}): ${last}`, hint),
-    },
-  );
+  const line = blenderCommand(blender.path, [
+    ...['--background', ...blenderGpu(process.platform).args, '--factory-startup'],
+    ...['--python-exit-code', '1'],
+    ...['--python', script, '--', ...args],
+  ]);
+  return runHelper(line.command, line.args, {
+    missing: () => new ToolFailure(`Blender at ${blender.path} did not start`, 'run mycs doctor'),
+    failed: (code, last) =>
+      new ToolFailure(`${what} failed (Blender exit ${String(code)}): ${last}`, hint),
+  });
 }
 
 /**

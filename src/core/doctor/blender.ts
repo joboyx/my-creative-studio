@@ -1,4 +1,4 @@
-import { join } from 'node:path';
+import { posix, win32 } from 'node:path';
 import type { InstallTarget } from './install.js';
 import type { RunResult } from './probe.js';
 
@@ -71,6 +71,8 @@ export function blenderCandidates(
 ): string[] {
   const explicit = env[BLENDER_ENV];
   if (explicit !== undefined && explicit !== '') return [explicit];
+  // The paths of `platform`, not of the machine this runs on (the doctor tests ask for others).
+  const join = platform === 'win32' ? win32.join : posix.join;
   const app = 'Blender.app/Contents/MacOS/Blender';
   // On macOS the app bundle comes first: a `blender` on PATH there is usually a wrapper of it.
   if (platform === 'darwin') {
@@ -99,6 +101,42 @@ export function supportedBlender(version: string): boolean {
 }
 
 /**
+ * A command line to start: the program and its arguments.
+ */
+export interface CommandLine {
+  /**
+   * The program to start, with no shell.
+   */
+  command: string;
+  /**
+   * Its arguments.
+   */
+  args: string[];
+}
+
+let launch = (path: string, args: readonly string[]): CommandLine => ({
+  command: path,
+  args: [...args],
+});
+
+/**
+ * Makes `blenderCommand` start a Blender path another way. Only the test bundle calls it, to
+ * start the fake Blender (a Node script) with Node on every platform: Windows starts only real
+ * programs without a shell. The CLI that users run always starts the path itself.
+ */
+export function useBlenderLaunch(fn: (path: string, args: readonly string[]) => CommandLine): void {
+  launch = fn;
+}
+
+/**
+ * The command line that starts the Blender at `path` with `args`: the path itself, with no shell.
+ * Every start of Blender (the version probe, the 3D tools, the bench) goes through it.
+ */
+export function blenderCommand(path: string, args: readonly string[]): CommandLine {
+  return launch(path, args);
+}
+
+/**
  * Finds Blender: the first candidate (`blenderCandidates`) that answers `--version` with a
  * version. `run` starts a command with no shell, as the doctor probe does.
  */
@@ -109,7 +147,8 @@ export function locateBlender(
   homedir: string,
 ): FoundBlender | undefined {
   for (const path of blenderCandidates(platform, env, homedir)) {
-    const result = run(path, ['--version']);
+    const probe = blenderCommand(path, ['--version']);
+    const result = run(probe.command, probe.args);
     const version = result.code === 0 ? parseBlenderVersion(result.stdout) : undefined;
     if (version !== undefined) return { path, version, supported: supportedBlender(version) };
   }

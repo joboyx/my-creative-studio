@@ -8,7 +8,7 @@ description: 'Runs a creative media job (first: short captioned clips from a lon
 You direct a creative job with the `mycs` CLI. Every step you take is a command; the command writes the record, and the studio page shows the user what happened from those records. You never report a result that a command did not print.
 
 **Use it** when the user wants short vertical clips with captions from a long video (a talk, an interview, a lecture, a film). Follow [workflows/clips.md](workflows/clips.md) for that job.
-**Do not use it** for a one-off ffmpeg command with no approvals, or for a job that needs paid generation (not supported yet).
+**Do not use it** for a one-off ffmpeg command with no approvals.
 
 ## Rules you never break
 
@@ -55,12 +55,23 @@ Run every command in the project folder (or add `--project <dir>`). `--run <id>`
    ```
    A body that does not fit its schema is exit 1; the error names the field. A later `doc put` with the same id replaces the block. Write a short line to the feed when it helps the user follow: `mycs say "<what happened>" --why "<reason>"`.
 6. **Bring in sources and run tools.**
+
    ```sh
    mycs asset add sources/<file> --licence <licence> --source "<url or text>"
    mycs tools
    mycs run <tool> --help
    ```
+
    `mycs run <tool> …` makes one file and prints `{"asset_id","path","type","cost_usd","parents","checks"}`. Each tool records its own measured checks. Read `path` to open the file. A check with `"verdict":"fail"` on a take or a version blocks delivery: read its evidence (`mycs status` shows the value and the threshold), make a new take that fixes it, and reject the failed one (step 7). Workflows name the usual fix of each check.
+   **Paid generation** (`image.generate`, `video.generate`, `speech.generate`) costs the user money. `mycs tools` lists a paid tool only when a provider of it has a key; `mycs models <capability> --json` lists its models, with their inputs, price and price source (`hidden` names the key each missing provider needs). Before the first paid call: a `standard` or `full` run, the user's pass at `concept-and-budget` (with the cost in the question), and the promise locked on one model of the list:
+
+   ```sh
+   mycs promise lock --provider <provider> --model <model id> --length <s> --format <format> --motion <motion>
+   mycs run video.generate --model <model id> --prompt "<what it shows>" --image <asset_id> --slot <slot>
+   ```
+
+   The studio reserves the worst-case cost before the request (stderr shows `{"paid_call":{…,"reserved_usd"}}`; tell the user), settles the real cost after, and releases it when the provider refused the job. The result adds `"spend":{"call","reserved_usd","settled_usd","basis"}`. Use the promised model for its capability; another model is refused (`promise_mismatch`) until you lock the new promise and the user approves it again. When two takes of a slot fail their checks, production stops: ask the user. A call whose process was killed is settled at its reserved cost at the next `mycs run start`; the provider's dashboard has the real cost.
+
 7. **Record what you checked.** After you look at an image (a contact sheet from `frames.contact`):
    ```sh
    mycs check record --asset <asset_id> --kind looked --name framing --verdict pass --note "<what you saw>"
@@ -130,7 +141,15 @@ On exit 0, stderr can also hold progress or warning lines from helper programs (
 | `review_missing`    | `gate open final` or `mycs end` on a standard or full run with no `reviewed` check on a version or take                          | Record the review (step 10), also when it could not run (`--verdict not_run`), then run the command again.                                                                                                                                              |
 | `delivery_blocked`  | `deliver.platform` or `mycs end` while a check fails or did not run                                                              | Fix what the check found and record the new result under the check id that the message gives; or reject the asset; or, for a `not_run` check, the user answers `accept-not-run` at the final gate (`mycs gate resolve final accept-not-run --by user`). |
 
-Other codes (`over_budget`, `run_paused`, `concept_gate_not_passed` and more) come from paid calls, which the clips workflow does not make. Read the message and do the step it names.
+Paid calls add these codes. Each message names its unblock step; do it.
+
+| Code                                              | When                                                                            | What unblocks it                                                                                         |
+| ------------------------------------------------- | ------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------- |
+| `concept_gate_not_passed`, `size_quick`           | The user has not approved money at `concept-and-budget`, or the run is quick    | Open the gate with the cost in the question and wait; a quick run makes no paid calls.                   |
+| `promise_not_locked`, `promise_mismatch`          | No promise yet, or the model is not the promised one                            | `mycs promise lock …` on the model, then ask the user at `concept-and-budget` (a swap needs their pass). |
+| `promise_swapped`                                 | You locked a new promise that the user has not approved                         | Ask the user at `concept-and-budget`.                                                                    |
+| `over_budget`, `over_provider_cap`                | The worst case would pass the run budget or the provider's cap                  | Ask the user: `mycs budget set <usd> --by user`, or they raise `spend_caps` in the home settings.        |
+| `production_stopped`, `run_paused`, `run_stopped` | Two takes of a slot failed, spend passed the budget, or the user paused/stopped | Ask the user how to go on; do not retry.                                                                 |
 
 ## Safe forms
 

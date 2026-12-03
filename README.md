@@ -6,21 +6,21 @@ Status: in development. The first version is not released yet.
 
 ## Install
 
-Needs Node 22.12 or later and ffmpeg; the clips workflow also needs [uv](https://docs.astral.sh/uv/) for speech to text. Clone the repo into the skills folder of your agent tool (for Claude Code, `~/.claude/skills/`), so the agent finds `SKILL.md`:
+Needs Node 22.12 or later and ffmpeg; the clips workflow also needs [uv](https://docs.astral.sh/uv/) for speech to text. The skill is the folder [`skills/my-creative-studio/`](skills/my-creative-studio/SKILL.md). Clone the repo, then link that folder into the skills folder of your agent tool (for Claude Code, `~/.claude/skills/`):
 
 ```sh
-git clone https://github.com/joboyx/my-creative-studio.git ~/.claude/skills/my-creative-studio
-cd ~/.claude/skills/my-creative-studio
-npm ci
-npm run build
-ln -s "$PWD/bin/mycs" ~/.local/bin/mycs   # or put bin/ on your PATH
+git clone https://github.com/joboyx/my-creative-studio.git ~/my-creative-studio
+ln -s ~/my-creative-studio/skills/my-creative-studio ~/.claude/skills/my-creative-studio
+ln -s ~/my-creative-studio/skills/my-creative-studio/scripts/mycs ~/.local/bin/mycs   # optional: mycs on your PATH
 mycs setup
 mycs doctor
 ```
 
+The launcher `skills/my-creative-studio/scripts/mycs` installs the dependencies and builds the CLI on its first run, and again after a `git pull` changes the sources; its setup lines go to stderr. An agent without `mycs` on its PATH calls the launcher by its full path, as the skill says.
+
 `mycs setup` writes a starter `settings.json` (the gate preset, no budget: each run asks you for one, until you set `budget_usd` there) and prints install commands for any missing tool. `mycs doctor` lists every program, model and package the tools and commands can use, required ones first; each missing one names what it disables and how to install it on this machine, and each model shows its size until its first use downloads it. It must show `✓` for ffmpeg, ffprobe and uv. It also shows the video encoder the tools use: the GPU's H.264 encoder when its test encode works (VideoToolbox, NVENC, Quick Sync, VA-API or AMF), else libx264; on Apple Silicon also the ProRes engine and hardware decode. Set `"video_encoder": "software"` in `settings.json` (or `MYCS_HW_VIDEO=0`) to force software. `mycs bench` measures each heavy step on this machine, GPU against CPU, and how many encodes to run side by side (`mycs batch`). With [`c2patool`](https://github.com/contentauth/c2pa-rs) installed, delivered files get a C2PA label.
 
-On Windows, install Node, ffmpeg and uv with `winget install OpenJS.NodeJS.LTS Gyan.FFmpeg astral-sh.uv`, then run the same steps and call `bin\mycs.cmd` (put `bin\` on your PATH).
+On Windows, install Node, ffmpeg and uv with `winget install OpenJS.NodeJS.LTS Gyan.FFmpeg astral-sh.uv`, clone the repo, run `npm ci` and `npm run build` in it, and call `bin\mycs.cmd` (put `bin\` on your PATH); the launcher needs bash.
 
 ## Quick start: clips from a long video
 
@@ -28,7 +28,7 @@ Ask your agent, in a new empty folder:
 
 > Use my-creative-studio to cut 3 short clips for Reels from `talk.mp4` (public domain, from https://example.org/talk).
 
-The agent follows `SKILL.md` and [`workflows/clips.md`](workflows/clips.md): it transcribes the video, proposes a plan of clips, cuts and captions them, has them reviewed, and delivers them to `deliver/<platform>/`. It starts the studio page and gives you its URL (`mycs serve` prints it). Open it to watch the run and to answer the gates: the clip plan and the final delivery. You can also answer in chat; the agent then relays your answer with `--by user`.
+The agent follows [`SKILL.md`](skills/my-creative-studio/SKILL.md) and [`workflows/clips.md`](workflows/clips.md): it transcribes the video, proposes a plan of clips, cuts and captions them, has them reviewed, and delivers them to `deliver/<platform>/`. It starts the studio page and gives you its URL (`mycs serve` prints it). Open it to watch the run and to answer the gates: the clip plan and the final delivery. You can also answer in chat; the agent then relays your answer with `--by user`.
 
 Only you change who decides or how much may be spent: the gate preset, a gate's mode and the budget. The agent gets exit 3 (`needs_user`) when it tries these without your answer. While a gate waits for you, the agent cannot go past it, deliver or end the run (`gate_open`), and it cannot deliver or end before you pass the final gate (`final_missing`).
 

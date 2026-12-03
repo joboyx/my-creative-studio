@@ -7,7 +7,9 @@ description: 'Runs a creative media job (clips from a long video, promos, explai
 
 You direct a creative job with the `mycs` CLI. Every step you take is a command; the command writes the record, and the studio page shows the user what happened from those records. You never report a result that a command did not print.
 
-**Use it** when the user wants a media job made with approvals: short vertical clips with captions from a long video (a talk, an interview, a lecture, a film; [workflows/clips.md](workflows/clips.md)), or any job a workflow covers (section 2).
+**Command:** `mycs` below means `mycs` on PATH when `command -v mycs` finds it, else the full path `"<folder of this SKILL.md>/scripts/mycs"`. Call that full path in every command. The launcher picks Node 22.12 or later and, on its first run or after an update, installs the dependencies and builds the CLI (setup lines go to stderr; stdout stays the CLI's JSON).
+
+**Use it** when the user wants a media job made with approvals: short vertical clips with captions from a long video (a talk, an interview, a lecture, a film; [workflows/clips.md](../../workflows/clips.md)), or any job a workflow covers (section 2).
 **Do not use it** for a one-off ffmpeg command with no approvals.
 
 ## Rules you never break
@@ -27,7 +29,7 @@ mycs doctor
 - The doctor lists every program, model and package any tool or command can use, in blocks: **Required** (Node.js, ffmpeg, ffprobe), **Optional** (uv, Blender, c2patool, cloudflared, Tailscale, npm, Remotion), **Models** (`·` downloads once, on first use; the size is on the line), then this machine and the studio settings. A missing line names the tools and commands it disables; `--json` gives each check with `state`, `version`, `needed_by` and `optional_for`.
 - Exit 0 and `✓` in Required: the studio works. An `!` in Optional matters only when the job needs a tool it disables (the clips workflow needs `✓ uv`; motion needs Remotion, 3D needs Blender, section 5). `mycs workflow show <name>` and `mycs tools` read the same list and say what this machine misses.
 - Exit 1, or an `!` line the job needs: show the user the `fix:` line under it, and stop until they have fixed it. `mycs setup` prints the install commands for this machine.
-- `mycs: command not found`: run `bin/mycs doctor` from the folder of this file. When it says `not built`, run `npm ci && npm run build` in that folder (it needs Node 22.12 or later).
+- `mycs: command not found`: use the launcher path of **Command** above. When it exits 1 before the doctor runs, show the user its message (no Node 22.12 or later, or a failed install or build) and stop.
 
 ## 2. Pick a workflow
 
@@ -163,7 +165,7 @@ For a product spin, a 3D logo or a model to look at, write a Blender Python scen
 
 ## 6. Craft notes: read before you make
 
-The studio ships short notes on how to make good work ([craft/](craft/README.md)): **engine** notes per paid model family (prompt structure, limits, failures, cost tips), **technique** notes (loudness, captions, reframing, chaining clips, encoding, Remotion), **principles** (editing, pacing, shot variety, colour, type, composition, sound, the "AI look" mistakes) and **stage** guides (what good looks like at W0 to W7 and how to review it). `mycs craft show <note>` prints one note merged with what the user's studio home and this project add (their lessons come under "From your studio home" and "From this project"; follow them over the shipped text). It reads only; it never costs money.
+The studio ships short notes on how to make good work ([craft/](../../craft/README.md)): **engine** notes per paid model family (prompt structure, limits, failures, cost tips), **technique** notes (loudness, captions, reframing, chaining clips, encoding, Remotion), **principles** (editing, pacing, shot variety, colour, type, composition, sound, the "AI look" mistakes) and **stage** guides (what good looks like at W0 to W7 and how to review it). `mycs craft show <note>` prints one note merged with what the user's studio home and this project add (their lessons come under "From your studio home" and "From this project"; follow them over the shipped text). It reads only; it never costs money.
 
 | When                                  | Read                                                                                                     |
 | ------------------------------------- | -------------------------------------------------------------------------------------------------------- |

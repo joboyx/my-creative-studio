@@ -1,5 +1,5 @@
 import { join } from 'node:path';
-import { REMOTION_LICENCE, motionDir, motionStatus } from '../../tools/motion/cache.js';
+import { REMOTION_LICENCE, motionDir, motionStatus } from '../motion-cache.js';
 import type { ToolEntry } from '../schema/registry.js';
 import {
   BLENDER_INSTALL,

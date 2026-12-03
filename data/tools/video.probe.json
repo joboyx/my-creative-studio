@@ -18,5 +18,6 @@
     { "name": "true_peak", "kind": "measured" }
   ],
   "cost_usd": 0,
-  "example": "mycs run video.probe --source as_01JD0000000000000000000000"
+  "example": "mycs run video.probe --source as_01JD0000000000000000000000",
+  "craft": ["techniques/encoding"]
 }

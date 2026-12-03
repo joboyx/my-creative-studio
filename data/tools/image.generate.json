@@ -23,5 +23,6 @@
   "checks": [{ "name": "decodes", "kind": "measured" }],
   "cost_usd": 0,
   "paid": true,
-  "example": "mycs run image.generate --model openai-gpt-image-2 --prompt \"a red trail shoe on wet rock\" --quality low --slot frame-1"
+  "example": "mycs run image.generate --model openai-gpt-image-2 --prompt \"a red trail shoe on wet rock\" --quality low --slot frame-1",
+  "craft": ["principles/composition", "principles/ai-look"]
 }

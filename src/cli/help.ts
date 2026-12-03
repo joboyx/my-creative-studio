@@ -58,6 +58,8 @@ Flow:
      run cannot move past it (exit 3 gate_open).
   7. Deliver and end, after the user passes the final gate: mycs run deliver.platform,
      then mycs end.
+  Craft: mycs craft show W<n> when a stage starts; before a paid call, the engine note
+  that mycs models --json names in "craft"; mycs craft list for the rest.
   The concept-and-budget gate guards money: no paid call (a paid tool, or mycs spend
   reserve) before the user approves it. The budget and the spend_caps of each provider in
   the home settings are per run.

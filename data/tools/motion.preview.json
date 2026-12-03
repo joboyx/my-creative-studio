@@ -28,5 +28,6 @@
   "deterministic": true,
   "checks": [],
   "cost_usd": 0,
-  "example": "mycs run motion.preview --code work/motion/title-card --composition TitleCard --deliverable title-card --props work/motion/title-card/props.json"
+  "example": "mycs run motion.preview --code work/motion/title-card --composition TitleCard --deliverable title-card --props work/motion/title-card/props.json",
+  "craft": ["techniques/remotion", "principles/typography"]
 }

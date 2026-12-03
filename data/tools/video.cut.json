@@ -23,5 +23,6 @@
     { "name": "audio", "kind": "measured" }
   ],
   "cost_usd": 0,
-  "example": "mycs run video.cut --source as_01JD0000000000000000000000 --in 12.5 --out 41 --crop-x 0.4 --slot clip-1"
+  "example": "mycs run video.cut --source as_01JD0000000000000000000000 --in 12.5 --out 41 --crop-x 0.4 --slot clip-1",
+  "craft": ["techniques/reframe-9x16", "principles/editing-grammar"]
 }

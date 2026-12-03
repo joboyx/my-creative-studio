@@ -5,6 +5,7 @@ import {
   LoaderCircle,
   type LucideIcon,
   MessageSquareText,
+  SearchX,
   SkipForward,
 } from 'lucide-react';
 import { Fragment } from 'react';
@@ -20,13 +21,15 @@ const EMPTY_ICON: Record<EmptyKind, LucideIcon> = {
   todo: Hourglass,
   skipped: SkipForward,
   review: MessageSquareText,
+  nomatch: SearchX,
 };
 
 /**
  * What an empty or waiting view says, which picks its icon: the page loads, it failed to load,
- * no media yet, a stage not reached, a stage skipped, or no version to review.
+ * no media yet, a stage not reached, a stage skipped, no version to review, or nothing matches
+ * a search.
  */
-export type EmptyKind = 'loading' | 'failed' | 'media' | 'todo' | 'skipped' | 'review';
+export type EmptyKind = 'loading' | 'failed' | 'media' | 'todo' | 'skipped' | 'review' | 'nomatch';
 
 /**
  * The icon at the head of an empty or waiting view, on a quiet tile; the loading one turns.

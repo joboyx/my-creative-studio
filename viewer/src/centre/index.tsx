@@ -333,6 +333,7 @@ function DocumentMode({ props, mark }: { props: CentreProps; mark: StageMark }) 
             props.wrap ??
             wrapReport({ state: props.state, events: props.events, assets: props.assets })
           }
+          assets={props.assets}
         />
       )}
       <InlineGate centre={props} mark={mark} changes={changes} shown={shown} />

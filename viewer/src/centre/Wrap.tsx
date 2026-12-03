@@ -1,11 +1,83 @@
 import type { ReactNode } from 'react';
 import {
+  type AssetRecord,
   type CheckVerdict,
+  type WrapFile,
   type WrapReport,
   durationText,
   usdText,
 } from '../../../src/core/pure.js';
+import { NOT_IN_SNAPSHOT, inSnapshot } from '../data/mode.js';
+import { STAGES } from '../model/run-view.js';
+import { mediaUrl } from './model.js';
 import './wrap.css';
+
+const STAGE_NAME = new Map(STAGES.map((entry) => [entry.stage, entry.name]));
+
+/*
+ * One number of the summary band: its label, the number, and a short line under it.
+ */
+function Stat(props: { label: string; value: string; tone?: string; children?: ReactNode }) {
+  return (
+    <div className="wstat" data-tone={props.tone}>
+      <dt className="lbl">{props.label}</dt>
+      <dd>
+        <span className="wnum num">{props.value}</span>
+        {props.children !== undefined && <span className="wsub">{props.children}</span>}
+      </dd>
+    </div>
+  );
+}
+
+/*
+ * A delivered file as media first: its frame on the stage colour, then what it is, its rights
+ * and its checks.
+ */
+function FileCard({ file, record }: { file: WrapFile; record: AssetRecord | undefined }) {
+  const shown = record !== undefined && inSnapshot(record.id);
+  let media: ReactNode = (
+    <span className="meta">{record === undefined ? 'no file' : NOT_IN_SNAPSHOT}</span>
+  );
+  if (shown && record.type === 'video') {
+    media = (
+      <video
+        src={`${mediaUrl(record)}#t=0.5`}
+        preload="metadata"
+        muted
+        playsInline
+        controls
+        aria-label={`${file.deliverable} for ${file.platform}`}
+      />
+    );
+  } else if (shown && record.type === 'image') {
+    media = <img src={mediaUrl(record)} alt={`${file.deliverable} for ${file.platform}`} />;
+  } else if (shown) {
+    media = <span className="meta">{record.type}</span>;
+  }
+  const failed = file.checks.fail + file.checks.not_run;
+  return (
+    <li className="wfile">
+      <div className="wposter">{media}</div>
+      <div className="wfmeta">
+        <span>
+          <b>{file.deliverable}</b> <span className="meta">for {file.platform}</span>
+        </span>
+        <span className="path num">{file.path}</span>
+        <span className="wchips">
+          <span className="chip">{file.licence ?? 'unknown licence'}</span>
+          {file.ai_made && (
+            <span className="chip" data-tone="decide">
+              AI-made
+            </span>
+          )}
+          <span className="chip num" data-tone={failed > 0 ? 'warn' : 'ok'}>
+            {verdicts(file.checks)}
+          </span>
+        </span>
+      </div>
+    </li>
+  );
+}
 
 /*
  * One block of the wrap report: a heading with its summary, then its body.
@@ -29,12 +101,62 @@ function verdicts(counts: Record<CheckVerdict, number>): string {
  * The wrap report of a run (W7) in document mode: promised against delivered, checks and review
  * rounds, spend per provider, time per stage, tools with their devices and encoders, rights, the
  * delivered files, and the lessons written and proposed. It is drawn from the same report as the
- * file `wrap/<run>.md`.
+ * file `wrap/<run>.md`. A band of the key numbers leads, then the delivered files as media.
  */
-export function WrapView({ report }: { report: WrapReport }) {
+export function WrapView({
+  report,
+  assets,
+}: {
+  report: WrapReport;
+  assets: readonly AssetRecord[];
+}) {
   const { promise, checks, review, spend, rights, lessons } = report;
+  const records = new Map(assets.map((record) => [record.id, record]));
+  const longest = Math.max(0, ...report.stages.map((entry) => entry.seconds ?? 0));
   return (
     <div className="wrap" data-testid="wrap">
+      <dl className="wsum" aria-label="The run in numbers">
+        <Stat
+          label="Delivered"
+          value={promise.planned ? `${promise.delivered} of ${promise.items.length}` : '—'}
+          tone={promise.missing > 0 ? 'warn' : 'ok'}
+        >
+          {promise.planned ? `${promise.missing} missing` : 'no approved plan'}
+        </Stat>
+        <Stat
+          label="Checks"
+          value={`${checks.pass} pass`}
+          tone={checks.fail > 0 ? 'risk' : checks.not_run > 0 ? 'warn' : 'ok'}
+        >
+          {checks.fail} fail · {checks.not_run} not run
+        </Stat>
+        <Stat label="Review" value={`${review.rounds} ${review.rounds === 1 ? 'round' : 'rounds'}`}>
+          {review.notes} {review.notes === 1 ? 'note' : 'notes'}
+        </Stat>
+        <Stat label="Spend" value={spend === null ? '—' : usdText(spend.settled_usd)}>
+          {spend === null
+            ? 'not in this snapshot'
+            : spend.budget_usd === null
+              ? 'no budget'
+              : `of ${usdText(spend.budget_usd)}`}
+        </Stat>
+        <Stat label="Time" value={report.seconds === null ? '—' : durationText(report.seconds)}>
+          {report.seconds === null ? report.state : `${report.stages.length} stages`}
+        </Stat>
+      </dl>
+      <Part
+        title="Files delivered"
+        testId="wrap-files"
+        summary={`${report.delivered.length} ${report.delivered.length === 1 ? 'file' : 'files'}`}
+      >
+        {report.delivered.length > 0 && (
+          <ul className="wfiles">
+            {report.delivered.map((file) => (
+              <FileCard key={file.path} file={file} record={records.get(file.asset)} />
+            ))}
+          </ul>
+        )}
+      </Part>
       <Part
         title="Promised and delivered"
         testId="wrap-promise"
@@ -146,13 +268,28 @@ export function WrapView({ report }: { report: WrapReport }) {
         summary={report.seconds === null ? report.state : `${durationText(report.seconds)} in all`}
       >
         {report.stages.length > 0 && (
-          <div className="stagebar pad" role="list">
+          <ol className="stagebar pad">
             {report.stages.map((entry, index) => (
-              <span role="listitem" key={`${entry.stage}-${index}`} className="chip num">
-                {entry.stage} {entry.seconds === null ? 'open' : durationText(entry.seconds)}
-              </span>
+              <li key={`${entry.stage}-${index}`}>
+                <span className="wstage">
+                  <span className="num">{entry.stage}</span> {STAGE_NAME.get(entry.stage)}
+                </span>
+                <span className="wbar" aria-hidden="true">
+                  <span
+                    style={{
+                      width:
+                        entry.seconds === null || longest === 0
+                          ? '0%'
+                          : `${Math.max(1, (entry.seconds / longest) * 100)}%`,
+                    }}
+                  />
+                </span>
+                <span className="wtime num">
+                  {entry.seconds === null ? 'open' : durationText(entry.seconds)}
+                </span>
+              </li>
             ))}
-          </div>
+          </ol>
         )}
       </Part>
       <Part
@@ -201,35 +338,6 @@ export function WrapView({ report }: { report: WrapReport }) {
           {rights.sources.length > 0 && ` · Sources: ${rights.sources.join(', ')}`}
           {rights.people.length > 0 && ` · People: ${rights.people.join(', ')}`}
         </p>
-      </Part>
-      <Part
-        title="Files delivered"
-        testId="wrap-files"
-        summary={`${report.delivered.length} ${report.delivered.length === 1 ? 'file' : 'files'}`}
-      >
-        {report.delivered.length > 0 && (
-          <table className="dtable">
-            <tbody>
-              {report.delivered.map((file) => (
-                <tr key={file.path}>
-                  <td>
-                    {file.deliverable} <span className="meta">for {file.platform}</span>
-                    <span className="path num">{file.path}</span>
-                  </td>
-                  <td>
-                    <span className="chip">{file.licence ?? 'unknown licence'}</span>
-                    {file.ai_made && (
-                      <span className="chip" data-tone="decide">
-                        AI-made
-                      </span>
-                    )}
-                    <span className="meta num"> {verdicts(file.checks)}</span>
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        )}
       </Part>
       <Part
         title="Lessons"

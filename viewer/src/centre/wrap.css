@@ -1,6 +1,7 @@
 /*
- * The wrap report (W7), local to its view: blocks with a summary in the heading. It reads the
- * shared design tokens and owns no shared class.
+ * The wrap report (W7), local to its view: a band of the key numbers, the delivered files as
+ * media, then blocks with a summary in the heading. It reads the shared design tokens and owns
+ * no shared class.
  */
 .wrap {
   display: grid;
@@ -11,20 +12,178 @@
   flex-wrap: wrap;
   row-gap: 4px;
 }
+.wrap .block > .bh:hover {
+  background: none;
+}
+
+/* The run in numbers: one calm row of figures, each with a short line under it. */
+.wrap .wsum {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(118px, 1fr));
+  margin: 0 0 4px;
+  border: 1px solid var(--line);
+  border-radius: var(--r);
+  background: var(--surface);
+}
+.wrap .wstat {
+  display: grid;
+  gap: 6px;
+  align-content: start;
+  padding: 12px 14px;
+  min-width: 0;
+}
+.wrap .wstat + .wstat {
+  border-left: 1px solid var(--line);
+}
+.wrap .wstat dd {
+  display: grid;
+  gap: 2px;
+  margin: 0;
+}
+.wrap .wnum {
+  font: 600 var(--fs-lg) / 1.15 var(--f-body);
+  color: var(--ink);
+  white-space: nowrap;
+}
+.wrap .wsub {
+  font-size: var(--fs-sm);
+  color: var(--ink-3);
+}
+/* A figure that needs a look says so in its short line, not in the figure itself. */
+.wrap .wstat:is([data-tone='warn'], [data-tone='risk']) .wsub {
+  color: var(--tone);
+}
+
+/* The delivered files, media first: the frame on the stage colour, then its words. */
+.wrap .wfiles {
+  list-style: none;
+  margin: 0;
+  padding: 12px 14px 14px;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+  gap: 14px;
+}
+.wrap .wfile {
+  display: grid;
+  gap: 8px;
+  align-content: start;
+  min-width: 0;
+}
+.wrap .wposter {
+  position: relative;
+  display: grid;
+  place-items: center;
+  aspect-ratio: 16 / 10;
+  border-radius: var(--r);
+  background: var(--stage);
+  overflow: hidden;
+}
+.wrap .wposter :is(img, video) {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+.wrap .wposter video:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
+.wrap .wposter .meta {
+  color: var(--stage-ink);
+}
+.wrap .wfmeta {
+  display: grid;
+  gap: 4px;
+  min-width: 0;
+  font-size: var(--fs-ui);
+}
+.wrap .wfmeta .path {
+  font: var(--fs-xs) / 1.4 var(--f-mono);
+  color: var(--ink-3);
+  overflow-wrap: anywhere;
+}
+.wrap .wchips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+
 .wrap .wrapline {
-  font-size: 13px;
+  font-size: var(--fs-ui);
   line-height: 1.55;
   color: var(--ink-2);
 }
+
+/* Time per stage: one row per stage, its bar as long as its share of the longest stage. */
 .wrap .stagebar {
-  display: flex;
-  flex-wrap: wrap;
+  list-style: none;
+  display: grid;
   gap: 6px;
 }
+.wrap .stagebar li {
+  display: grid;
+  grid-template-columns: 150px minmax(0, 1fr) 96px;
+  align-items: center;
+  gap: 12px;
+  font-size: var(--fs-ui);
+}
+.wrap .wstage {
+  color: var(--ink-2);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.wrap .wstage .num {
+  font: 500 var(--fs-xs) / 1 var(--f-mono);
+  color: var(--ink-3);
+}
+.wrap .wbar {
+  height: 6px;
+  border-radius: 999px;
+  background: var(--surface-2);
+  overflow: hidden;
+}
+.wrap .wbar > span {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: var(--accent);
+}
+.wrap .wtime {
+  text-align: right;
+  color: var(--ink-2);
+}
+
 .wrap .lessons {
   list-style: none;
   display: grid;
   gap: 8px;
-  font-size: 13px;
+  font-size: var(--fs-ui);
   line-height: 1.5;
+}
+
+@media (max-width: 620px) {
+  .wrap .wsum {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .wrap .wstat + .wstat {
+    border-left: 0;
+  }
+  .wrap .wstat:nth-child(even) {
+    border-left: 1px solid var(--line);
+  }
+  .wrap .wstat:nth-child(n + 3) {
+    border-top: 1px solid var(--line);
+  }
+  .wrap .wstat:last-child:nth-child(odd) {
+    grid-column: 1 / -1;
+  }
+  .wrap .wfiles {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .wrap .stagebar li {
+    grid-template-columns: 112px minmax(0, 1fr) 80px;
+    gap: 8px;
+  }
 }

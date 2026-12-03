@@ -1,60 +1,106 @@
 /*
  * The library page, local to its view (it loads with the page's own chunk): filters, then a grid
- * of run cards with their poster. It reads the shared design tokens and owns no shared class.
+ * of run cards, media first: the poster on the stage colour, then the run's words. It reads the
+ * shared design tokens and owns no shared class.
  */
 .lib {
   height: 100dvh;
 }
+
+/* Filters: one quiet row; the search field leads and takes the room. */
 .lib .lfilters {
   display: flex;
   flex-wrap: wrap;
+  align-items: center;
   gap: 8px;
-  padding: 10px 12px;
+  padding: 10px 14px;
   border-bottom: 1px solid var(--line);
   background: var(--surface);
 }
-.lib .lfilters :is(input, select) {
+.lib .lfilters select,
+.lib .lsearch {
   height: 30px;
-  padding: 0 8px;
   border: 1px solid var(--line);
-  border-radius: var(--r-xs);
+  border-radius: var(--r-sm);
   background: var(--bg);
   color: var(--ink);
-  font: 12.5px/1 var(--f-mono);
+  font: 500 var(--fs-sm) / 1 var(--f-body);
+}
+.lib .lfilters select {
+  padding: 0 8px;
+  cursor: pointer;
+}
+.lib .lfilters select:hover,
+.lib .lsearch:hover {
+  border-color: var(--line-2);
+}
+.lib .lfilters select:focus-visible,
+.lib .lsearch:focus-within {
+  outline: none;
+  border-color: var(--accent);
+  box-shadow: var(--focus-ring);
 }
 .lib .lsearch {
   flex: 1 1 260px;
   min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 0 10px;
+  color: var(--ink-3);
+  cursor: text;
 }
+.lib .lsearch input {
+  flex: 1;
+  min-width: 0;
+  height: 100%;
+  border: 0;
+  padding: 0;
+  background: none;
+  color: var(--ink);
+  font: inherit;
+  outline: none;
+}
+.lib .lsearch input::placeholder {
+  color: var(--ink-3);
+}
+
 .lib .lbody {
   flex: 1;
   overflow: auto;
-  padding: 14px;
+  padding: 18px 20px 28px;
   background: var(--bg);
 }
 .lib .lmissing {
-  margin: 0 0 12px;
+  margin: 0 0 14px;
 }
 .lib .lgrid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
-  gap: 14px;
+  grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
+  gap: 18px;
   align-items: start;
 }
+
+/* A run card: the poster leads, the words sit under it, no frame around the whole. */
 .lib .lcard {
   min-width: 0;
-  border: 1px solid var(--line);
-  border-radius: var(--r);
+  display: grid;
+  gap: 10px;
+  padding: 6px;
+  border-radius: var(--r-lg);
+}
+.lib .lcard:hover,
+.lib .lcard:focus-within {
   background: var(--surface);
-  overflow: hidden;
 }
 .lib .lposter {
   position: relative;
   display: grid;
   place-items: center;
   aspect-ratio: 16 / 10;
-  background: var(--sunken);
-  border-bottom: 1px solid var(--line);
+  border-radius: var(--r);
+  background: var(--stage);
+  overflow: hidden;
 }
 /* Out of the flow, so a tall 9:16 file keeps the card's 16:10 box. */
 .lib .lposter :is(img, video) {
@@ -64,51 +110,97 @@
   height: 100%;
   object-fit: contain;
 }
+.lib .lnopic {
+  display: grid;
+  justify-items: center;
+  gap: 8px;
+  font-size: var(--fs-sm);
+  color: var(--stage-ink);
+}
+.lib .lnopic svg {
+  opacity: 0.6;
+}
 .lib .lmeta {
   display: grid;
+  gap: 5px;
+  padding: 0 6px 6px;
+  min-width: 0;
+}
+.lib .lmeta > .row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
   gap: 6px;
-  padding: 10px 12px 12px;
+}
+.lib .lmeta > .row:last-of-type {
+  margin-top: 4px;
 }
 .lib .ltitle {
-  font: 600 13.5px/1.3 var(--f-mono);
+  font: 600 var(--fs-md) / 1.3 var(--f-body);
+  color: var(--ink);
+  min-width: 0;
+  overflow-wrap: anywhere;
+  margin-right: 2px;
 }
+.lib .lmeta > .meta {
+  font-size: var(--fs-sm);
+}
+
+/* The files of a run: one row each, the path in mono under the name, the reuse button at the end. */
 .lib .lfiles {
   list-style: none;
-  margin: 4px 0 0;
-  padding: 8px 0 0;
+  margin: 6px 0 0;
+  padding: 0;
   display: grid;
-  gap: 8px;
   border-top: 1px solid var(--line);
 }
 .lib .lfiles li {
   display: flex;
-  gap: 8px;
+  gap: 10px;
   align-items: start;
-  font-size: 12.5px;
+  padding: 10px 0;
+  border-bottom: 1px solid var(--line);
+  font-size: var(--fs-ui);
 }
 .lib .lfiles .grow {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
-  gap: 2px;
+  gap: 3px;
   min-width: 0;
-  overflow-wrap: anywhere;
 }
 .lib .lfiles .btn {
   flex: none;
 }
 .lib .lfiles .path {
-  font: 11.5px/1.4 var(--f-mono);
+  font: var(--fs-xs) / 1.4 var(--f-mono);
   color: var(--ink-3);
-  overflow-wrap: anywhere;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.lib .lfiles .meta {
+  font-size: var(--fs-sm);
 }
 .lib .lresult {
   color: var(--accent-ink);
 }
+
 @media (max-width: 620px) {
-  .lib .lgrid {
-    grid-template-columns: minmax(0, 1fr);
+  .lib .lfilters {
+    padding: 10px 12px;
+  }
+  .lib .lsearch {
+    flex-basis: 100%;
   }
   .lib .lfilters select {
     flex: 1 1 40%;
+    min-width: 0;
+  }
+  .lib .lbody {
+    padding: 12px 10px 24px;
+  }
+  .lib .lgrid {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 8px;
   }
 }

@@ -58,6 +58,12 @@ test('the library lists the runs of every known project and filters them', async
     /^\/library\/media\/[0-9a-f]{12}\/assets\/.+\.mp4#t=0\.5$/,
   );
   await expect(card(page, 'Spring promo')).toContainText('Open with mycs serve in spring-promo');
+  // A run with no delivered picture says so where the poster goes.
+  await expect(card(page, 'Spring promo').locator('.lposter')).toHaveText(
+    'No delivered picture yet',
+  );
+  // The theme picker is on the library page too, at every size.
+  await expect(page.getByRole('combobox', { name: 'Theme' })).toBeVisible();
 
   await page.getByRole('combobox', { name: 'Workflow' }).selectOption('clips');
   await expect(page.getByTestId('library-count')).toHaveText('1 of 2 runs');
@@ -141,6 +147,33 @@ test('an ended run opens at its wrap report, also from the library', async ({ pa
   await expect(wrap.getByTestId('wrap-rights')).toContainText('1 files · 0 AI-made');
   await expect(wrap.getByTestId('wrap-files')).toContainText('1 file');
   await expect(wrap.getByTestId('wrap-lessons')).toContainText('0 written · 3 proposed');
+  // The key numbers lead the report, each with its label.
+  const numbers = wrap.getByRole('definition');
+  await expect(wrap.getByRole('term')).toHaveText([
+    'Delivered',
+    'Checks',
+    'Review',
+    'Spend',
+    'Time',
+  ]);
+  await expect(numbers.nth(0)).toHaveText('1 of 32 missing');
+  await expect(numbers.nth(1)).toHaveText('24 pass1 fail · 2 not run');
+  await expect(numbers.nth(2)).toHaveText('3 rounds2 notes');
+  await expect(numbers.nth(3)).toHaveText('$0.00of $10.00');
+  // The delivered file shows as media first: its asset record's file, from the studio server.
+  const delivered = wrap.getByTestId('wrap-files').locator('video');
+  await expect(delivered).toHaveAttribute(
+    'src',
+    /^\/media\/assets\/deliver\.platform\/as_[0-9A-Z]+\.mp4#t=0\.5$/,
+  );
+  await expect
+    .poll(() =>
+      delivered.evaluate((video) => (video as unknown as { readyState: number }).readyState),
+    )
+    .toBeGreaterThan(0);
+  await expect(wrap.getByTestId('wrap-files')).toContainText('clip-1 for reels');
+  // Each stage has its own row with its time.
+  await expect(wrap.getByTestId('wrap-stages').locator('li').first()).toHaveText('W0 Brief0.2 s');
 
   await page.goto(`${studio.url}/#/library`);
   await expect(card(page, 'Lecture clips').locator('.chip').first()).toHaveText('ended');

@@ -1,4 +1,4 @@
-import { ArrowLeft } from 'lucide-react';
+import { ArrowLeft, ImageOff, Search } from 'lucide-react';
 import { type RefObject, useEffect, useMemo, useRef, useState } from 'react';
 import {
   LIBRARY_STATES,
@@ -18,7 +18,10 @@ import {
 } from '../data/api.js';
 import { type DataStore, useLive } from '../data/live.js';
 import { clockText } from '../model/run-view.js';
+import { EmptyIcon } from '../shell/parts.js';
+import { ThemePicker } from '../shell/TopBar.js';
 import type { RunViewName } from '../shell/Workbench.js';
+import { setThemeChoice, useThemeChoice } from '../theme/theme.js';
 import './library.css';
 
 const STATE_TONE: Record<LibraryState, string> = {
@@ -76,7 +79,12 @@ function useSeen<T extends Element>(): [RefObject<T | null>, boolean] {
 function Poster({ entry }: { entry: LibraryRun }) {
   const [ref, seen] = useSeen<HTMLDivElement>();
   const poster = entry.poster;
-  let media = <span className="meta">no picture</span>;
+  let media = (
+    <span className="lnopic">
+      <ImageOff size={18} strokeWidth={1.75} aria-hidden="true" />
+      No delivered picture yet
+    </span>
+  );
   if (poster !== null && seen) {
     const src = libraryMediaUrl(entry.project.key, poster.path);
     media =
@@ -87,7 +95,7 @@ function Poster({ entry }: { entry: LibraryRun }) {
       );
   }
   return (
-    <div className="lposter" ref={ref}>
+    <div className="lposter" ref={ref} data-state={entry.state}>
       {media}
     </div>
   );
@@ -110,8 +118,12 @@ function Files(props: {
       {entry.assets.map((asset) => (
         <li key={asset.id}>
           <div className="grow">
-            <b>{asset.label ?? asset.id}</b> <span className="meta">{asset.role}</span>
-            <span className="path num">{asset.path}</span>
+            <span>
+              <b>{asset.label ?? asset.id}</b> <span className="meta">{asset.role}</span>
+            </span>
+            <span className="path num" title={asset.path}>
+              {asset.path}
+            </span>
             <span className="meta">{rightsText(asset)}</span>
             {props.results[asset.id] !== undefined && (
               <span className="meta lresult" role="status">
@@ -155,6 +167,7 @@ export function LibraryPage(props: {
   onBack: () => void;
 }) {
   const { data: project } = useLive(props.store);
+  const theme = useThemeChoice();
   const [library, setLibrary] = useState<LibraryData | null>(null);
   const [failed, setFailed] = useState<string | null>(null);
   const [text, setText] = useState('');
@@ -235,16 +248,19 @@ export function LibraryPage(props: {
         <span className="meta num" data-testid="library-count">
           {library === null ? '' : `${shown.length} of ${runs.length} runs`}
         </span>
+        <ThemePicker theme={theme} onTheme={setThemeChoice} everywhere />
       </header>
       <div className="lfilters" role="search">
-        <input
-          type="search"
-          className="lsearch"
-          placeholder="Search titles, workflows, projects, files"
-          aria-label="Search the library"
-          value={text}
-          onChange={(event) => setText(event.target.value)}
-        />
+        <label className="lsearch">
+          <Search size={14} aria-hidden="true" />
+          <input
+            type="search"
+            placeholder="Search titles, workflows, projects, files"
+            aria-label="Search the library"
+            value={text}
+            onChange={(event) => setText(event.target.value)}
+          />
+        </label>
         <select
           aria-label="Workflow"
           value={workflow}
@@ -281,7 +297,7 @@ export function LibraryPage(props: {
       <main className="lbody">
         {failed !== null && (
           <div className="empty failed" role="alert">
-            <span className="ico" aria-hidden="true" />
+            <EmptyIcon kind="failed" />
             <b>Could not load the library</b>
             <span>{failed}</span>
             <button type="button" className="btn" onClick={load}>
@@ -291,13 +307,13 @@ export function LibraryPage(props: {
         )}
         {library === null && failed === null && (
           <div className="empty loading" role="status">
-            <span className="ico" aria-hidden="true" />
+            <EmptyIcon kind="loading" />
             <b>Loading the library…</b>
           </div>
         )}
         {library !== null && runs.length === 0 && (
           <div className="empty" data-testid="library-empty">
-            <span className="ico" aria-hidden="true" />
+            <EmptyIcon kind="media" />
             <b>No runs yet</b>
             <span>
               Runs show here once an agent starts one (<code>mycs run start</code>). Add a project
@@ -307,7 +323,7 @@ export function LibraryPage(props: {
         )}
         {library !== null && runs.length > 0 && shown.length === 0 && (
           <div className="empty" data-testid="library-none">
-            <span className="ico" aria-hidden="true" />
+            <EmptyIcon kind="nomatch" />
             <b>No run matches</b>
             <span>Change the search or a filter.</span>
           </div>

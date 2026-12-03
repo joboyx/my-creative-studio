@@ -1451,22 +1451,23 @@
     outline: 2px solid var(--accent);
     outline-offset: 2px;
   }
+  /* A sound fills the stage too: the waveform grows with the pane, so no empty band sits below. */
   .spot.sound {
-    flex: none;
-    min-height: 0;
+    min-height: 200px;
   }
   .spot.sound .spot-media {
     padding: 22px 18px;
   }
   .spot.sound .spot-frame {
-    height: auto;
+    height: min(100%, 280px);
     width: 100%;
     aspect-ratio: auto;
     display: block;
     place-items: normal;
   }
   .spot.sound .wave {
-    height: 112px;
+    height: 100%;
+    min-height: 112px;
     grid-template-columns: 40px 1fr;
   }
   .spot.sound .wplay {
@@ -1503,12 +1504,31 @@
    * card, its frame beside its name, status and checks. When takes lie past an edge, the edge
    * fades and a button says how many.
    */
+  /*
+   * The scroll buttons sit in their own tracks beside the strip, so they never cover a card. While
+   * the strip overflows, both tracks keep their room, so the strip keeps its width as it scrolls
+   * and a take scrolled into view stays in view.
+   */
   .film {
-    position: relative;
+    --more-before: 48px;
+    --more-after: 84px;
     flex: none;
+    display: grid;
+    grid-template-columns: 0 minmax(0, 1fr) 0;
+    align-items: start;
+  }
+  .film[data-overflow] {
+    grid-template-columns:
+      minmax(var(--more-before), auto) minmax(0, 1fr)
+      minmax(var(--more-after), auto);
+  }
+  .film > .board {
+    grid-column: 2;
+    grid-row: 1;
   }
   .board {
     --thumb: 60px;
+    container-type: inline-size;
     display: flex;
     gap: 20px;
     overflow-x: auto;
@@ -1517,25 +1537,24 @@
     scrollbar-width: none;
   }
   .film[data-after] .board {
-    mask-image: linear-gradient(to right, #000 calc(100% - 96px), transparent);
+    mask-image: linear-gradient(to right, #000 calc(100% - 40px), transparent);
   }
   .film[data-before] .board {
-    mask-image: linear-gradient(to right, transparent, #000 64px);
+    mask-image: linear-gradient(to right, transparent, #000 40px);
   }
   .film[data-before][data-after] .board {
     mask-image: linear-gradient(
       to right,
       transparent,
-      #000 64px,
-      #000 calc(100% - 96px),
+      #000 40px,
+      #000 calc(100% - 40px),
       transparent
     );
   }
   /* Level with the middle of the first row of cards, however tall a stems card makes the strip. */
   .film .more {
-    position: absolute;
-    z-index: 1;
-    top: 42px;
+    grid-row: 1;
+    margin-top: 42px;
     display: inline-flex;
     align-items: center;
     gap: 2px;
@@ -1549,10 +1568,13 @@
     cursor: pointer;
   }
   .film .more.after {
-    right: 0;
+    grid-column: 3;
+    justify-self: end;
+    margin-left: 6px;
   }
   .film .more.before {
-    left: 0;
+    grid-column: 1;
+    margin-right: 6px;
     padding: 0 9px 0 6px;
   }
   .film .more:hover {
@@ -1592,7 +1614,9 @@
     gap: 10px;
     padding: 4px 12px 4px 4px;
     border-radius: var(--r);
-    max-width: 320px;
+    /* Never wider than the strip, so the take on stage always fits in view. */
+    max-width: min(320px, 100cqw);
+    box-sizing: border-box;
   }
   .tk:hover {
     background: var(--surface);
@@ -2228,8 +2252,22 @@
     .banner .q strong {
       font-size: var(--fs-ui);
     }
+    /* The answers keep to one line on a phone: tighter buttons, and a sideways scroll at worst. */
     .banner .acts {
       flex-basis: 100%;
+      gap: 6px;
+    }
+    .banner .acts:not(:has(.notes, .said)) {
+      flex-wrap: nowrap;
+      overflow-x: auto;
+      scrollbar-width: none;
+      /* Room for the focus ring inside the scroll box. */
+      padding: 3px;
+      margin: -3px;
+    }
+    .banner .acts > .btn {
+      flex: none;
+      padding: 0 9px;
     }
     .chead {
       padding: 0 8px 0 12px;
@@ -2243,18 +2281,29 @@
     .mbar {
       flex-wrap: wrap;
     }
-    /* The stage leaves room for the top of the filmstrip, so the other takes show. */
+    /* The stage takes what the filmstrip leaves, so no empty band sits under the strip. */
     .spot {
-      flex: none;
-      height: 44svh;
       min-height: 260px;
     }
     .spot.sound {
       height: auto;
       min-height: 0;
     }
+    .spot.sound .spot-frame {
+      height: auto;
+    }
+    .spot.sound .wave {
+      height: 112px;
+    }
     .board {
       gap: 16px;
+    }
+    /* On a phone a scroll button shows the count and the arrow only. */
+    .film {
+      --more-after: 48px;
+    }
+    .film .more .wd {
+      display: none;
     }
     .cards {
       grid-template-columns: minmax(0, 1fr);

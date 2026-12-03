@@ -36,7 +36,15 @@ const ASSETS = [
   asset('as_src', 'assets/source/talk.mp4', { made: { tool: 'import', deterministic: true } }),
   asset('as_a', 'assets/video/as_a.mp4', {
     parents: ['as_src'],
-    made: { tool: 'video.cut', settings: { crop_x: 0.4 }, deterministic: true },
+    made: {
+      tool: 'video.cut',
+      settings: {
+        crop_x: 0.4,
+        spec: { size: 'youtube.thumbnail', box: { w: 1280, h: 720 } },
+        marks: [0.2, 0.5],
+      },
+      deterministic: true,
+    },
   }),
   asset('as_b', 'assets/video/as_b.mp4', { parents: ['as_src'] }),
   asset('as_p', 'assets/image/as_p.png', { type: 'image', parents: ['as_a'] }),
@@ -311,8 +319,20 @@ describe('selection details', () => {
   it('shows a take with its checks, settings and what it was made from', () => {
     const page = details({ kind: 'asset', asset: 'as_a' });
     const text = page.textContent;
-    // A setting key reads as words.
-    expect(text).toContain('Crop x0.4');
+    // A setting key reads as words, and a nested setting folds into labelled rows, never JSON.
+    const rows = [...page.querySelectorAll('[data-testid="selected-take"] dt')].map(
+      (term) => `${term.textContent} = ${term.nextElementSibling?.textContent}`,
+    );
+    expect(rows).toEqual(
+      expect.arrayContaining([
+        'Crop x = 0.4',
+        'Spec · size = youtube.thumbnail',
+        'Spec · box · w = 1280',
+        'Spec · box · h = 720',
+        'Marks = 0.2, 0.5',
+      ]),
+    );
+    expect(text).not.toContain('{');
     expect(text).toContain('Slotc1');
     expect([...page.querySelectorAll('.lin div')].map((n) => n.textContent)).toEqual([
       'import · assets/source/talk.mp4',

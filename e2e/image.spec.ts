@@ -241,3 +241,104 @@ test('a crop set and a carousel show as image tiles of their own shape, slides i
   await testInfo.attach('image board', { path, contentType: 'image/png' });
   expect(problems).toEqual([]);
 });
+
+/*
+ * The takes of the filmstrip that lie past its right edge, as the page draws them. Browser code
+ * goes in as text, because the repo type-checks without the DOM library.
+ */
+const TAKES_PAST_RIGHT = `(() => {
+  const edge = document.querySelector('.board').getBoundingClientRect().right;
+  return [...document.querySelectorAll('.board .tk')].filter(
+    (take) => take.getBoundingClientRect().right > edge + 1,
+  ).length;
+})()`;
+
+test('the filmstrip counts the takes past its edge, beside the strip, and L brings the take on stage into view', async ({
+  page,
+  images,
+}) => {
+  await page.goto(images.url);
+  await page
+    .getByRole('group', { name: 'Centre mode' })
+    .getByRole('button', { name: 'Media' })
+    .click();
+  const board = page.getByRole('group', { name: 'Filmstrip' });
+  const takes = board.locator('.tk');
+  await expect(takes).toHaveCount(6);
+
+  // The button says how many takes lie past the edge, and sits beside the strip, not on a take.
+  const on = page.getByRole('button', { name: /^Scroll the filmstrip on: \d+ more takes?$/ });
+  await expect(on).toBeVisible();
+  const hidden = Number(/(\d+) more/.exec((await on.getAttribute('aria-label')) ?? '')?.[1]);
+  expect(hidden).toBeGreaterThan(0);
+  expect(hidden).toBe(await page.evaluate<number>(TAKES_PAST_RIGHT));
+  await expect(on).toContainText(String(hidden));
+  const strip = (await board.boundingBox())!;
+  const button = (await on.boundingBox())!;
+  expect(button.x).toBeGreaterThanOrEqual(strip.x + strip.width);
+  // Level with the takes: its middle lies inside the first card's height.
+  const card = (await takes.first().boundingBox())!;
+  expect(button.y + button.height / 2).toBeGreaterThan(card.y);
+  expect(button.y + button.height / 2).toBeLessThan(card.y + card.height);
+
+  // L steps the stage through the takes; the one on stage always scrolls into the strip.
+  for (let step = 1; step < 6; step += 1) {
+    await page.keyboard.press('l');
+    const staged = board.locator('.tk.on');
+    await expect(staged).toHaveCount(1);
+    await expect
+      .poll(async () => {
+        const box = (await staged.boundingBox())!;
+        const now = (await board.boundingBox())!;
+        return box.x >= now.x - 1 && box.x + box.width <= now.x + now.width + 1;
+      })
+      .toBe(true);
+  }
+  // At the last take nothing lies past the right edge; the back button counts the rest.
+  await expect(on).toHaveCount(0);
+  await expect(
+    page.getByRole('button', { name: /^Scroll the filmstrip back: \d+ more takes?$/ }),
+  ).toBeVisible();
+});
+
+test('a board with no video offers no safe zones, and its settings read as labelled rows', async ({
+  page,
+  images,
+  isMobile,
+}) => {
+  await page.goto(images.url);
+  await page
+    .getByRole('group', { name: 'Centre mode' })
+    .getByRole('button', { name: 'Media' })
+    .click();
+  await expect(page.getByRole('group', { name: 'Filmstrip' }).locator('.tk')).toHaveCount(6);
+  await expect(page.getByRole('button', { name: /^Safe zones/ })).toHaveCount(0);
+  // The palette lists the command with the reason it cannot run here.
+  await page.keyboard.press('ControlOrMeta+k');
+  await page.keyboard.type('safe zones');
+  await expect(page.getByRole('dialog')).toContainText(
+    'Safe zones frame a video take; this view has none',
+  );
+  await page.keyboard.press('Escape');
+
+  // The thumbnail crop: its size setting is a labelled row, not JSON.
+  await page
+    .getByRole('region', { name: 'Slot thumbnail' })
+    .locator('.tk')
+    .getByRole('button')
+    .first()
+    .click();
+  if (isMobile) await page.getByRole('button', { name: 'Show or hide details' }).click();
+  const take = page.getByTestId('selected-take');
+  await expect(take).toBeVisible();
+  const value = (term: string) => take.locator(`dt:text-is("${term}") + dd`);
+  await expect(value('Size')).toHaveText('youtube.thumbnail');
+  // The crop window, an object, folds into one row per key.
+  for (const key of ['x', 'y', 'width', 'height']) {
+    await expect(value(`Window · ${key}`)).toHaveText(/^\d+$/);
+  }
+  const values = await take.locator('dd').allTextContents();
+  expect(values.join('\n')).not.toMatch(/[{}]/);
+  const terms = await take.locator('dt').allTextContents();
+  expect(terms.join('\n')).not.toMatch(/[_{]/);
+});

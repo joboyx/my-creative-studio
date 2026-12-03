@@ -6,19 +6,25 @@ import { type Row, Rows, VerdictChip } from '../shell/parts.js';
 import { blockHistory, costRows, framesOf, madeFrom, mediaUrl } from './model.js';
 
 /*
- * A tool setting as text: a flat object reads as `key value` pairs (`x 0 · width 1280`), not as
- * JSON; anything deeper stays JSON.
+ * One tool setting as labelled rows, never as JSON: an object folds into one row per key
+ * (`Spec · size`), a list of plain values reads as one row (`0.2, 0.5`), and a list of objects
+ * numbers its items (`Crops 1 · x`). A number is data; a text value reads as words.
  */
-const settingText = (value: unknown): string => {
-  if (typeof value === 'string') return value;
-  if (value !== null && typeof value === 'object' && !Array.isArray(value)) {
-    const entries = Object.entries(value);
-    if (entries.every(([, entry]) => entry === null || typeof entry !== 'object')) {
-      return entries.map(([key, entry]) => `${key} ${String(entry)}`).join(' · ');
+function settingRows(label: string, value: unknown): Row[] {
+  if (typeof value === 'string') return [[label, value]];
+  if (value === null || typeof value !== 'object') return [[label, String(value), 'data']];
+  if (Array.isArray(value)) {
+    if (value.every((item) => item === null || typeof item !== 'object')) {
+      return [[label, value.length === 0 ? 'none' : value.map(String).join(', '), 'data']];
     }
+    return value.flatMap((item, index) => settingRows(`${label} ${index + 1}`, item));
   }
-  return JSON.stringify(value);
-};
+  const entries = Object.entries(value);
+  if (entries.length === 0) return [[label, 'none']];
+  return entries.flatMap(([key, entry]) =>
+    settingRows(`${label} · ${settingLabel(key).toLowerCase()}`, entry),
+  );
+}
 
 /*
  * Setting keys whose words alone do not say what they are.
@@ -47,8 +53,7 @@ const settingLabel = (key: string): string => {
 
 /*
  * How a take was made: the tool, provider and model, each setting under a label, and the cost
- * when the page shows internals. A number or a set of numbers is data; a text setting (a title,
- * a prompt) reads as words.
+ * when the page shows internals.
  */
 function madeRows(record: AssetRecord, state: RunState): Row[] {
   const { made } = record;
@@ -56,10 +61,8 @@ function madeRows(record: AssetRecord, state: RunState): Row[] {
     ['Tool', made.tool, 'data'],
     ...(made.provider === undefined ? [] : [['Provider', made.provider, 'data'] as const]),
     ...(made.model === undefined ? [] : [['Model', made.model, 'data'] as const]),
-    ...Object.entries(made.settings ?? {}).map(([key, value]): Row =>
-      typeof value === 'string'
-        ? [settingLabel(key), value]
-        : [settingLabel(key), settingText(value), 'data'],
+    ...Object.entries(made.settings ?? {}).flatMap(([key, value]) =>
+      settingRows(settingLabel(key), value),
     ),
     ...(SHOW_INTERNALS ? costRows(record, state) : []),
   ];

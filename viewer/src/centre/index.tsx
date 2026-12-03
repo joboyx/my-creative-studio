@@ -631,8 +631,10 @@ function MediaMode({ props, mark }: { props: CentreProps; mark: StageMark }) {
     if (board === null || board === undefined || card === null || card === undefined) return;
     const edge = board.getBoundingClientRect();
     const box = card.getBoundingClientRect();
-    if (box.left < edge.left) board.scrollLeft -= edge.left - box.left + 24;
-    else if (box.right > edge.right) board.scrollLeft += box.right - edge.right + 24;
+    // Clear of the faded edge (40 px in styles.css) where the strip has room for it.
+    const room = Math.max(0, Math.min(40, (edge.width - box.width) / 2));
+    if (box.left < edge.left + room) board.scrollLeft -= edge.left + room - box.left;
+    else if (box.right > edge.right - room) board.scrollLeft += box.right - (edge.right - room);
   }, [stagedId]);
   const scrollStrip = (direction: number) => {
     const board = boardRef.current;
@@ -719,6 +721,7 @@ function MediaMode({ props, mark }: { props: CentreProps; mark: StageMark }) {
        */}
       <div
         className="film"
+        data-overflow={hidden.before + hidden.after > 0 || undefined}
         data-before={hidden.before > 0 || undefined}
         data-after={hidden.after > 0 || undefined}
       >
@@ -731,17 +734,6 @@ function MediaMode({ props, mark }: { props: CentreProps; mark: StageMark }) {
           >
             <ChevronLeft size={14} aria-hidden="true" />
             <span className="num">{hidden.before}</span>
-          </button>
-        )}
-        {hidden.after > 0 && (
-          <button
-            type="button"
-            className="more after"
-            aria-label={`Scroll the filmstrip on: ${hidden.after} more ${hidden.after === 1 ? 'take' : 'takes'}`}
-            onClick={() => scrollStrip(1)}
-          >
-            <span className="num">{hidden.after} more</span>
-            <ChevronRight size={14} aria-hidden="true" />
           </button>
         )}
         <div className="board" role="group" aria-label="Filmstrip" ref={boardRef}>
@@ -780,6 +772,18 @@ function MediaMode({ props, mark }: { props: CentreProps; mark: StageMark }) {
             </section>
           ))}
         </div>
+        {hidden.after > 0 && (
+          <button
+            type="button"
+            className="more after"
+            aria-label={`Scroll the filmstrip on: ${hidden.after} more ${hidden.after === 1 ? 'take' : 'takes'}`}
+            onClick={() => scrollStrip(1)}
+          >
+            <span className="num">{hidden.after}</span>
+            <span className="wd"> more</span>
+            <ChevronRight size={14} aria-hidden="true" />
+          </button>
+        )}
       </div>
     </div>
   );

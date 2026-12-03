@@ -1,5 +1,8 @@
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import type { Locator, Page, TestInfo } from '@playwright/test';
-import { type Studio, expect, recordedEvents, test } from './studio.js';
+import { type Studio, expect, recordedEvents, serve, test } from './studio.js';
 
 /*
  * The run page against the recorded clips run, at the phone and the desktop size. The run ends
@@ -479,6 +482,110 @@ test('the feed names takes, versions and notes, not their ids', async ({ page, s
   await expect(feed).toContainText('clip-2 v2 added');
   await expect(feed).toContainText('Answer to “Start on "nobody", not before it”');
   await expect(feed).not.toContainText(/\b(as|nt)_[0-9A-Z]{8}/);
+  // A check verdict reads as words, never as the word the CLI writes.
+  await expect(feed).toContainText('Check reviewer did not run on');
+  await expect(feed).toContainText('Check captions failed on');
+  await expect(feed).toContainText(/Check duration passed on clip-1 take 1/);
+  await expect(feed).not.toContainText(/not_run|: (pass|fail)\b/);
+});
+
+test('the dock folds the gate details under one line, and opens them over the page', async ({
+  page,
+  studio,
+  isMobile,
+}) => {
+  await open(page, studio);
+  const dock = page.getByTestId('gate-banner');
+  const details = dock.locator('details.gmore');
+  const lines = [
+    'clip-1 v1, delivered to reels',
+    'clip-2 v2, both notes addressed',
+    /^No reviewer for clip-2/,
+  ];
+  if (isMobile) {
+    // A phone keeps the dock to the question and one line of answers; the details show in the
+    // centre.
+    await expect(details).toBeHidden();
+    const answers = dock.locator('.acts > .btn');
+    await expect(answers).toHaveText([/^Approve/, /^Notes/, 'Accept missing checks', 'Reject']);
+    const tops = await answers.evaluateAll((buttons) =>
+      buttons.map((button) => Math.round(button.getBoundingClientRect().top)),
+    );
+    expect(new Set(tops).size).toBe(1);
+    const row = (await dock.locator('.acts').boundingBox())!;
+    const last = (await answers.last().boundingBox())!;
+    expect(last.x + last.width).toBeLessThanOrEqual(row.x + row.width);
+    await page.keyboard.press('d');
+    await expect(
+      page
+        .getByTestId('centre')
+        .getByTestId('gate-decision')
+        .getByTestId('gate-detail')
+        .locator('li'),
+    ).toHaveText(lines);
+    return;
+  }
+  const before = (await dock.boundingBox())!;
+  const summary = details.locator('summary');
+  await expect(summary).toHaveText('3 details');
+  const list = details.getByTestId('gate-detail');
+  await expect(list).toBeHidden();
+  await summary.click();
+  await expect(list.locator('li')).toHaveText(lines);
+  // The list opens over the page: the dock keeps its height, and nothing under it moves.
+  expect((await dock.boundingBox())!.height).toBe(before.height);
+  expect((await list.boundingBox())!.y).toBeGreaterThanOrEqual(before.y + before.height - 1);
+  await summary.click();
+  await expect(list).toBeHidden();
+});
+
+test('the theme picker is there while the page loads, when it fails, and before the first run', async ({
+  context,
+  page,
+  studio,
+}, testInfo) => {
+  const picker = (on: Page) => on.getByRole('combobox', { name: 'Theme' });
+  // A page of its own for the load that hangs and the load that fails, as the browser logs the
+  // failed request.
+  const failing = await context.newPage();
+  await failing.route('**/api/bootstrap', () => {});
+  await failing.goto(studio.url);
+  await expect(failing.getByRole('status')).toContainText('Loading the project');
+  await expect(picker(failing)).toBeVisible();
+  await failing.unroute('**/api/bootstrap');
+  await failing.route('**/api/bootstrap', (route) =>
+    route.fulfill({
+      status: 500,
+      contentType: 'application/json',
+      body: JSON.stringify({
+        error: 'The project log could not be read.',
+        hint: 'Run mycs doctor in the project.',
+      }),
+    }),
+  );
+  await failing.goto(studio.url);
+  await expect(failing.getByRole('alert')).toContainText('Could not load the project');
+  await picker(failing).selectOption('light');
+  await expect.poll(() => failing.evaluate('document.documentElement.dataset.theme')).toBe('light');
+  await failing.close();
+
+  // A project with no run yet.
+  const root = mkdtempSync(join(tmpdir(), 'mycs-e2e-empty-'));
+  const project = join(root, 'project');
+  const home = join(root, 'home');
+  mkdirSync(join(project, '.my-creative-studio'), { recursive: true });
+  mkdirSync(home);
+  writeFileSync(join(project, '.my-creative-studio', 'events.jsonl'), '');
+  const server = await serve(project, home);
+  try {
+    await page.goto(server.url);
+    await expect(page.getByTestId('no-runs')).toBeVisible();
+    await expect(picker(page)).toBeVisible();
+    await shot(page, testInfo, 'no-runs');
+  } finally {
+    await server.stop();
+    rmSync(root, { recursive: true, force: true });
+  }
 });
 
 test('while the studio server does not answer, the dock sends nothing', async ({

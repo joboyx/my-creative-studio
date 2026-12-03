@@ -218,6 +218,35 @@
       "checked": "2026-12-03"
     },
     {
+      "id": "replicate-seedance-1-lite",
+      "provider": "replicate",
+      "model": "bytedance/seedance-1-lite",
+      "capability": "video.generate",
+      "description": "Seedance 1 Lite on Replicate: text to video, or image to video from a first frame, 4 to 12 s at 24 fps.",
+      "inputs": {
+        "prompt": { "required": true },
+        "image": {},
+        "seconds": { "param": "duration", "min": 4, "max": 12, "default": 5 },
+        "aspect": {
+          "param": "aspect_ratio",
+          "values": ["16:9", "4:3", "1:1", "3:4", "9:16", "21:9", "9:21"],
+          "default": "16:9"
+        },
+        "resolution": { "values": ["480p", "720p", "1080p"], "default": "480p" },
+        "seed": {}
+      },
+      "output": { "ext": "mp4" },
+      "cost": {
+        "per": "second",
+        "by": ["resolution"],
+        "usd": { "480p": 0.018, "720p": 0.036, "1080p": 0.072 },
+        "extra_s": 1,
+        "source": "https://replicate.com/bytedance/seedance-1-lite",
+        "note": "Per second of output video, by target resolution. The aspect ratio is ignored when an image is given. The reservation allows 1 s over the asked length; the settlement uses the measured length."
+      },
+      "checked": "2026-12-03"
+    },
+    {
       "id": "elevenlabs-flash-v2.5",
       "provider": "elevenlabs",
       "model": "eleven_flash_v2_5",

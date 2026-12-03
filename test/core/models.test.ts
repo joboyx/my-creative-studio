@@ -74,6 +74,17 @@ describe('estimateCost', () => {
     expect(estimateCost(entry, settings, { measuredSeconds: 5.4 })).toBe(0.135);
   });
 
+  it('prices seconds by resolution, with one second of overrun in the worst case', () => {
+    const entry = model('replicate-seedance-1-lite');
+
+    expect(estimateCost(entry, { seconds: 5, resolution: '480p' }, { worstCase: true })).toBe(
+      0.108,
+    );
+    expect(
+      estimateCost(entry, { seconds: 5, resolution: '480p' }, { measuredSeconds: 5.042 }),
+    ).toBe(0.090756);
+  });
+
   it('prices a model with a fixed length from that length', () => {
     const entry = model('replicate-wan-2.1-i2v-480p');
 

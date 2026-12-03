@@ -56,8 +56,9 @@ Flow:
      run cannot move past it (exit 3 gate_open).
   7. Deliver and end, after the user passes the final gate: mycs run deliver.platform,
      then mycs end.
-  The concept-and-budget gate guards money: no paid call (mycs spend reserve) before the
-  user approves it.
+  The concept-and-budget gate guards money: no paid call (a paid tool, or mycs spend
+  reserve) before the user approves it. The budget and the spend_caps of each provider in
+  the home settings are per run.
   Never answer for the user: --by user only relays what the user said.`;
 
 /**

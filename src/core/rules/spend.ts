@@ -172,7 +172,7 @@ export function checkPaidCall(
     if (roundUsd(used + call.usd) > cap) {
       return refuse(
         'over_provider_cap',
-        `${what} would bring it to ${usdText(roundUsd(used + call.usd))}, over its ${usdText(cap)} cap (${usdText(used)} already spent or reserved); ask the user to raise spend_caps.${provider} in the home settings.json.`,
+        `${what} would bring it to ${usdText(roundUsd(used + call.usd))} in this run, over its ${usdText(cap)} cap per run (${usdText(used)} already spent or reserved in this run); ask the user to raise spend_caps.${provider} in the home settings.json.`,
       );
     }
   }

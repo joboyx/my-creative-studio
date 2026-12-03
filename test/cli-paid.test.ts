@@ -130,15 +130,17 @@ describe('paid tools through each adapter', () => {
         call: expect.stringMatching(/^sp_/),
         provider: 'openai',
         model: 'openai-gpt-image-2',
-        reserved_usd: 0.006,
+        // $0.006 for a low 1024x1024 image, plus the 10-byte prompt at $5 per 1M tokens.
+        reserved_usd: 0.00605,
       },
     });
     const call = (result.json?.['spend'] as { call: string }).call;
+    // Settled from the reported usage: 12 text tokens at $5 and 196 image tokens at $30 per 1M.
     expect(result.json).toMatchObject({
       type: 'image',
-      cost_usd: 0.006,
+      cost_usd: 0.00594,
       checks: [{ name: 'decodes', verdict: 'pass' }],
-      spend: { call, reserved_usd: 0.006, settled_usd: 0.006, basis: 'cost_model' },
+      spend: { call, reserved_usd: 0.00605, settled_usd: 0.00594, basis: 'provider' },
     });
     const [request] = fake.seen;
     expect(request).toMatchObject({
@@ -163,14 +165,14 @@ describe('paid tools through each adapter', () => {
           model: 'gpt-image-2',
           capability: 'image.generate',
           owner: { pid: expect.any(Number), host: expect.any(String) },
-          usd: 0.006,
+          usd: 0.00605,
         },
       ],
-      ['spend.settle', { call, usd: 0.006, basis: 'cost_model' }],
+      ['spend.settle', { call, usd: 0.00594, basis: 'provider' }],
     ]);
     const record = readAssets(project).at(-1);
     expect(record).toMatchObject({
-      cost_usd: 0.006,
+      cost_usd: 0.00594,
       made: {
         tool: 'image.generate',
         provider: 'openai',
@@ -182,11 +184,12 @@ describe('paid tools through each adapter', () => {
           model: 'openai-gpt-image-2',
           size: '1024x1024',
           quality: 'low',
+          output_size: '64x64',
           provider_usage: { input_tokens: 12, output_tokens: 196, total_tokens: 208 },
         },
       },
     });
-    expect(state().spend).toMatchObject({ settledUsd: 0.006, reservedUsd: 0 });
+    expect(state().spend).toMatchObject({ settledUsd: 0.00594, reservedUsd: 0 });
     expectNoKeyWritten(JSON.stringify(result.json), result.stderr);
   });
 
@@ -299,8 +302,32 @@ describe('paid tools through each adapter', () => {
       parents: [frame],
       spend: { reserved_usd: 0.545625, settled_usd: 0.45, basis: 'cost_model' },
     });
+    // The record keeps what was made: the 320x240 file is nearest 16:9, though 9:16 was sent.
     expect(readAssets(project).at(-1)?.made.settings).toMatchObject({
+      aspect: '16:9',
+      output_size: '320x240',
       provider_usage: { prediction: 'pred_1', predict_time: 41.2 },
+    });
+  });
+
+  it('Replicate video: settles the seconds Replicate reports it billed', async () => {
+    approvedRun('replicate', 'replicate-seedance-1-lite');
+    fake.behaviour.billedSeconds = 4.2;
+
+    const result = await run(
+      'video.generate',
+      '--model',
+      'replicate-seedance-1-lite',
+      '--prompt',
+      'a runner',
+      '--seconds',
+      '5',
+    );
+
+    expect(result.status).toBe(0);
+    // 4.2 s billed at $0.018 per second of 480p, not the 5 s of the file.
+    expect(result.json).toMatchObject({
+      spend: { reserved_usd: 0.108, settled_usd: 0.0756, basis: 'provider' },
     });
   });
 
@@ -596,9 +623,60 @@ describe('failed paid calls', () => {
 
     expect(result.status).toBe(1);
     const settle = spendEvents().at(-1);
-    expect(settle).toMatchObject({ type: 'spend.settle', data: { usd: 0.006, basis: 'reserved' } });
+    expect(settle).toMatchObject({
+      type: 'spend.settle',
+      data: { usd: 0.006, basis: 'reserved', reason: expect.stringContaining('fal job req_1') },
+    });
     expect(state().spend).toMatchObject({ settledUsd: 0.006, reservedUsd: 0 });
   });
+
+  it('settles the worst case when the result of a taken job does not parse', async () => {
+    approvedRun('fal', 'fal-flux-schnell');
+    fake.behaviour.falResultBody = '{"images": [';
+
+    const result = await run('image.generate', '--model', 'fal-flux-schnell', '--prompt', 'x');
+
+    expect(result.status).toBe(1);
+    expect(spendEvents().map((event) => event.type)).toEqual(['spend.reserve', 'spend.settle']);
+    expect(spendEvents().at(-1)).toMatchObject({
+      data: { usd: 0.006, basis: 'reserved', reason: expect.stringContaining('fal job req_1') },
+    });
+    expect(state().spend).toMatchObject({ settledUsd: 0.006, reservedUsd: 0 });
+  });
+
+  it('settles the worst case when the download of a made file hangs, on its own timeout', async () => {
+    approvedRun('fal', 'fal-flux-schnell');
+    fake.behaviour.hangFiles = true;
+    env['MYCS_TEST_DOWNLOAD_MS'] = '100';
+    env['MYCS_TEST_JOB_TIMEOUT_MS'] = '400';
+
+    const result = await run('image.generate', '--model', 'fal-flux-schnell', '--prompt', 'x');
+
+    expect(result.status).toBe(1);
+    expect(spendEvents().map((event) => event.type)).toEqual(['spend.reserve', 'spend.settle']);
+    expect(spendEvents().at(-1)).toMatchObject({
+      data: { usd: 0.006, basis: 'reserved', reason: expect.stringContaining('fal job req_1') },
+    });
+  });
+
+  it.each([
+    ['fal', 'fal-flux-schnell', 502],
+    ['replicate', 'replicate-flux-schnell', 429],
+  ])(
+    '%s: a status poll that fails twice (%s, %i) is tried again, and the call settles',
+    async (provider, model, status) => {
+      approvedRun(provider, model);
+      fake.behaviour.pollFailures = 2;
+      fake.behaviour.pollFailureStatus = status;
+
+      const result = await run('image.generate', '--model', model, '--prompt', 'x');
+
+      expect(result.status).toBe(0);
+      expect(fake.behaviour.pollFailures).toBe(0);
+      expect(result.json).toMatchObject({ spend: { basis: 'cost_model' } });
+      expect(spendEvents().map((event) => event.type)).toEqual(['spend.reserve', 'spend.settle']);
+    },
+  );
 
   it('a killed call leaves no dangling reservation after the next run start', async () => {
     approvedRun('fal', 'fal-flux-schnell');
@@ -655,6 +733,89 @@ describe('failed paid calls', () => {
       type: 'spend.settle',
       data: { usd: 0.006, basis: 'reserved' },
     });
+  });
+});
+
+describe('steps taken while a paid call runs', () => {
+  // Waits until the running call polls fal, so it is past its reservation and the provider has the job.
+  async function untilPolled(): Promise<void> {
+    for (
+      let i = 0;
+      i < 500 && !fake.seen.some((request) => request.path.startsWith('/fal/status/'));
+      i += 1
+    ) {
+      await new Promise((resolve) => setTimeout(resolve, 20));
+    }
+  }
+
+  it('keeps a paid output when a gate opened during the call; the agent slots it after the gate', async () => {
+    approvedRun('fal', 'fal-flux-schnell');
+    fake.behaviour.falStatus = 'HANG';
+    const pending = run(
+      'image.generate',
+      '--model',
+      'fal-flux-schnell',
+      '--prompt',
+      'x',
+      '--slot',
+      'frame-1',
+    );
+    await untilPolled();
+    cli.ok('gate', 'open', 'storyboard', '--title', 'Approve the storyboard?');
+    fake.behaviour.falStatus = 'COMPLETED';
+
+    const result = await pending;
+
+    expect(result.status).toBe(3);
+    const [record] = readAssets(project);
+    expect(record).toBeDefined();
+    const kept = record?.id ?? '';
+    expect(result.json).toEqual({
+      refused: true,
+      code: 'gate_open',
+      message: expect.stringContaining(
+        `The paid output of this call is kept: ${kept} at ${record?.path}, recorded with no slot; once the gate passes, put it in its slot: mycs asset slot ${kept} frame-1.`,
+      ),
+    });
+    expect(readFileSync(join(project, record?.path ?? '')).length).toBeGreaterThan(0);
+    expect(state().slots['frame-1']).toBeUndefined();
+    expect(state().spend).toMatchObject({ settledUsd: 0.006, reservedUsd: 0 });
+    expect(cli.json('asset', 'slot', kept, 'frame-1').json).toMatchObject({ code: 'gate_open' });
+
+    cli.ok('gate', 'resolve', 'storyboard', 'approve', '--by', 'user');
+    expect(cli.ok('asset', 'slot', kept, 'frame-1')).toMatchObject({
+      asset: kept,
+      slot: 'frame-1',
+    });
+
+    expect(state().slots['frame-1']).toEqual([kept]);
+    expect(cli.text('asset', 'slot', kept, 'frame-2').status).toBe(1);
+  });
+
+  it('refuses to settle or release the call of a running paid tool, and hides it from the hint', async () => {
+    approvedRun('fal', 'fal-flux-schnell');
+    fake.behaviour.falStatus = 'HANG';
+    const pending = run('image.generate', '--model', 'fal-flux-schnell', '--prompt', 'x');
+    await untilPolled();
+    const call = (spendEvents()[0] as KnownEvent & { data: { call: string } }).data.call;
+
+    const release = cli.json('spend', 'release', call);
+    const settle = cli.json('spend', 'settle', call, '--usd', '0');
+    const typo = cli.text('spend', 'release', 'sp_typo');
+    fake.behaviour.falStatus = 'COMPLETED';
+    const result = await pending;
+
+    expect(release.status).toBe(3);
+    expect(release.json).toEqual({
+      refused: true,
+      code: 'call_owned',
+      message: expect.stringContaining(`Call ${call} belongs to a paid tool run`),
+    });
+    expect(settle.status).toBe(3);
+    expect(typo.status).toBe(1);
+    expect(typo.stderr).not.toContain(call);
+    expect(result.status).toBe(0);
+    expect(spendEvents().map((event) => event.type)).toEqual(['spend.reserve', 'spend.settle']);
   });
 });
 

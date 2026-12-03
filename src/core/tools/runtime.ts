@@ -121,10 +121,13 @@ export async function runTool(
     /*
      * A gate can open while a long tool runs. Ask again before anything is written: a refusal now
      * leaves no file in deliver/ or renders/, no record and no event (the output stays in outDir,
-     * which is removed below).
+     * which is removed below). A paid output is never thrown away: it is recorded with no slot,
+     * delivery or version (which the gate holds), and the refusal names it, so the agent can put
+     * it in its slot once the gate passes.
      */
     const after = held();
-    if (after !== null) return after;
+    if (after !== null && paid === undefined) return after;
+    const keepOnly = after !== null;
     const parentRecords = [
       ...new Map(Object.values(request.assets).map((r) => [r.id, r])).values(),
     ];
@@ -153,7 +156,9 @@ export async function runTool(
      * a name that is taken fails before anything is recorded.
      */
     const deliver =
-      output.deliver !== undefined && checkData.every((data) => data.verdict === 'pass')
+      !keepOnly &&
+      output.deliver !== undefined &&
+      checkData.every((data) => data.verdict === 'pass')
         ? output.deliver
         : undefined;
     const delivered =
@@ -174,7 +179,7 @@ export async function runTool(
       },
       cost_usd: spend?.settled_usd ?? entry.cost_usd,
       rights: derivedRights(parentRecords),
-      ...(request.slot === undefined ? {} : { slot: request.slot }),
+      ...(request.slot === undefined || keepOnly ? {} : { slot: request.slot }),
       ...(deliver === undefined ? {} : { deliver }),
     });
     if ('refused' in added) return added;
@@ -184,6 +189,16 @@ export async function runTool(
       if ('refused' in written) return written;
       const { id, kind, name, verdict } = written.event.data;
       checks.push({ id, kind, name, verdict });
+    }
+    if (after !== null) {
+      const slotStep =
+        request.slot === undefined
+          ? ''
+          : `; once the gate passes, put it in its slot: mycs asset slot ${record.id} ${request.slot}`;
+      return refused(
+        after.code,
+        `${after.message} The paid output of this call is kept: ${record.id} at ${record.path}, recorded with no slot${slotStep}.`,
+      );
     }
     if (output.deliver !== undefined && deliver === undefined) {
       return undeliveredRefusal(record.id, output.file, output.deliver, checks);
@@ -259,16 +274,18 @@ function closeFailedCall(
   error: unknown,
 ): void {
   const message = redactText(error instanceof Error ? error.message : String(error));
+  const job = error instanceof PaidCallError ? error.job : undefined;
+  const where = job === undefined ? '' : ` (${paid.provider} job ${job})`;
   if (error instanceof PaidCallError && error.accepted) {
     settleCall(context, run, {
       call: paid.call,
       usd: paid.usd,
       basis: 'reserved',
-      reason: `the outcome is unknown (${message}); check the ${paid.provider} dashboard`,
+      reason: `the outcome is unknown (${message}); check the ${paid.provider} dashboard${where}, where the output can be found`,
     });
     return;
   }
-  releaseCall(context, run, paid.call, message);
+  releaseCall(context, run, paid.call, `${message}${where}`);
 }
 
 function settlePaid(

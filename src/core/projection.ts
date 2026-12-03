@@ -221,9 +221,10 @@ function applyKnown(draft: RunState, event: KnownEvent): void {
       draft.checks[event.data.id] = { ...event.data, at: event.at, index };
       return;
     case 'spend.reserve': {
-      const { call, provider, model, usd } = event.data;
+      const { call, provider, model, usd, owner } = event.data;
       const entry: SpendCall = { provider, reservedUsd: usd, settledUsd: null, state: 'reserved' };
       if (model !== undefined) entry.model = model;
+      if (owner !== undefined) entry.owner = { ...owner };
       draft.spend.byCall[call] = entry;
       return;
     }

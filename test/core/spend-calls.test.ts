@@ -111,7 +111,7 @@ describe('reserve, settle and release', () => {
       refused: true,
       code: 'over_provider_cap',
       message:
-        '$0.60 for example would bring it to $0.60, over its $0.50 cap ($0.00 already spent or reserved); ask the user to raise spend_caps.example in the home settings.json.',
+        '$0.60 for example would bring it to $0.60 in this run, over its $0.50 cap per run ($0.00 already spent or reserved in this run); ask the user to raise spend_caps.example in the home settings.json.',
     });
   });
 

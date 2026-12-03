@@ -55,12 +55,14 @@ interface AddOptions {
 }
 
 /**
- * Registers `mycs asset add` and `mycs asset status`.
+ * Registers `mycs asset add`, `mycs asset status` and `mycs asset slot`.
  */
 export function register(program: Command): void {
   const group = program
     .command('asset')
-    .description('Bring in a source file with its rights, or pick or reject an asset');
+    .description(
+      'Bring in a source file with its rights, pick or reject an asset, or put one in a slot',
+    );
   example(group, 'mycs asset add sources/talk.mp4 --licence public-domain --source "https://..."');
 
   const add = group
@@ -147,4 +149,38 @@ export function register(program: Command): void {
       },
     );
   example(status, 'mycs asset status as_01JD0000000000000000000000 pick --slot clip-1');
+
+  const slot = group
+    .command('slot')
+    .description(
+      'Put an asset of the run that has no slot into a slot as a take (a paid output kept while a gate held its slot)',
+    )
+    .argument('<asset_id>', 'the asset (as_...)')
+    .argument('<slot>', 'the shot or output it is a take for', parseNonEmpty)
+    .action((asset: string, target: string, _options: unknown, self: Command) => {
+      const context = runContext(self);
+      const state = runState(context);
+      if (state.assets[asset] === undefined) {
+        throw new CliError(
+          `asset "${asset}" is not in run ${context.run}`,
+          'use an asset_id that mycs run <tool> printed in this run',
+        );
+      }
+      const current = Object.entries(state.slots).find(([, takes]) => takes.includes(asset));
+      if (current !== undefined) {
+        throw new CliError(
+          `asset "${asset}" is already a take of slot "${current[0]}"`,
+          'an asset is a take of one slot; make a new take for another slot',
+        );
+      }
+      // The slot write is held like any take while a gate waits (exit 3 gate_open).
+      const event = append(context, {
+        run: context.run,
+        by: 'agent',
+        type: 'asset.add',
+        data: { asset, slot: target },
+      });
+      printEvent(event, { asset, slot: target });
+    });
+  example(slot, 'mycs asset slot as_01JD0000000000000000000000 shot-1');
 }

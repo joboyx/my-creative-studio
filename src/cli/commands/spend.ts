@@ -12,14 +12,21 @@ interface ReserveOptions {
 }
 
 /*
- * A settle or release must name a call that is still reserved: a typo would else settle money
- * against no reservation.
+ * A settle or release must name a call that is still reserved and was reserved by hand: a typo
+ * would else settle money against no reservation, and closing the reservation of a paid tool
+ * that still runs would free money the call can still spend.
  */
 function reservedCall(state: RunState, call: string): void {
   const entry = state.spend.byCall[call];
+  if (entry?.state === 'reserved' && entry.owner !== undefined) {
+    throw new Refusal(
+      'call_owned',
+      `Call ${call} belongs to a paid tool run (process ${entry.owner.pid}); it settles or releases its own call when it ends. Wait for that run; if its process was killed, mycs run start settles the call at its reserved cost.`,
+    );
+  }
   if (entry?.state === 'reserved') return;
   const open = Object.entries(state.spend.byCall)
-    .filter(([, value]) => value.state === 'reserved')
+    .filter(([, value]) => value.state === 'reserved' && value.owner === undefined)
     .map(([id]) => id);
   throw new CliError(
     entry === undefined ? `no reserved call "${call}"` : `call "${call}" is already ${entry.state}`,

@@ -31,7 +31,12 @@ export const settingsSchema = z.strictObject({
     })
     .optional(),
   budget_usd: usd.optional(),
-  spend_caps: z.record(z.string().min(1), usd).optional(),
+  spend_caps: z
+    .record(z.string().min(1), usd)
+    .optional()
+    .describe(
+      'The most each provider may spend in one run, in US dollars, by provider name; each run starts again at 0.',
+    ),
   keys_command: z.string().min(1).optional(),
   reviewer_command: z.string().min(1).optional(),
   checks: z.record(z.string().min(1), z.union([z.number(), z.string()])).optional(),

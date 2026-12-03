@@ -148,7 +148,7 @@ describe('checkPaidCall', () => {
       ok: false,
       code: 'over_provider_cap',
       message:
-        '$4.00 for example would bring it to $11.00, over its $10.00 cap ($7.00 already spent or reserved); ask the user to raise spend_caps.example in the home settings.json.',
+        '$4.00 for example would bring it to $11.00 in this run, over its $10.00 cap per run ($7.00 already spent or reserved in this run); ask the user to raise spend_caps.example in the home settings.json.',
     });
     expect(checkPaidCall(state, { provider: 'third', usd: 50 }, caps)).toEqual({ ok: true });
   });

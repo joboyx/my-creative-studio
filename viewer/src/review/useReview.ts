@@ -2,7 +2,7 @@ import { useRef, useState } from 'react';
 import type { RunState } from '../../../src/core/pure.js';
 import { SNAPSHOT_MODE } from '../data/mode.js';
 import type { Command } from '../shell/commands.js';
-import { reviewDeliverables, reviewFocus, roundNoteCount } from './model.js';
+import { pinnedNotesText, reviewDeliverables, reviewFocus, roundNoteCount } from './model.js';
 
 /**
  * How the review room shows the version: alone, as a wipe over the version before, or side by
@@ -91,8 +91,13 @@ export function useReview(args: {
   narrow: boolean;
   shown: boolean;
   replaying: boolean;
+  /**
+   * Why no gate answer can be sent now (the studio server stopped answering, or an answer is on
+   * its way), or undefined.
+   */
+  answerBlocked?: string;
   openRoom: () => void;
-  sendNotes: (count: number) => void;
+  sendNotes: () => void;
 }): { control: ReviewControl; commands: Command[] } {
   const { state, narrow, shown, replaying } = args;
   const [pick, setPick] = useState<ReviewControl['pick']>({ deliverable: null, version: null });
@@ -156,19 +161,21 @@ export function useReview(args: {
     {
       id: 'review.send',
       group: 'Review',
-      title: `Send ${pinned} pinned ${pinned === 1 ? 'note' : 'notes'} to the agent`,
-      unavailable: readOnly
-        ? readOnly
-        : !finalOpen
+      title: `Send ${pinnedNotesText(pinned)} to the agent`,
+      key: 's',
+      unavailable:
+        readOnly ??
+        (!finalOpen
           ? 'The final gate is not open'
           : replaying
             ? 'Answers are off while you replay the run'
-            : saving
-              ? 'Your last note is still saving'
-              : pinned === 0
-                ? 'Pin a note first'
-                : undefined,
-      run: () => args.sendNotes(pinned),
+            : (args.answerBlocked ??
+              (saving
+                ? 'Your last note is still saving'
+                : pinned === 0
+                  ? 'Pin a note first'
+                  : undefined))),
+      run: args.sendNotes,
     },
     ...(['single', 'wipe', 'side'] as const).map((mode): Command => ({
       id: `review.compare.${mode}`,

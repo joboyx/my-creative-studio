@@ -98,7 +98,7 @@ export function FeedDrawer(props: {
               <span className="t num">{clockText(item.at)}</span>
               <span className="w">{authorName(item.by)}</span>
               <span>
-                {item.text}
+                {item.named ?? item.text}
                 {item.why !== undefined && <span className="why">{item.why}</span>}
               </span>
             </button>

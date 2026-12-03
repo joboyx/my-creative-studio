@@ -4,7 +4,7 @@ import { STAGES, clockText, detailLines, gateAnswers } from '../model/run-view.j
 import type { CentreProps } from '../shell/centre-slot.js';
 import { Model3D } from '../review/Model3D.js';
 import { GateAnswers } from '../shell/GateAnswers.js';
-import { DetailLines, VerdictChip } from '../shell/parts.js';
+import { CheckSummary, DetailLines } from '../shell/parts.js';
 import { Block } from './blocks.js';
 import {
   type ApprovalChange,
@@ -52,13 +52,7 @@ function MediaCard(props: {
           {length}
         </span>
       </div>
-      {checks.length > 0 && (
-        <div className="cks">
-          {checks.map((check) => (
-            <VerdictChip key={check.id} check={check} named />
-          ))}
-        </div>
-      )}
+      <CheckSummary checks={checks} />
       {blockers.length === 0 ? (
         <p className="vfree" data-tone="ok">
           Nothing blocks it.
@@ -194,6 +188,7 @@ export function GateDecision(props: {
         <GateAnswers
           answers={gateAnswers(open)}
           replaying={centre.replaying}
+          offline={centre.offline ?? null}
           pending={centre.answering.pending}
           message={centre.answering.message}
           onRetry={centre.answering.retry}

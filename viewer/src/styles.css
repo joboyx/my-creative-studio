@@ -42,9 +42,22 @@
   }
   body {
     margin: 0;
-    font: 13px/1.5 var(--f-body);
+    font: 400 var(--fs-ui) / 1.5 var(--f-body);
     color: var(--ink);
     background: var(--bg);
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+    font-kerning: normal;
+  }
+  /* JetBrains Mono draws `->` as an arrow; data must show what was typed. */
+  code,
+  kbd,
+  .mono,
+  .kbd {
+    font-variant-ligatures: none;
+    font-feature-settings:
+      'liga' 0,
+      'calt' 0;
   }
   ::selection {
     background: var(--accent);
@@ -59,13 +72,18 @@
 @layer components {
   /* Primitives. */
   .lbl {
-    font: 600 11px/1.2 var(--f-mono);
-    letter-spacing: 0.08em;
+    font: 600 var(--fs-xs) / 1.2 var(--f-body);
+    letter-spacing: 0.06em;
     text-transform: uppercase;
     color: var(--ink-3);
   }
   .num {
     font-variant-numeric: tabular-nums;
+  }
+  .mono,
+  code {
+    font-family: var(--f-mono);
+    font-size: var(--fs-sm);
   }
   [data-tone] {
     --tone: var(--ink-2);
@@ -95,10 +113,10 @@
     display: inline-flex;
     align-items: center;
     gap: 6px;
-    height: 22px;
-    padding: 0 9px;
+    height: 20px;
+    padding: 0 8px;
     border-radius: 999px;
-    font: 500 11.5px/1 var(--f-mono);
+    font: 500 var(--fs-xs) / 1 var(--f-body);
     background: var(--tone-bg, var(--surface-2));
     color: var(--tone, var(--ink-2));
     white-space: nowrap;
@@ -115,26 +133,33 @@
     align-items: center;
     gap: 7px;
     height: 30px;
-    padding: 0 10px;
-    border-radius: var(--r-xs);
-    border: 1px solid var(--line);
+    padding: 0 11px;
+    border-radius: var(--r-sm);
+    border: 1px solid var(--line-2);
     background: var(--surface);
     color: var(--ink);
-    font: 500 12px/1 var(--f-mono);
+    font: 500 var(--fs-ui) / 1 var(--f-body);
     white-space: nowrap;
     cursor: pointer;
   }
   .btn:hover:not(:disabled) {
     border-color: var(--accent);
   }
+  .btn:active:not(:disabled) {
+    background: var(--surface-2);
+  }
   .btn:disabled {
-    opacity: 0.5;
+    opacity: 0.55;
     cursor: default;
   }
   .btn.primary {
-    background: var(--ink);
-    border-color: var(--ink);
-    color: var(--bg);
+    background: var(--accent);
+    border-color: var(--accent);
+    color: var(--on-accent);
+  }
+  .btn.primary:hover:not(:disabled) {
+    background: var(--accent-ink);
+    border-color: var(--accent-ink);
   }
   .btn.danger {
     color: var(--risk);
@@ -144,20 +169,26 @@
     border-color: transparent;
     color: var(--ink-2);
   }
+  .btn.ghost:hover:not(:disabled) {
+    background: var(--surface-2);
+    border-color: transparent;
+  }
   .btn.sm {
     height: 26px;
-    padding: 0 8px;
+    padding: 0 9px;
+    font-size: var(--fs-sm);
   }
   /* Key caps show only where a keyboard is likely (a pointer that can hover). */
   .kbd {
     display: none;
     place-items: center;
-    min-width: 17px;
-    height: 17px;
+    min-width: 18px;
+    height: 18px;
     padding: 0 4px;
     border: 1px solid var(--line-2);
-    border-radius: 3px;
-    font: 500 11px/1 var(--f-mono);
+    border-bottom-width: 2px;
+    border-radius: var(--r-xs);
+    font: 500 var(--fs-xs) / 1 var(--f-mono);
     color: var(--ink-3);
   }
   @media (hover: hover) and (pointer: fine) {
@@ -166,18 +197,89 @@
     }
   }
   .btn.primary .kbd {
-    border-color: color-mix(in srgb, var(--bg) 45%, transparent);
-    color: var(--bg);
+    border-color: color-mix(in srgb, var(--on-accent) 40%, transparent);
+    color: var(--on-accent);
   }
   .grow {
     flex: 1;
   }
   .meta {
-    font: 12px/1.4 var(--f-mono);
+    font: 400 var(--fs-sm) / 1.45 var(--f-body);
     color: var(--ink-3);
   }
+  .sr-only {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip: rect(0 0 0 0);
+    white-space: nowrap;
+  }
 
-  /* The workbench: top bar, strips, three panes, feed drawer. */
+  /*
+   * The checks of one asset as one line (CheckSummary): quiet while they pass, loud when one
+   * fails, every verdict one click away.
+   */
+  .cks-sum {
+    min-width: 0;
+  }
+  .cks-sum > summary {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    max-width: 100%;
+    padding: 2px 6px 2px 0;
+    border-radius: var(--r-xs);
+    list-style: none;
+    font: 500 var(--fs-sm) / 1.3 var(--f-body);
+    color: var(--ink-3);
+    cursor: pointer;
+  }
+  .cks-sum > summary::-webkit-details-marker {
+    display: none;
+  }
+  .cks-sum > summary::after {
+    content: '';
+    flex: none;
+    width: 5px;
+    height: 5px;
+    margin-left: 2px;
+    border: solid currentColor;
+    border-width: 0 1.5px 1.5px 0;
+    transform: rotate(-45deg);
+    opacity: 0.7;
+  }
+  .cks-sum[open] > summary::after {
+    transform: rotate(45deg) translate(-1px, -1px);
+  }
+  .cks-sum > summary:hover {
+    color: var(--ink-2);
+  }
+  .cks-sum .cks-text {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .cks-sum[data-tone='warn'] > summary {
+    color: var(--warn);
+  }
+  /* A failed check is the one loud thing on a take. */
+  .cks-sum[data-tone='risk'] > summary {
+    padding: 2px 8px;
+    background: var(--risk-bg);
+    color: var(--risk);
+    font-weight: 600;
+  }
+  .cks-sum .cks-rest {
+    font-weight: 400;
+    color: var(--ink-3);
+  }
+  .cks-sum > .cks {
+    margin-top: 6px;
+  }
+
+  /* The workbench: top bar, dock, strips, three panes, feed drawer. */
   .wb {
     position: relative;
     display: flex;
@@ -188,15 +290,15 @@
   .top {
     display: flex;
     align-items: center;
-    gap: 8px;
-    height: 46px;
+    gap: 10px;
+    height: 48px;
     flex: none;
-    padding: 0 10px;
+    padding: 0 12px 0 14px;
     border-bottom: 1px solid var(--line);
     background: var(--surface);
   }
   .proj {
-    font: 600 13px/1 var(--f-mono);
+    font: 600 var(--fs-ui) / 1 var(--f-body);
     white-space: nowrap;
     overflow: hidden;
     text-overflow: ellipsis;
@@ -204,32 +306,40 @@
   }
   .proj span {
     color: var(--ink-3);
-    font-weight: 500;
+    font-weight: 400;
   }
   .runpick {
     appearance: none;
     border: 1px solid var(--line);
-    border-radius: var(--r-xs);
+    border-radius: var(--r-sm);
     background: var(--surface);
     color: var(--ink-2);
-    font: 500 12px/1 var(--f-mono);
-    height: 26px;
-    padding: 0 8px;
-    max-width: 220px;
+    font: 500 var(--fs-sm) / 1 var(--f-body);
+    height: 28px;
+    padding: 0 10px;
+    max-width: 240px;
+    cursor: pointer;
+  }
+  .runpick:hover {
+    border-color: var(--line-2);
   }
   .cmdk-btn {
     display: inline-flex;
     align-items: center;
     gap: 8px;
     height: 30px;
-    padding: 0 8px 0 10px;
-    min-width: 220px;
+    padding: 0 6px 0 10px;
+    min-width: 240px;
     border: 1px solid var(--line);
     border-radius: var(--r-sm);
     background: var(--sunken);
     color: var(--ink-3);
-    font: 12px/1 var(--f-mono);
+    font: 400 var(--fs-sm) / 1 var(--f-body);
     cursor: pointer;
+  }
+  .cmdk-btn:hover {
+    border-color: var(--line-2);
+    color: var(--ink-2);
   }
   .cmdk-btn .kbd {
     margin-left: auto;
@@ -243,13 +353,13 @@
   .meter {
     display: inline-flex;
     align-items: center;
-    gap: 8px;
-    font: 600 12px/1 var(--f-mono);
+    gap: 7px;
+    font: 500 var(--fs-sm) / 1 var(--f-mono);
     white-space: nowrap;
   }
   .meter .ring {
-    width: 22px;
-    height: 22px;
+    width: 18px;
+    height: 18px;
     border-radius: 50%;
     background: conic-gradient(
       var(--ring-settled, var(--accent)) calc(var(--p) * 1%),
@@ -268,8 +378,8 @@
   }
   .meter .ring::after {
     content: '';
-    width: 14px;
-    height: 14px;
+    width: 11px;
+    height: 11px;
     border-radius: 50%;
     background: var(--surface);
   }
@@ -278,15 +388,15 @@
   }
   .meter span {
     color: var(--ink-3);
-    font-weight: 500;
+    font-weight: 400;
   }
   .meter .held,
   .meter .held span {
     color: var(--warn);
   }
   .meter .mlbl {
-    font-size: 11px;
-    letter-spacing: 0.04em;
+    font: 600 var(--fs-xs) / 1 var(--f-body);
+    letter-spacing: 0.06em;
     text-transform: uppercase;
   }
 
@@ -296,64 +406,178 @@
     gap: 8px 12px;
     flex-wrap: wrap;
     flex: none;
-    padding: 6px 12px;
+    padding: 7px 14px;
     border-bottom: 1px solid var(--line);
-    font-size: 12.5px;
+    font-size: var(--fs-sm);
     color: var(--ink-2);
   }
   .strip.gone {
     background: var(--risk-bg);
+    color: var(--ink);
+  }
+  .strip.gone strong {
     color: var(--risk);
   }
   .strip.replay {
     background: var(--warn-bg);
+    color: var(--ink);
+  }
+  .strip.replay strong {
     color: var(--warn);
   }
   .strip.snapshot {
     gap: 4px 8px;
-    color: var(--ink-2);
+    background: var(--surface);
+    color: var(--ink-3);
   }
   .strip.snapshot strong {
     color: var(--ink);
+    font-weight: 600;
+  }
+  .strip.snapshot.gone {
+    background: var(--risk-bg);
   }
   .strip.refusal {
     background: var(--risk-bg);
     color: var(--ink);
   }
-  .strip code {
-    font: 12px/1 var(--f-mono);
-  }
+
+  /*
+   * The "your turn" dock: the one place the open gate asks, on every view. A calm tint, the
+   * question as the headline of the page, and the answers with their keys.
+   */
   .banner {
+    position: relative;
     display: flex;
     align-items: center;
-    gap: 10px;
+    gap: 8px 16px;
     flex: none;
-    padding: 8px 12px;
-    background: var(--decide-bg);
-    border-bottom: 1px solid var(--line);
     flex-wrap: wrap;
+    min-height: var(--dock-h);
+    box-sizing: border-box;
+    padding: 7px 14px;
+    background: var(--decide-bg);
+    border-bottom: 1px solid color-mix(in srgb, var(--decide) 35%, var(--line));
   }
-  .banner > b {
-    color: var(--decide);
-    font: 600 12px/1 var(--f-mono);
-    letter-spacing: 0.04em;
+  .banner .turn {
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+    flex: none;
+    font: 600 var(--fs-xs) / 1 var(--f-body);
+    letter-spacing: 0.06em;
     text-transform: uppercase;
+    color: var(--decide);
   }
+  .banner .pulse,
+  .banner .mark {
+    position: relative;
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    background: var(--decide);
+  }
+  /* The question on one line: it gives way (an ellipsis) before the answers do. */
   .banner .q {
-    font-size: 13px;
-    flex: 1;
-    min-width: 220px;
+    flex: 1 1 240px;
+    min-width: 0;
+    display: flex;
+    align-items: baseline;
+    gap: 10px;
+    white-space: nowrap;
   }
   .banner .q strong {
-    font-weight: 600;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    font: 600 var(--fs-md) / 1.3 var(--f-body);
   }
-  /* The detail of a gate: one line per item, in the gate bar and in the centre. */
+  .banner .gmeta {
+    flex: none;
+  }
+  /* The detail lines open over the page, under the question, so the dock keeps its one line. */
+  .gmore {
+    flex: none;
+  }
+  .banner:has(.gmore[open]) {
+    z-index: 6;
+  }
+  .gmore > summary {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    list-style: none;
+    font: 500 var(--fs-sm) / 1.45 var(--f-body);
+    color: var(--ink-2);
+    cursor: pointer;
+    border-radius: var(--r-xs);
+  }
+  .gmore > summary::-webkit-details-marker {
+    display: none;
+  }
+  .gmore > summary::after {
+    content: '';
+    width: 5px;
+    height: 5px;
+    border-right: 1.5px solid currentColor;
+    border-bottom: 1.5px solid currentColor;
+    transform: translateY(-2px) rotate(45deg);
+  }
+  .gmore[open] > summary::after {
+    transform: translateY(1px) rotate(-135deg);
+  }
+  .gmore > summary:hover {
+    color: var(--ink);
+  }
+  .gmore > summary:focus-visible {
+    box-shadow: var(--focus-ring);
+  }
+  /* Hung from the dock itself, just under its bottom edge. */
+  .gmore > .glines {
+    position: absolute;
+    top: calc(100% + 6px);
+    left: 14px;
+    min-width: 360px;
+    max-width: min(640px, 80vw);
+    margin: 0;
+    padding: 10px 14px 10px 30px;
+    white-space: normal;
+    background: var(--surface-2);
+    border: 1px solid var(--line-2);
+    border-radius: var(--r);
+    box-shadow: var(--shadow-lg);
+    color: var(--ink);
+  }
+  .banner .acts {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+  }
+  .banner .btn {
+    background: var(--surface);
+  }
+  .banner .btn.primary {
+    background: var(--decide);
+    border-color: var(--decide);
+    color: var(--on-accent);
+  }
+  .banner .btn.primary:hover:not(:disabled) {
+    background: var(--decide);
+    border-color: var(--ink);
+  }
+  .banner .btn.pinned {
+    border-color: var(--decide);
+    color: var(--ink);
+  }
+  /* The detail of a gate: one line per item, in the dock and in the centre. */
   .glines {
     margin: 4px 0 0;
     padding: 0 0 0 16px;
     display: grid;
     gap: 2px;
     line-height: 1.45;
+    color: var(--ink-2);
   }
   .glines li::marker {
     color: var(--ink-3);
@@ -364,21 +588,27 @@
     gap: 8px;
     align-items: flex-start;
   }
-  :is(.banner, .answers) textarea {
+  :is(.banner, .answers, .rv-compose) textarea {
     flex: 1;
-    min-height: 56px;
+    min-height: 60px;
     resize: vertical;
     border: 1px solid var(--line-2);
-    border-radius: var(--r-xs);
+    border-radius: var(--r-sm);
     background: var(--surface);
     color: var(--ink);
-    font: 13px/1.45 var(--f-body);
-    padding: 6px 8px;
+    font: 400 var(--fs-ui) / 1.45 var(--f-body);
+    padding: 7px 9px;
   }
   :is(.banner, .answers) .said {
     flex-basis: 100%;
-    font-size: 12.5px;
+    font-size: var(--fs-sm);
     color: var(--risk);
+  }
+  :is(.banner, .answers) .said.meta {
+    color: var(--ink-2);
+  }
+  .ro {
+    color: var(--ink-2);
   }
   .since {
     background: var(--accent-soft);
@@ -387,59 +617,126 @@
     color: var(--accent-ink);
     font-weight: 600;
   }
+  /*
+   * The now line: the newest feed line in the dock's place while no gate asks, at the dock's
+   * height, so the dock replaces it with nothing below it moving.
+   */
   .latest {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    flex: none;
+    min-height: var(--dock-h);
+    box-sizing: border-box;
+    padding: 0 14px;
+    border-bottom: 1px solid var(--line);
+    background: var(--surface);
+    font-size: var(--fs-sm);
+    color: var(--ink-2);
+  }
+  .latest span:last-child {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .banner + .latest {
     display: none;
+  }
+  /* The feed bar repeats the newest line only while the dock hides the now line. */
+  .wb:not(:has(> .banner)) .dhead .when {
+    visibility: hidden;
   }
 
   .panes {
     flex: 1;
     min-height: 0;
     display: grid;
-    grid-template-columns: 206px minmax(0, 1fr) 244px;
+    grid-template-columns: 212px minmax(0, 1fr) 280px;
   }
   .wb.noinsp .panes {
-    grid-template-columns: 206px minmax(0, 1fr);
+    grid-template-columns: 212px minmax(0, 1fr);
   }
   .wb.noinsp .insp {
     display: none;
   }
+
+  /*
+   * The run line: the stages on one vertical line, each with its node (signed, done, now,
+   * waiting at a gate, skipped, not reached), so the run's progress reads at a glance.
+   */
   .stages {
     position: relative;
     border-right: 1px solid var(--line);
-    padding: 10px 8px;
-    display: grid;
-    gap: 2px;
-    align-content: start;
+    padding: 14px 10px 12px;
+    display: flex;
+    flex-direction: column;
+    gap: 0;
     background: var(--surface);
     overflow: auto;
   }
   .stages > .lbl {
-    padding: 4px 6px 6px;
+    padding: 0 8px 10px;
   }
   .sg {
     all: unset;
+    position: relative;
     box-sizing: border-box;
     display: flex;
     align-items: center;
-    gap: 8px;
-    padding: 6px 8px;
+    gap: 10px;
+    min-height: 34px;
+    padding: 0 8px;
     border-radius: var(--r-sm);
-    font: 500 12.5px/1.3 var(--f-mono);
+    font: 500 var(--fs-ui) / 1.3 var(--f-body);
     color: var(--ink-3);
     cursor: pointer;
     white-space: nowrap;
   }
+  /* The line through the nodes: a top half and a bottom half per stage. */
+  .sg::before,
+  .sg::after {
+    content: '';
+    position: absolute;
+    left: 14px;
+    width: 1.5px;
+    background: var(--line-2);
+  }
+  .sg::before {
+    top: 0;
+    bottom: 50%;
+  }
+  .sg::after {
+    top: 50%;
+    bottom: 0;
+  }
+  .sg[data-stage='W0']::before,
+  .sg[data-stage='W7']::after {
+    display: none;
+  }
+  .sg.signed::after,
+  .sg.done::after {
+    background: color-mix(in srgb, var(--ok) 60%, transparent);
+  }
   .sg:hover {
     background: var(--surface-2);
+    color: var(--ink-2);
   }
   .sg:focus-visible {
     box-shadow: var(--focus-ring);
   }
+  .sg .nm {
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
   .sg .m {
-    width: 14px;
-    height: 14px;
+    position: relative;
+    z-index: 1;
+    width: 13px;
+    height: 13px;
     border-radius: 50%;
     border: 1.5px solid var(--line-2);
+    background: var(--surface);
     flex: none;
     display: grid;
     place-items: center;
@@ -457,7 +754,7 @@
     content: '';
     width: 5px;
     height: 3px;
-    border: solid var(--bg);
+    border: solid var(--surface);
     border-width: 0 0 1.5px 1.5px;
     transform: rotate(-45deg) translate(1px, -1px);
   }
@@ -473,34 +770,40 @@
     border-width: 0 0 1.5px 1.5px;
     transform: rotate(-45deg) translate(1px, -1px);
   }
-  .sg.skipped {
+  .sg.skipped .nm {
     text-decoration: line-through;
     text-decoration-color: var(--line-2);
   }
   .sg.skipped .m {
-    border-style: dashed;
+    width: 7px;
+    height: 7px;
+    margin: 0 3px;
+    border: 0;
+    background: var(--line-2);
   }
   .sg.now,
   .sg.waiting {
     color: var(--ink);
+    font-weight: 600;
   }
   .sg.now .m {
     border-color: var(--accent);
   }
   .sg.now .m::after {
     content: '';
-    width: 6px;
-    height: 6px;
+    width: 5px;
+    height: 5px;
     border-radius: 50%;
     background: var(--accent);
   }
   .sg.waiting .m {
     border-color: var(--decide);
+    background: var(--decide-bg);
   }
   .sg.waiting .m::after {
     content: '';
-    width: 6px;
-    height: 6px;
+    width: 5px;
+    height: 5px;
     border-radius: 50%;
     background: var(--decide);
   }
@@ -510,38 +813,50 @@
   }
   .sg .t {
     margin-left: auto;
-    font-size: 11px;
+    font: 400 var(--fs-xs) / 1 var(--f-mono);
     color: var(--ink-3);
   }
   .sub {
+    position: relative;
     display: grid;
-    gap: 1px;
-    margin: 0 0 4px 30px;
+    margin: 0 0 0 32px;
+  }
+  .sub::before {
+    content: '';
+    position: absolute;
+    left: -18px;
+    top: 0;
+    bottom: 0;
+    width: 1.5px;
+    background: var(--line-2);
   }
   .sub div {
     display: flex;
     align-items: center;
     gap: 7px;
-    font-size: 12px;
-    color: var(--ink-2);
-    padding: 3px 0;
+    font-size: var(--fs-sm);
+    color: var(--decide);
+    padding: 2px 0 6px;
   }
   .sub .ring {
-    width: 10px;
-    height: 10px;
+    width: 6px;
+    height: 6px;
     border-radius: 50%;
-    border: 1.5px solid var(--decide);
+    background: var(--decide);
     flex: none;
   }
   .keys {
-    margin-top: 10px;
-    border-top: 1px solid var(--line);
-    padding: 10px 6px 0;
-    display: flex;
-    flex-wrap: wrap;
-    gap: 6px 10px;
-    font: 11px/1.2 var(--f-mono);
+    margin-top: auto;
+    padding: 14px 8px 0;
+    display: grid;
+    gap: 8px;
+    font-size: var(--fs-xs);
     color: var(--ink-3);
+  }
+  .keys > span {
+    display: flex;
+    align-items: center;
+    gap: 4px;
   }
   @media not ((hover: hover) and (pointer: fine)) {
     .keys {
@@ -555,24 +870,35 @@
     grid-template-columns: minmax(0, 1fr);
     min-width: 0;
     min-height: 0;
-    background: var(--sunken);
+    background: var(--bg);
     container-type: inline-size;
   }
   .chead {
     display: flex;
     align-items: center;
-    gap: 8px;
-    padding: 8px 12px;
+    gap: 10px;
+    min-height: 48px;
+    padding: 0 12px 0 18px;
     border-bottom: 1px solid var(--line);
     background: var(--bg);
   }
   .chead h2 {
     margin: 0;
-    font: 600 14px/1.2 var(--f-mono);
+    font: 600 var(--fs-md) / 1.2 var(--f-body);
     white-space: nowrap;
     overflow: hidden;
     text-overflow: ellipsis;
     min-width: 0;
+  }
+  .chead h2 .code {
+    margin-right: 2px;
+    font: 500 var(--fs-sm) / 1 var(--f-mono);
+    color: var(--ink-3);
+  }
+  .chead .chip.shape {
+    background: transparent;
+    border: 1px solid var(--line);
+    color: var(--ink-3);
   }
   .chead .seg,
   .chead .btn,
@@ -584,34 +910,38 @@
       display: none;
     }
   }
-  @container (max-width: 360px) {
+  @container (max-width: 420px) {
     .chead .shape {
       display: none;
     }
   }
   .seg {
     display: inline-flex;
+    padding: 2px;
+    gap: 2px;
+    border-radius: var(--r-sm);
+    background: var(--sunken);
     border: 1px solid var(--line);
-    border-radius: var(--r-xs);
-    overflow: hidden;
   }
   .seg button {
     all: unset;
     display: inline-flex;
     align-items: center;
     gap: 6px;
-    padding: 5px 9px;
-    font: 500 12px/1 var(--f-mono);
+    height: 24px;
+    padding: 0 9px;
+    border-radius: var(--r-xs);
+    font: 500 var(--fs-sm) / 1 var(--f-body);
     color: var(--ink-3);
     cursor: pointer;
   }
-  .seg button + button {
-    border-left: 1px solid var(--line);
+  .seg button:hover {
+    color: var(--ink);
   }
   .seg button.on {
-    background: var(--surface);
+    background: var(--surface-2);
     color: var(--ink);
-    box-shadow: inset 0 -2px 0 var(--accent);
+    box-shadow: var(--shadow-sm);
   }
   .seg button:focus-visible {
     box-shadow: var(--focus-ring);
@@ -622,85 +952,90 @@
     overflow: auto;
   }
   .empty {
-    margin: 40px auto;
-    padding: 0 16px;
-    max-width: 380px;
+    margin: 56px auto;
+    padding: 0 20px;
+    max-width: 420px;
     text-align: center;
     display: grid;
     gap: 8px;
     justify-items: center;
     color: var(--ink-2);
-    font-size: 13px;
+    font-size: var(--fs-ui);
   }
   .empty .ico {
-    width: 34px;
-    height: 34px;
-    border-radius: 50%;
-    border: 1.5px dashed var(--line-2);
+    display: grid;
+    place-items: center;
+    width: 40px;
+    height: 40px;
+    margin-bottom: 4px;
+    border-radius: var(--r);
+    background: var(--surface-2);
+    color: var(--ink-2);
   }
   .empty b {
-    font: 600 13px/1.3 var(--f-mono);
+    font: 600 var(--fs-md) / 1.3 var(--f-body);
     color: var(--ink);
   }
   .empty code {
-    font: 12px/1.4 var(--f-mono);
     background: var(--surface-2);
     padding: 1px 5px;
-    border-radius: 3px;
+    border-radius: var(--r-xs);
   }
   .empty.failed .ico {
-    border-color: var(--risk);
+    background: var(--risk-bg);
+    color: var(--risk);
   }
   .empty.loading .ico {
-    border-color: var(--accent);
-    animation: spin 1.4s linear infinite;
+    color: var(--accent-ink);
   }
-  @keyframes spin {
-    to {
-      transform: rotate(360deg);
-    }
+  .empty .btn {
+    margin-top: 6px;
   }
 
   /* Centre, document mode. */
   .doc {
-    max-width: 680px;
+    max-width: 760px;
     margin: 0 auto;
-    padding: 22px 24px 28px;
+    padding: 28px 28px 40px;
     display: grid;
-    gap: 14px;
+    gap: 16px;
     align-content: start;
-    background: var(--bg);
-    min-height: 100%;
   }
   .crumb {
-    font: 500 12px/1 var(--f-mono);
-    color: var(--accent);
-    letter-spacing: 0.04em;
+    font: 500 var(--fs-sm) / 1 var(--f-body);
+    color: var(--ink-3);
   }
   .crumb span {
-    color: var(--ink-2);
+    color: var(--ink-3);
   }
   .doc h3 {
-    margin: 0;
-    font: 600 20px/1.25 var(--f-mono);
+    margin: 0 0 4px;
+    font: 600 var(--fs-lg) / 1.25 var(--f-body);
+    letter-spacing: -0.01em;
   }
   .say {
     margin: 0;
-    font-size: 14px;
-    line-height: 1.65;
+    font-size: var(--fs-md);
+    line-height: 1.6;
     color: var(--ink-2);
+  }
+  .say .meta {
+    font-size: var(--fs-ui);
   }
   .gate {
     border: 1px solid var(--line);
-    border-left: 3px solid var(--decide);
     border-radius: var(--r);
     background: var(--surface);
-    padding: 12px 14px;
+    padding: 14px 16px;
     display: grid;
-    gap: 9px;
+    gap: 10px;
   }
-  .gate.done {
-    border-left-color: var(--ok);
+  .gate.decide {
+    border-color: color-mix(in srgb, var(--decide) 45%, var(--line));
+    box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--decide) 20%, transparent);
+  }
+  .gate.decide > .q > b {
+    font: 600 var(--fs-md) / 1.3 var(--f-body);
   }
   .gate .h,
   .row {
@@ -710,7 +1045,7 @@
     flex-wrap: wrap;
   }
   .gate .q {
-    font-size: 14px;
+    font-size: var(--fs-ui);
   }
   .block {
     border: 1px solid var(--line);
@@ -726,19 +1061,23 @@
     box-sizing: border-box;
     width: 100%;
     display: flex;
-    align-items: center;
+    align-items: baseline;
     gap: 8px;
-    padding: 9px 12px;
+    padding: 11px 14px;
     border-bottom: 1px solid var(--line);
-    font: 600 12.5px/1 var(--f-mono);
+    font: 600 var(--fs-ui) / 1.2 var(--f-body);
     cursor: pointer;
   }
+  .block > .bh:hover {
+    background: var(--surface-2);
+  }
   .block > .bh:focus-visible {
-    box-shadow: var(--focus-ring);
+    box-shadow: inset var(--focus-ring);
   }
   .block > .bh span {
     color: var(--ink-3);
-    font-weight: 500;
+    font-weight: 400;
+    font-size: var(--fs-sm);
   }
   .block > .kv,
   .block > .md,
@@ -746,11 +1085,10 @@
   .qa,
   .pad {
     margin: 0;
-    padding: 10px 12px;
+    padding: 12px 14px;
   }
-  .block .kv dd {
-    text-align: left;
-    font: 13px/1.45 var(--f-body);
+  .block > .kv dd {
+    font-size: var(--fs-ui);
   }
   .qa {
     display: grid;
@@ -765,7 +1103,7 @@
   }
   .md :is(h1, h2, h3, h4) {
     margin: 12px 0 6px;
-    font: 600 14px/1.3 var(--f-mono);
+    font: 600 var(--fs-ui) / 1.3 var(--f-body);
   }
   .md :is(p, ul, ol, table) {
     margin: 0 0 8px;
@@ -779,19 +1117,26 @@
     text-decoration: underline;
   }
   .md code {
-    font: 12px var(--f-mono);
     background: var(--surface-2);
     padding: 1px 4px;
-    border-radius: 3px;
+    border-radius: var(--r-xs);
   }
   .md table {
     border-collapse: collapse;
   }
   .md :is(td, th),
   .dtable :is(td, th) {
-    border: 1px solid var(--line);
-    padding: 4px 8px;
+    border-bottom: 1px solid var(--line);
+    padding: 8px 10px;
     text-align: left;
+    vertical-align: top;
+  }
+  .md th,
+  .dtable th {
+    font: 600 var(--fs-xs) / 1.2 var(--f-body);
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    color: var(--ink-3);
   }
   .plain {
     display: grid;
@@ -799,7 +1144,7 @@
   }
   .plain pre {
     margin: 6px 0 0;
-    font: 12px/1.4 var(--f-mono);
+    font: var(--fs-sm) / 1.4 var(--f-mono);
     overflow: auto;
   }
   .hframe {
@@ -811,9 +1156,9 @@
   }
   .cards {
     display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
-    gap: 10px;
-    padding: 10px;
+    grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+    gap: 12px;
+    padding: 12px;
   }
   .card {
     border: 1px solid var(--line);
@@ -821,27 +1166,26 @@
     background: var(--bg);
     padding: 10px;
     display: grid;
-    gap: 7px;
+    gap: 8px;
     align-content: start;
   }
   .card.on {
-    border-color: var(--accent);
-    box-shadow: 0 0 0 2px var(--accent-glow);
+    border-color: var(--ok);
+    box-shadow: 0 0 0 1px var(--ok);
   }
   .card .frame {
     width: 100%;
     aspect-ratio: 16 / 10;
     object-fit: cover;
     border-radius: var(--r-xs);
-    background: var(--sunken);
-    border: 1px solid var(--line);
+    background: var(--stage);
   }
   .card b {
-    font: 600 13px/1.2 var(--f-mono);
+    font: 600 var(--fs-ui) / 1.3 var(--f-body);
   }
   .card p {
     margin: 0;
-    font-size: 12.5px;
+    font-size: var(--fs-ui);
     color: var(--ink-2);
   }
   .card .row {
@@ -849,15 +1193,15 @@
   }
   .shots > .meta {
     display: block;
-    padding: 8px 12px;
+    padding: 10px 14px;
   }
   .shots > div {
     display: grid;
     grid-template-columns: 24px 1fr auto;
-    gap: 10px;
-    padding: 8px 12px;
+    gap: 12px;
+    padding: 10px 14px;
     border-top: 1px solid var(--line);
-    font-size: 12.5px;
+    font-size: var(--fs-ui);
   }
   @container (max-width: 520px) {
     .shots > div {
@@ -872,20 +1216,24 @@
     gap: 2px;
   }
   .shots b {
-    font: 600 12px/1.5 var(--f-mono);
+    font: 500 var(--fs-sm) / 1.6 var(--f-mono);
     color: var(--ink-3);
+  }
+  .shots .hook {
+    color: var(--ink-2);
+  }
+  .shots > div > .meta.num:last-child {
+    font-family: var(--f-mono);
   }
   .dtable {
     width: 100%;
     border-collapse: collapse;
-    font-size: 12.5px;
-  }
-  .dtable td .chip {
-    margin: 2px 4px 2px 0;
+    font-size: var(--fs-ui);
   }
   .dtable .path {
     display: block;
-    font: 11.5px/1.4 var(--f-mono);
+    margin-top: 2px;
+    font: var(--fs-xs) / 1.4 var(--f-mono);
     color: var(--ink-3);
   }
   .dtable .path > span {
@@ -894,6 +1242,9 @@
   .block > .bh.dsub {
     cursor: default;
     border-top: 1px solid var(--line);
+  }
+  .block > .bh.dsub:hover {
+    background: none;
   }
 
   /* A gate that waits in the centre: what it decides, then its answers. */
@@ -905,8 +1256,8 @@
   }
   .vcards {
     display: grid;
-    grid-template-columns: repeat(auto-fill, minmax(190px, 1fr));
-    gap: 10px;
+    grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+    gap: 12px;
   }
   .vcard {
     border: 1px solid var(--line);
@@ -914,7 +1265,7 @@
     background: var(--bg);
     padding: 8px;
     display: grid;
-    gap: 7px;
+    gap: 8px;
     align-content: start;
     min-width: 0;
   }
@@ -922,7 +1273,10 @@
     justify-content: space-between;
   }
   .vcard b {
-    font: 600 13px/1.2 var(--f-mono);
+    font: 600 var(--fs-ui) / 1.2 var(--f-body);
+  }
+  .vcard .row .meta {
+    font-family: var(--f-mono);
   }
   /* A 9:16 frame that never outgrows the screen: a short screen letterboxes the video. */
   .vmedia {
@@ -930,8 +1284,7 @@
     width: 100%;
     max-height: 56svh;
     border-radius: var(--r-sm);
-    border: 1px solid var(--line);
-    background: var(--sunken);
+    background: var(--stage);
     display: grid;
     place-items: center;
     overflow: hidden;
@@ -944,12 +1297,12 @@
     width: 100%;
     height: 100%;
     object-fit: contain;
-    background: #000;
+    background: var(--stage);
   }
   .vfree,
   .vblocks {
     margin: 0;
-    font-size: 12.5px;
+    font-size: var(--fs-sm);
     color: var(--tone);
   }
   .vblocks {
@@ -959,7 +1312,7 @@
     gap: 3px;
   }
   .gate.changed {
-    border-left-color: var(--warn);
+    border-color: color-mix(in srgb, var(--warn) 45%, var(--line));
   }
   .gate > p.meta {
     margin: 0;
@@ -967,19 +1320,19 @@
   .chg {
     display: grid;
     gap: 6px;
-    font-size: 12.5px;
+    font-size: var(--fs-sm);
   }
   .chg p {
     margin: 0;
   }
   .block.changed {
     border-color: var(--warn);
-    box-shadow: 0 0 0 2px var(--warn-bg);
+    box-shadow: 0 0 0 1px var(--warn);
   }
   .bchg {
     display: grid;
     gap: 8px;
-    padding: 10px 12px;
+    padding: 12px 14px;
     background: var(--warn-bg);
     border-bottom: 1px solid var(--line);
   }
@@ -989,15 +1342,18 @@
   .rd {
     display: grid;
     gap: 3px;
-    font-size: 12.5px;
+    font-size: var(--fs-sm);
   }
   .rd b {
-    font: 600 12px/1.4 var(--f-mono);
+    font: 600 var(--fs-sm) / 1.4 var(--f-body);
   }
   .rf {
     display: grid;
     grid-template-columns: 44px minmax(0, 1fr) minmax(0, 1fr);
     gap: 8px;
+  }
+  .rf :is(s, .num) {
+    font-family: var(--f-mono);
   }
   .rf s {
     color: var(--ink-3);
@@ -1013,84 +1369,326 @@
   .isec .sheet {
     width: 100%;
     border-radius: var(--r-xs);
-    border: 1px solid var(--line);
+    background: var(--stage);
   }
   .mdecide {
-    padding: 12px 16px 0;
     max-width: 980px;
   }
 
-  /* Centre, media mode: a batch board, one column per slot. */
+  /*
+   * Centre, media mode: the stage (the take on stage, as large as the pane allows) over the
+   * filmstrip (every slot and its takes).
+   */
+  .media {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    min-height: 100%;
+    padding: 10px 16px 6px;
+    box-sizing: border-box;
+  }
   .mbar {
     display: flex;
     align-items: center;
     gap: 8px;
-    padding: 10px 16px 0;
+    flex: none;
   }
   .mbar.center {
     justify-content: center;
   }
   .btn[aria-pressed='true'] {
     border-color: var(--accent);
+    background: var(--accent-soft);
     color: var(--accent-ink);
   }
-  .board {
+  .spot {
+    flex: 1 1 auto;
+    min-height: 340px;
     display: grid;
-    grid-auto-flow: column;
-    grid-auto-columns: minmax(130px, 150px);
-    gap: 14px;
-    padding: 12px 16px 16px;
-    overflow-x: auto;
+    grid-template-rows: minmax(0, 1fr) auto;
+    border-radius: var(--r-lg);
+    background: var(--stage);
+    overflow: hidden;
+  }
+  /* Tracks that never grow past the stage: a wide picture shrinks to fit, it never spills. */
+  .spot-media {
+    position: relative;
+    min-height: 0;
+    display: grid;
+    grid-template: minmax(0, 1fr) / minmax(0, 1fr);
+    place-items: center;
+    padding: 8px;
+  }
+  /*
+   * The stage is a size container: the frame takes the largest box of its aspect (--ar, set per
+   * take) that fits both its width and its height.
+   */
+  .spot:not(.sound) .spot-media {
+    container-type: size;
+  }
+  .spot-frame {
+    --ar: 0.5625;
+    position: relative;
+    width: min(100cqw, 100cqh * var(--ar));
+    aspect-ratio: var(--ar);
+    display: grid;
+    place-items: center;
+    color: var(--stage-ink);
+  }
+  .spot.model3d .spot-frame {
+    --ar: 1.3333;
+  }
+  .spot-frame > :is(video, img),
+  .spot-frame > .mv3d {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    object-fit: contain;
+  }
+  /* The player takes the keyboard (space, arrows): a ring shows when it, or its controls, has it. */
+  .spot-frame > video:is(:focus-visible, :focus-within) {
+    outline: 2px solid var(--accent);
+    outline-offset: 2px;
+  }
+  /* A sound fills the stage too: the waveform grows with the pane, so no empty band sits below. */
+  .spot.sound {
+    min-height: 200px;
+  }
+  .spot.sound .spot-media {
+    padding: 22px 18px;
+  }
+  .spot.sound .spot-frame {
+    height: min(100%, 280px);
+    width: 100%;
+    aspect-ratio: auto;
+    display: block;
+    place-items: normal;
+  }
+  .spot.sound .wave {
+    height: 100%;
+    min-height: 112px;
+    grid-template-columns: 40px 1fr;
+  }
+  .spot.sound .wplay {
+    border-color: color-mix(in srgb, var(--stage-ink) 40%, transparent);
+    color: var(--stage-ink);
+  }
+  .spot-cap {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 6px 10px;
+    min-height: 40px;
+    box-sizing: border-box;
+    padding: 5px 8px 5px 14px;
+    background: var(--surface);
+    border-top: 1px solid var(--line);
+  }
+  .spot-cap b {
+    font: 600 var(--fs-ui) / 1.2 var(--f-body);
+  }
+  .spot-cap .mono {
+    color: var(--ink-2);
+  }
+  .spot-cap .mbar {
+    flex-wrap: wrap;
+  }
+  .spot-cap .cks-sum[open] {
+    flex-basis: 100%;
+    order: 1;
+  }
+
+  /*
+   * The filmstrip: one short row under the stage, so the stage keeps the pane. A take is a small
+   * card, its frame beside its name, status and checks. When takes lie past an edge, the edge
+   * fades and a button says how many.
+   */
+  /*
+   * The scroll buttons sit together in their own track after the strip, so they never cover a
+   * card. While the strip overflows, the track keeps room for both, so the strip keeps its width
+   * as it scrolls and a take scrolled into view stays in view.
+   */
+  .film {
+    --mores: 136px;
+    flex: none;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 0;
     align-items: start;
+  }
+  .film[data-overflow] {
+    grid-template-columns: minmax(0, 1fr) minmax(var(--mores), auto);
+  }
+  .film > .mores {
+    display: flex;
+    justify-content: flex-end;
+    gap: 6px;
+    padding-left: 8px;
+  }
+  .board {
+    --thumb: 60px;
+    container-type: inline-size;
+    display: flex;
+    gap: 20px;
+    overflow-x: auto;
+    padding: 2px 2px 4px;
+    align-items: flex-start;
+    scrollbar-width: none;
+  }
+  .film[data-after] .board {
+    mask-image: linear-gradient(to right, #000 calc(100% - 40px), transparent);
+  }
+  .film[data-before] .board {
+    mask-image: linear-gradient(to right, transparent, #000 40px);
+  }
+  .film[data-before][data-after] .board {
+    mask-image: linear-gradient(
+      to right,
+      transparent,
+      #000 40px,
+      #000 calc(100% - 40px),
+      transparent
+    );
+  }
+  /* Level with the middle of the first row of cards, however tall a stems card makes the strip. */
+  .film .more {
+    margin-top: 42px;
+    display: inline-flex;
+    align-items: center;
+    gap: 2px;
+    height: 26px;
+    padding: 0 6px 0 9px;
+    border: 1px solid var(--line-2);
+    border-radius: var(--r-sm);
+    background: var(--surface-2);
+    color: var(--ink);
+    font: 500 var(--fs-sm) / 1 var(--f-body);
+    cursor: pointer;
+  }
+  .film .more.before {
+    padding: 0 9px 0 6px;
+  }
+  .film .more:hover {
+    border-color: var(--accent);
+  }
+  .film .more:focus-visible {
+    box-shadow: var(--focus-ring);
   }
   .col {
     display: grid;
-    gap: 12px;
+    gap: 6px;
+    flex: none;
+    min-width: 0;
+    align-content: start;
   }
-  /* One track the width of the column: a long check name wraps instead of widening the take. */
+  .col > .lbl {
+    color: var(--ink-2);
+  }
+  /* The picture size of an image column, beside the slot name. */
+  .col > .lbl .sz {
+    margin-left: 6px;
+    font: 400 var(--fs-xs) / 1 var(--f-mono);
+    letter-spacing: 0;
+    text-transform: none;
+    color: var(--ink-3);
+  }
+  .reel {
+    display: flex;
+    gap: 6px;
+    align-items: flex-start;
+  }
+  /* One take of the filmstrip: a card with its frame, then its name, status and checks. */
   .tk {
     display: grid;
+    grid-template-columns: auto minmax(0, max-content);
+    align-items: center;
+    gap: 10px;
+    padding: 4px 12px 4px 4px;
+    border-radius: var(--r);
+    /* Never wider than the strip, so the take on stage always fits in view. */
+    max-width: min(320px, 100cqw);
+    box-sizing: border-box;
+  }
+  .tk:hover {
+    background: var(--surface);
+  }
+  .tk.on {
+    background: var(--surface-2);
+  }
+  /* The stems of one source stack: their player, then each stem's caption. */
+  .tk.stemset {
     grid-template-columns: minmax(0, 1fr);
-    gap: 5px;
-    min-width: 0;
+    align-items: start;
+    gap: 6px;
+    padding-right: 4px;
   }
   .tile {
-    aspect-ratio: 9 / 16;
-    border-radius: var(--r-sm);
-    border: 1px solid var(--line);
-    background: var(--surface);
+    --ar: 0.8;
     position: relative;
+    height: var(--thumb);
+    width: auto;
+    max-width: 160px;
+    aspect-ratio: var(--ar);
+    border-radius: var(--r-sm);
+    background: var(--stage);
     display: grid;
     place-items: center;
     overflow: hidden;
     cursor: pointer;
   }
+  .tile.model3d {
+    --ar: 1.3333;
+  }
+  /* Not stretched to the card: a tile keeps the size its height and aspect give it. */
+  .tk > .tile {
+    justify-self: start;
+  }
   .tile :is(video, img) {
     width: 100%;
     height: 100%;
-    object-fit: cover;
+    object-fit: contain;
+  }
+  .tmeta {
+    display: grid;
+    gap: 4px;
+    justify-items: start;
+    min-width: 0;
   }
   .tile.sound {
+    width: 200px;
+    max-width: none;
+    height: auto;
     aspect-ratio: auto;
     display: block;
-    padding: 8px;
+    /* Block layout honours justify-items too: the waveform spans the tile, not its own width. */
+    place-items: normal;
+    padding: 7px;
     overflow: visible;
     cursor: default;
+    background: var(--surface);
+    border: 1px solid var(--line);
+  }
+  .tk.stemset .tile.sound {
+    width: 280px;
   }
   .wave {
     display: grid;
     grid-template-columns: 28px 1fr;
+    /* One row as tall as the box: the canvas sizes its bitmap from its box, never the reverse. */
+    grid-template-rows: minmax(0, 1fr);
     align-items: center;
-    gap: 6px;
+    gap: 8px;
     height: 56px;
   }
   .wave.compact {
-    height: 32px;
-    grid-template-columns: 24px 1fr;
+    height: 40px;
+    grid-template-columns: 26px 1fr;
   }
   .wave canvas {
+    display: block;
     width: 100%;
     height: 100%;
+    min-height: 0;
     cursor: pointer;
   }
   .wave .wplay {
@@ -1100,8 +1698,8 @@
     width: 100%;
     aspect-ratio: 1;
     border-radius: 50%;
-    border: 1px solid var(--line);
-    font-size: 10px;
+    border: 1px solid var(--line-2);
+    font-size: var(--fs-xs);
     color: var(--ink-2);
     cursor: pointer;
   }
@@ -1121,7 +1719,7 @@
     display: flex;
     align-items: center;
     gap: 4px;
-    font: 500 11px/1.2 var(--f-mono);
+    font: 500 var(--fs-xs) / 1.2 var(--f-body);
     color: var(--ink-2);
   }
   .stem .sname {
@@ -1129,19 +1727,19 @@
   }
   .stem .ms {
     all: unset;
-    width: 18px;
-    height: 18px;
+    width: 20px;
+    height: 20px;
     display: grid;
     place-items: center;
-    border-radius: 3px;
-    border: 1px solid var(--line);
-    font-size: 10px;
+    border-radius: var(--r-xs);
+    border: 1px solid var(--line-2);
+    font: 500 var(--fs-xs) / 1 var(--f-mono);
     cursor: pointer;
   }
   .stem .ms[aria-pressed='true'] {
     border-color: var(--accent);
     color: var(--accent-ink);
-    background: var(--accent-glow);
+    background: var(--accent-soft);
   }
   /* The 3D view of a model: it fills the frame and its own canvas keeps the aspect. */
   :is(.tile, .vmedia) .mv3d {
@@ -1149,44 +1747,37 @@
     inset: 0;
     width: 100%;
     height: 100%;
-    background: var(--sunken);
+    background: var(--stage);
   }
   /*
    * An image tile has the aspect of its picture (set inline) and shows it whole, on a
    * checkerboard, so a cutout's transparency reads as transparency.
    */
   .tile.img {
-    background: repeating-conic-gradient(var(--surface-2) 0 25%, var(--surface) 0 50%) 0 0 / 14px
-      14px;
+    background: repeating-conic-gradient(var(--surface-2) 0 25%, var(--surface) 0 50%) 0 0 / 10px
+      10px;
   }
-  /* Out of the flow, so a large picture never widens its column past the board track. */
+  /* Out of the flow, so a large picture never widens its column past the filmstrip. */
   .tile.img img {
     position: absolute;
     inset: 0;
     object-fit: contain;
   }
-  .col {
-    min-width: 0;
+  .spot.image .spot-frame {
+    background: repeating-conic-gradient(var(--surface-2) 0 25%, var(--surface) 0 50%) 0 0 / 16px
+      16px;
   }
-  .col.wide {
-    grid-column: span 2;
-  }
-  /* The picture size of an image column, on its own line under the slot name. */
-  .col > .lbl .sz {
-    display: block;
-    margin-top: 3px;
-    letter-spacing: 0.02em;
-  }
-  .tile .safe {
+  .safe {
     position: absolute;
     inset: 9% 7% 16%;
     border: 1.5px dashed var(--warn);
-    border-radius: 3px;
+    border-radius: var(--r-xs);
     pointer-events: none;
   }
   .tk.on .tile {
-    border-color: var(--accent);
-    box-shadow: 0 0 0 2px var(--accent-glow);
+    box-shadow:
+      0 0 0 2px var(--surface-2),
+      0 0 0 4px var(--accent);
   }
   .tk.rejected .tile {
     opacity: 0.45;
@@ -1194,14 +1785,17 @@
   .tk .cap {
     display: flex;
     align-items: center;
-    justify-content: space-between;
-    gap: 6px;
-    font: 500 11.5px/1.2 var(--f-mono);
+    gap: 8px;
+    font: 500 var(--fs-sm) / 1.2 var(--f-body);
     color: var(--ink-2);
+  }
+  .tk.on .cap {
+    color: var(--ink);
   }
   .tk .cap button {
     all: unset;
     cursor: pointer;
+    border-radius: var(--r-xs);
   }
   .tk .cap button:focus-visible {
     box-shadow: var(--focus-ring);
@@ -1216,7 +1810,6 @@
     min-height: 20px;
     max-width: 100%;
     padding-block: 3px;
-    font-size: 10.5px;
     line-height: 1.25;
     white-space: normal;
     overflow-wrap: anywhere;
@@ -1224,29 +1817,41 @@
   }
   .lin {
     display: grid;
-    font: 12px/1.3 var(--f-mono);
+    font: var(--fs-sm) / 1.4 var(--f-body);
     color: var(--ink-2);
   }
   .lin div {
-    padding: 3px 0 3px 12px;
-    border-left: 1.5px solid var(--line-2);
     position: relative;
+    padding: 3px 0 3px 14px;
     overflow-wrap: anywhere;
   }
   .lin div::before {
     content: '';
     position: absolute;
-    left: -4px;
-    top: 8px;
+    left: 0;
+    top: 9px;
     width: 6px;
     height: 6px;
     border-radius: 50%;
     background: var(--line-2);
   }
+  .lin div::after {
+    content: '';
+    position: absolute;
+    left: 2.5px;
+    top: 17px;
+    bottom: -7px;
+    width: 1px;
+    background: var(--line-2);
+  }
+  .lin div:last-child::after {
+    display: none;
+  }
   .lin div:last-child::before {
     background: var(--accent);
   }
 
+  /* The details pane: the selection first, then the stage, then the run. */
   .insp {
     border-left: 1px solid var(--line);
     background: var(--surface);
@@ -1258,33 +1863,58 @@
     display: flex;
     align-items: center;
     gap: 8px;
-    padding: 9px 12px;
+    min-height: 48px;
+    padding: 0 16px;
     border-bottom: 1px solid var(--line);
+    box-sizing: border-box;
   }
   .isec {
-    padding: 12px;
+    padding: 14px 16px;
     border-bottom: 1px solid var(--line);
     display: grid;
-    gap: 8px;
+    gap: 10px;
   }
   .kv {
     display: grid;
-    grid-template-columns: auto 1fr;
-    gap: 6px 14px;
-    font-size: 12.5px;
+    grid-template-columns: minmax(64px, max-content) minmax(0, 1fr);
+    gap: 7px 14px;
+    font-size: var(--fs-ui);
     margin: 0;
   }
   .kv dt {
     color: var(--ink-3);
-    font-family: var(--f-mono);
-    font-size: 12px;
+    font-size: var(--fs-sm);
+    line-height: 1.5;
   }
   .kv dd {
     margin: 0;
     color: var(--ink);
-    text-align: right;
-    font-family: var(--f-mono);
-    font-size: 12px;
+    overflow-wrap: anywhere;
+  }
+  .kv dd.mono {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    line-height: 1.6;
+  }
+  .kv dd.long summary {
+    display: block;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    color: var(--ink-2);
+    cursor: pointer;
+    border-radius: var(--r-xs);
+  }
+  .kv dd.long pre {
+    margin: 6px 0 0;
+    max-height: 240px;
+    overflow: auto;
+    padding: 8px;
+    border-radius: var(--r-sm);
+    background: var(--sunken);
+    font: var(--fs-xs) / 1.5 var(--f-mono);
+    white-space: pre-wrap;
     overflow-wrap: anywhere;
   }
   .ck {
@@ -1292,7 +1922,10 @@
     align-items: center;
     justify-content: space-between;
     gap: 8px;
-    font-size: 12.5px;
+    font-size: var(--fs-ui);
+  }
+  .ck .meta.num {
+    font-family: var(--f-mono);
   }
   .closer {
     display: none;
@@ -1306,8 +1939,10 @@
   .dhead {
     display: flex;
     align-items: center;
-    gap: 10px;
-    padding: 7px 12px;
+    gap: 12px;
+    min-height: 42px;
+    padding: 6px 12px 6px 14px;
+    box-sizing: border-box;
   }
   .dtoggle {
     all: unset;
@@ -1342,19 +1977,20 @@
     padding: 0 6px;
   }
   .who i {
-    flex: 0 1 6px;
+    flex: 0 1 4px;
     min-width: 2px;
     aspect-ratio: 1;
     border-radius: 50%;
     background: var(--tone);
+    opacity: 0.8;
   }
   .who i.future {
-    opacity: 0.3;
+    opacity: 0.25;
   }
   .dhead .when {
     flex: 1;
     min-width: 0;
-    font: 12px/1.3 var(--f-mono);
+    font: 400 var(--fs-sm) / 1.3 var(--f-body);
     color: var(--ink-2);
     white-space: nowrap;
     overflow: hidden;
@@ -1366,40 +2002,46 @@
     flex: none;
   }
   .dlist {
-    max-height: 220px;
+    max-height: 240px;
     overflow: auto;
     border-top: 1px solid var(--line);
+  }
+  .dlist > .empty {
+    margin: 20px auto;
   }
   .fr {
     all: unset;
     box-sizing: border-box;
     width: 100%;
     display: grid;
-    grid-template-columns: 46px 58px 1fr;
-    gap: 8px;
-    padding: 6px 12px;
+    grid-template-columns: 64px 64px 1fr;
+    gap: 10px;
+    padding: 7px 14px;
     border-bottom: 1px solid var(--line);
-    font-size: 12.5px;
+    font-size: var(--fs-ui);
     cursor: pointer;
   }
   .fr:hover {
     background: var(--surface-2);
   }
+  .fr:focus-visible {
+    box-shadow: inset var(--focus-ring);
+  }
   .fr .t {
-    font: 12px/1.4 var(--f-mono);
+    font: 400 var(--fs-sm) / 1.5 var(--f-mono);
     color: var(--ink-3);
   }
   .fr .w {
-    font: 500 11px/1.4 var(--f-mono);
+    font: 500 var(--fs-sm) / 1.5 var(--f-body);
     color: var(--tone);
   }
   .fr .why {
     display: block;
     color: var(--ink-3);
-    font-size: 12px;
+    font-size: var(--fs-sm);
   }
   .fr.future {
-    opacity: 0.3;
+    opacity: 0.35;
   }
   .fr.cur {
     background: var(--accent-soft);
@@ -1414,13 +2056,13 @@
   }
   .pal {
     position: fixed;
-    top: 80px;
+    top: 12vh;
     left: 50%;
     transform: translateX(-50%);
-    width: min(460px, 92vw);
+    width: min(560px, 92vw);
     background: var(--surface);
     border: 1px solid var(--line-2);
-    border-radius: var(--r);
+    border-radius: var(--r-lg);
     box-shadow: var(--shadow-lg);
     overflow: hidden;
     z-index: 21;
@@ -1429,20 +2071,23 @@
     all: unset;
     box-sizing: border-box;
     width: 100%;
-    padding: 11px 12px;
+    padding: 14px 16px;
     border-bottom: 1px solid var(--line);
-    font: 13px/1 var(--f-mono);
+    font: 400 var(--fs-md) / 1 var(--f-body);
     color: var(--ink);
   }
+  .pal [cmdk-input]::placeholder {
+    color: var(--ink-3);
+  }
   .pal [cmdk-list] {
-    max-height: min(420px, 60vh);
+    max-height: min(440px, 60vh);
     overflow: auto;
-    padding-bottom: 6px;
+    padding: 4px 6px 8px;
   }
   .pal [cmdk-group-heading] {
-    padding: 8px 12px 2px;
-    font: 600 11px/1.2 var(--f-mono);
-    letter-spacing: 0.08em;
+    padding: 10px 10px 4px;
+    font: 600 var(--fs-xs) / 1.2 var(--f-body);
+    letter-spacing: 0.06em;
     text-transform: uppercase;
     color: var(--ink-3);
   }
@@ -1450,9 +2095,11 @@
     display: flex;
     align-items: center;
     justify-content: space-between;
-    gap: 8px;
-    padding: 8px 12px;
-    font-size: 13px;
+    gap: 10px;
+    min-height: 34px;
+    padding: 0 10px;
+    border-radius: var(--r-sm);
+    font-size: var(--fs-ui);
     cursor: pointer;
   }
   .pal [cmdk-item][data-selected='true'] {
@@ -1463,46 +2110,46 @@
     cursor: default;
   }
   .pal [cmdk-empty] {
-    padding: 14px 12px;
+    padding: 16px 12px;
     color: var(--ink-3);
   }
   .pal .why {
-    font: 11.5px/1.2 var(--f-mono);
+    font-size: var(--fs-sm);
     color: var(--ink-3);
+    text-align: right;
   }
 
   /* Stop confirmation. */
   .confirm {
     position: fixed;
-    top: 30%;
+    top: 28%;
     left: 50%;
     transform: translateX(-50%);
-    width: min(380px, 92vw);
+    width: min(400px, 92vw);
     background: var(--surface);
     border: 1px solid var(--line-2);
-    border-radius: var(--r);
+    border-radius: var(--r-lg);
     box-shadow: var(--shadow-lg);
-    padding: 16px;
+    padding: 18px;
     display: grid;
     gap: 12px;
     z-index: 21;
   }
   .confirm h2 {
     margin: 0;
-    font: 600 14px/1.3 var(--f-mono);
+    font: 600 var(--fs-md) / 1.3 var(--f-body);
   }
   .confirm p {
     margin: 0;
     color: var(--ink-2);
   }
 
-  @media (max-width: 820px) {
-    .panes,
-    .wb.noinsp .panes {
-      grid-template-columns: 196px minmax(0, 1fr);
+  @media (max-width: 1100px) {
+    .panes {
+      grid-template-columns: 200px minmax(0, 1fr) 256px;
     }
-    .insp {
-      display: none;
+    .wb.noinsp .panes {
+      grid-template-columns: 200px minmax(0, 1fr);
     }
     .cmdk-btn {
       min-width: 0;
@@ -1511,14 +2158,23 @@
       display: none;
     }
   }
+  @media (max-width: 820px) {
+    .panes,
+    .wb.noinsp .panes {
+      grid-template-columns: 196px minmax(0, 1fr);
+    }
+    .insp {
+      display: none;
+    }
+  }
   @media (max-width: 820px) and (min-width: 621px) {
     .wb.sheet .insp {
       display: grid;
       position: absolute;
-      top: 46px;
+      top: 48px;
       right: 0;
       bottom: 0;
-      width: 280px;
+      width: 300px;
       z-index: 5;
       border-left: 1px solid var(--line-2);
       box-shadow: var(--shadow-lg);
@@ -1529,6 +2185,10 @@
     }
   }
   @media (max-width: 620px) {
+    .top {
+      gap: 8px;
+      padding: 0 10px 0 12px;
+    }
     .top .hide-s {
       display: none;
     }
@@ -1539,21 +2199,8 @@
       display: none;
     }
     .latest {
-      display: flex;
-      align-items: center;
-      gap: 8px;
-      flex: none;
-      padding: 7px 12px;
-      border-bottom: 1px solid var(--line);
-      background: var(--surface);
-      font: 12px/1.3 var(--f-mono);
-      color: var(--ink-2);
-    }
-    .latest span:last-child {
-      min-width: 0;
-      overflow: hidden;
-      text-overflow: ellipsis;
-      white-space: nowrap;
+      min-height: 36px;
+      padding: 0 12px;
     }
     .panes,
     .wb.noinsp .panes {
@@ -1561,43 +2208,103 @@
       grid-template-rows: auto minmax(0, 1fr);
     }
     .stages {
-      display: flex;
+      flex-direction: row;
       overflow-x: auto;
-      gap: 4px;
+      gap: 2px;
       padding: 6px 8px;
       border-right: 0;
       border-bottom: 1px solid var(--line);
+      scrollbar-width: none;
     }
     .stages > .lbl,
     .sub,
     .keys,
-    .sg .t {
+    .sg .t,
+    .sg::before,
+    .sg::after {
       display: none;
     }
     .sg {
       flex: none;
-      padding: 5px 9px;
+      min-height: 30px;
+      padding: 0 10px;
+      gap: 7px;
+      font-size: var(--fs-sm);
+    }
+    .banner {
+      padding: 10px 12px;
+      gap: 8px 10px;
     }
     .banner .q {
       min-width: 0;
+      flex-basis: calc(100% - 110px);
+      white-space: normal;
+    }
+    .banner .q strong {
+      font-size: var(--fs-ui);
+    }
+    /* The answers keep to one line on a phone: tighter buttons, and a sideways scroll at worst. */
+    .banner .acts {
       flex-basis: 100%;
+      gap: 6px;
+    }
+    .banner .acts:not(:has(.notes, .said)) {
+      flex-wrap: nowrap;
+      overflow-x: auto;
+      scrollbar-width: none;
+      /* Room for the focus ring inside the scroll box. */
+      padding: 3px;
+      margin: -3px;
+    }
+    .banner .acts > .btn {
+      flex: none;
+      padding: 0 9px;
+    }
+    .chead {
+      padding: 0 8px 0 12px;
     }
     .doc {
-      padding: 16px 14px 22px;
+      padding: 18px 14px 26px;
+    }
+    .media {
+      padding: 10px 12px 14px;
+    }
+    .mbar {
+      flex-wrap: wrap;
+    }
+    /* The stage takes what the filmstrip leaves, so no empty band sits under the strip. */
+    .spot {
+      min-height: 260px;
+    }
+    .spot.sound {
+      height: auto;
+      min-height: 0;
+    }
+    .spot.sound .spot-frame {
+      height: auto;
+    }
+    .spot.sound .wave {
+      height: 112px;
     }
     .board {
-      grid-auto-columns: minmax(140px, 44vw);
-      padding: 12px;
+      gap: 16px;
+    }
+    /* On a phone a scroll button shows the count and the arrow only. */
+    .film {
+      --mores: 92px;
+    }
+    .film .more .wd {
+      display: none;
     }
     .cards {
       grid-template-columns: minmax(0, 1fr);
     }
     /*
-     * On a phone the gate bar shows only the question and the answers, so the clip stays above
-     * the fold; the detail shows once, in the gate in the centre, under the bar's question.
+     * On a phone the dock shows only the question and the answers, so the clip stays above the
+     * fold; the detail shows once, in the gate in the centre, under the dock's question.
      */
     .banner .gmeta,
-    .banner .glines {
+    .banner .gmore {
       display: none;
     }
     .gate.decide > .q > b {
@@ -1613,7 +2320,7 @@
       left: 0;
       right: 0;
       bottom: 0;
-      max-height: 72%;
+      max-height: 74%;
       overflow: auto;
       z-index: 5;
       border-left: 0;
@@ -1643,49 +2350,111 @@
     .dlist {
       max-height: 40dvh;
     }
+    .fr {
+      grid-template-columns: 56px 1fr;
+    }
+    .fr .w {
+      display: none;
+    }
   }
 
   /*
-   * Motion: short fades that say something changed (a gate opens or is being answered, the
-   * centre switches mode, a feed line arrives, a card or chip changes state). Only opacity,
-   * transform and colours move, so nothing shifts the layout; with reduced motion nothing moves.
+   * Motion. Each one has a job: the dock drops into the now line's place (280 ms, nothing under
+   * it moves) and its mark pulses once when a gate opens (your turn); the stage fades to a new
+   * take (what changed); the phone sheet rises from where it lives (280 ms); the centre fades
+   * when its view changes. Feedback runs 140–200 ms. Only opacity and transform move; a colour
+   * changes at once. With reduced motion nothing travels: the state still changes at once.
    */
   @media (prefers-reduced-motion: no-preference) {
     .banner {
-      animation: drop-in 180ms ease-out backwards;
+      animation: drop-in var(--dur-layout) var(--ease-out) backwards;
     }
-    .banner[aria-busy='true'] {
-      opacity: 0.72;
+    .banner .pulse::after {
+      content: '';
+      position: absolute;
+      inset: 0;
+      border-radius: 50%;
+      background: var(--decide);
+      animation: pulse-once 480ms var(--ease-out) 200ms 2 backwards;
+      opacity: 0;
     }
-    .banner,
-    .banner .btn,
-    .chip,
-    .sg,
-    .sg .m {
-      transition:
-        opacity 160ms ease-out,
-        background-color 160ms ease-out,
-        border-color 160ms ease-out,
-        color 160ms ease-out;
+    .banner[aria-busy='true'] .acts {
+      opacity: 0.6;
+    }
+    .banner .acts {
+      transition: opacity var(--dur-fast) var(--ease-out);
+    }
+    .spot-frame {
+      animation: fade-in var(--dur) var(--ease-out) backwards;
+    }
+    .cks-sum[open] > .cks {
+      animation: fade-in var(--dur-fast) var(--ease-out) backwards;
     }
     .cbody > *,
-    .gate,
     .fr,
     .when,
     .latest > span:last-child {
-      animation: rise-in 160ms ease-out backwards;
+      animation: rise-in var(--dur) var(--ease-out) backwards;
+    }
+    .wb.sheet .insp {
+      animation: sheet-in var(--dur-layout) var(--ease-out) backwards;
+    }
+    .pal,
+    .confirm {
+      animation: pop-in var(--dur) var(--ease-out) backwards;
+    }
+    .pal-overlay {
+      animation: fade-in var(--dur) var(--ease-out) backwards;
+    }
+    .empty.loading .ico svg {
+      animation: spin 1s linear infinite;
+    }
+    .board {
+      scroll-behavior: smooth;
     }
   }
   @keyframes drop-in {
     from {
       opacity: 0;
-      transform: translateY(-4px);
+      transform: translateY(-8px);
+    }
+  }
+  @keyframes pulse-once {
+    from {
+      opacity: 0.6;
+      transform: scale(1);
+    }
+    to {
+      opacity: 0;
+      transform: scale(3.2);
+    }
+  }
+  @keyframes fade-in {
+    from {
+      opacity: 0;
     }
   }
   @keyframes rise-in {
     from {
       opacity: 0;
       transform: translateY(4px);
+    }
+  }
+  @keyframes sheet-in {
+    from {
+      transform: translateY(24px);
+      opacity: 0;
+    }
+  }
+  @keyframes pop-in {
+    from {
+      opacity: 0;
+      transform: translate(-50%, 6px) scale(0.98);
+    }
+  }
+  @keyframes spin {
+    to {
+      transform: rotate(360deg);
     }
   }
 }

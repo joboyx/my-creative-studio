@@ -1,8 +1,41 @@
 import { describe, expect, it } from 'vitest';
 import type { RunState } from '../../../src/core/pure.js';
-import { orderSlots, pictureSizeOf } from './model.js';
+import { type Column, type Take, orderSlots, pictureSizeOf, stagedTake } from './model.js';
 
 const slots = (...names: string[]) => names.map((slot) => ({ slot }));
+
+const take = (id: string, status: Take['status']): Take => ({
+  id,
+  record: undefined,
+  status,
+  checks: [],
+  durationS: null,
+  picture: null,
+});
+
+describe('stagedTake', () => {
+  const columns: Column[] = [
+    { slot: 'clip-1', takes: [take('as_1', 'rejected'), take('as_2', 'draft')] },
+    { slot: 'clip-2', takes: [take('as_3', 'picked')] },
+  ];
+
+  it('puts the selected take on stage, with its slot and number', () => {
+    expect(stagedTake(columns, 'as_2')).toMatchObject({ slot: 'clip-1', n: 2 });
+  });
+
+  it('puts the first picked take on stage until the user selects one', () => {
+    expect(stagedTake(columns, null)?.take.id).toBe('as_3');
+    expect(stagedTake(columns, 'as_gone')?.take.id).toBe('as_3');
+  });
+
+  it('falls back to the first take that is not rejected, then to the first', () => {
+    expect(stagedTake(columns.slice(0, 1), null)?.take.id).toBe('as_2');
+    expect(stagedTake([{ slot: 'x', takes: [take('as_9', 'rejected')] }], null)?.take.id).toBe(
+      'as_9',
+    );
+    expect(stagedTake([], null)).toBeNull();
+  });
+});
 
 describe('orderSlots', () => {
   it('puts a numbered series in number order where it first shows', () => {

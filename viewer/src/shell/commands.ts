@@ -5,6 +5,16 @@
 export type CommandKey = string;
 
 /**
+ * The stored choice (`on` or `off`) of single-key shortcuts, shared by every page.
+ */
+export const SINGLE_KEYS = 'mycs:single-keys';
+
+/**
+ * True on a Mac, iPhone or iPad, where the palette chord is Cmd K.
+ */
+export const MAC = /Mac|iPhone|iPad/.test(navigator.userAgent);
+
+/**
  * One named action of the page. The palette lists every command; a key is only a shortcut to it.
  */
 export interface Command {
@@ -15,7 +25,7 @@ export interface Command {
   /**
    * The palette group.
    */
-  group: 'Commands' | 'Gate' | 'Review' | 'Stages' | 'Runs';
+  group: 'Commands' | 'Gate' | 'Review' | 'Library' | 'Stages' | 'Runs';
   /**
    * The title the palette shows.
    */

@@ -89,7 +89,7 @@ export function rightsMarkdown(run: string, log: ReturnType<typeof rightsLog>): 
   const lines = [
     `# Rights log: run ${run}`,
     '',
-    `${log.delivered.length} delivered files, made from ${log.rows.length} media sources.`,
+    `${log.delivered.length} delivered ${log.delivered.length === 1 ? 'file' : 'files'}, made from ${log.rows.length} media ${log.rows.length === 1 ? 'source' : 'sources'}.`,
     '',
     '## Delivered',
     '',

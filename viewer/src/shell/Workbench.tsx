@@ -2,6 +2,7 @@ import { PanelRight } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { Stage } from '../../../src/core/pure.js';
 import { Centre } from '../centre/index.js';
+import { boardColumns, stagedTake } from '../centre/model.js';
 import { type Bootstrap, type ControlAction, postControl, postGateAnswer } from '../data/api.js';
 import { type Connection, type DataStore, useLive } from '../data/live.js';
 import {
@@ -25,10 +26,11 @@ import {
   stateChip,
   stepPosition,
 } from '../model/run-view.js';
+import { pinnedNotesText, roundNoteCount } from '../review/model.js';
 import { useReview } from '../review/useReview.js';
 import { THEME_CHOICES, THEME_LABEL, setThemeChoice, useThemeChoice } from '../theme/theme.js';
 import type { Selection } from './centre-slot.js';
-import { type Command, keyLabel } from './commands.js';
+import { type Command, MAC, SINGLE_KEYS, keyLabel } from './commands.js';
 import { FeedDrawer } from './FeedDrawer.js';
 import { SnapshotMark } from './SnapshotMark.js';
 import { GateBanner } from './GateBanner.js';
@@ -36,11 +38,10 @@ import { useAction, useCommandKeys, useMedia, useStored } from './hooks.js';
 import { Inspector } from './Inspector.js';
 import { Palette, StopConfirm } from './Palette.js';
 import { StageList } from './StageList.js';
-import { TopBar } from './TopBar.js';
+import { EmptyIcon } from './parts.js';
+import { ThemePicker, TopBar } from './TopBar.js';
 
-const MAC = /Mac|iPhone|iPad/.test(navigator.userAgent);
 const PALETTE_KEY = keyLabel('mod+k', MAC);
-const SINGLE_KEYS = 'mycs:single-keys';
 const SAFE_ZONES = 'mycs:safe-zones';
 const STAGE_ONLY = 'mycs:media-stage-only';
 
@@ -67,12 +68,10 @@ export function Workbench(props: {
   if (data === null) {
     return (
       <div className="wb">
-        <header className="top">
-          <span className="proj">Studio</span>
-        </header>
+        <PlainTopBar project="Studio" />
         {connection.kind === 'failed' ? (
           <div className="empty failed" role="alert">
-            <span className="ico" aria-hidden="true" />
+            <EmptyIcon kind="failed" />
             <b>Could not load the project</b>
             <span>{connection.message}</span>
             {connection.hint !== undefined && <span>{connection.hint}</span>}
@@ -82,7 +81,7 @@ export function Workbench(props: {
           </div>
         ) : (
           <div className="empty loading" role="status">
-            <span className="ico" aria-hidden="true" />
+            <EmptyIcon kind="loading" />
             <b>Loading the project…</b>
           </div>
         )}
@@ -128,6 +127,26 @@ function GoneStrip({ connection, data }: { connection: Connection; data: Bootstr
   );
 }
 
+/*
+ * The top bar of a page with no run yet: the project name, the library when there is one, and
+ * the theme picker.
+ */
+function PlainTopBar({ project, onLibrary }: { project: string; onLibrary?: () => void }) {
+  const theme = useThemeChoice();
+  return (
+    <header className="top">
+      <span className="proj">{project}</span>
+      <span className="grow" />
+      {onLibrary !== undefined && (
+        <button type="button" className="btn sm" onClick={onLibrary}>
+          Library
+        </button>
+      )}
+      <ThemePicker theme={theme} onTheme={setThemeChoice} everywhere />
+    </header>
+  );
+}
+
 function NoRuns({
   data,
   connection,
@@ -139,22 +158,15 @@ function NoRuns({
 }) {
   return (
     <div className="wb">
-      <header className="top">
-        <span className="proj">{data.project.name}</span>
-        <span className="grow" />
-        {onLibrary !== undefined && (
-          <button type="button" className="btn sm" onClick={onLibrary}>
-            Library
-          </button>
-        )}
-      </header>
+      <PlainTopBar project={data.project.name} onLibrary={onLibrary} />
       <GoneStrip connection={connection} data={data} />
       <div className="empty" data-testid="no-runs">
-        <span className="ico" aria-hidden="true" />
+        <EmptyIcon kind="media" />
         <b>No runs yet</b>
         <span>
-          This project has no runs. When an agent starts one (<code>mycs run start</code>), it shows
-          here as it happens.
+          This is the studio page of this project. Ask your agent for a video, an image or a sound;
+          when it starts a run (<code>mycs run start</code>), you watch it here as it happens and
+          answer its questions.
         </span>
       </div>
     </div>
@@ -235,7 +247,7 @@ function RunView(props: {
   const when =
     latest === null
       ? 'No feed lines yet.'
-      : `${at === null || at === undefined ? (data.snapshot === undefined ? 'now' : clockText(latest.at)) : `${clockText(at.at)} · replay`} · ${latest.text}`;
+      : `${at === null || at === undefined ? (data.snapshot === undefined ? 'now' : clockText(latest.at)) : `${clockText(at.at)} · replay`} · ${latest.named ?? latest.text}`;
 
   const primaryRef = useRef<HTMLButtonElement>(null);
   const notesRef = useRef<HTMLTextAreaElement>(null);
@@ -258,23 +270,55 @@ function RunView(props: {
     narrow ? setSheetOpen((open) => !open) : setInspectorOn((on) => !on);
   // A snapshot is read-only: no gate answers and no run controls.
   const readOnly = data.snapshot !== undefined ? 'This is a read-only snapshot' : undefined;
+  // While the live server does not answer, an answer or a control could not be written.
+  const offline =
+    readOnly === undefined && connection.kind === 'gone'
+      ? 'The studio server is not answering: answers wait until it is back.'
+      : null;
   const noGate =
     readOnly ??
+    offline ??
     (gate === null ? 'No gate is open' : replaying ? 'Replaying a past event' : undefined);
+  // The filmstrip of media mode, for the next and previous take commands and the video tools.
+  const board = useMemo(
+    () =>
+      // W5 media mode is the review room, which has versions, not takes.
+      mode === 'media' && stage !== 'W5'
+        ? boardColumns(state, shown, data.assets, stageOnly === 'on' ? stage : null)
+        : [],
+    [mode, stage, state, shown, data.assets, stageOnly],
+  );
+  const takeOrder = board.flatMap((column) => column.takes.map((take) => take.id));
+  // H and L step from the take on stage, which is the first picked one until the user picks.
+  const stepTake = (delta: number) => {
+    const staged = stagedTake(board, selection?.kind === 'asset' ? selection.asset : null);
+    if (staged === null) return;
+    const next = takeOrder.indexOf(staged.take.id) + delta;
+    const take = takeOrder[Math.max(0, Math.min(takeOrder.length - 1, next))];
+    if (take !== undefined) setSelection({ kind: 'asset', asset: take });
+  };
+  const noTakes = takeOrder.length === 0 ? 'No takes in this view' : undefined;
+  const noVideo = board.some((column) => column.takes.some((take) => take.record?.type === 'video'))
+    ? undefined
+    : 'Safe zones frame a video take; this view has none';
+  // Review notes pinned this round and not sent: the dock offers to send them from any view.
+  const pinnedNotes = roundNoteCount(state);
+  const sendPinned = () => void answerGate('final', 'notes', pinnedNotesText(pinnedNotes));
   const review = useReview({
     state,
     narrow,
     shown: stage === 'W5' && mode === 'media',
     replaying,
+    answerBlocked: offline ?? (gateAction.pending ? 'An answer is on its way' : undefined),
     openRoom: () => {
       setStagePick('W5');
       setModePick({ stage: 'W5', mode: 'media' });
     },
-    sendNotes: (count) =>
-      void answerGate('final', 'notes', `${count} pinned ${count === 1 ? 'note' : 'notes'}`),
+    sendNotes: sendPinned,
   });
   const over =
     readOnly ??
+    offline ??
     (live.ended ? 'The run has ended' : live.stopped ? 'The run is stopped' : undefined);
 
   const commands: Command[] = [
@@ -356,9 +400,28 @@ function RunView(props: {
       run: () => setModePick({ stage, mode: 'media' }),
     },
     {
+      id: 'take.next',
+      group: 'Commands',
+      title: 'Show the next take',
+      key: 'l',
+      repeats: true,
+      unavailable: noTakes,
+      run: () => stepTake(1),
+    },
+    {
+      id: 'take.previous',
+      group: 'Commands',
+      title: 'Show the previous take',
+      key: 'h',
+      repeats: true,
+      unavailable: noTakes,
+      run: () => stepTake(-1),
+    },
+    {
       id: 'media.safe-zones',
       group: 'Commands',
       title: safeZones === 'on' ? 'Hide safe zones on takes' : 'Show safe zones on takes',
+      unavailable: noVideo,
       run: toggleSafeZones,
     },
     {
@@ -546,6 +609,16 @@ function RunView(props: {
         <GateBanner
           gate={gate}
           replaying={replaying}
+          offline={offline}
+          pinned={
+            // Send waits while a note is still saving, as the review room's Send does.
+            gate.gate === 'final' &&
+            pinnedNotes > 0 &&
+            readOnly === undefined &&
+            !review.control.saving
+              ? { count: pinnedNotes, onSend: sendPinned }
+              : null
+          }
           pending={gateAction.pending}
           message={gateAction.message}
           onRetry={gateAction.retry}
@@ -556,6 +629,15 @@ function RunView(props: {
           onAnswer={answer}
         />
       )}
+      {/*
+       * The now line: the newest feed line, in the place the dock takes when a gate opens, so the
+       * page under it never moves.
+       */}
+      <div className="latest" data-testid="latest">
+        <span className="lbl">Latest</span>
+        {/* Keyed by its text, so a new latest line fades in. */}
+        <span key={when}>{when}</span>
+      </div>
       {replaying && (
         <div className="strip replay" data-testid="replay">
           <strong>
@@ -592,11 +674,6 @@ function RunView(props: {
           </button>
         </div>
       )}
-      <div className="latest" data-testid="latest">
-        <span className="lbl">Latest</span>
-        {/* Keyed by its text, so a new latest line fades in. */}
-        <span key={when}>{when}</span>
-      </div>
       <div className="panes">
         <StageList
           marks={marks}
@@ -609,7 +686,7 @@ function RunView(props: {
         <main className="centre">
           <div className="chead">
             <h2>
-              {mark.stage} {mark.name}
+              <span className="code">{mark.stage}</span> {mark.name}
             </h2>
             <span className="chip shape">
               {mode === 'media' && layout !== null ? layout : mode}
@@ -659,7 +736,8 @@ function RunView(props: {
               selection={selection}
               select={(next) => {
                 setSelection(next);
-                if (next !== null && narrow) setSheetOpen(true);
+                // On a phone a take goes on stage; its details open only on request (I).
+                if (next?.kind === 'block' && narrow) setSheetOpen(true);
               }}
               safeZones={safeZones === 'on'}
               toggleSafeZones={toggleSafeZones}
@@ -671,6 +749,7 @@ function RunView(props: {
               }}
               answer={answerGate}
               answering={gateAction}
+              offline={offline}
               review={review.control}
               wrap={replaying ? undefined : data.wrap}
             />

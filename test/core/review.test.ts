@@ -148,6 +148,61 @@ describe('review notes in the projection', () => {
 
     expect(state.feed.at(-1)?.text).toBe('Answer to nt_face (addressed in v2): Captions moved up');
   });
+
+  it('names versions and notes for a reader, and keeps the ids in the text for the agent', () => {
+    const state = fold(twoRounds());
+    const named = (kind: string) =>
+      state.feed.filter((item) => item.kind === kind).map((item) => item.named);
+
+    expect(named('version.add')).toEqual(['clip-1 v1 added', 'clip-1 v2 added']);
+    expect(named('note.add')).toEqual([
+      'Note on clip-1 v1: The hook comes late',
+      'Note on clip-1 v1: The caption covers the face',
+    ]);
+    expect(named('note.answer')).toEqual([
+      'Answer to “The caption covers the face” (addressed in v2): Captions moved up',
+    ]);
+    // A line that names no id has no reader text of its own.
+    expect(named('gate.open')).toEqual([undefined]);
+  });
+
+  it('names a take by its slot and its number there', () => {
+    const state = fold([
+      start,
+      ev('asset.add', { asset: 'as_src' }, { by: 'studio' }),
+      ev('asset.add', { asset: 'as_t1', slot: 'clip-1' }, { by: 'studio' }),
+      ev('asset.add', { asset: 'as_t2', slot: 'clip-1' }, { by: 'studio' }),
+      ev('asset.status', { asset: 'as_t2', status: 'picked' }),
+    ]);
+
+    expect(state.feed.slice(1).map((item) => item.named)).toEqual([
+      'Added a file to the run',
+      'clip-1 take 1 added',
+      'clip-1 take 2 added',
+      'clip-1 take 2 picked',
+    ]);
+    expect(state.feed.at(-1)?.text).toBe('Asset as_t2 picked');
+  });
+
+  it('says each check verdict in words, on the take it checks', () => {
+    const check = (id: string, verdict: 'pass' | 'fail' | 'not_run', more = {}) =>
+      ev('check', { id, asset: 'as_t1', kind: 'measured', name: 'captions', verdict, ...more });
+    const state = fold([
+      start,
+      ev('asset.add', { asset: 'as_t1', slot: 'clip-1' }, { by: 'studio' }),
+      check('ck_a', 'pass', { metric: 'lines', value: 2, threshold: 3 }),
+      check('ck_b', 'fail'),
+      check('ck_c', 'not_run'),
+    ]);
+
+    expect(state.feed.filter((item) => item.kind === 'check').map((item) => item.named)).toEqual([
+      'Check captions passed on clip-1 take 1 (lines 2, threshold 3)',
+      'Check captions failed on clip-1 take 1',
+      'Check captions did not run on clip-1 take 1',
+    ]);
+    // The agent's text keeps the verdict word the CLI uses.
+    expect(state.feed.at(-1)?.text).toBe('Check captions: not_run');
+  });
 });
 
 describe('who may write notes, and when', () => {

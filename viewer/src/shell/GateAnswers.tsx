@@ -10,6 +10,10 @@ import type { GateAnswer } from '../model/run-view.js';
 export function GateAnswers(props: {
   answers: readonly GateAnswer[];
   replaying: boolean;
+  /**
+   * Why an answer cannot reach the studio now (the server stopped answering), or null.
+   */
+  offline?: string | null;
   pending: boolean;
   message: string | null;
   onRetry: (() => void) | null;
@@ -30,7 +34,8 @@ export function GateAnswers(props: {
   const [note, setNote] = useState('');
   const ownNotes = useRef<HTMLTextAreaElement>(null);
   const notesRef = keys?.notesRef ?? ownNotes;
-  const off = replaying || pending;
+  const offline = props.offline ?? null;
+  const off = replaying || pending || offline !== null;
 
   useEffect(() => {
     if (notesOpen) notesRef.current?.focus();
@@ -38,7 +43,7 @@ export function GateAnswers(props: {
 
   if (SNAPSHOT_MODE) {
     return (
-      <span className="said meta" data-testid="read-only-answers">
+      <span className="ro meta" data-testid="read-only-answers">
         Read-only snapshot: the gate is answered on the studio page.
       </span>
     );
@@ -79,6 +84,10 @@ export function GateAnswers(props: {
             ref={answer.primary ? keys?.primaryRef : undefined}
             type="button"
             className={answer.primary ? 'btn primary' : 'btn'}
+            // The answer word the agent reads, where the label says it in other words.
+            title={
+              answer.label.toLowerCase() === answer.answer ? undefined : `Answers ${answer.answer}`
+            }
             disabled={off}
             aria-keyshortcuts={answer.primary && keys !== undefined ? 'A' : undefined}
             onClick={() => void onAnswer(answer.answer)}
@@ -88,7 +97,7 @@ export function GateAnswers(props: {
           </button>
         ),
       )}
-      {notesOpen && !replaying && (
+      {notesOpen && !replaying && offline === null && (
         <form
           className="notes"
           onSubmit={(event) => {
@@ -118,6 +127,7 @@ export function GateAnswers(props: {
         </form>
       )}
       {replaying && <span className="said meta">Answers are off while you replay the run.</span>}
+      {offline !== null && !replaying && <span className="said meta">{offline}</span>}
       {message !== null && (
         <span className="said" role="alert">
           {message}{' '}

@@ -86,6 +86,10 @@ export interface CentreProps {
    */
   answering: { pending: boolean; message: string | null; retry: (() => void) | null };
   /**
+   * Why answers cannot reach the studio now (the server stopped answering), or null.
+   */
+  offline?: string | null;
+  /**
    * The review room's state and player, shared with the page commands. W5 media mode shows the
    * review room when it is given.
    */

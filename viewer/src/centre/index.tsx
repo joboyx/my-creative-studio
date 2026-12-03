@@ -1,4 +1,14 @@
-import { Fragment, Suspense, lazy } from 'react';
+import {
+  type CSSProperties,
+  Fragment,
+  type ReactNode,
+  type RefObject,
+  Suspense,
+  lazy,
+  useEffect,
+  useRef,
+  useState,
+} from 'react';
 import type { AssetRecord } from '../../../src/core/pure.js';
 import {
   type CheckResult,
@@ -17,10 +27,11 @@ import {
   stageOfGate,
   statusText,
 } from '../model/run-view.js';
+import { ChevronLeft, ChevronRight } from 'lucide-react';
 import { Model3D } from '../review/Model3D.js';
 import { ReviewRoom } from '../review/ReviewRoom.js';
 import type { CentreProps } from '../shell/centre-slot.js';
-import { VerdictChip } from '../shell/parts.js';
+import { CheckSummary, EmptyIcon } from '../shell/parts.js';
 import { Block, type ChangedBlock } from './blocks.js';
 import { type ApprovalChange, approvalChanges } from './decisions.js';
 import { GateDecision } from './GateDecision.js';
@@ -36,6 +47,7 @@ import {
   deliveryRows,
   docItems,
   mediaUrl,
+  stagedTake,
   videoUrl,
 } from './model.js';
 
@@ -61,10 +73,11 @@ const NOT_REACHED: Record<Stage, string> = {
 
 const STATUS_TONE = { draft: 'neutral', picked: 'ok', rejected: 'risk' } as const;
 
-function Empty({ title, text }: { title: string; text: string }) {
+function Empty({ mark, title, text }: { mark: StageMark; title: string; text: string }) {
+  const kind = mark.status === 'todo' ? 'todo' : mark.status === 'skipped' ? 'skipped' : 'media';
   return (
     <div className="empty" data-testid="centre-empty">
-      <span className="ico" aria-hidden="true" />
+      <EmptyIcon kind={kind} />
       <b>{title}</b>
       <span>{text}</span>
     </div>
@@ -190,7 +203,7 @@ function DeliveryTable({ props }: { props: CentreProps }) {
                   {row.checks.length === 0 ? (
                     <span className="meta">no checks</span>
                   ) : (
-                    row.checks.map((check) => <VerdictChip key={check.id} check={check} named />)
+                    <CheckSummary checks={row.checks} />
                   )}
                 </td>
                 <td>
@@ -229,9 +242,7 @@ function DeliveryTable({ props }: { props: CentreProps }) {
                   </span>
                 </td>
                 <td>
-                  {row.checks.map((check) => (
-                    <VerdictChip key={check.id} check={check} named />
-                  ))}
+                  <CheckSummary checks={row.checks} />
                 </td>
                 <td>
                   <Blocks checks={row.blockers} />
@@ -278,6 +289,7 @@ function DocumentMode({ props, mark }: { props: CentreProps; mark: StageMark }) 
   ) {
     return (
       <Empty
+        mark={mark}
         title={emptyTitle(mark)}
         text={
           mark.status === 'todo'
@@ -289,11 +301,9 @@ function DocumentMode({ props, mark }: { props: CentreProps; mark: StageMark }) 
   }
   return (
     <article className="doc">
+      {/* The run above the stage's own heading; the heading names the stage once. */}
       <div className="crumb">
-        RUN /{' '}
-        <span>
-          {state.title ?? state.run} · {name.toLowerCase()}
-        </span>
+        RUN / <span>{state.title ?? state.run}</span>
       </div>
       <h3>{name}</h3>
       {items.map((item) =>
@@ -321,6 +331,7 @@ function DocumentMode({ props, mark }: { props: CentreProps; mark: StageMark }) 
             props.wrap ??
             wrapReport({ state: props.state, events: props.events, assets: props.assets })
           }
+          assets={props.assets}
         />
       )}
       <InlineGate centre={props} mark={mark} changes={changes} shown={shown} />
@@ -332,7 +343,7 @@ function DocumentMode({ props, mark }: { props: CentreProps; mark: StageMark }) 
  * The waveform of an audio take, or, for a beats take, of the audio it was made from with its
  * beats as ticks; null for any other take.
  */
-function audioMedia(take: Take, assets: readonly AssetRecord[]) {
+function audioMedia(take: Take, assets: readonly AssetRecord[], compact = false) {
   const record = take.record;
   if (record === undefined) return null;
   let audio: AssetRecord | undefined;
@@ -351,6 +362,7 @@ function audioMedia(take: Take, assets: readonly AssetRecord[]) {
         src={mediaUrl(audio)}
         label={`take ${take.id}`}
         beatsSrc={beats === undefined ? undefined : mediaUrl(beats)}
+        compact={compact}
       />
     </Suspense>
   );
@@ -367,7 +379,7 @@ function Tile(props: {
   const { take, on } = props;
   const record = take.record;
   let media = <span className="meta">{record?.type ?? 'loading'}</span>;
-  const sound = audioMedia(take, props.assets);
+  const sound = audioMedia(take, props.assets, true);
   if (sound !== null) {
     return (
       <div className={`tk ${take.status}${on ? ' on' : ''}`} data-testid={`take-${take.id}`}>
@@ -379,36 +391,34 @@ function Tile(props: {
     );
   }
   if (record?.type === 'video') {
+    // A frame of the take: it plays on the stage above the filmstrip, never from the tile.
     media = (
       <video
         src={videoUrl(record, take.durationS)}
         preload="metadata"
         muted
         playsInline
-        controls={on}
+        tabIndex={-1}
       />
     );
   } else if (record?.type === 'image') {
     media = <img src={mediaUrl(record)} alt={`Take ${props.n}`} />;
   } else if (record?.type === 'model3d') {
-    media = <Model3D src={mediaUrl(record)} alt={`Take ${props.n}, 3D model`} interactive={on} />;
+    media = (
+      <Model3D src={mediaUrl(record)} alt={`Take ${props.n}, 3D model`} interactive={false} />
+    );
   }
-  // An image tile takes the aspect of its picture, on a checkerboard that shows transparency.
+  // A tile takes the aspect of its picture; an image shows on a checkerboard for transparency.
   const image = record?.type === 'image';
-  const picture = take.picture;
   return (
     <div className={`tk ${take.status}${on ? ' on' : ''}`} data-testid={`take-${take.id}`}>
       <div
-        className={image ? 'tile img' : 'tile'}
-        style={
-          image && picture !== null
-            ? { aspectRatio: `${picture.width} / ${picture.height}` }
-            : undefined
-        }
+        className={`tile${image ? ' img' : ''}${record?.type === 'model3d' ? ' model3d' : ''}`}
+        style={aspectStyle(take)}
         onClick={props.onSelect}
       >
         {media}
-        {props.safe && !image && <span className="safe" aria-hidden="true" />}
+        {props.safe && record?.type === 'video' && <span className="safe" aria-hidden="true" />}
       </div>
       <TileFoot take={take} n={props.n} on={on} onSelect={props.onSelect} />
     </div>
@@ -416,7 +426,18 @@ function Tile(props: {
 }
 
 /*
- * The caption of a take (its number and status) and its check chips.
+ * The aspect of a take's picture as the `--ar` number the stylesheet sizes frames with, or
+ * nothing when no size was measured (the stylesheet's default aspect applies).
+ */
+function aspectStyle(take: Take): CSSProperties | undefined {
+  const { picture } = take;
+  const type = take.record?.type;
+  if (picture === null || (type !== 'video' && type !== 'image')) return undefined;
+  return { '--ar': String(picture.width / picture.height) } as CSSProperties;
+}
+
+/*
+ * The caption of a take beside its frame: its number and status, then its checks in one line.
  */
 function TileFoot(props: {
   take: Take;
@@ -427,7 +448,7 @@ function TileFoot(props: {
 }) {
   const { take } = props;
   return (
-    <>
+    <div className="tmeta">
       <div className="cap">
         <button type="button" aria-pressed={props.on} onClick={props.onSelect}>
           {props.label ?? `take ${props.n}`}
@@ -436,14 +457,77 @@ function TileFoot(props: {
           {take.status}
         </span>
       </div>
-      {take.checks.length > 0 && (
-        <div className="cks">
-          {take.checks.map((check) => (
-            <VerdictChip key={check.id} check={check} named />
-          ))}
+      <CheckSummary checks={take.checks} />
+    </div>
+  );
+}
+
+/*
+ * The take on stage: the selected take (else the first picked one, else the first that is not
+ * rejected) at the size of the stage, playing with controls, with its name, status and checks,
+ * and the board's toolbar at the end of that line.
+ */
+function Spotlight(props: {
+  take: Take;
+  slot: string;
+  n: number;
+  safe: boolean;
+  assets: readonly AssetRecord[];
+  toolbar: ReactNode;
+}) {
+  const { take } = props;
+  const record = take.record;
+  const sound = audioMedia(take, props.assets);
+  let media = <span className="meta">{record?.type ?? 'Loading the file…'}</span>;
+  if (sound !== null) {
+    media = sound;
+  } else if (record?.type === 'video') {
+    media = (
+      <video
+        key={take.id}
+        src={videoUrl(record, take.durationS)}
+        preload="metadata"
+        playsInline
+        controls
+      />
+    );
+  } else if (record?.type === 'image') {
+    media = <img key={take.id} src={mediaUrl(record)} alt={`${props.slot}, take ${props.n}`} />;
+  } else if (record?.type === 'model3d') {
+    media = (
+      <Model3D
+        key={take.id}
+        src={mediaUrl(record)}
+        alt={`${props.slot}, take ${props.n}, 3D model`}
+        interactive
+      />
+    );
+  }
+  const kind = sound !== null ? 'sound' : (record?.type ?? 'none');
+  return (
+    <section className={`spot ${kind}`} aria-label="On stage" data-testid="spotlight">
+      <div className="spot-media">
+        <div
+          className="spot-frame"
+          key={take.id}
+          // The frame's aspect, as a number the stylesheet fits into the stage both ways.
+          style={sound === null ? aspectStyle(take) : undefined}
+        >
+          {media}
+          {props.safe && kind === 'video' && <span className="safe" aria-hidden="true" />}
         </div>
-      )}
-    </>
+      </div>
+      <div className="spot-cap">
+        <b>{props.slot}</b>
+        <span className="mono">take {props.n}</span>
+        <span className="chip" data-tone={STATUS_TONE[take.status]}>
+          {take.status}
+        </span>
+        <CheckSummary checks={take.checks} />
+        <span className="grow" />
+        {props.toolbar}
+      </div>
+    </section>
   );
 }
 
@@ -513,8 +597,70 @@ function sizeLabel(column: Column): string | null {
   return sizes.size === 1 && only !== undefined ? only : null;
 }
 
+/*
+ * How many takes of the filmstrip lie past each of its edges, so the strip can say what is out
+ * of view. It counts again when the strip scrolls or changes size, and when `key` changes.
+ */
+function useHiddenTakes(
+  ref: RefObject<HTMLDivElement | null>,
+  key: string,
+): { before: number; after: number } {
+  const [hidden, setHidden] = useState({ before: 0, after: 0 });
+  useEffect(() => {
+    const board = ref.current;
+    if (board === null) return;
+    const count = () => {
+      const edge = board.getBoundingClientRect();
+      let before = 0;
+      let after = 0;
+      for (const take of board.querySelectorAll('.tk')) {
+        const box = take.getBoundingClientRect();
+        if (box.right > edge.right + 1) after += 1;
+        else if (box.left < edge.left - 1) before += 1;
+      }
+      setHidden((last) =>
+        last.before === before && last.after === after ? last : { before, after },
+      );
+    };
+    count();
+    board.addEventListener('scroll', count, { passive: true });
+    const observer = new ResizeObserver(count);
+    observer.observe(board);
+    return () => {
+      board.removeEventListener('scroll', count);
+      observer.disconnect();
+    };
+  }, [ref, key]);
+  return hidden;
+}
+
 function MediaMode({ props, mark }: { props: CentreProps; mark: StageMark }) {
   const { stage, selection, layout, stageOnly } = props;
+  const boardRef = useRef<HTMLDivElement>(null);
+  const columns = boardColumns(props.state, props.events, props.assets, stageOnly ? stage : null);
+  const staged = stagedTake(columns, selection?.kind === 'asset' ? selection.asset : null);
+  const stagedId = staged?.take.id ?? null;
+  const takeIds = columns.flatMap((column) => column.takes.map((take) => take.id)).join(' ');
+  const hidden = useHiddenTakes(boardRef, takeIds);
+  /*
+   * The take on stage stays in view in the filmstrip, also when H and L step past its edge. The
+   * strip scrolls sideways only: the page itself never moves.
+   */
+  useEffect(() => {
+    const board = boardRef.current;
+    const card = board?.querySelector('.tk.on');
+    if (board === null || board === undefined || card === null || card === undefined) return;
+    const edge = board.getBoundingClientRect();
+    const box = card.getBoundingClientRect();
+    // Clear of the faded edge (40 px in styles.css) where the strip has room for it.
+    const room = Math.max(0, Math.min(40, (edge.width - box.width) / 2));
+    if (box.left < edge.left + room) board.scrollLeft -= edge.left + room - box.left;
+    else if (box.right > edge.right - room) board.scrollLeft += box.right - (edge.right - room);
+  }, [stagedId]);
+  const scrollStrip = (direction: number) => {
+    const board = boardRef.current;
+    board?.scrollBy({ left: direction * board.clientWidth * 0.8 });
+  };
   const open = openGateHere(props);
   const decision =
     open === undefined ? null : (
@@ -522,7 +668,6 @@ function MediaMode({ props, mark }: { props: CentreProps; mark: StageMark }) {
         <GateDecision centre={props} open={open} shown={new Set()} />
       </div>
     );
-  const columns = boardColumns(props.state, props.events, props.assets, stageOnly ? stage : null);
   const stageOnlyButton = (
     <button
       type="button"
@@ -535,6 +680,7 @@ function MediaMode({ props, mark }: { props: CentreProps; mark: StageMark }) {
   );
   if (columns.length === 0) {
     let text = 'Takes show here as the agent adds them, one column per slot.';
+    if (mark.status === 'skipped') text = 'The agent skipped this stage.';
     if (stageOnly) text = 'No takes were made in this stage.';
     if (mark.status === 'todo') text = NOT_REACHED[stage];
     if (defaultMode(stage) === 'document') {
@@ -543,24 +689,28 @@ function MediaMode({ props, mark }: { props: CentreProps; mark: StageMark }) {
     return (
       <>
         {decision}
-        {(decision === null || stageOnly) && <Empty title={emptyTitle(mark)} text={text} />}
+        {(decision === null || stageOnly) && (
+          <Empty mark={mark} title={emptyTitle(mark)} text={text} />
+        )}
         {stageOnly && <div className="mbar center">{stageOnlyButton}</div>}
       </>
     );
   }
   const takes = columns.reduce((sum, column) => sum + column.takes.length, 0);
-  return (
-    <div className="media">
-      {decision}
-      <div className="mbar">
-        <span className="meta num">
-          {columns.length} {columns.length === 1 ? 'slot' : 'slots'} · {takes}{' '}
-          {takes === 1 ? 'take' : 'takes'}
-          {stageOnly ? ' · this stage' : ' · whole run'}
-          {layout !== null && !layout.includes('batch') && ` · drawn as a batch board (${layout})`}
-        </span>
-        <span className="grow" />
-        {stageOnlyButton}
+  // Safe zones frame a video: an image, audio or 3D board has no use for them.
+  const video = columns.some((column) =>
+    column.takes.some((take) => take.record?.type === 'video'),
+  );
+  const toolbar = (
+    <span className="mbar">
+      <span className="meta num">
+        {columns.length} {columns.length === 1 ? 'slot' : 'slots'} · {takes}{' '}
+        {takes === 1 ? 'take' : 'takes'}
+        {stageOnly ? ' · this stage' : ' · whole run'}
+        {layout !== null && !layout.includes('batch') && ` · drawn as a batch board (${layout})`}
+      </span>
+      {stageOnlyButton}
+      {video && (
         <button
           type="button"
           className="btn sm"
@@ -569,40 +719,95 @@ function MediaMode({ props, mark }: { props: CentreProps; mark: StageMark }) {
         >
           Safe zones
         </button>
-      </div>
-      <div className="board">
-        {columns.map((column) => (
-          <section
-            className={isWide(column) ? 'col wide' : 'col'}
-            key={column.slot}
-            aria-label={`Slot ${column.slot}`}
-          >
-            <span className="lbl">
-              {column.slot}
-              {sizeLabel(column) !== null && <span className="sz num">{sizeLabel(column)}</span>}
-            </span>
-            {boardItems(column.takes).map((item) =>
-              item.kind === 'stems' ? (
-                <StemsTile
-                  key={`stems-${item.source}`}
-                  item={item}
-                  selected={selection?.kind === 'asset' ? selection.asset : null}
-                  onSelect={(asset) => props.select({ kind: 'asset', asset })}
-                />
-              ) : (
-                <Tile
-                  key={item.take.id}
-                  take={item.take}
-                  n={item.n}
-                  on={selection?.kind === 'asset' && selection.asset === item.take.id}
-                  safe={props.safeZones}
-                  assets={props.assets}
-                  onSelect={() => props.select({ kind: 'asset', asset: item.take.id })}
-                />
-              ),
-            )}
-          </section>
-        ))}
+      )}
+    </span>
+  );
+  return (
+    <div className="media">
+      {decision}
+      {/* The columns are never empty here, so a take is always on stage. */}
+      {staged !== null && (
+        <Spotlight
+          take={staged.take}
+          slot={staged.slot}
+          n={staged.n}
+          safe={props.safeZones}
+          assets={props.assets}
+          toolbar={toolbar}
+        />
+      )}
+      {/*
+       * The filmstrip: one short row of takes under the stage. When takes lie past an edge, that
+       * edge fades and a button says how many, and scrolls to them.
+       */}
+      <div
+        className="film"
+        data-overflow={hidden.before + hidden.after > 0 || undefined}
+        data-before={hidden.before > 0 || undefined}
+        data-after={hidden.after > 0 || undefined}
+      >
+        <div className="board" role="group" aria-label="Filmstrip" ref={boardRef}>
+          {columns.map((column) => (
+            <section
+              className={isWide(column) ? 'col wide' : 'col'}
+              key={column.slot}
+              aria-label={`Slot ${column.slot}`}
+            >
+              <span className="lbl">
+                {column.slot}
+                {sizeLabel(column) !== null && <span className="sz num">{sizeLabel(column)}</span>}
+              </span>
+              <div className="reel">
+                {boardItems(column.takes).map((item) =>
+                  item.kind === 'stems' ? (
+                    <StemsTile
+                      key={`stems-${item.source}`}
+                      item={item}
+                      selected={staged?.take.id ?? null}
+                      onSelect={(asset) => props.select({ kind: 'asset', asset })}
+                    />
+                  ) : (
+                    <Tile
+                      key={item.take.id}
+                      take={item.take}
+                      n={item.n}
+                      on={staged?.take.id === item.take.id}
+                      safe={props.safeZones}
+                      assets={props.assets}
+                      onSelect={() => props.select({ kind: 'asset', asset: item.take.id })}
+                    />
+                  ),
+                )}
+              </div>
+            </section>
+          ))}
+        </div>
+        {/* Both buttons sit together after the strip, so the strip starts at the pane's edge. */}
+        <div className="mores">
+          {hidden.before > 0 && (
+            <button
+              type="button"
+              className="more before"
+              aria-label={`Scroll the filmstrip back: ${hidden.before} more ${hidden.before === 1 ? 'take' : 'takes'}`}
+              onClick={() => scrollStrip(-1)}
+            >
+              <ChevronLeft size={14} aria-hidden="true" />
+              <span className="num">{hidden.before}</span>
+            </button>
+          )}
+          {hidden.after > 0 && (
+            <button
+              type="button"
+              className="more after"
+              aria-label={`Scroll the filmstrip on: ${hidden.after} more ${hidden.after === 1 ? 'take' : 'takes'}`}
+              onClick={() => scrollStrip(1)}
+            >
+              <span className="num">{hidden.after}</span>
+              <span className="wd"> more</span>
+              <ChevronRight size={14} aria-hidden="true" />
+            </button>
+          )}
+        </div>
       </div>
     </div>
   );

@@ -14,7 +14,7 @@ import { SNAPSHOT_MODE } from '../data/mode.js';
 import { authorName, stageOfGate } from '../model/run-view.js';
 import type { CentreProps } from '../shell/centre-slot.js';
 import { useAction } from '../shell/hooks.js';
-import { VerdictChip } from '../shell/parts.js';
+import { CheckSummary, EmptyIcon } from '../shell/parts.js';
 import {
   CHANGE_TEXT,
   type ReviewNote,
@@ -22,6 +22,7 @@ import {
   dragRegion,
   noteTime,
   pinTime,
+  pinnedNotesText,
   reviewDeliverables,
   reviewFocus,
   roundNoteCount,
@@ -618,7 +619,7 @@ function RoundBar(props: {
   const { centre, pinned } = props;
   const open = centre.state.openGates.find((gate) => gate.gate === 'final');
   if (open === undefined) return null;
-  const off = centre.replaying || centre.answering.pending;
+  const off = centre.replaying || centre.answering.pending || (centre.offline ?? null) !== null;
   return (
     <div className="rv-round" data-testid="review-round">
       <span>
@@ -641,9 +642,13 @@ function RoundBar(props: {
             type="button"
             className="btn primary"
             disabled={off || props.saving || pinned === 0}
+            aria-keyshortcuts="S"
             onClick={props.onSend}
           >
-            Send {pinned} {pinned === 1 ? 'note' : 'notes'}
+            Send {pinned} {pinned === 1 ? 'note' : 'notes'}{' '}
+            <span className="kbd" aria-hidden="true">
+              S
+            </span>
           </button>
         </span>
       )}
@@ -674,7 +679,7 @@ export function ReviewRoom({ centre, review }: { centre: CentreProps; review: Re
   if (focus === null) {
     return (
       <div className="empty" data-testid="review-empty">
-        <span className="ico" aria-hidden="true" />
+        <EmptyIcon kind="review" />
         <b>No version to review yet</b>
         <span>
           The review room opens when the agent records a version (captions.burn or mycs version
@@ -841,13 +846,7 @@ export function ReviewRoom({ centre, review }: { centre: CentreProps; review: Re
                 Checks v{diff.from.version} → v{diff.to.version}: {diffSummary(diff)} (details pane)
               </span>
             )}
-            {checks.length > 0 && (
-              <div className="cks">
-                {checks.map((check) => (
-                  <VerdictChip key={check.id} check={check} named />
-                ))}
-              </div>
-            )}
+            <CheckSummary checks={checks} />
             {blockers.length > 0 && (
               <ul className="vblocks" data-tone="risk" aria-label="What blocks it">
                 {blockers.map((check) => (
@@ -857,29 +856,26 @@ export function ReviewRoom({ centre, review }: { centre: CentreProps; review: Re
             )}
           </div>
         </div>
-        <NoteList
-          name={deliverable.name}
-          notes={notes}
-          round={state.reviewRound}
-          active={active}
-          onOpen={(entry) => {
-            setActive(entry.note.note);
-            review.show(deliverable.name, entry.version, entry.note.atS);
-          }}
-        />
+        {/* The round and its Send sit on top of the notes, where the user pins them. */}
+        <div className="rv-side">
+          <RoundBar
+            centre={centre}
+            pinned={pinned}
+            saving={review.saving}
+            onSend={() => void centre.answer('final', 'notes', pinnedNotesText(pinned))}
+          />
+          <NoteList
+            name={deliverable.name}
+            notes={notes}
+            round={state.reviewRound}
+            active={active}
+            onOpen={(entry) => {
+              setActive(entry.note.note);
+              review.show(deliverable.name, entry.version, entry.note.atS);
+            }}
+          />
+        </div>
       </div>
-      <RoundBar
-        centre={centre}
-        pinned={pinned}
-        saving={review.saving}
-        onSend={() =>
-          void centre.answer(
-            'final',
-            'notes',
-            `${pinned} pinned ${pinned === 1 ? 'note' : 'notes'}`,
-          )
-        }
-      />
     </div>
   );
 }

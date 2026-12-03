@@ -155,6 +155,40 @@ test('audio takes show as waveforms that play, stems grouped with mute and solo,
   await page.screenshot({ path: testInfo.outputPath('audio-board.png'), fullPage: true });
 });
 
+/*
+ * The bottom of the media pane, of its content box, and of the filmstrip, as drawn. Browser code
+ * goes in as text, because the repo type-checks without the DOM library.
+ */
+const MEDIA_BOTTOMS = `(() => {
+  const media = document.querySelector('.media');
+  const pad = parseFloat(getComputedStyle(media).paddingBottom);
+  return {
+    pane: media.parentElement.getBoundingClientRect().bottom,
+    content: media.getBoundingClientRect().bottom - pad,
+    strip: document.querySelector('.film').getBoundingClientRect().bottom,
+    stage: document.querySelector('.spot').getBoundingClientRect().height,
+  };
+})()`;
+
+test('on an audio board the stage takes the room, so no empty band sits under the filmstrip', async ({
+  page,
+  audio,
+  isMobile,
+}) => {
+  await page.goto(audio.url);
+  await expect(page.getByTestId('centre')).toContainText('4 slots · 6 takes');
+  // The stems card makes the strip tall; the waveforms have drawn their peaks.
+  await expect(page.getByTestId(`stems-${audio.bed}`).getByTestId('waveform')).toHaveCount(3);
+  const at = await page.evaluate<{ pane: number; content: number; strip: number; stage: number }>(
+    MEDIA_BOTTOMS,
+  );
+  // The strip ends where the media's content ends, and reaches the bottom of the pane: the stage
+  // took the rest, so no empty band is left under the strip.
+  expect(at.content - at.strip).toBeLessThanOrEqual(1);
+  expect(at.strip).toBeGreaterThanOrEqual(at.pane - (isMobile ? 14 : 6) - 1);
+  expect(at.stage).toBeGreaterThanOrEqual(isMobile ? 150 : 200);
+});
+
 clips('a run with no audio never downloads the audio views', async ({ page, studio }) => {
   const scripts: string[] = [];
   page.on('request', (request) => {

@@ -36,7 +36,15 @@ const ASSETS = [
   asset('as_src', 'assets/source/talk.mp4', { made: { tool: 'import', deterministic: true } }),
   asset('as_a', 'assets/video/as_a.mp4', {
     parents: ['as_src'],
-    made: { tool: 'video.cut', settings: { crop_x: 0.4 }, deterministic: true },
+    made: {
+      tool: 'video.cut',
+      settings: {
+        crop_x: 0.4,
+        spec: { size: 'youtube.thumbnail', box: { w: 1280, h: 720 } },
+        marks: [0.2, 0.5],
+      },
+      deterministic: true,
+    },
   }),
   asset('as_b', 'assets/video/as_b.mp4', { parents: ['as_src'] }),
   asset('as_p', 'assets/image/as_p.png', { type: 'image', parents: ['as_a'] }),
@@ -311,7 +319,20 @@ describe('selection details', () => {
   it('shows a take with its checks, settings and what it was made from', () => {
     const page = details({ kind: 'asset', asset: 'as_a' });
     const text = page.textContent;
-    expect(text).toContain('crop_x0.4');
+    // A setting key reads as words, and a nested setting folds into labelled rows, never JSON.
+    const rows = [...page.querySelectorAll('[data-testid="selected-take"] dt')].map(
+      (term) => `${term.textContent} = ${term.nextElementSibling?.textContent}`,
+    );
+    expect(rows).toEqual(
+      expect.arrayContaining([
+        'Crop x = 0.4',
+        'Spec · size = youtube.thumbnail',
+        'Spec · box · w = 1280',
+        'Spec · box · h = 720',
+        'Marks = 0.2, 0.5',
+      ]),
+    );
+    expect(text).not.toContain('{');
     expect(text).toContain('Slotc1');
     expect([...page.querySelectorAll('.lin div')].map((n) => n.textContent)).toEqual([
       'import · assets/source/talk.mp4',
@@ -461,7 +482,7 @@ describe('a gate that waits in the centre', () => {
       'reviewer · not run',
     ]);
     expect(card.querySelector('.vblocks')?.textContent).toBe(
-      'reviewer did not run (No reviewer is set up): accept-not-run ships it without this check.',
+      'reviewer did not run (No reviewer is set up): “Accept missing checks” ships it without this check.',
     );
     // The takes production made still show under the gate.
     expect([...page.querySelectorAll('.col > .lbl')].map((n) => n.textContent)).toEqual(['c1']);
@@ -479,7 +500,7 @@ describe('a gate that waits in the centre', () => {
     const buttons = [...page.querySelectorAll('[data-testid="gate-decision"] .answers button')];
     expect(buttons.map((button) => button.textContent)).toEqual([
       'Approve',
-      'Accept-not-run',
+      'Accept missing checks',
       'Notes',
       'Reject',
     ]);

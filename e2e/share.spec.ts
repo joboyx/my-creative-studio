@@ -134,6 +134,8 @@ test('a snapshot opened on a phone follows the live run within 30 s', async ({
     const take = page.getByTestId(`take-${firstTake}`);
     await expect(take.locator('video')).toHaveAttribute('src', /^media\/[0-9a-f]{64}\.mp4/);
     await take.getByRole('button', { name: 'take 1' }).click();
+    // On a phone the take goes on stage; its details open on request.
+    await page.getByRole('button', { name: 'Show or hide details' }).click();
     await expect(page.getByText('Made from', { exact: true })).toBeVisible();
     await expect(page.getByText('Not in this snapshot').first()).toBeVisible();
 

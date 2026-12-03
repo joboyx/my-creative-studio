@@ -354,7 +354,7 @@ function deliverRights(
       verdict: log.delivered.length > 0 ? 'pass' : 'fail',
       evidence:
         log.delivered.length > 0
-          ? `${log.delivered.length} delivered files and ${log.rows.length} media sources listed`
+          ? `${log.delivered.length} delivered ${log.delivered.length === 1 ? 'file' : 'files'} and ${log.rows.length} media ${log.rows.length === 1 ? 'source' : 'sources'} listed`
           : 'nothing is delivered yet: deliver the files first, then the rights log',
     },
     spec: {

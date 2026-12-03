@@ -1,5 +1,8 @@
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import type { Locator, Page, TestInfo } from '@playwright/test';
-import { type Studio, expect, recordedEvents, test } from './studio.js';
+import { type Studio, expect, recordedEvents, serve, test } from './studio.js';
 
 /*
  * The run page against the recorded clips run, at the phone and the desktop size. The run ends
@@ -108,7 +111,7 @@ test('the stage list and the details say the same about a stage, and name only o
   // The user answers the final gate, and the agent goes on through Delivery to the wrap.
   await page
     .getByTestId('gate-banner')
-    .getByRole('button', { name: /^Accept-not-run/ })
+    .getByRole('button', { name: /^Accept missing checks/ })
     .click();
   await expect(page.getByTestId('gate-banner')).toHaveCount(0);
   studio.mycs('stage', 'W6');
@@ -197,7 +200,7 @@ test('the final gate shows each deliverable playing in place, its checks and blo
   // Round 2 replaced clip-2 v1: v2 passes the caption check, and only the reviewer did not run.
   await expect(clip2.locator('.row')).toHaveText('clip-2v2 · 5.1 s');
   await expect(clip2.locator('.vblocks li')).toHaveText([
-    'reviewer did not run (No reviewer is set up): accept-not-run ships it without this check.',
+    'reviewer did not run (No reviewer is set up): “Accept missing checks” ships it without this check.',
   ]);
   // The latest version plays in place, opens on a frame of the clip itself, and fits the screen.
   const viewport = page.viewportSize()!;
@@ -223,7 +226,7 @@ test('the final gate shows each deliverable playing in place, its checks and blo
   );
   await shot(page, testInfo, 'final-gate');
 
-  await decision.getByRole('button', { name: 'Accept-not-run' }).click();
+  await decision.getByRole('button', { name: 'Accept missing checks' }).click();
   await expect(page.getByTestId('gate-banner')).toHaveCount(0);
   await expect(page.getByTestId('gate-decision')).toHaveCount(0);
   expect(studio.events().at(-1)).toMatchObject({
@@ -342,6 +345,7 @@ test('document mode draws the composed blocks, the html block in a sandboxed fra
 test('media mode shows the batch board: one column per slot, pick and reject states', async ({
   page,
   studio,
+  isMobile,
 }, testInfo) => {
   await open(page, studio);
   await stage(page, /^Production/);
@@ -380,6 +384,8 @@ test('media mode shows the batch board: one column per slot, pick and reject sta
   await shot(page, testInfo, 'media');
 
   await picked.getByRole('button', { name: 'take 1' }).click();
+  // On a phone the take goes on stage; its details open on request.
+  if (isMobile) await page.getByRole('button', { name: 'Show or hide details' }).click();
   await expect(page.getByText('Made from', { exact: true })).toBeVisible();
   // The contact sheet of the take shows in the details, loaded through /media/.
   const sheet = page.getByTestId('contact-sheet').locator('img');
@@ -389,6 +395,241 @@ test('media mode shows the batch board: one column per slot, pick and reject sta
       sheet.evaluate((element) => (element as unknown as { naturalWidth: number }).naturalWidth),
     )
     .toBeGreaterThan(0);
+});
+
+test('the take on stage fills the stage, and L and H step from it through the filmstrip', async ({
+  page,
+  studio,
+  isMobile,
+}) => {
+  await open(page, studio);
+  await stage(page, /^Production/);
+  const spot = page.getByTestId('spotlight');
+  const on = page.locator('.tk.on');
+  const caption = spot.locator('.spot-cap');
+  // The picked take is on stage until the user picks another.
+  await expect(on).toHaveAttribute('data-testid', `take-${takeOf('clip-1', 1)}`);
+  await expect(caption).toContainText('clip-1take 1picked');
+  if (!isMobile) {
+    // The media gets the stage: the stage takes most of the centre, the 9:16 take its height.
+    const box = async (selector: string) => (await page.locator(selector).boundingBox())!;
+    const centre = await box('.centre');
+    const media = await box('.spot-media');
+    const frame = await box('.spot-frame');
+    expect(media.height / centre.height, 'stage share of the centre').toBeGreaterThanOrEqual(0.65);
+    expect(frame.height / media.height, 'take share of the stage').toBeGreaterThanOrEqual(0.9);
+  }
+  // The first L moves on from the take on stage, never to it.
+  await page.keyboard.press('l');
+  await expect(on).toHaveAttribute('data-testid', `take-${takeOf('clip-2', 1)}`);
+  await expect(caption).toContainText('clip-2take 1rejected');
+  await page.keyboard.press('l');
+  await expect(on).toHaveAttribute('data-testid', `take-${takeOf('clip-2', 2)}`);
+  // Past the last take, L stays there.
+  await page.keyboard.press('l');
+  await expect(on).toHaveAttribute('data-testid', `take-${takeOf('clip-2', 2)}`);
+  await page.keyboard.press('h');
+  await expect(on).toHaveAttribute('data-testid', `take-${takeOf('clip-2', 1)}`);
+});
+
+test('a tap on a take puts it on stage, and its details open only on request', async ({
+  page,
+  studio,
+  isMobile,
+}) => {
+  await open(page, studio);
+  await stage(page, /^Production/);
+  const take = page.getByTestId(`take-${takeOf('clip-2', 2)}`);
+  if (isMobile) await take.locator('.tile').tap();
+  else await take.locator('.tile').click();
+  await expect(take).toHaveClass(/\bon\b/);
+  const spot = page.getByTestId('spotlight');
+  await expect(spot.locator('.spot-cap')).toContainText('clip-2take 2draft');
+  if (isMobile) {
+    // Nothing covers the stage: the details sheet stays closed.
+    await expect(page.getByTestId('inspector')).toBeHidden();
+    const frame = (await spot.locator('.spot-frame').boundingBox())!;
+    const hit = await page.evaluate(
+      `document.elementFromPoint(${frame.x + frame.width / 2}, ${frame.y + frame.height / 2})?.closest('[data-testid="spotlight"]') !== null`,
+    );
+    expect(hit, 'the stage is the top element at its centre').toBe(true);
+    await page.getByRole('button', { name: 'Show or hide details' }).click();
+  }
+  await expect(page.getByTestId('selected-take')).toContainText('Slotclip-2');
+});
+
+test('a take shows one check line: a failed check, then the ones that did not run, then the passes', async ({
+  page,
+  studio,
+}) => {
+  await open(page, studio);
+  await stage(page, /^Production/);
+  const rejected = page.getByTestId(`take-${takeOf('clip-2', 1)}`);
+  const summary = rejected.locator('.cks-sum');
+  await expect(summary).toHaveAttribute('data-tone', 'risk');
+  await expect(summary.locator('summary')).toHaveText(/^captions failed · 1 not run · \+\d+ pass$/);
+  // Every verdict is one click away.
+  await summary.locator('summary').click();
+  await expect(summary.locator('.cks .chip', { hasText: 'captions · fail' })).toBeVisible();
+  await expect(summary.locator('.cks .chip', { hasText: 'reviewer · not run' })).toBeVisible();
+});
+
+test('the feed names takes, versions and notes, not their ids', async ({ page, studio }) => {
+  await open(page, studio);
+  await page.keyboard.press('f');
+  const feed = page.getByTestId('feed');
+  await expect(feed).toContainText('clip-1 take 1 added');
+  await expect(feed).toContainText('clip-2 v2 added');
+  await expect(feed).toContainText('Answer to “Start on "nobody", not before it”');
+  await expect(feed).not.toContainText(/\b(as|nt)_[0-9A-Z]{8}/);
+  // A check verdict reads as words, never as the word the CLI writes.
+  await expect(feed).toContainText('Check reviewer did not run on');
+  await expect(feed).toContainText('Check captions failed on');
+  await expect(feed).toContainText(/Check duration passed on clip-1 take 1/);
+  await expect(feed).not.toContainText(/not_run|: (pass|fail)\b/);
+});
+
+test('the dock folds the gate details under one line, and opens them over the page', async ({
+  page,
+  studio,
+  isMobile,
+}) => {
+  await open(page, studio);
+  const dock = page.getByTestId('gate-banner');
+  const details = dock.locator('details.gmore');
+  const lines = [
+    'clip-1 v1, delivered to reels',
+    'clip-2 v2, both notes addressed',
+    /^No reviewer for clip-2/,
+  ];
+  if (isMobile) {
+    // A phone keeps the dock to the question and one line of answers; the details show in the
+    // centre.
+    await expect(details).toBeHidden();
+    const answers = dock.locator('.acts > .btn');
+    await expect(answers).toHaveText([/^Approve/, /^Notes/, 'Accept missing checks', 'Reject']);
+    const tops = await answers.evaluateAll((buttons) =>
+      buttons.map((button) => Math.round(button.getBoundingClientRect().top)),
+    );
+    expect(new Set(tops).size).toBe(1);
+    const row = (await dock.locator('.acts').boundingBox())!;
+    const last = (await answers.last().boundingBox())!;
+    expect(last.x + last.width).toBeLessThanOrEqual(row.x + row.width);
+    await page.keyboard.press('d');
+    await expect(
+      page
+        .getByTestId('centre')
+        .getByTestId('gate-decision')
+        .getByTestId('gate-detail')
+        .locator('li'),
+    ).toHaveText(lines);
+    return;
+  }
+  // Measure once the dock's animations and those inside it (the list's fade in) have ended, so a
+  // frame mid-way does not count.
+  const settled = () =>
+    dock.evaluate((element) =>
+      Promise.all(
+        (
+          element as unknown as {
+            getAnimations(options: { subtree: boolean }): { finished: Promise<unknown> }[];
+          }
+        )
+          .getAnimations({ subtree: true })
+          .map((animation) => animation.finished),
+      ),
+    );
+  await settled();
+  const centre = page.getByTestId('centre');
+  const before = (await dock.boundingBox())!;
+  const centreTop = (await centre.boundingBox())!.y;
+  const summary = details.locator('summary');
+  await expect(summary).toHaveText('3 details');
+  const list = details.getByTestId('gate-detail');
+  await expect(list).toBeHidden();
+  await summary.click();
+  await expect(list.locator('li')).toHaveText(lines);
+  await settled();
+  // The list opens over the page: the dock keeps its height, and nothing under it moves.
+  expect((await dock.boundingBox())!.height).toBeCloseTo(before.height, 0);
+  expect((await centre.boundingBox())!.y).toBeCloseTo(centreTop, 0);
+  expect((await list.boundingBox())!.y).toBeGreaterThanOrEqual(before.y + before.height - 1);
+  await summary.click();
+  await expect(list).toBeHidden();
+});
+
+test('the theme picker is there while the page loads, when it fails, and before the first run', async ({
+  context,
+  page,
+  studio,
+}, testInfo) => {
+  const picker = (on: Page) => on.getByRole('combobox', { name: 'Theme' });
+  // A page of its own for the load that hangs and the load that fails, as the browser logs the
+  // failed request.
+  const failing = await context.newPage();
+  await failing.route('**/api/bootstrap', () => {});
+  await failing.goto(studio.url);
+  await expect(failing.getByRole('status')).toContainText('Loading the project');
+  await expect(picker(failing)).toBeVisible();
+  await failing.unroute('**/api/bootstrap');
+  await failing.route('**/api/bootstrap', (route) =>
+    route.fulfill({
+      status: 500,
+      contentType: 'application/json',
+      body: JSON.stringify({
+        error: 'The project log could not be read.',
+        hint: 'Run mycs doctor in the project.',
+      }),
+    }),
+  );
+  await failing.goto(studio.url);
+  await expect(failing.getByRole('alert')).toContainText('Could not load the project');
+  await picker(failing).selectOption('light');
+  await expect.poll(() => failing.evaluate('document.documentElement.dataset.theme')).toBe('light');
+  await failing.close();
+
+  // A project with no run yet.
+  const root = mkdtempSync(join(tmpdir(), 'mycs-e2e-empty-'));
+  const project = join(root, 'project');
+  const home = join(root, 'home');
+  mkdirSync(join(project, '.my-creative-studio'), { recursive: true });
+  mkdirSync(home);
+  writeFileSync(join(project, '.my-creative-studio', 'events.jsonl'), '');
+  const server = await serve(project, home);
+  try {
+    await page.goto(server.url);
+    await expect(page.getByTestId('no-runs')).toBeVisible();
+    await expect(picker(page)).toBeVisible();
+    await shot(page, testInfo, 'no-runs');
+  } finally {
+    await server.stop();
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test('while the studio server does not answer, the dock sends nothing', async ({
+  context,
+  studio,
+}) => {
+  // A page of its own: once the server stops, the browser logs the failed reconnects.
+  const page = await context.newPage();
+  const errors: string[] = [];
+  page.on('pageerror', (error) => errors.push(error.message));
+  await open(page, studio);
+  const dock = page.getByTestId('gate-banner');
+  await expect(dock.getByRole('button', { name: /^Approve/ })).toBeEnabled();
+  await studio.stop();
+  await expect(page.getByTestId('server-gone')).toBeVisible();
+  await expect(dock).toContainText('The studio server is not answering');
+  for (const button of await dock.getByRole('button').all()) await expect(button).toBeDisabled();
+  // The keys do not answer either: A has no button to focus, N opens no notes field.
+  await page.keyboard.press('n');
+  await expect(dock.getByLabel('Notes for the agent')).toHaveCount(0);
+  await page.keyboard.press('ControlOrMeta+k');
+  await page.keyboard.type('Answer the gate');
+  await expect(page.getByRole('dialog')).toContainText('The studio server is not answering');
+  expect(errors).toEqual([]);
+  await page.close();
 });
 
 test('the delivery table lists each deliverable and what blocks it in plain words', async ({
@@ -427,7 +668,7 @@ test('a gate answered on the page is written to the log by the user', async ({ p
   await open(page, studio);
   await page
     .getByTestId('gate-banner')
-    .getByRole('button', { name: /^Accept-not-run/ })
+    .getByRole('button', { name: /^Accept missing checks/ })
     .click();
   await expect(page.getByTestId('gate-banner')).toHaveCount(0);
   const last = studio.events().at(-1);
@@ -528,9 +769,10 @@ test('the gate bar and a mode switch fade in briefly, and not at all with reduce
     })()`) as Promise<{ name: string; seconds: number }>;
   await open(page, studio);
   const banner = await motion('[data-testid="gate-banner"]');
+  // The dock arrives as a layout move (250–500 ms) into a place kept for it.
   expect(banner.name).toBe('drop-in');
-  expect(banner.seconds).toBeGreaterThanOrEqual(0.12);
-  expect(banner.seconds).toBeLessThanOrEqual(0.2);
+  expect(banner.seconds).toBeGreaterThanOrEqual(0.25);
+  expect(banner.seconds).toBeLessThanOrEqual(0.5);
   await page.keyboard.press('d');
   await expect(page.getByTestId('centre').locator('h3')).toHaveText('Review rounds');
   expect(await motion('[data-testid="centre"] > *')).toMatchObject({ name: 'rise-in' });

@@ -718,7 +718,7 @@ export function wrapMarkdown(report: WrapReport): string {
     '',
     '## Rights',
     '',
-    `${report.rights.files} delivered files, ${report.rights.ai_made} AI-made. Licences: ${
+    `${report.rights.files} delivered ${report.rights.files === 1 ? 'file' : 'files'}, ${report.rights.ai_made} AI-made. Licences: ${
       report.rights.licences.map((entry) => `${entry.licence} (${entry.files})`).join(', ') ||
       'none'
     }.` +

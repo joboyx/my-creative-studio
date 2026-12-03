@@ -1,5 +1,6 @@
 import { sumSpend, usdText } from './money.js';
 import { AGENT_RUN_TERMS, hasAuthority } from './rules/authority.js';
+import { versionOf } from './review.js';
 import { AUTO, NOTES, isPassingAnswer } from './rules/gates.js';
 import {
   type DocState,
@@ -83,9 +84,11 @@ function step(draft: RunState, event: StudioEvent): void {
   if (known === null) return;
   // The feed text reads the state before the event (an open gate's title, the promise before).
   const text = feedText(known, draft);
+  const named = namedText(known, draft);
   applyKnown(draft, known);
   if (text === null) return;
   const item: FeedItem = { at: event.at, by: event.by, kind: event.type, text };
+  if (named !== null) item.named = named;
   if (event.type === 'say' && event.data.why !== undefined) item.why = event.data.why;
   draft.feed.push(item);
 }
@@ -348,6 +351,101 @@ export const SETTLE_BASIS_TEXT: Record<NonNullable<SpendCall['basis']>, string> 
   reserved: 'reserved worst case',
 };
 
+/*
+ * A check verdict in words, for a reader.
+ */
+const VERDICT_WORDS: Record<CheckVerdict, string> = {
+  pass: 'passed',
+  fail: 'failed',
+  not_run: 'did not run',
+};
+
+/*
+ * The measure of a check as ` (metric value, threshold t)`, or nothing when it has none.
+ */
+function checkMeasure(data: EventDataOf<'check'>): string {
+  const { metric, value, threshold } = data;
+  if (metric === undefined || value === undefined) return '';
+  return ` (${metric} ${value}${threshold === undefined ? '' : `, threshold ${threshold}`})`;
+}
+
+/*
+ * The name a person knows an asset by: its version (`clip-2 v1`), its take in a slot
+ * (`clip-1 take 2`, numbered in the order the takes came), or its delivered file; null for any
+ * other asset.
+ */
+function assetName(state: RunState, asset: string): string | null {
+  const version = versionOf(state, asset);
+  if (version !== null) return `${version.deliverable} v${version.version}`;
+  for (const [slot, takes] of Object.entries(state.slots)) {
+    const index = takes.indexOf(asset);
+    if (index !== -1) return `${slot} take ${index + 1}`;
+  }
+  const delivery = state.deliveries.find((entry) => entry.asset === asset);
+  return delivery === undefined
+    ? null
+    : `the ${delivery.deliverable} file for ${delivery.platform}`;
+}
+
+/*
+ * A note named by its first words, as the page quotes it; null for a note the run does not have.
+ */
+function noteName(state: RunState, note: string): string | null {
+  const text = state.notes[note]?.text;
+  if (text === undefined) return null;
+  return `“${text.length > 40 ? `${text.slice(0, 40).trimEnd()}…` : text}”`;
+}
+
+/*
+ * The feed line of an event that names an asset or a note, with names in place of the ids
+ * (`FeedItem.named`); null when the line names no id or an id has no name.
+ */
+function namedText(event: KnownEvent, before: RunState): string | null {
+  switch (event.type) {
+    case 'asset.add': {
+      const { slot, deliver } = event.data;
+      if (deliver !== undefined) {
+        return `${deliver.deliverable} delivered for ${deliver.platform}`;
+      }
+      if (slot === undefined) return 'Added a file to the run';
+      return `${slot} take ${(before.slots[slot]?.length ?? 0) + 1} added`;
+    }
+    case 'asset.status': {
+      const name = assetName(before, event.data.asset);
+      return name === null ? null : `${name} ${event.data.status}`;
+    }
+    case 'version.add':
+      return `${event.data.deliverable} v${event.data.version} added`;
+    case 'check': {
+      const { name, verdict, asset } = event.data;
+      const subject = asset === undefined ? null : assetName(before, asset);
+      const on = subject === null ? '' : ` on ${subject}`;
+      return `Check ${name} ${VERDICT_WORDS[verdict]}${on}${checkMeasure(event.data)}`;
+    }
+    case 'note.add': {
+      const name = event.data.asset === undefined ? null : assetName(before, event.data.asset);
+      return `Note${name === null ? '' : ` on ${name}`}: ${event.data.text}`;
+    }
+    case 'note.answer': {
+      const name = noteName(before, event.data.note);
+      if (name === null) return null;
+      const addressed =
+        event.data.addressed_in === undefined ? '' : ` (addressed in v${event.data.addressed_in})`;
+      return `Answer to ${name}${addressed}: ${event.data.text}`;
+    }
+    case 'upload.start':
+    case 'upload.done': {
+      const name = assetName(before, event.data.asset);
+      if (name === null) return null;
+      return event.type === 'upload.start'
+        ? `Upload of ${name} to ${event.data.platform} (${event.data.privacy}) started`
+        : `Uploaded ${name} to ${event.data.platform}: ${event.data.url}`;
+    }
+    default:
+      return null;
+  }
+}
+
 function withReason(text: string, reason: string | undefined): string {
   return reason === undefined ? text : `${text}: ${reason}`;
 }
@@ -410,12 +508,8 @@ function feedText(event: KnownEvent, before: RunState): string | null {
     case 'version.add':
       return `${event.data.deliverable} v${event.data.version}: ${event.data.asset}`;
     case 'check': {
-      const { name, verdict, metric, value, threshold } = event.data;
-      const measure =
-        metric === undefined || value === undefined
-          ? ''
-          : ` (${metric} ${value}${threshold === undefined ? '' : `, threshold ${threshold}`})`;
-      return `Check ${name}: ${verdict}${measure}`;
+      const { name, verdict } = event.data;
+      return `Check ${name}: ${verdict}${checkMeasure(event.data)}`;
     }
     case 'note.add':
       return `Note ${event.data.note}: ${event.data.text}`;

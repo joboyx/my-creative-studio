@@ -347,7 +347,7 @@ describe('source.get, the master and the rights log', SLOW, () => {
     expect(verdicts(rights)).toEqual({ decodes: 'pass', spec: 'pass' });
     const log = readFileSync(join(project, 'deliver/rights/rights-log.md'), 'utf8');
     expect(log.split('\n').slice(2, 7)).toEqual([
-      '1 delivered files, made from 1 media sources.',
+      '1 delivered file, made from 1 media source.',
       '',
       '## Delivered',
       '',

@@ -17,7 +17,8 @@ mycs status
 mycs end
 ```
 
-- Run `deliver.platform` once for each deliverable and each platform the user picked (`reels`, `shorts`, `tiktok`: 9:16 presets). It sets the loudness, encodes to the preset and checks the file, and prints `"delivered":"deliver/<platform>/<deliverable>.mp4"`.
+- Run `deliver.platform` once for each deliverable and each platform the user picked (`reels`, `shorts`, `tiktok`: 9:16 presets). It sets the loudness, encodes to the preset and checks the file, and prints `"delivered":"deliver/<platform>/<deliverable>.mp4"`. With several deliverables, run them side by side: one `mycs batch` job per deliverable, one step per platform.
+- `mycs end` removes the run's ProRes intermediates (the clips and caption renders that only fed the delivery) and prints the space it freed as `intermediates`; the page keeps playing their H.264 previews. The setting `"keep_intermediates": true` keeps them.
 - Exit 3 `delivery_blocked` with "failed its checks": the platform file missed a spec (most often `loudness`: speech with sharp peaks cannot reach −14 LUFS under the −1 dBTP peak limit; `mycs craft show techniques/two-pass-loudness`). Nothing went to `deliver/`, and the failed file ships nowhere, so it does not block the other deliverables. Do not change the thresholds. Tell the user which deliverable, platform, check and value, deliver the others, and write it to the feed with `mycs say`. The user decides: leave that one out, or change the threshold in their settings themselves.
 - Exit 3 `final_missing`: the user has not passed the final gate. Go back to it: `mycs gate open final --title "<question>"`, then `mycs wait`. Exit 3 `gate_open`: a gate still waits for the user; ask them, or `mycs wait`.
 - `mycs end` exit 0 closes the run. Tell the user where the files are: `deliver/<platform>/`.

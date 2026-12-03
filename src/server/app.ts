@@ -5,8 +5,11 @@ import { streamSSE } from 'hono/streaming';
 import { z } from 'zod';
 import { controlRun } from '../core/actions/control.js';
 import { resolveGate } from '../core/actions/gate.js';
+import { reuseAsset } from '../core/actions/library.js';
 import { addNote } from '../core/actions/note.js';
+import { InputError } from '../core/input-error.js';
 import { findInstalledFile } from '../core/installed-file.js';
+import { projectByKey, projectKey, readLibrary } from '../core/library.js';
 import { LogLockError } from '../core/log-lock.js';
 import { CSP, FRAME_CSP_BODY } from '../core/page-csp.js';
 import { readAssets, readEvents } from '../core/log.js';
@@ -100,6 +103,7 @@ const noteBody = z.object({
   end_s: z.number().nonnegative().optional(),
   region: z.object({ x: fraction, y: fraction, w: fraction, h: fraction }).optional(),
 });
+const reuseBody = z.object({ project: z.string().min(1), asset: z.string().min(1) });
 const controlBody = z.object({
   action: z.enum(['pause', 'resume', 'stop']),
   reason: z.string().optional(),
@@ -286,6 +290,64 @@ export function createApp(options: AppOptions): Hono {
     if (missing !== undefined) return c.json(missing, 400);
     const { action, reason } = body.value;
     return reply(c, () => controlRun(options, { run, action, reason, by: 'user' }));
+  });
+
+  /*
+   * The library: the runs of every project the studio home knows and of this project, by
+   * project key (an address never names a local folder). `served` is this project's key.
+   */
+  app.get('/api/library', (c) => {
+    const { runs, missing } = readLibrary(options.home, [projectDir]);
+    return c.json({ runs, served: projectKey(projectDir), missing: missing.length });
+  });
+
+  /*
+   * A file of a library run, for its card: only a file that an asset record of a known project
+   * names, inside that project (the same rule as /media/).
+   */
+  app.get('/library/media/:key/*', (c) => {
+    const key = c.req.param('key');
+    const prefix = `/library/media/${key}/`;
+    const path = decodeURIComponent(new URL(c.req.url).pathname.slice(prefix.length));
+    const notFound = problem(`no library file "${path}"`, 'use a path from /api/library');
+    const dir = projectByKey(options.home, key, [projectDir]);
+    if (dir === undefined) return c.json(notFound, 404);
+    if (!readAssets(dir).some((asset) => asset.path === path)) return c.json(notFound, 404);
+    const file = join(dir, path);
+    if (!existsSync(file) || !realpathSync(file).startsWith(realpathSync(dir) + sep)) {
+      return c.json(notFound, 404);
+    }
+    return fileResponse(file, c.req.header('range'));
+  });
+
+  // The user reuses a file of a library run in this project's latest run (`reuseAsset`).
+  app.post('/api/library/reuse', async (c) => {
+    const body = await readBody(c, reuseBody, 'send {"project": "<key>", "asset": "as_..."}');
+    if ('problem' in body) return c.json(body.problem, 400);
+    const fromDir = projectByKey(options.home, body.value.project, [projectDir]);
+    if (fromDir === undefined) {
+      return c.json(problem('no known project with that key', 'use a key from /api/library'), 400);
+    }
+    const run = readEvents(projectDir).findLast(isRunStart)?.run;
+    if (run === undefined) {
+      return c.json(
+        problem('this project has no run to take the file', 'start a run: mycs run start'),
+        400,
+      );
+    }
+    let result: ReturnType<typeof reuseAsset>;
+    try {
+      result = reuseAsset(options, { run, fromDir, asset: body.value.asset, by: 'user' });
+    } catch (error) {
+      if (error instanceof InputError) return c.json(problem(error.message, error.hint), 400);
+      if (error instanceof LogLockError) {
+        return c.json(problem(error.message, 'try again in a few seconds'), 503);
+      }
+      throw error;
+    }
+    if ('refused' in result) return c.json(result, 409);
+    if ('refused' in result.added) return c.json(result.added, 409);
+    return c.json({ event: result.added.event, asset: result.record.id, run }, 200);
   });
 
   /*

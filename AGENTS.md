@@ -114,7 +114,13 @@ Then deliveries, `mycs upload` and `mycs end` are refused with code `final_stale
 
 `mycs end` checks `gate_open`, `review_missing`, `delivery_blocked`, then `final_missing` and `final_stale`.
 
-A stop is final. `mycs resume` (also by the user) and `gate open` on a stopped run are refused with code `run_stopped` (`checkStoppedRun` in `src/core/rules/stops.ts`, called from `writeEvent`). The projection closes the open gates at `run.stop`.
+A stop is final, and a stopped run makes no more output. These are refused with code `run_stopped`, also for the user (`checkStoppedRun` in `src/core/rules/stops.ts`, called from `writeEvent`; `checkStoppedTool`, called from the tool runtime):
+
+- `mycs resume` and `gate open`.
+- A take (`asset add --slot`), a version, a delivered file, `mycs upload`, and every tool run but the informing tools without `--slot` (as while a gate waits).
+- `mycs end`. An end means the work is done and delivered, and an ended run reads as ended in the wrap and the library, which would hide the user's stop. The stop already closes the run, so `mycs stop` writes the wrap report itself; the ProRes intermediates stay.
+
+The projection closes the open gates at `run.stop`.
 
 ### Paid calls and budget
 

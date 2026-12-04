@@ -6,6 +6,7 @@ import { readEvents } from '../log.js';
 import { previewPath } from '../playable.js';
 import { fold } from '../projection.js';
 import { checkToolHold } from '../rules/gate-hold.js';
+import { checkStoppedTool } from '../rules/stops.js';
 import { deliveredPath } from '../run-state.js';
 import type { AssetRecord } from '../schema/asset.js';
 import { eventData } from '../schema/event.js';
@@ -66,7 +67,8 @@ export interface ToolRunRequest {
  * as `not_run`. A tool that asks for it also gets its output recorded as the next version of a
  * deliverable, or copied to `deliver/<platform>/` when all its checks pass (otherwise it is
  * recorded, not copied, and the run is refused with `delivery_blocked`). While a gate waits for
- * the user, only a tool that informs runs (`checkToolHold`, else `gate_open`), checked before the
+ * the user, and on a stopped run, only a tool that informs runs (`checkToolHold`, else
+ * `gate_open`; `checkStoppedTool`, else `run_stopped`), checked before the
  * tool starts and again before its first write. A tool that throws or
  * refuses records nothing; the error goes to the caller. Returns the tool contract, or a refusal
  * of the tool or the writer.
@@ -76,9 +78,11 @@ export async function runTool(
   request: ToolRunRequest,
 ): Promise<ToolContract | Refused> {
   const { entry } = request.tool;
-  // A gate that waits for the user holds every tool but the ones that only inform.
+  // A stopped run and a gate that waits for the user hold every tool but the ones that only inform.
   const held = (): Refused | null => {
     const state = fold(readEvents(context.projectDir), request.run);
+    const stopped = checkStoppedTool(state, request.run, entry, request.slot);
+    if (!stopped.ok) return refused(stopped.code, stopped.message);
     const hold = checkToolHold(state, entry, request.slot);
     return hold.ok ? null : refused(hold.code, hold.message);
   };

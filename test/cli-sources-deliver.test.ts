@@ -438,6 +438,22 @@ describe('mycs run deliver.file', SLOW, () => {
     expect(existsSync(join(project, 'deliver', 'subtitles'))).toBe(false);
   });
 
+  it('refuses a delivery and the end with run_stopped after the user stops the run', () => {
+    startRun();
+    const source = add(pattern());
+    approveFinal(cli, source);
+    cli.ok('stop', '--by', 'user', '--reason', 'Wrong talk');
+
+    const delivery = cli.json(
+      ...['run', 'deliver.file', '--kind', 'video', '--source', source, '--deliverable', 'cut'],
+    );
+    const end = cli.json('end');
+
+    expect(delivery).toMatchObject({ status: 3, json: { refused: true, code: 'run_stopped' } });
+    expect(end).toMatchObject({ status: 3, json: { refused: true, code: 'run_stopped' } });
+    expect(existsSync(join(project, 'deliver', 'master'))).toBe(false);
+  });
+
   it('refuses with asset_changed when the recorded file was replaced on disk after the pass', () => {
     startRun();
     const source = add(pattern());

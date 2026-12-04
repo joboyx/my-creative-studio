@@ -33,13 +33,13 @@ export function register(program: Command): void {
     {
       action: 'stop',
       description:
-        'Stop the run for good: it cannot be resumed, and no paid call or gate can start after it. Only the user stops a run (--by user)',
+        'Stop the run for good and write its wrap report (wrap/<run>.md): it cannot be resumed or ended, and it makes no more takes, versions, deliveries or uploads; no paid call or gate can start after it. Only the user stops a run (--by user)',
       reason: true,
     },
     {
       action: 'end',
       description:
-        "End the run when its work is done and write its wrap report (wrap/<run>.md); refused while a gate waits for the user, checks block delivery, or the final gate has not passed. Removes the run's ProRes intermediate files (their previews stay) unless the setting keep_intermediates is true",
+        "End the run when its work is done and write its wrap report (wrap/<run>.md); refused on a stopped run, and while a gate waits for the user, checks block delivery, or the final gate has not passed. Removes the run's ProRes intermediate files (their previews stay) unless the setting keep_intermediates is true",
       reason: false,
     },
   ];

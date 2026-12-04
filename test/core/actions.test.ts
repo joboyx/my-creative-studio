@@ -1,4 +1,7 @@
+import { existsSync, readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { wrapPaths } from '../../src/core/wrap-files.js';
 import {
   type EventInput,
   type WriterContext,
@@ -38,6 +41,12 @@ const userStart: EventInput = {
   type: 'run.start',
   data: { title: 'Launch cut', size: 'standard', budget_usd: 20, gates: 'checkpoints' },
 };
+
+// The wrap report of a run as `mycs end` (or a stop) writes it, or undefined when there is none.
+function readWrapFile(run: string): unknown {
+  const path = join(context.projectDir, wrapPaths(run).json);
+  return existsSync(path) ? JSON.parse(readFileSync(path, 'utf8')) : undefined;
+}
 
 function eventCount(): number {
   return readEvents(context.projectDir).length;
@@ -233,6 +242,47 @@ describe('controlRun', () => {
 
     expect(fold(readEvents(context.projectDir))).toMatchObject({ stopped: true, openGates: [] });
     expect(reopen).toMatchObject({ refused: true, code: 'run_stopped' });
+  });
+
+  it('refuses every write that makes output on a stopped run, also for the user, and the end', () => {
+    given(userStart);
+    controlRun(context, { run: 'r1', action: 'stop', by: 'user', reason: 'Wrong talk' });
+    const write = (input: Omit<EventInput, 'run' | 'by'>) =>
+      writeEvent(context, { run: 'r1', by: 'user', ...input } as EventInput);
+
+    const refusals = [
+      write({ type: 'asset.add', data: { asset: 'as_take', slot: 'clip-1' } }),
+      write({
+        type: 'asset.add',
+        data: { asset: 'as_file', deliver: { platform: 'reels', deliverable: 'clip-1' } },
+      }),
+      write({ type: 'version.add', data: { deliverable: 'clip-1', version: 1, asset: 'as_v1' } }),
+      write({
+        type: 'upload.start',
+        data: { asset: 'as_file', platform: 'youtube', privacy: 'private' },
+      }),
+      controlRun(context, { run: 'r1', action: 'end', by: 'user' }),
+    ];
+
+    for (const result of refusals) {
+      expect(result).toMatchObject({ refused: true, code: 'run_stopped' });
+    }
+    expect(refusals.at(-1)).toMatchObject({
+      message: expect.stringContaining(
+        'The run r1 is stopped, and a stop is final: it delivers nothing more and does not end',
+      ),
+    });
+    expect(eventCount()).toBe(2);
+    // A plain source ships nowhere, so it is not output.
+    expect(write({ type: 'asset.add', data: { asset: 'as_source' } })).toMatchObject({ ok: true });
+  });
+
+  it('writes the wrap report at the stop, since a stopped run does not end', () => {
+    given(userStart);
+
+    controlRun(context, { run: 'r1', action: 'stop', by: 'user', reason: 'Wrong talk' });
+
+    expect(readWrapFile('r1')).toMatchObject({ state: 'stopped' });
   });
 
   it('writes the reason of a stop', () => {

@@ -240,6 +240,18 @@ describe('mycs upload', SLOW, () => {
     expect(seen).toEqual([]);
   });
 
+  it('refuses with run_stopped after the user stops the run, and posts nothing', async () => {
+    enable();
+    const { master } = delivered();
+    cli.ok('stop', '--by', 'user', '--reason', 'Not this one');
+
+    const result = await upload(master, '--by', 'user');
+
+    expect(result).toMatchObject({ status: 3, json: { refused: true, code: 'run_stopped' } });
+    expect(seen).toEqual([]);
+    expect(types()).toEqual([]);
+  });
+
   it('refuses with asset_changed when the delivered file changed on disk, and posts nothing', async () => {
     enable();
     const { master } = delivered();

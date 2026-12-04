@@ -211,14 +211,22 @@ test('the details show the check diff of v2 against v1 and the promise against d
   const row = (name: string) => diff.locator(`li:has(b:text-is("${name}"))`);
   await expect(row('captions')).toContainText('fixed');
   await expect(row('captions')).toContainText('v1 fail → v2 pass');
-  await expect(row('reviewer')).toContainText('still failing');
+  await expect(row('reviewer').locator('.chip')).toHaveText('still not run');
   await expect(row('reviewer')).toContainText('v1 not run → v2 not run');
   await expect(row('duration')).toContainText('still passing');
-  // Broken and failing checks come first.
-  await expect(diff.locator('li').first()).toHaveAttribute('data-change', 'still_failing');
+  // Broken, failing and not run checks come first.
+  await expect(diff.locator('li').first()).toHaveAttribute('data-change', 'still_not_run');
 
   const promise = page.getByTestId('promise');
-  await expect(promise.getByTestId('promise-clip-1-reels')).toContainText('delivered');
+  await expect(promise.getByTestId('promise-clip-1-reels').locator('.chip')).toHaveText(
+    'delivered',
+  );
+  // The run is at review rounds: what is not delivered yet is pending, not missing.
+  await expect(promise.getByTestId('promise-clip-2-reels').locator('.chip')).toHaveText('pending');
+  await expect(promise.getByTestId('promise-clip-2-reels').locator('.chip')).toHaveAttribute(
+    'data-tone',
+    'neutral',
+  );
   await expect(promise.getByTestId('promise-clip-1-reels')).toContainText(
     'Delivered: deliver/reels/clip-1.mp4',
   );

@@ -273,9 +273,11 @@ describe('checkDiff', () => {
     ev('version.add', { deliverable: 'clip-1', version: 2, asset: 'as_v2' }),
   ];
 
-  it('sorts each check of v2 against v1 into fixed, broke, still failing, new, not rechecked and still passing', () => {
+  it('sorts each check of v2 against v1 into fixed, broke, still failing, still not run, new, not rechecked and still passing', () => {
     const state = fold([
       ...versions,
+      check('ck_0', 'as_v1', 'loudness', 'not_run'),
+      check('ck_00', 'as_v2', 'loudness', 'fail'),
       check('ck_1', 'as_v1', 'captions', 'fail'),
       check('ck_2', 'as_v1', 'audio', 'pass'),
       check('ck_3', 'as_v1', 'reviewer', 'not_run'),
@@ -294,7 +296,8 @@ describe('checkDiff', () => {
     expect(diff?.to.version).toBe(2);
     expect(diff?.rows.map((row) => [row.name, row.change])).toEqual([
       ['audio', 'broke'],
-      ['reviewer', 'still_failing'],
+      ['loudness', 'still_failing'],
+      ['reviewer', 'still_not_run'],
       ['captions', 'fixed'],
       ['safe_zone', 'new'],
       ['no_bars', 'not_rechecked'],

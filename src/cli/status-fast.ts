@@ -4,6 +4,7 @@ import { readRunState } from '../core/fold-cache.js';
 import { STUDIO_DIR } from '../core/project-folder.js';
 import type { RunState } from '../core/run-state.js';
 import { statusLines, summarize } from '../core/status-summary.js';
+import { plainCall } from './fast-args.js';
 import { printJson } from './json-output.js';
 
 /*
@@ -39,26 +40,13 @@ export interface FastStatusOptions {
  * `status`). Returns null for anything else, so the full CLI handles it.
  */
 export function fastStatusOptions(args: readonly string[]): FastStatusOptions | null {
-  const options: FastStatusOptions = { json: false };
-  let status = false;
-  for (let i = 0; i < args.length; i += 1) {
-    const arg = args[i]!;
-    if (arg === 'status' && !status) {
-      status = true;
-      continue;
-    }
-    if (arg === '--json' && status) {
-      options.json = true;
-      continue;
-    }
-    const global = /^--(project|run)(?:=(.*))?$/s.exec(arg);
-    if (global === null) return null;
-    const value = global[2] ?? args[(i += 1)];
-    // A missing value, or one that looks like an option, is the full CLI's error to report.
-    if (value === undefined || (global[2] === undefined && value.startsWith('-'))) return null;
-    options[global[1] as 'project' | 'run'] = value;
-  }
-  return status ? options : null;
+  const call = plainCall(args, { words: ['status'], flags: ['--json'], values: [] });
+  if (call === null) return null;
+  return {
+    ...(call.project === undefined ? {} : { project: call.project }),
+    ...(call.run === undefined ? {} : { run: call.run }),
+    json: call.flags.has('--json'),
+  };
 }
 
 /**

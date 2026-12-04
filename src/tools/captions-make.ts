@@ -190,7 +190,103 @@ export function breakLines(
     minS,
     duration,
   );
-  return avoidWeakEnds(fixed, maxChars, minS, duration);
+  return avoidWeakEnds(
+    splitSentenceEnds(fixed, maxChars, minS, duration),
+    maxChars,
+    minS,
+    duration,
+  );
+}
+
+/**
+ * The number of sentence ends inside captions, before their last word, in a plan: each one shows
+ * the end of one sentence and the start of the next on screen together ("year. And here").
+ */
+function sentenceEndsInside(plan: readonly PlannedLine[]): number {
+  return plan.reduce(
+    (count, line) =>
+      count + line.words.slice(0, -1).filter((word) => breakRank(word.word) === 2).length,
+    0,
+  );
+}
+
+/**
+ * Moves the words around a sentence end inside a caption, so the caption ends with the sentence.
+ * Fast speech can leave no split into one-row lines that all show `minS` seconds, and the line
+ * split then keeps a sentence end inside a line (`balanceRun`); a caption of two rows can often
+ * hold the words instead. For each such caption it tries, in order: a split into two captions at
+ * the sentence end; the words after it joined to the caption after; the words before it joined
+ * to the caption before; both. A join crosses only a caption break inside one run of speech
+ * (`sameRun`). A move counts only when every caption it changes fits two rows of `maxChars` and
+ * shows `minS`, and the plan has fewer sentence ends inside captions after it.
+ */
+function splitSentenceEnds(
+  lines: readonly PlannedLine[],
+  maxChars: number,
+  minS: number,
+  duration: number,
+): PlannedLine[] {
+  const meets = (plan: readonly PlannedLine[], from: number, to: number) => {
+    const seconds = timeLines(
+      plan.map((line) => line.words),
+      minS,
+      duration,
+    ).map(({ start, end }) => end - start);
+    for (let at = Math.max(0, from); at <= Math.min(to, plan.length - 1); at++) {
+      if ((seconds[at] ?? 0) < minS - 0.001) return false;
+    }
+    return true;
+  };
+
+  let plan = [...lines];
+  for (let index = 0; index < plan.length; index++) {
+    const line = plan[index]!;
+    // The word index just after the first sentence end inside this caption.
+    const cut = line.words.slice(0, -1).findIndex((word) => breakRank(word.word) === 2) + 1;
+    if (cut === 0) continue;
+    const head = line.words.slice(0, cut);
+    const tail = line.words.slice(cut);
+    const previous = plan[index - 1];
+    const next = plan[index + 1];
+    const toPrevious =
+      previous !== undefined && sameRun(previous.words.at(-1)!, head[0]!)
+        ? asRows([...previous.words, ...head], maxChars)
+        : undefined;
+    const toNext =
+      next !== undefined && sameRun(tail.at(-1)!, next.words[0]!)
+        ? asRows([...tail, ...next.words], maxChars)
+        : undefined;
+    const alone = (words: ClipWord[]) => asRows(words, maxChars);
+    const keep = (line: PlannedLine | undefined) => (line === undefined ? [] : [line]);
+    // Each candidate replaces this caption and its neighbours, from `start` to `end`.
+    const start = previous === undefined ? index : index - 1;
+    const end = next === undefined ? index : index + 1;
+    const candidates: (PlannedLine | undefined)[][] = [
+      [...keep(previous), alone(head), alone(tail), ...keep(next)],
+      [...keep(previous), alone(head), toNext],
+      [toPrevious, alone(tail), ...keep(next)],
+      [toPrevious, toNext],
+    ];
+    const count = sentenceEndsInside(plan);
+    for (const middle of candidates) {
+      if (middle.some((part) => part === undefined)) continue;
+      const candidate = [
+        ...plan.slice(0, start),
+        ...(middle as PlannedLine[]),
+        ...plan.slice(end + 1),
+      ];
+      if (
+        sentenceEndsInside(candidate) < count &&
+        meets(candidate, start - 1, start + middle.length - 1)
+      ) {
+        plan = candidate;
+        // The changed captions may hold another sentence end; look at them again.
+        index = Math.max(-1, start - 2);
+        break;
+      }
+    }
+  }
+  return plan;
 }
 
 /*

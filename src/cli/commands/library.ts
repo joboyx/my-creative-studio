@@ -1,17 +1,13 @@
 import { resolve } from 'node:path';
 import { type Command, Option } from 'commander';
 import { reuseAsset } from '../../core/actions/library.js';
-import { isProject, readLibrary, rememberProject } from '../../core/library.js';
-import {
-  LIBRARY_STATES,
-  type LibraryFilter,
-  type LibraryState,
-  filterLibrary,
-} from '../../core/library-view.js';
+import { isProject, rememberProject } from '../../core/library.js';
+import { LIBRARY_STATES, type LibraryFilter, type LibraryState } from '../../core/library-view.js';
 import type { Author } from '../../core/schema/event.js';
 import { studioHome } from '../../core/settings/home.js';
 import { projectDirOf, runContext, unwrap } from '../context.js';
 import { byOption, example } from '../help.js';
+import { printLibraryList } from '../library-list.js';
 import { CliError, Refusal, printJson } from '../output.js';
 
 interface ListOptions {
@@ -60,8 +56,6 @@ export function register(program: Command): void {
     )
     .option('--json', 'print the runs as JSON for agents and scripts')
     .action((options: ListOptions, self: Command) => {
-      const here = projectDirOf(self);
-      const { runs, projects, missing } = readLibrary(studioHome(), isProject(here) ? [here] : []);
       const filter: LibraryFilter = {
         ...(options.search === undefined ? {} : { text: options.search }),
         ...(options.workflow === undefined ? {} : { workflow: options.workflow }),
@@ -70,19 +64,7 @@ export function register(program: Command): void {
         ...(options.until === undefined ? {} : { until: options.until }),
         ...(options.aiMade === undefined ? {} : { ai_made: options.aiMade === 'yes' }),
       };
-      const shown = filterLibrary(runs, filter);
-      if (options.json) {
-        printJson({ runs: shown, projects, missing });
-        return;
-      }
-      const lines = shown.map(
-        (entry) =>
-          `${entry.project.name}/${entry.run}  ${entry.state}  ${entry.started_at.slice(0, 10)}  ${entry.workflow ?? '-'}  ${entry.title ?? ''}  ${entry.delivered} delivered${entry.ai_made ? '  AI-made' : ''}`,
-      );
-      const gone = missing.map((dir) => `! not a studio project any more: ${dir}`);
-      process.stdout.write(
-        `${[...(lines.length === 0 ? ['No runs.'] : lines), ...gone].join('\n')}\n`,
-      );
+      printLibraryList(studioHome(), projectDirOf(self), filter, options.json === true);
     });
   example(list, 'mycs library list --workflow clips --state ended --json');
 

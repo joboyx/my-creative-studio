@@ -20,14 +20,14 @@ This repo is the my-creative-studio agent skill and its Node CLI (`my-creative-s
 - `schemas/`: JSON Schema files generated from the zod schemas. Do not edit them by hand.
 - `bin/`: launchers (`mycs`, `my-creative-studio`, and `.cmd` versions for Windows). They check for Node 22.12 or later and run `dist/mycs.mjs`; unlike the skill launcher, they never install or build.
 - `install.sh`: the one-command install of a clone for a user on macOS or Linux: checks Node and ffmpeg before it changes anything, runs the skill launcher once (install and build when needed), links `mycs` into a user bin folder, links the skill only with `--skills-dir`, and ends with `mycs doctor`; a second run changes nothing (`test/install.test.ts`, with a fake npm as in the launcher tests).
-- `dist/`: build output: the CLI bundle `mycs-cli.mjs`, the status bundle `mycs-status.mjs` (`src/cli/status-fast.ts`: answers the plain `mycs status` forms without loading the full CLI, and leaves help, other options and every error to it), `mycs.mjs` (the file the launchers run: it turns on Node's compile cache, tries the status bundle when the call names `status`, else loads the CLI bundle), and the studio page in `viewer/`. Not committed.
+- `dist/`: build output: the CLI bundle `mycs-cli.mjs`, the status bundle `mycs-status.mjs` (`src/cli/status-fast.ts`: answers the plain `mycs status` forms without loading the full CLI, and leaves help, other options and every error to it), the read bundle `mycs-read.mjs` (`src/cli/read-fast.ts`: the same for the plain forms of `note list`, `learn list`, `craft list` and `library list`, with the output code the commands share), `mycs.mjs` (the file the launchers run: it turns on Node's compile cache, prints the version of a plain `--version`, tries the status bundle when the call names `status` and the read bundle when it names `list`, else loads the CLI bundle), and the studio page in `viewer/`. Not committed.
 
 ## Commands
 
 - `npm run setup`: makes a fresh clone or worktree ready (`npm ci`, build, Playwright Chromium, the `.claude/skills` link); safe to run again. `npm run setup:check` only reports what is ready and the fix for the rest (exit 1 when a required item is missing).
 - `npm run check`: the fast gate (commit history rules, typecheck, lint, format check, build, tests), with no browser. Run it before each commit.
 - `npm run check:all`: `npm run check`, then `npm run test:e2e`. This is the gate CI runs (`.github/workflows/ci.yml`, Ubuntu); run it before you push a change to the studio page.
-- `npm test`: the tests. They build the bundle first and run it as a user would, then run `npm run test:perf`: the timed tests of `test/perf/` (the time `mycs status --json` adds to a bare Node start at 10k events), alone so the other tests do not slow them, against the current `dist/`.
+- `npm test`: the tests. They build the bundle first and run it as a user would, then run `npm run test:perf`: the timed tests of `test/perf/` (the time `mycs status --json`, `--version` and the fast list commands add to a bare Node start at 10k events), alone so the other tests do not slow them, against the current `dist/`.
 - `npm run build`: bundles the CLI to `dist/mycs.mjs` and builds the studio page to `dist/viewer/`.
 - `npm run test:e2e`: the Playwright page tests, against the current `dist/` (run `npm run build` first, or use `npm run check:all`). Run `npx playwright install chromium` once first.
 - `npm run schemas`: writes `schemas/` from the zod schemas. Run it after any zod schema change.
@@ -47,9 +47,71 @@ A change is done when `npm run check` passes locally (`npm run check:all` for a 
 
 ## CLI contract
 
-A command that writes, and every `--json` read, prints one JSON line on stdout. Exit 0 is done; exit 1 is an error with `{"error","hint"}` on stderr; exit 3 is a studio rule refusal with `{"refused":true,"code","message"}` on stdout, and the message names the step that unblocks it.
+### Output and exit codes
 
-`--by user` means the agent relays the user's own answer; the CLI cannot prove who a person is. An agent-authored change of who decides or how much may be spent (run preset and budget, `gates set`, `budget set`, resuming the user's pause, an answer at an `ask` gate), and a review note the agent writes (`note add`; the agent answers notes with `note reply`), is refused with code `needs_user`, in one place: `src/core/rules/authority.ts`, called from `writeEvent` in `src/core/writer.ts`. `mycs end` and `mycs run deliver.platform` are refused with code `delivery_blocked` while a check fails or did not run and the user has not accepted it at the final gate (`accept-not-run`); a check recorded again (same asset, kind and name, or `--id`) keeps its id, so its new verdict replaces the old one. Only checks on the run (no asset), on a picked asset, on a take of a slot, on a version or on a delivered file (`deliver.platform`) block, and not when that asset is rejected; checks on other assets (sources, probe reports, transcripts that are not picked) are information only. `deliver.platform` also refuses a source that is rejected or has a blocking check of its own, and puts a file in `deliver/` only when all its checks pass (else exit 3 `delivery_blocked`, the file recorded as an asset that ships nowhere). `deliver.file` (masters, subtitles, archives, the rights log) shares these rules and the final gate with it (`src/tools/delivery-rules.ts`). Every video encode goes through `src/tools/encode.ts`: the hardware H.264 encoder, ProRes engine and decoder that `src/core/accel.ts` found and tested once per machine (cached in the studio home), else libx264, `prores_ks` and software decode (the setting `video_encoder: software` or `MYCS_HW_VIDEO=0` forces them); the asset's settings record `encoder` and `decoder`. A step whose output only feeds a later step writes a hardware H.264 intermediate; with the setting `intermediates: prores` it writes ProRes with an H.264 preview instead (`src/tools/preview.ts`; the page and snapshots play `playablePath`), and `mycs end` removes those ProRes files (`src/core/intermediates.ts`). `mycs batch` runs jobs side by side as child `mycs` processes, so every rule holds per step; `mycs bench` writes the machine profile (`src/core/machine-profile.ts`) that sets the job limit and the analysis decode. On a `standard` or `full` run, `gate open final` and `mycs end` are refused with code `review_missing` until a `reviewed` check exists on a picked asset, take or version that is not rejected. While a gate in `ask` mode is open and unanswered, every step past it is refused with code `gate_open`, in one place: `src/core/rules/gate-hold.ts` (`checkEventHold` from `writeEvent`, so the page and the CLI share it; `checkToolHold` from the tool runtime before a tool starts and again before its first write, since a gate can open while it runs; `checkWrite` before a step copies a file). Held: a later `stage`, a tool run that makes a take, a version or a delivery (every tool id but `speech.transcribe`, `frames.contact`, `video.probe`, `scene.detect`, `video.search`, `source.search` and `source.get`, listed by id in `INFORMING_TOOLS`, and those too with `--slot`), `asset add --slot`, `version add`, `gate open` of another gate, and `end` (for the user too, so an ended run never keeps a gate waiting; the projection also closes a gate that a log left open at `run.end`). A gate in `auto` mode holds nothing; notes and their answers are never held. When the `final` gate asks (Steer, Checkpoints), `deliver.platform`, `deliver.file` and `mycs end` are refused with code `final_missing` until the user passes it (`checkFinalGate` in `src/core/rules/delivery.ts`). `mycs end` checks `gate_open`, `review_missing`, `delivery_blocked`, then `final_missing`. A paid tool run goes through `checkPaidCall` in `src/core/rules/spend.ts` (the same rule as `mycs spend reserve`), which also binds it to the locked promise (`promise_not_locked`, `promise_mismatch`); a provider with no key hides its models from `mycs tools` and `mycs models`, and a run with that model is exit 1 naming the variable. Once the provider took a paid job, any failure (a lost answer, a body that does not parse, a hung download, a full disk) settles the call at its reserved worst case with the provider's job id, never releases it; status polls and downloads retry network errors, 429 and 5xx until the job deadline. When a gate opened while a paid call ran, the output is recorded with no slot and the call ends with `gate_open` naming the asset; `mycs asset slot` puts it in its slot after the gate. `mycs spend settle|release` refuses a call a running paid tool owns (`call_owned`). The budget and `spend_caps` are per run. The settings keys `gates`, `spend_caps` and `budget_usd` are read from the home settings only; `mycs setup` writes no `budget_usd` (the agent may run it, and a budget is the user's call).
+A command that writes, and every `--json` read, prints one JSON line on stdout.
+
+- Exit 0 is done.
+- Exit 1 is an error with `{"error","hint"}` on stderr.
+- Exit 3 is a studio rule refusal with `{"refused":true,"code","message"}` on stdout. The message names the step that unblocks it.
+
+### Who decides (`needs_user`)
+
+`--by user` means the agent relays the user's own answer; the CLI cannot prove who a person is. These agent-authored writes are refused with code `needs_user`:
+
+- A change of who decides or how much may be spent: run preset and budget, `gates set`, `budget set`, resuming the user's pause, an answer at an `ask` gate.
+- A review note the agent writes (`note add`). The agent answers notes with `note reply`.
+
+The rule is in one place: `src/core/rules/authority.ts`, called from `writeEvent` in `src/core/writer.ts`.
+
+### Checks and delivery (`delivery_blocked`)
+
+- `mycs end` and `mycs run deliver.platform` are refused with code `delivery_blocked` while a check fails or did not run and the user has not accepted it at the final gate (`accept-not-run`).
+- A check recorded again (same asset, kind and name, or `--id`) keeps its id, so its new verdict replaces the old one.
+- Only these checks block: checks on the run (no asset), on a picked asset, on a take of a slot, on a version or on a delivered file (`deliver.platform`). They do not block when that asset is rejected. Checks on other assets (sources, probe reports, transcripts that are not picked) are information only.
+- `deliver.platform` also refuses a source that is rejected or has a blocking check of its own. It puts a file in `deliver/` only when all its checks pass; else it exits 3 with `delivery_blocked`, and the file is recorded as an asset that ships nowhere.
+- `deliver.file` (masters, subtitles, archives, the rights log) shares these rules and the final gate with it (`src/tools/delivery-rules.ts`).
+
+### Encodes and batches
+
+- Every video encode goes through `src/tools/encode.ts`. It uses the hardware H.264 encoder, ProRes engine and decoder that `src/core/accel.ts` found and tested once per machine (cached in the studio home), else libx264, `prores_ks` and software decode. The setting `video_encoder: software` or `MYCS_HW_VIDEO=0` forces the software ones. The asset's settings record `encoder` and `decoder`.
+- A step whose output only feeds a later step writes a hardware H.264 intermediate. With the setting `intermediates: prores` it writes ProRes with an H.264 preview instead (`src/tools/preview.ts`; the page and snapshots play `playablePath`), and `mycs end` removes those ProRes files (`src/core/intermediates.ts`).
+- `mycs batch` runs jobs side by side as child `mycs` processes, so every rule holds per step.
+- `mycs bench` writes the machine profile (`src/core/machine-profile.ts`) that sets the job limit and the analysis decode.
+
+### Review and gates (`review_missing`, `gate_open`, `final_missing`)
+
+On a `standard` or `full` run, `gate open final` and `mycs end` are refused with code `review_missing` until a `reviewed` check exists on a picked asset, take or version that is not rejected.
+
+While a gate in `ask` mode is open and unanswered, every step past it is refused with code `gate_open`. The rule is in one place, `src/core/rules/gate-hold.ts`, with three entry points:
+
+- `checkEventHold`, called from `writeEvent`, so the page and the CLI share it.
+- `checkToolHold`, called from the tool runtime before a tool starts and again before its first write, since a gate can open while it runs.
+- `checkWrite`, called before a step copies a file.
+
+The gate holds these steps:
+
+- A later `stage`.
+- A tool run that makes a take, a version or a delivery. That is every tool id but `speech.transcribe`, `frames.contact`, `video.probe`, `scene.detect`, `video.search`, `source.search` and `source.get` (listed by id in `INFORMING_TOOLS`), and those too with `--slot`.
+- `asset add --slot` and `version add`.
+- `gate open` of another gate.
+- `end`, for the user too, so an ended run never keeps a gate waiting. The projection also closes a gate that a log left open at `run.end`.
+
+A gate in `auto` mode holds nothing. Notes and their answers are never held.
+
+When the `final` gate asks (Steer, Checkpoints), `deliver.platform`, `deliver.file` and `mycs end` are refused with code `final_missing` until the user passes it (`checkFinalGate` in `src/core/rules/delivery.ts`).
+
+`mycs end` checks `gate_open`, `review_missing`, `delivery_blocked`, then `final_missing`.
+
+### Paid calls and budget
+
+- A paid tool run goes through `checkPaidCall` in `src/core/rules/spend.ts` (the same rule as `mycs spend reserve`). It also binds the run to the locked promise (`promise_not_locked`, `promise_mismatch`).
+- A provider with no key hides its models from `mycs tools` and `mycs models`. A run with that model is exit 1, naming the variable.
+- Once the provider took a paid job, any failure (a lost answer, a body that does not parse, a hung download, a full disk) settles the call at its reserved worst case with the provider's job id; it never releases it. Status polls and downloads retry network errors, 429 and 5xx until the job deadline.
+- When a gate opened while a paid call ran, the output is recorded with no slot, and the call ends with `gate_open` naming the asset. `mycs asset slot` puts it in its slot after the gate.
+- `mycs spend settle|release` refuses a call that a running paid tool owns (`call_owned`).
+- The budget and `spend_caps` are per run.
+- The settings keys `gates`, `spend_caps` and `budget_usd` are read from the home settings only. `mycs setup` writes no `budget_usd`: the agent may run it, and a budget is the user's call.
 
 ## Rules
 

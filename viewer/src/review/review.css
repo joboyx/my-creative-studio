@@ -423,6 +423,12 @@
   background: var(--decide);
   border-color: var(--decide);
 }
+/* With nothing to send, Send looks like any button that cannot act (see `.btn.primary:disabled`). */
+.rv-round .btn.primary:disabled {
+  background: var(--surface);
+  border-color: var(--line-2);
+  color: var(--ink);
+}
 .rv-round .said {
   flex-basis: 100%;
   color: var(--risk);

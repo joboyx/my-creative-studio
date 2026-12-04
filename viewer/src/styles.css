@@ -205,6 +205,21 @@
     border-color: color-mix(in srgb, var(--on-accent) 40%, transparent);
     color: var(--on-accent);
   }
+  /*
+   * A primary button that cannot act looks like any other button that cannot act: a faded
+   * primary reads as a second primary colour beside the one that can act. The `.banner` selector
+   * outranks the gate bar's own primary colour; `review/review.css` does the same for its round.
+   */
+  .btn.primary:disabled,
+  .banner .btn.primary:disabled {
+    background: var(--surface);
+    border-color: var(--line-2);
+    color: var(--ink);
+  }
+  .btn.primary:disabled .kbd {
+    border-color: var(--line-2);
+    color: var(--ink-3);
+  }
   .grow {
     flex: 1;
   }

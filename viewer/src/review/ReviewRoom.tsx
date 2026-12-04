@@ -20,6 +20,7 @@ import {
   type ReviewNote,
   deliverableNotes,
   dragRegion,
+  firstVersionText,
   noteTime,
   pinTime,
   pinnedNotesText,
@@ -789,9 +790,9 @@ export function ReviewRoom({ centre, review }: { centre: CentreProps; review: Re
             </button>
           ))}
         </div>
-        {!review.narrow && before !== null && (
+        {before !== null && (
           <div className="seg" role="group" aria-label="Compare">
-            {(['single', 'wipe', 'side'] as const).map((mode) => (
+            {review.compareModes.map((mode) => (
               <button
                 key={mode}
                 type="button"
@@ -860,9 +861,7 @@ export function ReviewRoom({ centre, review }: { centre: CentreProps; review: Re
           )}
           <div className="rv-checks" data-testid="review-checks">
             {diff === null ? (
-              <span className="meta">
-                {deliverable.name} v{version.version} is the first version: no check diff yet.
-              </span>
+              <span className="meta">{firstVersionText(deliverable.name, version.version)}</span>
             ) : (
               <span className="meta">
                 Checks v{diff.from.version} → v{diff.to.version}: {diffSummary(diff)} (details pane)

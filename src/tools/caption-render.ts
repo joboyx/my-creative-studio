@@ -9,14 +9,24 @@ import type { CaptionStyle, PixelBox } from '../core/schema/caption-plan.js';
 export const CAPTION_FONT = { family: 'IBM Plex Sans', weight: 700 } as const;
 
 /*
- * The geometry of a caption line, in em (multiples of the font size): the gap between words, and
- * the pill behind the spoken word (its padding left and right, its top above and its bottom below
- * the baseline, and its corner radius).
+ * The geometry of a caption line, in em (multiples of the font size): the clear space between
+ * the pill of the spoken word and the outline of the word beside it, and the pill behind the
+ * spoken word (its padding left and right, its top above and its bottom below the baseline, and
+ * its corner radius).
  */
-const WORD_GAP_EM = 0.32;
+const PILL_CLEAR_EM = 0.12;
 // The distance between the baselines of two rows of one caption, in em.
 const ROW_HEIGHT_EM = 1.25;
 const PILL = { padX: 0.16, top: 0.86, bottom: 0.28, radius: 0.22 } as const;
+
+/**
+ * The gap between the ink of two words of a line, in pixels: room for the pill's padding and its
+ * outline ring on one side, half the outline of the word beside it, and the clear space between
+ * them. Every gap is the same, so words do not move when the spoken word changes.
+ */
+export function wordGap(style: CaptionStyle): number {
+  return (PILL.padX + PILL_CLEAR_EM) * style.font_size + style.outline_width * 1.5;
+}
 
 /**
  * The frame size of a caption image, in pixels.
@@ -118,7 +128,7 @@ export interface PlacedWord {
  */
 export function layoutLine(style: CaptionStyle, words: readonly string[]): PlacedWord[] {
   const measured = words.map((word) => ({ word, ink: wordInk(style, word) }));
-  const gap = WORD_GAP_EM * style.font_size;
+  const gap = wordGap(style);
   const total =
     measured.reduce((sum, { ink }) => sum + ink.width, 0) + gap * Math.max(0, words.length - 1);
   let cursor = style.centre_x - total / 2;

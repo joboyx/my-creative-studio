@@ -2,9 +2,12 @@ import { describe, expect, it } from 'vitest';
 import { fold } from '../../../src/core/pure.js';
 import { LogBuilder } from '../model/run-fixture.js';
 import {
+  CHANGE_TEXT,
   deliverableNotes,
   dragRegion,
+  firstVersionText,
   noteTime,
+  promiseChip,
   reviewDeliverables,
   reviewFocus,
   roundNoteCount,
@@ -86,6 +89,43 @@ describe('review room model', () => {
       'clip-3',
       'clip-2',
     ]);
+  });
+
+  it('names a first version 1 plainly and a later first version as the first of this run', () => {
+    expect(firstVersionText('clip-2', 1)).toBe(
+      'v1 is the first version of clip-2: nothing to compare yet.',
+    );
+    expect(firstVersionText('clip-2', 2)).toBe(
+      'v2 is the first version of clip-2 in this run (earlier versions are in other runs): nothing to compare yet.',
+    );
+  });
+
+  it('shows an undelivered promise as pending until the run is past delivery, then missing', () => {
+    expect(promiseChip({ ended: false, stage: 'W5' }, false)).toEqual({
+      text: 'pending',
+      tone: 'neutral',
+    });
+    expect(promiseChip({ ended: false, stage: 'W6' }, false)).toEqual({
+      text: 'pending',
+      tone: 'neutral',
+    });
+    expect(promiseChip({ ended: false, stage: 'W7' }, false)).toEqual({
+      text: 'missing',
+      tone: 'risk',
+    });
+    expect(promiseChip({ ended: true, stage: 'W6' }, false)).toEqual({
+      text: 'missing',
+      tone: 'risk',
+    });
+    expect(promiseChip({ ended: false, stage: 'W5' }, true)).toEqual({
+      text: 'delivered',
+      tone: 'ok',
+    });
+  });
+
+  it('calls a check that did not run on both versions still not run', () => {
+    expect(CHANGE_TEXT.still_not_run.text).toBe('still not run');
+    expect(CHANGE_TEXT.still_failing.text).toBe('still failing');
   });
 
   it('has nothing to review before the first version', () => {

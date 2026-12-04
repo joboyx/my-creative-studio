@@ -12,13 +12,32 @@ On macOS or Linux, with Node 22.12 or later and ffmpeg installed:
 git clone https://github.com/joboyx/my-creative-studio.git ~/my-creative-studio && ~/my-creative-studio/install.sh --skills-dir ~/.claude/skills
 ```
 
-`install.sh` checks for Node and ffmpeg (it lists what is missing and changes nothing), installs the dependencies and builds the CLI, links `mycs` into `~/.local/bin` (`--bin-dir` picks another folder; it never uses sudo), and ends with `mycs doctor`. `--skills-dir` links the skill folder [`skills/my-creative-studio/`](skills/my-creative-studio/SKILL.md) into the skills folder of your agent tool (`~/.claude/skills` for Claude Code); leave it out to link nothing there. Run it again at any time: it changes only what is missing, and it never replaces a file it did not make. The clips workflow also needs [uv](https://docs.astral.sh/uv/) for speech to text.
+`install.sh` does this:
+
+- It checks for Node and ffmpeg. When something is missing, it lists it and changes nothing.
+- It installs the dependencies and builds the CLI.
+- It links `mycs` into `~/.local/bin`. `--bin-dir` picks another folder; it never uses sudo.
+- With `--skills-dir`, it links the skill folder [`skills/my-creative-studio/`](skills/my-creative-studio/SKILL.md) into the skills folder of your agent tool (`~/.claude/skills` for Claude Code). Without it, it links nothing there.
+- It ends with `mycs doctor`.
+
+Run it again at any time: it changes only what is missing, and it never replaces a file it did not make. The clips workflow also needs [uv](https://docs.astral.sh/uv/) for speech to text.
 
 The launcher `skills/my-creative-studio/scripts/mycs` (the file `mycs` links to) builds the CLI again after a `git pull` changes the sources; its setup lines go to stderr. An agent without `mycs` on its PATH calls the launcher by its full path, as the skill says.
 
-`mycs setup` writes a starter `settings.json` (the gate preset, no budget: each run asks you for one, until you set `budget_usd` there) and prints install commands for any missing tool. `mycs doctor` lists every program, model and package the tools and commands can use, required ones first; each missing one names what it disables and how to install it on this machine, and each model shows its size until its first use downloads it. It must show `✓` for ffmpeg, ffprobe and uv. It also shows the video encoder the tools use: the GPU's H.264 encoder when its test encode works (VideoToolbox, NVENC, Quick Sync, VA-API or AMF), else libx264; on Apple Silicon also the ProRes engine and hardware decode. Set `"video_encoder": "software"` in `settings.json` (or `MYCS_HW_VIDEO=0`) to force software. `mycs bench` measures each heavy step on this machine, GPU against CPU, and how many encodes to run side by side (`mycs batch`). With [`c2patool`](https://github.com/contentauth/c2pa-rs) installed, delivered video, audio and images get a C2PA label. By default c2patool signs it with its built-in test certificate, which C2PA validators report as untrusted; the delivery, the wrap report and `mycs doctor` say so. To sign with your own certificate, set `"c2pa_signing": {"sign_cert": "/abs/path/cert.pem", "private_key": "/abs/path/key.pem"}` in your home `settings.json` (paths only; the studio never logs the files' content).
-
 `install.sh` does not support Windows yet. On Windows, install Node, ffmpeg and uv with `winget install OpenJS.NodeJS.LTS Gyan.FFmpeg astral-sh.uv`, clone the repo, run `npm ci` and `npm run build` in it, and call `bin\mycs.cmd` (put `bin\` on your PATH); the skill launcher needs bash.
+
+### Setup and checks
+
+- `mycs setup` writes a starter `settings.json` and prints install commands for any missing tool. The file holds the gate preset and no budget: each run asks you for one, until you set `budget_usd` there.
+- `mycs doctor` lists every program, model and package the tools and commands can use, required ones first. Each missing one names what it disables and how to install it on this machine; each model shows its size until its first use downloads it. It must show `✓` for ffmpeg, ffprobe and uv.
+- `mycs doctor` also shows the video encoder the tools use: the GPU's H.264 encoder when its test encode works (VideoToolbox, NVENC, Quick Sync, VA-API or AMF), else libx264. On Apple Silicon it also shows the ProRes engine and hardware decode. Set `"video_encoder": "software"` in `settings.json` (or `MYCS_HW_VIDEO=0`) to force software.
+- `mycs bench` measures each heavy step on this machine, GPU against CPU, and how many encodes to run side by side (`mycs batch`).
+
+### C2PA labels
+
+With [`c2patool`](https://github.com/contentauth/c2pa-rs) installed, delivered video, audio and images get a C2PA label. By default c2patool signs it with its built-in test certificate, which C2PA validators report as untrusted; the delivery, the wrap report and `mycs doctor` say so.
+
+To sign with your own certificate, set `"c2pa_signing": {"sign_cert": "/abs/path/cert.pem", "private_key": "/abs/path/key.pem"}` in your home `settings.json`. Give paths only; the studio never logs the content of the files.
 
 ## Quick start: clips from a long video
 

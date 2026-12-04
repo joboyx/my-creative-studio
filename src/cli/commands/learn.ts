@@ -1,9 +1,9 @@
 import { type Command, Option } from 'commander';
 import { addLesson, promoteLesson } from '../../core/actions/learn.js';
-import { type Lesson, readLayerLessons, shippedCandidate } from '../../core/lessons.js';
 import type { Author, CraftLayerName, LessonSource } from '../../core/schema/event.js';
 import { projectContext, runContext } from '../context.js';
 import { byOption, example } from '../help.js';
+import { printLearnList } from '../learn-list.js';
 import { CliError, Refusal, parseNonEmpty, printJson } from '../output.js';
 
 interface AddOptions {
@@ -24,22 +24,6 @@ function sourceOf(options: AddOptions): LessonSource {
   if (options.fromNote !== undefined) return { kind: 'note', note: options.fromNote };
   if (options.fromCheck !== undefined) return { kind: 'check', check: options.fromCheck };
   return { kind: 'agent' };
-}
-
-function view(lesson: Lesson, privateTerms: readonly string[]) {
-  // The file path is local, so the list leaves it out.
-  const rest = {
-    lesson: lesson.lesson,
-    note: lesson.note,
-    layer: lesson.layer,
-    text: lesson.text,
-    from: lesson.from,
-    verified: lesson.verified,
-    runs: lesson.runs,
-  };
-  return lesson.layer === 'home'
-    ? { ...rest, shipped_candidate: shippedCandidate(lesson, privateTerms).candidate }
-    : rest;
 }
 
 /**
@@ -112,19 +96,7 @@ export function register(program: Command): void {
     .option('--json', 'print the lessons as JSON for agents and scripts')
     .action((options: { layer?: CraftLayerName; json?: boolean }, self: Command) => {
       const context = projectContext(self);
-      const terms = context.settings.share?.private_terms ?? [];
-      const layers: CraftLayerName[] =
-        options.layer === undefined ? ['project', 'home'] : [options.layer];
-      const lessons = layers.flatMap((layer) => readLayerLessons(layer, context));
-      if (options.json) {
-        printJson({ lessons: lessons.map((lesson) => view(lesson, terms)) });
-        return;
-      }
-      const lines = lessons.map(
-        (lesson) =>
-          `${lesson.lesson}  ${lesson.layer}  ${lesson.note}  ${lesson.text}  (${lesson.runs.length} ${lesson.runs.length === 1 ? 'run' : 'runs'})`,
-      );
-      process.stdout.write(`${lines.length === 0 ? 'No lessons.' : lines.join('\n')}\n`);
+      printLearnList(context, context.settings.share?.private_terms ?? [], options);
     });
   example(list, 'mycs learn list --layer project --json');
 

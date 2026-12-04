@@ -118,13 +118,14 @@ export function sortedNotes(state: RunState): NoteState[] {
  *
  * - `fixed`: not passing before, passing now;
  * - `broke`: passing before, not passing now;
- * - `still_failing`: not passing in both;
+ * - `still_failing`: not passing in both, and the new version's check ran and failed;
+ * - `still_not_run`: not passing in both, and the new version's check did not run;
  * - `still_passing`: passing in both;
  * - `new`: recorded on the new version only;
  * - `not_rechecked`: recorded on the version before only.
  */
 export type CheckChange =
-  'fixed' | 'broke' | 'still_failing' | 'still_passing' | 'new' | 'not_rechecked';
+  'fixed' | 'broke' | 'still_failing' | 'still_not_run' | 'still_passing' | 'new' | 'not_rechecked';
 
 /**
  * One check of the check diff: its result on the version before and on the new version.
@@ -169,8 +170,8 @@ export interface CheckDiff {
    */
   to: VersionEntry;
   /**
-   * One row per check name and kind, what needs a look first: broke, still failing, fixed, new,
-   * not rechecked, still passing; then by name.
+   * One row per check name and kind, what needs a look first: broke, still failing, still not
+   * run, fixed, new, not rechecked, still passing; then by name.
    */
   rows: CheckDiffRow[];
 }
@@ -178,6 +179,7 @@ export interface CheckDiff {
 const CHANGE_ORDER: readonly CheckChange[] = [
   'broke',
   'still_failing',
+  'still_not_run',
   'fixed',
   'new',
   'not_rechecked',
@@ -190,7 +192,8 @@ function changeOf(before: CheckResult | null, after: CheckResult | null): CheckC
   const was = before.verdict === 'pass';
   const is = after.verdict === 'pass';
   if (was) return is ? 'still_passing' : 'broke';
-  return is ? 'fixed' : 'still_failing';
+  if (is) return 'fixed';
+  return after.verdict === 'not_run' ? 'still_not_run' : 'still_failing';
 }
 
 /**

@@ -8,7 +8,13 @@ import {
   promiseItems,
 } from '../../../src/core/pure.js';
 import { clockText } from '../model/run-view.js';
-import { CHANGE_TEXT, reviewDeliverables, reviewFocus } from './model.js';
+import {
+  CHANGE_TEXT,
+  firstVersionText,
+  promiseChip,
+  reviewDeliverables,
+  reviewFocus,
+} from './model.js';
 import type { ReviewControl } from './useReview.js';
 
 const seconds = (value: number) => `${Number(value.toFixed(1))} s`;
@@ -32,9 +38,7 @@ function CheckDiffSection({ state, review }: { state: RunState; review: ReviewCo
         {diff === null ? ` v${version.version}` : ` v${diff.from.version} → v${diff.to.version}`}
       </span>
       {diff === null ? (
-        <p className="meta">
-          v{version.version} is the first version of {deliverable.name}: nothing to compare yet.
-        </p>
+        <p className="meta">{firstVersionText(deliverable.name, version.version)}</p>
       ) : (
         <ul className="rv-list">
           {diff.rows.map((row) => (
@@ -63,6 +67,7 @@ function CheckDiffSection({ state, review }: { state: RunState; review: ReviewCo
  */
 function PromiseSection({ state, assets }: { state: RunState; assets: readonly AssetRecord[] }) {
   const items = promiseItems(state);
+  const chip = (delivered: boolean) => promiseChip(state, delivered);
   return (
     <div className="isec" data-testid="promise">
       <span className="lbl">Promise against delivered</span>
@@ -89,15 +94,9 @@ function PromiseSection({ state, assets }: { state: RunState; assets: readonly A
                 >
                   <span className="rv-lhead">
                     <b>{item.title}</b>
-                    {item.delivery === null ? (
-                      <span className="chip" data-tone="risk">
-                        missing
-                      </span>
-                    ) : (
-                      <span className="chip" data-tone="ok">
-                        delivered
-                      </span>
-                    )}
+                    <span className="chip" data-tone={chip(item.delivery !== null).tone}>
+                      {chip(item.delivery !== null).text}
+                    </span>
                   </span>
                   <span className="meta num">
                     Promised: {item.deliverable}, {seconds(item.promisedS)}

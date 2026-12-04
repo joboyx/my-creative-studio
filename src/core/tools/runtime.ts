@@ -1,13 +1,13 @@
-import { constants, copyFileSync, mkdirSync, mkdtempSync, rmSync } from 'node:fs';
+import { constants, copyFileSync, mkdirSync, mkdtempSync, renameSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { extname, join } from 'node:path';
+import { dirname, extname, join } from 'node:path';
 import { z } from 'zod';
 import { readEvents } from '../log.js';
 import { previewPath } from '../playable.js';
 import { fold } from '../projection.js';
 import { checkToolHold } from '../rules/gate-hold.js';
 import { checkStoppedTool } from '../rules/stops.js';
-import { deliveredPath } from '../run-state.js';
+import { deliveredPath, supersededPath } from '../run-state.js';
 import type { AssetRecord } from '../schema/asset.js';
 import { eventData } from '../schema/event.js';
 import { newAssetId, newCheckId } from '../schema/ids.js';
@@ -165,14 +165,20 @@ export async function runTool(
      * so its checks show, but as a plain asset that ships nowhere. The platform copy goes first:
      * a name that is taken fails before anything is recorded.
      */
-    const deliver =
+    const shipping =
       !keepOnly &&
       output.deliver !== undefined &&
       checkData.every((data) => data.verdict === 'pass')
         ? output.deliver
         : undefined;
-    const delivered =
-      deliver === undefined ? undefined : deliverCopy(context.projectDir, output.file, deliver);
+    const deliver =
+      shipping === undefined
+        ? undefined
+        : { platform: shipping.platform, deliverable: shipping.deliverable };
+    const copied =
+      shipping === undefined ? undefined : deliverCopy(context.projectDir, output.file, shipping);
+    const delivered = copied?.path;
+    const supersedes = copied?.supersedes;
     const preview =
       output.preview === undefined
         ? undefined
@@ -201,6 +207,7 @@ export async function runTool(
       rights: output.rights ?? derivedRights(parentRecords, entry.generative),
       ...(request.slot === undefined || keepOnly ? {} : { slot: request.slot }),
       ...(deliver === undefined ? {} : { deliver }),
+      ...(supersedes === undefined ? {} : { supersedes }),
     });
     if ('refused' in added) return added;
     const checks: ContractCheck[] = [];
@@ -243,6 +250,7 @@ export async function runTool(
       checks,
       ...(version === undefined ? {} : { version }),
       ...(delivered === undefined ? {} : { delivered }),
+      ...(supersedes === undefined ? {} : { superseded: supersedes }),
       ...(spend === undefined ? {} : { spend }),
       ...(output.notices === undefined || output.notices.length === 0
         ? {}
@@ -333,18 +341,32 @@ function settlePaid(
 
 /**
  * Copies a tool output to `deliver/<platform>/<deliverable>.<ext>` and returns that path,
- * relative to the project folder. It never replaces a file (the tool checks for one before its
- * work, so the user decides what happens to the old file).
+ * relative to the project folder. It never replaces or deletes a file: when the delivery rules
+ * let this delivery supersede an earlier one at that path (`deliver.supersedes`), the earlier
+ * file first moves to `deliver/superseded/<deliverable>.<asset><ext>`, and that move is returned
+ * as `supersedes` for the `asset.add`.
  */
 function deliverCopy(
   projectDir: string,
   file: string,
   deliver: NonNullable<ToolRunOutput['deliver']>,
-): string {
-  const path = deliveredPath(deliver, extname(file));
+): { path: string; supersedes?: { asset: string; path: string } } {
+  const ext = extname(file);
+  const path = deliveredPath(deliver, ext);
+  let supersedes: { asset: string; path: string } | undefined;
+  if (deliver.supersedes !== undefined) {
+    supersedes = {
+      asset: deliver.supersedes,
+      path: supersededPath({ deliverable: deliver.deliverable, asset: deliver.supersedes }, ext),
+    };
+    // The asset id makes the name unique: only a current delivery is superseded, and only once.
+    const moved = join(projectDir, supersedes.path);
+    mkdirSync(dirname(moved), { recursive: true });
+    renameSync(join(projectDir, path), moved);
+  }
   mkdirSync(join(projectDir, 'deliver', deliver.platform), { recursive: true });
   copyFileSync(file, join(projectDir, path), constants.COPYFILE_EXCL | constants.COPYFILE_FICLONE);
-  return path;
+  return supersedes === undefined ? { path } : { path, supersedes };
 }
 
 /**

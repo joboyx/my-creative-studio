@@ -1,5 +1,5 @@
 import { fold } from './projection.js';
-import type { RunState } from './run-state.js';
+import { type RunState, currentDeliveries } from './run-state.js';
 import type { AssetRecord } from './schema/asset.js';
 import type { EventOf, Size, Stage, StudioEvent } from './schema/event.js';
 
@@ -138,7 +138,8 @@ function reusable(state: RunState, byId: Map<string, AssetRecord>): LibraryAsset
       rights: record.rights,
     });
   };
-  for (const entry of state.deliveries) add(entry.asset, 'delivered', entry.deliverable);
+  // A file that a later version replaced is not delivered any more.
+  for (const entry of currentDeliveries(state)) add(entry.asset, 'delivered', entry.deliverable);
   for (const [deliverable, list] of Object.entries(state.versions)) {
     const latest = list.at(-1);
     if (latest !== undefined) add(latest.asset, 'version', deliverable);
@@ -218,7 +219,7 @@ export function libraryRuns(
         ended_at: state.ended || state.stopped ? (close?.at ?? null) : null,
         ai_made: judged.some((asset) => asset.rights.ai_made),
         settled_usd: state.spend.settledUsd,
-        delivered: state.deliveries.length,
+        delivered: currentDeliveries(state).length,
         poster: posterOf(kept) ?? newestTake(own, state, byId),
         assets: kept,
       };

@@ -83,15 +83,21 @@ function FileCard({ file, record }: { file: WrapFile; record: AssetRecord | unde
     media = <span className="meta">{record.type}</span>;
   }
   const failed = file.checks.fail + file.checks.not_run;
+  const superseded = file.superseded_by !== null;
   return (
-    <li className="wfile">
+    <li className="wfile" data-superseded={superseded ? 'true' : undefined}>
       <div className="wposter">{media}</div>
       <div className="wfmeta">
         <span>
           <b>{file.deliverable}</b> <span className="meta">for {file.platform}</span>
         </span>
-        <span className="path num">{file.path}</span>
+        <span className="path num">{superseded ? <s>{file.path}</s> : file.path}</span>
         <span className="wchips">
+          {superseded && (
+            <span className="chip" data-tone="warn" data-testid="superseded">
+              superseded, not delivered
+            </span>
+          )}
           <span className="chip">{file.licence ?? 'unknown licence'}</span>
           {file.ai_made && (
             <span className="chip" data-tone="decide">
@@ -119,6 +125,14 @@ function Part(props: { title: string; summary: string; testId: string; children?
       {props.children}
     </section>
   );
+}
+
+// The count of delivered files, with the superseded ones apart: they are not part of the set.
+function filesSummary(files: readonly WrapFile[]): string {
+  const superseded = files.filter((file) => file.superseded_by !== null).length;
+  const current = files.length - superseded;
+  const count = `${current} ${current === 1 ? 'file' : 'files'}`;
+  return superseded === 0 ? count : `${count} · ${superseded} superseded`;
 }
 
 function verdicts(counts: Record<CheckVerdict, number>): string {
@@ -174,11 +188,7 @@ export function WrapView({
             : `${report.stages.length} ${report.stages.length === 1 ? 'stage' : 'stages'}`}
         </Stat>
       </dl>
-      <Part
-        title="Files delivered"
-        testId="wrap-files"
-        summary={`${report.delivered.length} ${report.delivered.length === 1 ? 'file' : 'files'}`}
-      >
+      <Part title="Files delivered" testId="wrap-files" summary={filesSummary(report.delivered)}>
         {report.delivered.length > 0 && (
           <ul className="wfiles">
             {report.delivered.map((file) => (

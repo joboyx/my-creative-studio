@@ -1,7 +1,16 @@
-import { extname } from 'node:path';
+import { existsSync } from 'node:fs';
+import { extname, join } from 'node:path';
 import { readAssets } from '../core/log.js';
-import { type RunState, deliveredPath } from '../core/run-state.js';
+import {
+  type DeliveryEntry,
+  type RunState,
+  deliveredPath,
+  deliveryFilePath,
+} from '../core/run-state.js';
 import type { AssetRecord } from '../core/schema/asset.js';
+import { hashFile } from '../core/tools/assets.js';
+import { buildRights } from './scene3d/build.js';
+import { type GlbFacts, readGlb } from './scene3d/glb.js';
 
 /**
  * One source in the rights log: a media asset that was brought in or made from nothing (a file
@@ -20,53 +29,126 @@ export interface RightsRow {
 }
 
 /**
- * The rights log of a run: every delivered file (`state.deliveries`), and for each media source
- * behind them, its licence, author, origin and credit line, and whether a model made it. It
- * walks the parents of each delivered file to the assets that have none. Data files (an edit
- * list, a transcript) are left out: they hold no picture or sound.
+ * A delivered file that a later delivery superseded, with what the run records about it.
+ */
+export interface SupersededFile {
+  /**
+   * Its path now, under `deliver/superseded/`.
+   */
+  path: string;
+  /**
+   * The delivery, with the asset that superseded it.
+   */
+  delivery: DeliveryEntry;
+  /**
+   * The media sources its parents lead to, as far as the run recorded them (a file made before
+   * its parents were recorded leads only to itself).
+   */
+  sources: AssetRecord[];
+}
+
+/**
+ * The rights log of a run. It is about what the client gets: the current delivered files
+ * (`delivered`, `current`) and, for each media source behind them, its licence, author, origin
+ * and credit line, and whether a model made it (`rows`). It walks the parents of each delivered
+ * file to the assets that have none. Data files (an edit list, a transcript) are left out: they
+ * hold no picture or sound. The files that a later version replaced are listed apart
+ * (`superseded`), with what is known of their sources; they are not part of the delivered set.
  */
 export function rightsLog(
   projectDir: string,
   state: RunState,
-): { delivered: string[]; rows: RightsRow[] } {
-  const records = new Map(readAssets(projectDir).map((record) => [record.id, record]));
+): {
+  current: DeliveryEntry[];
+  delivered: string[];
+  rows: RightsRow[];
+  superseded: SupersededFile[];
+} {
+  const records = new Map(
+    readAssets(projectDir).map((record) => [record.id, legacyBuildRights(projectDir, record)]),
+  );
   const rows = new Map<string, RightsRow>();
+  const current: DeliveryEntry[] = [];
   const delivered: string[] = [];
+  const superseded: SupersededFile[] = [];
   // An earlier rights log is not a delivered work.
   for (const delivery of state.deliveries.filter((entry) => entry.platform !== 'rights')) {
     const record = records.get(delivery.asset);
     if (record === undefined) continue;
-    const path = deliveredPath(delivery, extname(record.path));
+    const ext = extname(record.path);
+    if (delivery.superseded !== undefined) {
+      const path = deliveryFilePath(delivery, ext);
+      superseded.push({ path, delivery, sources: sourcesOf(record, records) });
+      continue;
+    }
+    const path = deliveredPath(delivery, ext);
+    current.push(delivery);
     delivered.push(path);
-    const seen = new Set<string>();
-    /*
-     * A media asset with no media parent is a source (a file brought in, fetched from an archive
-     * with its search result as a text parent, or generated); a text asset (subtitles, a caption
-     * plan) leads to the media it was made from.
-     */
-    const walk = (asset: AssetRecord): void => {
-      if (seen.has(asset.id)) return;
-      seen.add(asset.id);
-      const parents = asset.parents.flatMap((id) => {
-        const parent = records.get(id);
-        return parent === undefined ? [] : [parent];
-      });
-      if (asset.type === 'text') {
-        parents.forEach(walk);
-        return;
-      }
-      const media = parents.filter((parent) => parent.type !== 'text');
-      if (media.length > 0) {
-        media.forEach(walk);
-        return;
-      }
+    for (const asset of sourcesOf(record, records)) {
       const row = rows.get(asset.id) ?? { asset, used_in: [] };
       if (!row.used_in.includes(path)) row.used_in.push(path);
       rows.set(asset.id, row);
-    };
-    walk(record);
+    }
   }
-  return { delivered, rows: [...rows.values()] };
+  return { current, delivered, rows: [...rows.values()], superseded };
+}
+
+/*
+ * Legacy only: a `scene3d.build` record written before the tool recorded its own-work rights has
+ * no parents and the licence `unknown`. It reads here as the run's own work, made from its script,
+ * by the rule a new build applies (`buildRights`: the GLB holds no image), when its file is still
+ * the recorded one. Every other record reads as written.
+ */
+function legacyBuildRights(projectDir: string, record: AssetRecord): AssetRecord {
+  const script = record.made.settings?.['script'];
+  if (
+    record.made.tool !== 'scene3d.build' ||
+    record.parents.length > 0 ||
+    record.rights.licence !== 'unknown' ||
+    typeof script !== 'string'
+  ) {
+    return record;
+  }
+  const file = join(projectDir, record.path);
+  if (!existsSync(file) || hashFile(file) !== record.hash) return record;
+  let glb: GlbFacts | Error;
+  try {
+    glb = readGlb(file);
+  } catch (error) {
+    glb = error as Error;
+  }
+  const { rights } = buildRights(script, glb);
+  return rights === undefined ? record : { ...record, rights };
+}
+
+/*
+ * The media sources of a delivered file: a media asset with no media parent is a source (a file
+ * brought in, fetched from an archive with its search result as a text parent, or generated); a
+ * text asset (subtitles, a caption plan) leads to the media it was made from.
+ */
+function sourcesOf(start: AssetRecord, records: ReadonlyMap<string, AssetRecord>): AssetRecord[] {
+  const seen = new Set<string>();
+  const found: AssetRecord[] = [];
+  const walk = (asset: AssetRecord): void => {
+    if (seen.has(asset.id)) return;
+    seen.add(asset.id);
+    const parents = asset.parents.flatMap((id) => {
+      const parent = records.get(id);
+      return parent === undefined ? [] : [parent];
+    });
+    if (asset.type === 'text') {
+      parents.forEach(walk);
+      return;
+    }
+    const media = parents.filter((parent) => parent.type !== 'text');
+    if (media.length > 0) {
+      media.forEach(walk);
+      return;
+    }
+    found.push(asset);
+  };
+  walk(start);
+  return found;
 }
 
 /**
@@ -83,7 +165,7 @@ function cell(text: string | undefined): string {
 /**
  * The rights log as Markdown: the delivered files, then one table row per source (asset, type,
  * licence, author, origin, credit line, delivered files), then the generated sources with their
- * model.
+ * model, then the superseded files, which are not part of the delivered set.
  */
 export function rightsMarkdown(run: string, log: ReturnType<typeof rightsLog>): string {
   const lines = [
@@ -111,6 +193,26 @@ export function rightsMarkdown(run: string, log: ReturnType<typeof rightsLog>): 
     lines.push(
       `- \`${asset.id}\`: made by ${asset.made.provider ?? 'a model'} ${asset.made.model ?? ''}`.trimEnd(),
     );
+  }
+  if (log.superseded.length > 0) {
+    lines.push(
+      '',
+      '## Superseded, not part of the delivered set',
+      '',
+      'Delivered earlier in the run, then replaced by a later version that the user passed at the final gate. The client does not get these files, so the licence check above does not cover them. What the run records about their sources:',
+      '',
+    );
+    for (const { path, delivery, sources } of log.superseded) {
+      const known = sources
+        .map(
+          (asset) =>
+            `\`${asset.id}\` (${asset.type}, licence ${asset.rights.licence}${asset.rights.ai_made ? ', made by a model' : ''})`,
+        )
+        .join(', ');
+      lines.push(
+        `- \`${path}\`: ${delivery.deliverable} for ${delivery.platform}, replaced by \`${delivery.superseded?.by ?? ''}\`; sources: ${known || 'none recorded'}`,
+      );
+    }
   }
   return `${lines.join('\n')}\n`;
 }

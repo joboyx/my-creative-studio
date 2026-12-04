@@ -232,13 +232,22 @@ function applyKnown(draft: RunState, event: KnownEvent): void {
       return;
     }
     case 'asset.add': {
-      const { asset, slot, deliver, hash, preview_hash } = event.data;
+      const { asset, slot, deliver, hash, preview_hash, supersedes } = event.data;
       draft.assets[asset] = 'draft';
       // The first hash of an asset holds: a later asset.add cannot name another file.
       if (hash !== undefined) draft.assetHashes[asset] ??= hash;
       if (preview_hash !== undefined) draft.previewHashes[asset] ??= preview_hash;
       if (slot !== undefined) (draft.slots[slot] ??= []).push(asset);
-      if (deliver !== undefined) draft.deliveries.push({ asset, ...deliver, at: event.at });
+      if (deliver === undefined) return;
+      if (supersedes !== undefined) {
+        const earlier = draft.deliveries.find(
+          (entry) => entry.asset === supersedes.asset && entry.superseded === undefined,
+        );
+        if (earlier !== undefined) {
+          earlier.superseded = { by: asset, path: supersedes.path, at: event.at };
+        }
+      }
+      draft.deliveries.push({ asset, ...deliver, at: event.at });
       return;
     }
     case 'asset.status':

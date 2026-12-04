@@ -73,6 +73,10 @@ export interface NewAsset {
    * The platform and deliverable the asset is the final file of (`deliver.platform`).
    */
   deliver?: { platform: string; deliverable: string };
+  /**
+   * The earlier delivery this delivered file replaced, and where its file was moved.
+   */
+  supersedes?: { asset: string; path: string };
 }
 
 /**
@@ -293,6 +297,7 @@ export function addAsset(
     asset: id,
     ...(asset.slot === undefined ? {} : { slot: asset.slot }),
     ...(asset.deliver === undefined ? {} : { deliver: asset.deliver }),
+    ...(asset.supersedes === undefined ? {} : { supersedes: asset.supersedes }),
     hash: record.hash,
     // The page plays the preview in place of the file, so what it shows is recorded too.
     ...(asset.preview === undefined ? {} : { preview_hash: hashFile(asset.preview) }),
@@ -341,10 +346,22 @@ export function findAsset(projectDir: string, id: string): AssetRecord | undefin
 }
 
 /**
+ * The rights of a file that a local tool drew from the run's own code or spec alone (a Blender
+ * scene script, a design spec of text and shapes, a motion project with no media): the run's own
+ * work, licence `own`, with the script or spec it was made from as its source. No model made it
+ * and it shows no person. A tool records these only when the output holds nothing it did not draw
+ * itself; media it read from an asset make that asset a parent, whose rights apply instead.
+ */
+export function ownWorkRights(source: string): AssetRecord['rights'] {
+  return { source, licence: 'own', ai_made: false, people: [] };
+}
+
+/**
  * The rights of a file made from other assets: the licences of all parents (joined with `AND`
  * when they differ), their shared source, every person in them, and AI-made when a generative
  * model made it (`generated`) or any parent is AI-made. A file made from no asset has the licence
- * `unknown`: the studio does not guess rights.
+ * `unknown`: the studio does not guess rights (a tool that drew the file from its own code says
+ * so with `ownWorkRights`).
  */
 export function derivedRights(
   parents: readonly AssetRecord[],

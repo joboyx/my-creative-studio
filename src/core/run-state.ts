@@ -393,6 +393,40 @@ export interface DeliveryEntry {
    * When it was added.
    */
   at: string;
+  /**
+   * Set when a later delivery of the same deliverable replaced it in `deliver/`: the asset of
+   * that delivery, the path the studio moved this file to, and when. A superseded file is no
+   * longer part of the delivered set.
+   */
+  superseded?: { by: string; path: string; at: string };
+}
+
+/**
+ * The delivered files that are part of the delivered set now: every delivery that no later
+ * delivery superseded, in the order they were added.
+ */
+export function currentDeliveries(state: Pick<RunState, 'deliveries'>): DeliveryEntry[] {
+  return state.deliveries.filter((entry) => entry.superseded === undefined);
+}
+
+/**
+ * The project path of a delivered file now: `deliver/<platform>/<deliverable><ext>`, or the
+ * path under `deliver/superseded/` when a later delivery replaced it.
+ */
+export function deliveryFilePath(entry: DeliveryEntry, ext: string): string {
+  return entry.superseded?.path ?? deliveredPath(entry, ext);
+}
+
+/**
+ * Where a delivered file goes when a later version of its deliverable replaces it:
+ * `deliver/superseded/<deliverable>.<asset><ext>`. The asset id keeps every superseded file
+ * apart, so the move never replaces a file.
+ */
+export function supersededPath(
+  { deliverable, asset }: { deliverable: string; asset: string },
+  ext: string,
+): string {
+  return `deliver/superseded/${deliverable}.${asset}${ext.toLowerCase()}`;
 }
 
 /**

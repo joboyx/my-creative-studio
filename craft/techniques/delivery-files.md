@@ -4,7 +4,7 @@
 id: techniques/delivery-files
 kind: technique
 title: Delivering masters, subtitles and the rights log
-verified: 2026-12-03
+verified: 2026-12-05
 sources:
   - OpenMontage skills/creative/short-form.md
   - https://www.w3.org/TR/webvtt1/
@@ -14,7 +14,7 @@ sources:
 
 # Delivering masters, subtitles and the rights log
 
-`deliver.platform` makes a file for a platform preset. Everything else that ships goes through `deliver.file`, under the same rules: refused while a check blocks delivery or the final gate waits, never over a delivered file, and into `deliver/` only when its checks pass.
+`deliver.platform` makes a file for a platform preset. Everything else that ships goes through `deliver.file`, under the same rules: refused while a check blocks delivery or the final gate waits, over a delivered file only for a later approved version (see below), and into `deliver/` only when its checks pass.
 
 ## Kinds
 
@@ -35,6 +35,25 @@ sources:
 4. The platform files: `mycs run deliver.platform`.
 5. The subtitles: `mycs run deliver.file --kind subtitles --source <subtitles version> --video <cut> --deliverable cut-9x16`. It copies the SRT or VTT file as the user read it.
 6. Last, the rights log: `mycs run deliver.file --kind rights --deliverable rights-log`. It lists only what was delivered before it.
+
+## A newer version after delivery
+
+When the user gives a note after a file was delivered, make the next version, take it through review, and let the user pass the final gate again on the run as it is now. Then run the same delivery command with the new version as `--source` and the same `--deliverable`. The tool moves the earlier file to `deliver/superseded/<deliverable>.<delivery asset id>.<ext>` (it never deletes it), records the move in the new file's `asset.add` (`supersedes`), writes the new file under the old name, and prints `"superseded":{"asset","path"}`. Never move, rename or delete a file in `deliver/` yourself.
+
+Only a later version of the same deliverable that the user passed at the final gate replaces a delivered file. The same version again, an older version, a version of another deliverable, a file that is no version, a version the user did not pass (also when the final gate is `auto`), or a file in `deliver/` that no delivery of the run made is refused with `already_delivered`; the message names the step that unblocks it.
+
+## Sources the run made from code
+
+A file a tool drew from the run's own code or spec, with no media in it, is the run's own work: licence `own`, with the script or spec as its origin, not made by a model. These tools record it so: `scene3d.build` (the GLB of a scene script), `design.render` with text and shapes only (the spec), and `motion.preview` and `motion.render` when the props name no asset (the motion project folder). A render or still of such a file takes its licence, so the rights log lists the script or spec as the source and passes. Media in the file keep their own licences:
+
+- An asset that a design places or that the props name is a parent: the rights log lists it with its licence, as for any edit.
+- An image texture in a GLB, or a picture or sound file inside a motion project, is a file the run has no licence for: the output keeps the licence `unknown`, the tool prints a notice, and the rights log fails on it. In motion, bring the file in with `mycs asset add` and name it in the props; in a scene, use colours and material settings, not an image texture.
+
+A GLB that an earlier `scene3d.build` recorded with the licence `unknown` reads as the run's own work in the rights log when it holds no image, so its renders need no new build.
+
+## The rights log after a supersede
+
+Deliver the rights log again after a supersede: a rights log may replace the earlier one once the delivered set changed. It checks only the current deliveries; the superseded files are listed in their own section ("Superseded, not part of the delivered set") with what the run records about their sources, and do not fail the check. The studio page and the wrap report show a superseded file as superseded, at its path under `deliver/superseded/`.
 
 ## C2PA
 

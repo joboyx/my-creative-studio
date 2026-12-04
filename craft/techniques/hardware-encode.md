@@ -59,23 +59,32 @@ With the setting `"intermediates": "prores"` (for a quality-first job) the step 
 
 `mycs batch <file>` runs independent jobs (one clip's cut, captions and burn) side by side, each step a separate `mycs` process under the same rules. The job limit comes from `mycs bench` (the job count where throughput stops rising), else 2 on Apple Silicon and a quarter of the CPU cores elsewhere; the setting `jobs` caps it. On Apple Silicon the H.264 encoder is one engine, so two H.264 encodes take about twice as long as one; the ProRes engine and the CPU filters gain from 2 jobs.
 
-`mycs bench` runs each heavy step on generated 10 s samples, the GPU path against the forced CPU path, and writes the machine profile to the studio home. Measured on an Apple M5 Pro (ffmpeg 9.0.2, load average 8 to 15 from other work, one run):
+`mycs bench` runs each heavy step on generated 10 s samples, the GPU path against the forced CPU path, and writes the machine profile to the studio home. Measured on an idle Apple M5 Pro (15 cores, 48 GB, ffmpeg 9.0.2), three runs after one warm-up run of the model rows (which downloads their models); each cell is the median of the three runs with their range in brackets.
 
-| Step                                | GPU     | CPU    | Speed-up | SSIM GPU vs ref |
-| ----------------------------------- | ------- | ------ | -------- | --------------- |
-| Decode 1080p H.264                  | 1.06 s  | 0.45 s | 0.43x    |                 |
-| Analysis pass (black, freeze)       | 1.38 s  | 0.93 s | 0.67x    |                 |
-| Encode H.264 (CRF 18 quality)       | 1.45 s  | 2.48 s | 1.71x    | 0.9995 (source) |
-| Encode HEVC                         | 1.43 s  | 8.18 s | 5.73x    | 0.9993 (source) |
-| Encode ProRes 422                   | 0.51 s  | 2.33 s | 4.57x    | 1.0000 (source) |
-| `video.cut` 16:9 to 9:16            | 2.30 s  | 2.91 s | 1.27x    | 0.9937 (CPU)    |
-| `captions.burn`                     | 3.58 s  | 5.45 s | 1.52x    | 0.9979 (CPU)    |
-| `deliver.platform` Reels            | 2.23 s  | 3.24 s | 1.46x    | 0.9920 (CPU)    |
-| `video.assemble` 2 clips, crossfade | 3.04 s  | 4.99 s | 1.64x    | 0.9990 (CPU)    |
-| `video.reframe` panning crop        | 2.84 s  | 4.81 s | 1.69x    | 0.9989 (CPU)    |
-| Blender turntable, 120 frames Eevee | 40.12 s | -      | -        |                 |
+How idle was measured: before each run no build, test or encode of other work ran (no other `node`, `vitest`, Playwright, test browser, `ffmpeg` or Python process above 20% CPU in a 1 s `top` sample), and the processes' summed `ps` CPU was under 2 cores (0.9 to 1.4). The same check ran every 4 s during each run and would have discarded a run in which such a process started; none did. Open terminal sessions kept `top` at 2.1 to 6.4 cores busy in total (mostly system time that `ps` does not show) and the load average at 6 to 11, so the load average is no measure of idle on this Mac.
 
-Job pool, `video.cut` side by side: 1 job 2.40 s, 2 jobs 2.85 s, 3 jobs 4.04 s, 4 jobs 5.48 s: the limit is 2.
+| Step                                       | GPU path                                   | GPU                      | CPU path                   | CPU                      | Speed-up | SSIM GPU vs ref |
+| ------------------------------------------ | ------------------------------------------ | ------------------------ | -------------------------- | ------------------------ | -------- | --------------- |
+| Decode 1080p H.264                         | VideoToolbox decode, GPU frames            | 0.74 s (0.73 to 0.75)    | software decode            | 0.20 s (0.16 to 0.22)    | 0.26x    |                 |
+| Analysis pass (black, freeze)              | VideoToolbox decode, copied to system RAM  | 0.77 s (0.75 to 0.85)    | software decode            | 0.46 s (0.44 to 0.53)    | 0.60x    |                 |
+| Encode H.264 (CRF 18 quality)              | `h264_videotoolbox`                        | 1.18 s (1.18 to 1.19)    | `libx264`                  | 1.15 s (1.09 to 1.38)    | 0.97x    | 0.9995 (source) |
+| Encode HEVC                                | `hevc_videotoolbox`                        | 1.27 s (1.27 to 1.28)    | `libx265`                  | 4.51 s (4.45 to 4.83)    | 3.53x    | 0.9993 (source) |
+| Encode ProRes 422                          | `prores_videotoolbox`                      | 0.48 s (0.43 to 0.76)    | `prores_ks`                | 2.02 s (1.65 to 2.46)    | 4.20x    | 1.0000 (source) |
+| `video.cut` 16:9 to 9:16                   | VideoToolbox decode and encode, GPU frames | 2.19 s (2.03 to 2.27)    | `libx264`, software decode | 1.91 s (1.73 to 1.92)    | 0.87x    | 0.9960 (CPU)    |
+| `captions.burn`                            | VideoToolbox decode and encode             | 2.16 s (2.16 to 2.29)    | `libx264`, software decode | 2.92 s (2.76 to 3.46)    | 1.35x    | 0.9969 (CPU)    |
+| `deliver.platform` Reels                   | VideoToolbox decode and encode, GPU frames | 2.01 s (1.98 to 2.09)    | `libx264`, software decode | 2.48 s (2.33 to 2.67)    | 1.24x    | 0.9920 (CPU)    |
+| `video.assemble` 2 clips, crossfade        | VideoToolbox decode and encode             | 2.27 s (2.27 to 2.36)    | `libx264`, software decode | 1.98 s (1.64 to 2.27)    | 0.87x    | 0.9985 (CPU)    |
+| `video.reframe` panning crop               | VideoToolbox decode and encode             | 1.60 s (1.57 to 1.66)    | `libx264`, software decode | 1.87 s (1.55 to 1.93)    | 1.17x    | 0.9978 (CPU)    |
+| Blender turntable, 4 s at 1080x1080        | Eevee on Metal                             | 30.78 s (30.29 to 32.24) | -                          | -                        | -        |                 |
+| Speech to text, about 1 min of speech      | MLX Whisper large-v3-turbo on the GPU      | 8.51 s (8.37 to 8.55)    | faster-whisper small       | 31.70 s (31.31 to 32.08) | 3.73x    |                 |
+| Background removal, one 1920x1080 frame    | rembg isnet-general-use, ONNX Core ML      | 1.60 s (1.50 to 1.62)    | ONNX Runtime CPU           | 1.99 s (1.95 to 1.99)    | 1.25x    | 0.9994 (CPU)    |
+| Upscale x4, one 640x360 frame              | Real-ESRGAN General x4v3, ONNX Core ML     | 0.57 s (0.56 to 0.61)    | ONNX Runtime CPU           | 1.24 s (1.23 to 1.25)    | 2.17x    | 0.9992 (CPU)    |
+| Stem separation, Demucs htdemucs           | Demucs on `mps`                            | 1.69 s (1.62 to 1.75)    | Demucs on CPU              | 3.42 s (3.35 to 3.68)    | 2.02x    |                 |
+| Subject finder of `video.reframe`, 4 per s | Apple Vision                               | 0.49 s (0.48 to 0.54)    | OpenCV                     | 0.72 s (0.69 to 0.91)    | 1.47x    |                 |
+
+Every row ran on the GPU path it names; no step fell back to the CPU. `motion.render` was not measured: Remotion was not installed (`mycs motion install`). The speech row compares two models: `model auto` runs large-v3-turbo on the GPU and small on the CPU, so the GPU runs the larger model 3.7 times faster. On a busy machine (load average 8 to 15, one earlier run) the CPU paths were slower: H.264 encode 2.48 s (1.71x), `video.cut` 2.91 s (1.27x), HEVC 8.18 s (5.73x). On an idle machine `libx264` keeps up with VideoToolbox, and the gain of the hardware path is the CPU it leaves free for other work, such as the other jobs of `mycs batch`.
+
+Job pool, `video.cut` side by side (median of the three runs): 1 job 2.03 s, 2 jobs 3.63 s, 3 jobs 4.81 s, 4 jobs 6.12 s. Throughput rises to 3 jobs and little after; the bench put the limit at 3 in two runs and at 2 in one.
 
 On a real job the gain is smaller than the rows suggest. Three captioned clips (24 to 36 s) from an 800x450 archive speech, cut, captioned and delivered to Reels and Shorts, one run each on the same Mac while other work kept the load average between 8 and 41, so the numbers move by several seconds:
 

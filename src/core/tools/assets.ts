@@ -15,7 +15,7 @@ import { playablePath, previewPath } from '../playable.js';
 import { shippingHash } from '../rules/delivery.js';
 import type { RunState } from '../run-state.js';
 import { type AssetRecord, type AssetType, assetRecord } from '../schema/asset.js';
-import { FORMAT_VERSION, eventData } from '../schema/event.js';
+import { type EventOf, FORMAT_VERSION, type StudioEvent, eventData } from '../schema/event.js';
 import { newAssetId } from '../schema/ids.js';
 import { ToolFailure } from './contract.js';
 import { type WriteResult, type WriterContext, checkWrite, writeEvent } from '../writer.js';
@@ -190,9 +190,24 @@ export function copyAssetFile(
   expected: string,
   dir: string,
 ): AssetFileDecision {
+  const copy = privateCopy(join(projectDir, record.path), dir, record.id);
+  if (copy.hash === expected && record.hash === expected) return { ok: true, file: copy.file };
+  return assetChanged(record, copy.hash, expected);
+}
+
+/**
+ * Copies a file once into `dir`, a temp folder outside the project, as `<what><ext>`, and hashes
+ * the copy: the step then reads or sends only the copy, whose hash it has checked (see
+ * `copyAssetFile`). A disk too full for the copy throws a ToolFailure that names the space it
+ * needs and how to move the temp folder.
+ */
+export function privateCopy(
+  from: string,
+  dir: string,
+  what: string,
+): { file: string; hash: string } {
   mkdirSync(dir, { recursive: true });
-  const from = join(projectDir, record.path);
-  const file = join(dir, `${record.id}${extname(record.path).toLowerCase()}`);
+  const file = join(dir, `${what}${extname(from).toLowerCase()}`);
   try {
     // EXCL: the copy is new. FICLONE: a copy-on-write clone where the file system has one (APFS,
     // btrfs), which costs no space or time; else a full copy.
@@ -200,16 +215,41 @@ export function copyAssetFile(
   } catch (error) {
     if ((error as NodeJS.ErrnoException).code !== 'ENOSPC') throw error;
     throw new ToolFailure(
-      `No space left to copy ${record.id} (${statSync(from).size} bytes) to ${dir}, the temp folder where a delivery checks its inputs`,
+      `No space left to copy ${what} (${statSync(from).size} bytes) to ${dir}, the temp folder where the studio checks a file before it ships or is shared`,
       `free at least ${statSync(from).size} bytes there, or point TMPDIR (TEMP on Windows) at a disk with room, then run the step again`,
     );
   }
-  const now = hashFile(file);
-  if (now === expected && record.hash === expected) return { ok: true, file };
-  return assetChanged(record, now, expected);
+  return { file, hash: hashFile(file) };
 }
 
-function assetChanged(
+/**
+ * The hash the run recorded for the file the page plays of an asset (`playablePath`): the hash of
+ * its first `asset.add` (the record's, for a log from before the event held one), or of its
+ * preview (`preview_hash`). Undefined for a preview logged before `asset.add` held its hash: that
+ * legacy file is shown and shared unchecked. The page server (`/media/`) and the snapshots check
+ * a file against it.
+ */
+export function playedFileHash(
+  events: readonly StudioEvent[],
+  record: AssetRecord,
+): string | undefined {
+  let hash: string | undefined;
+  let preview: string | undefined;
+  for (const event of events) {
+    if (event.type !== 'asset.add') continue;
+    const { data } = event as EventOf<'asset.add'>;
+    if (data.asset !== record.id) continue;
+    hash ??= data.hash;
+    preview ??= data.preview_hash;
+  }
+  return playablePath(record) === record.path ? (hash ?? record.hash) : preview;
+}
+
+/**
+ * The `asset_changed` refusal of a file whose bytes are not the ones the run recorded: `now` is
+ * their hash, `expected` the recorded one.
+ */
+export function assetChanged(
   record: Pick<AssetRecord, 'id' | 'path'>,
   now: string,
   expected: string,

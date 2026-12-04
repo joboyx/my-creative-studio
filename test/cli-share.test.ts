@@ -80,6 +80,45 @@ function startRun(): void {
   cli.ok('say', 'The talk is in');
 }
 
+/**
+ * Adds a take (a still in the slot `cover`) to the run, then writes other bytes under its
+ * recorded name, as an agent that shows the user one file and ships another would. Returns the
+ * take's record path.
+ */
+function changeTakeOnDisk(): string {
+  writeFileSync(join(project, 'sources', 'cover.png'), 'the recorded still');
+  cli.ok('asset', 'add', 'sources/cover.png', '--licence', 'CC0', '--source', 'made here');
+  cli.ok(
+    'asset',
+    'add',
+    'sources/cover.png',
+    '--licence',
+    'CC0',
+    '--source',
+    'made here',
+    '--slot',
+    'cover',
+  );
+  const records = readFileSync(join(project, '.my-creative-studio', 'assets.jsonl'), 'utf8')
+    .trim()
+    .split('\n')
+    .map((line) => JSON.parse(line) as { path: string });
+  const take = records.at(-1)!.path;
+  writeFileSync(join(project, take), 'other bytes under the recorded name');
+  return take;
+}
+
+/**
+ * Every file under a folder, with its text, so a test can tell that no file under it holds the
+ * bytes that were not recorded.
+ */
+function textsUnder(dir: string): string[] {
+  if (!existsSync(dir)) return [];
+  return readdirSync(dir, { recursive: true, withFileTypes: true })
+    .filter((entry) => entry.isFile())
+    .map((entry) => readFileSync(join(entry.parentPath, entry.name), 'utf8'));
+}
+
 function runJson(dir: string): { events: { type: string; data: Record<string, unknown> }[] } {
   return JSON.parse(readFileSync(join(dir, 'run.json'), 'utf8')) as ReturnType<typeof runJson>;
 }
@@ -210,9 +249,42 @@ describe('mycs snapshot', SLOW, () => {
     expect(result.stdout.toLowerCase()).not.toContain('zebra');
     expect(readFileSync(join(dir, 'run.json'), 'utf8')).toBe(good);
   });
+
+  it('refuses with asset_changed a take whose file changed on disk after the run recorded it', () => {
+    startRun();
+    const take = changeTakeOnDisk();
+
+    const result = cli.json('snapshot');
+
+    expect(result.status).toBe(3);
+    expect(result.json).toMatchObject({ refused: true, code: 'asset_changed' });
+    expect(String(result.json?.message)).toContain(`(${take}) changed`);
+    const dir = join(project, '.my-creative-studio', 'snapshots', 'r1');
+    expect(existsSync(join(dir, 'run.json'))).toBe(false);
+    expect(textsUnder(dir)).not.toContain('other bytes under the recorded name');
+  });
 });
 
 describe('mycs share push', SLOW, () => {
+  it(
+    'refuses with asset_changed a take whose file changed on disk, and sends none of it',
+    LONG,
+    () => {
+      startRun();
+      settings({ target: 'dir', path: publicDir });
+      const take = changeTakeOnDisk();
+
+      const result = cli.json('share', 'push');
+
+      expect(result).toMatchObject({ status: 3, json: { refused: true, code: 'asset_changed' } });
+      expect(String(result.json?.message)).toContain(`(${take}) changed`);
+      expect(textsUnder(publicDir)).not.toContain('other bytes under the recorded name');
+      // No run.json names the refused file: the target holds no page of the run.
+      const files = readdirSync(publicDir, { recursive: true }).map(String);
+      expect(files.filter((file) => file.endsWith('run.json'))).toEqual([]);
+    },
+  );
+
   it('pushes to a dir target, sends each file once, and records the link once', LONG, () => {
     startRun();
     settings({ target: 'dir', path: publicDir, url: 'https://shares.example.com/s' });

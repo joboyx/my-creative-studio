@@ -9,6 +9,7 @@ import { MOTION_PREVIEW_TOOL } from '../../core/share/run-json.js';
 import { DirSink } from '../../core/share/sink.js';
 import {
   type PreparedSnapshot,
+  SnapshotRefused,
   prepareSnapshot,
   publishSnapshot,
 } from '../../core/share/snapshot.js';
@@ -105,7 +106,12 @@ export function register(program: Command): void {
           context.projectDir,
           options.out ?? join(STUDIO_DIR, 'snapshots', context.run),
         );
-        const { paths } = await publishSnapshot(snapshot, new DirSink(dir, true));
+        const { paths } = await publishSnapshot(snapshot, new DirSink(dir, true)).catch(
+          (error: unknown) => {
+            if (error instanceof SnapshotRefused) throw new Refusal(error.code, error.message);
+            throw error;
+          },
+        );
         const leftOut = snapshot.json.snapshot.left_out;
         const previews = snapshot.json.assets.filter(
           (asset) => leftOut.includes(asset.id) && asset.made.tool === MOTION_PREVIEW_TOOL,

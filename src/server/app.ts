@@ -17,6 +17,7 @@ import { playablePath } from '../core/playable.js';
 import { fold } from '../core/projection.js';
 import { GATES } from '../core/rules/gates.js';
 import type { EventOf, EventType, StudioEvent } from '../core/schema/event.js';
+import { playedFileHash } from '../core/tools/assets.js';
 import { workflowLayouts } from '../core/workflows.js';
 import type { WriteResult, WriterContext } from '../core/writer.js';
 import { FileHashes, fileResponse, recordedFileResponse } from './files.js';
@@ -114,25 +115,6 @@ const controlBody = z.object({
   action: z.enum(['pause', 'resume', 'stop']),
   reason: z.string().optional(),
 });
-
-/*
- * The hashes the event log holds for an asset's file and preview, from its first `asset.add`
- * that has them; none in a log from before `asset.add` carried them.
- */
-function loggedHashes(
-  events: readonly StudioEvent[],
-  asset: string,
-): { hash?: string; preview?: string } {
-  const found: { hash?: string; preview?: string } = {};
-  for (const event of events) {
-    if (event.type !== 'asset.add') continue;
-    const { data } = event as EventOf<'asset.add'>;
-    if (data.asset !== asset) continue;
-    found.hash ??= data.hash;
-    found.preview ??= data.preview_hash;
-  }
-  return found;
-}
 
 function problem(error: string, hint: string): { error: string; hint: string } {
   return { error, hint };
@@ -438,8 +420,7 @@ export function createApp(options: AppOptions): Hono {
     if (!realpathSync(file).startsWith(realpathSync(projectDir) + sep)) {
       return c.json(notFound, 404);
     }
-    const logged = loggedHashes(readEvents(projectDir), record.id);
-    const expected = playable === record.path ? (logged.hash ?? record.hash) : logged.preview;
+    const expected = playedFileHash(readEvents(projectDir), record);
     // Legacy logs from before `asset.add` carried a preview hash: their previews play unchecked.
     if (expected === undefined) return fileResponse(file, c.req.header('range'));
     const sent = recordedFileResponse(file, expected, c.req.header('range'), hashes);

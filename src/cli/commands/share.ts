@@ -5,11 +5,16 @@ import { loadSettings } from '../../core/settings/load.js';
 import { studioHome } from '../../core/settings/home.js';
 import { shareDoctor } from '../../core/share/doctor.js';
 import { type FollowPush, followRun } from '../../core/share/follow.js';
-import { type PushOutcome, pushShare, termRefusal } from '../../core/share/push.js';
+import {
+  type PushOutcome,
+  type PushRefusal,
+  pushShare,
+  termRefusal,
+} from '../../core/share/push.js';
 import { type ShareTarget, shareTarget } from '../../core/share/settings.js';
 import { readShares, updateShares } from '../../core/share/shares.js';
 import { DirSink } from '../../core/share/sink.js';
-import { publishSnapshot } from '../../core/share/snapshot.js';
+import { SnapshotRefused, publishSnapshot } from '../../core/share/snapshot.js';
 import { type TargetContext, publisherFor } from '../../core/share/targets.js';
 import { writeEvent } from '../../core/writer.js';
 import {
@@ -210,16 +215,22 @@ function registerQuick(share: Command): void {
         const folder = join(context.projectDir, STUDIO_DIR, 'snapshots', `quick-${context.run}`);
         const make = snapshotMaker(context, options);
         const settingsFile = homeSettingsFile(context);
-        // Only a snapshot that passes the private-term check reaches the served folder.
-        const publish = async (): Promise<string | null> => {
+        // Only a snapshot that passes the private-term and recorded-file checks reaches the
+        // served folder.
+        const publish = async (): Promise<PushRefusal | null> => {
           const snapshot = make();
           const refusal = termRefusal(snapshot, context.settings.share, settingsFile);
-          if (refusal !== null) return refusal.message;
-          await publishSnapshot(snapshot, new DirSink(folder, true));
+          if (refusal !== null) return refusal;
+          try {
+            await publishSnapshot(snapshot, new DirSink(folder, true));
+          } catch (error) {
+            if (!(error instanceof SnapshotRefused)) throw error;
+            return { code: error.code, message: error.message };
+          }
           return null;
         };
         const refused = await publish();
-        if (refused !== null) throw new Refusal('private_term', refused);
+        if (refused !== null) throw new Refusal(refused.code, refused.message);
         // Loaded here, not at start-up: the HTTP server module reads the web globals, which
         // loads Node's fetch code (about 15 ms) on every command.
         const { serveStatic } = await import('../../server/static.js');
@@ -262,7 +273,7 @@ function registerQuick(share: Command): void {
           lastPushAt: Date.now(),
           signal: stopped.signal,
           push: async (): Promise<FollowPush> => {
-            warn(await publish());
+            warn((await publish())?.message ?? null);
             return 'done';
           },
         });

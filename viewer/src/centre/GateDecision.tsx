@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import type { CheckResult, OpenGate } from '../../../src/core/pure.js';
-import { STAGES, clockText, detailLines, gateAnswers } from '../model/run-view.js';
+import { STAGES, clockText, detailLines, gateAdvice, gateAnswers } from '../model/run-view.js';
 import type { CentreProps } from '../shell/centre-slot.js';
 import { Model3D } from '../review/Model3D.js';
 import { GateAnswers } from '../shell/GateAnswers.js';
@@ -186,7 +186,8 @@ export function GateDecision(props: {
       <ApprovalNotes changes={changes} openStage={centre.openStage} />
       <div className="answers">
         <GateAnswers
-          answers={gateAnswers(open)}
+          answers={gateAnswers(centre.state, open)}
+          advice={gateAdvice(centre.state, open)}
           replaying={centre.replaying}
           offline={centre.offline ?? null}
           pending={centre.answering.pending}

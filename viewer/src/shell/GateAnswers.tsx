@@ -1,6 +1,7 @@
 import { type RefObject, useEffect, useRef, useState } from 'react';
 import { SNAPSHOT_MODE } from '../data/mode.js';
 import type { GateAnswer } from '../model/run-view.js';
+import { TOUCH_ONLY, useMedia } from './hooks.js';
 
 /**
  * The answers of one open gate: one button per answer it accepts, Notes opens a text field
@@ -9,6 +10,10 @@ import type { GateAnswer } from '../model/run-view.js';
  */
 export function GateAnswers(props: {
   answers: readonly GateAnswer[];
+  /**
+   * Why the suggested answer is not the gate's first option (`gateAdvice`), or null.
+   */
+  advice?: string | null;
   replaying: boolean;
   /**
    * Why an answer cannot reach the studio now (the server stopped answering), or null.
@@ -33,6 +38,7 @@ export function GateAnswers(props: {
     props;
   const [note, setNote] = useState('');
   const ownNotes = useRef<HTMLTextAreaElement>(null);
+  const touchOnly = useMedia(TOUCH_ONLY);
   const notesRef = keys?.notesRef ?? ownNotes;
   const offline = props.offline ?? null;
   const off = replaying || pending || offline !== null;
@@ -108,7 +114,9 @@ export function GateAnswers(props: {
           <textarea
             ref={notesRef}
             aria-label="Notes for the agent"
-            placeholder="What should change? Ctrl+Enter sends."
+            placeholder={
+              touchOnly ? 'What should change?' : 'What should change? Ctrl+Enter sends.'
+            }
             value={note}
             onChange={(event) => setNote(event.target.value)}
             onKeyDown={(event) => {
@@ -125,6 +133,11 @@ export function GateAnswers(props: {
             Send notes
           </button>
         </form>
+      )}
+      {props.advice != null && (
+        <span className="said meta" data-testid="gate-advice">
+          {props.advice}
+        </span>
       )}
       {replaying && <span className="said meta">Answers are off while you replay the run.</span>}
       {offline !== null && !replaying && <span className="said meta">{offline}</span>}

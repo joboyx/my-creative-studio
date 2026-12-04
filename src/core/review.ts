@@ -38,6 +38,25 @@ export function versionOf(state: RunState, asset: string): VersionRef | null {
 }
 
 /**
+ * Returns the deliverables that have a version, with their versions, in the order of the plan the
+ * user approved (its row ids are the deliverable names), so the page lists clip-1, clip-2, clip-3
+ * also when the agent made clip-3 first. A deliverable that is no row of the plan, or any
+ * deliverable before a plan is approved, comes after them in the order its first version was
+ * added.
+ */
+export function deliverablesInPlanOrder(state: RunState): [string, VersionEntry[]][] {
+  const rows = state.plan?.rows.map((row) => row.id) ?? [];
+  const rank = (name: string) => {
+    const index = rows.indexOf(name);
+    return index === -1 ? rows.length : index;
+  };
+  // Array.prototype.sort is stable, so names off the plan keep the order they were added in.
+  return Object.entries(state.versions)
+    .filter(([, versions]) => versions.length > 0)
+    .sort(([a], [b]) => rank(a) - rank(b));
+}
+
+/**
  * Where a note is pinned in its asset: a time, a time range and a region, as the run format
  * writes them.
  */

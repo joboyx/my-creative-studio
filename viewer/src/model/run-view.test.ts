@@ -101,19 +101,25 @@ describe('stage summary of an ended run', () => {
    * A run that never opens a pilot-take gate in production, answers the final gate in review,
    * ends in delivery and never enters the wrap.
    */
-  const ended = new LogBuilder()
-    .add('run.start', 'user', {
-      title: 'Cut',
-      size: 'standard',
-      budget_usd: 5,
-      gates: 'checkpoints',
-    })
-    .add('stage.enter', 'agent', { stage: 'W3' })
-    .add('stage.enter', 'agent', { stage: 'W5' })
-    .add('gate.open', 'agent', { gate: 'final', title: 'Ship it?', options: [] })
-    .add('gate.resolve', 'user', { gate: 'final', answer: 'approve' })
-    .add('stage.enter', 'agent', { stage: 'W6' })
-    .add('run.end', 'agent', {}).events;
+  const endedLog = (via?: 'page' | 'cli') =>
+    new LogBuilder()
+      .add('run.start', 'user', {
+        title: 'Cut',
+        size: 'standard',
+        budget_usd: 5,
+        gates: 'checkpoints',
+      })
+      .add('stage.enter', 'agent', { stage: 'W3' })
+      .add('stage.enter', 'agent', { stage: 'W5' })
+      .add('gate.open', 'agent', { gate: 'final', title: 'Ship it?', options: [] })
+      .add('gate.resolve', 'user', {
+        gate: 'final',
+        answer: 'approve',
+        ...(via === undefined ? {} : { via }),
+      })
+      .add('stage.enter', 'agent', { stage: 'W6' })
+      .add('run.end', 'agent', {}).events;
+  const ended = endedLog();
   const summary = (stage: string) =>
     stageSummary(stageMarks(fold(ended)).find((mark) => mark.stage === stage)!);
 
@@ -130,6 +136,14 @@ describe('stage summary of an ended run', () => {
     // Production closes with pilot-take by the rules, but no pilot-take gate was ever opened.
     expect(stageMarks(fold(ended)).find((mark) => mark.stage === 'W3')?.gate).toBe('pilot-take');
     expect(summary('W3').gates).toBe('none');
+  });
+
+  it('says where the signing answer was given, when the log records it', () => {
+    const w5 = (log: typeof ended) =>
+      stageSummary(stageMarks(fold(log)).find((mark) => mark.stage === 'W5')!).state;
+    expect(w5(endedLog('cli'))).toMatch(/^signed off \d\d:\d\d by you, answered from the CLI$/);
+    expect(w5(endedLog('page'))).toMatch(/^signed off \d\d:\d\d by you, answered on the page$/);
+    expect(w5(ended)).toMatch(/^signed off \d\d:\d\d by you$/);
   });
 });
 
@@ -189,6 +203,7 @@ describe('gate answers', () => {
       lines: [],
       at: at(16),
       more: 0,
+      advice: null,
       answers: [
         { answer: 'approve', label: 'Approve', primary: true, needsNote: false },
         { answer: 'notes', label: 'Notes', primary: false, needsNote: true },
@@ -205,6 +220,52 @@ describe('gate answers', () => {
       'notes',
       'reject',
     ]);
+  });
+
+  /*
+   * A final gate where the only blocker is a check that did not run: approve alone passes the
+   * gate but delivery stays blocked, so the page suggests "Accept missing checks" and says why.
+   */
+  function finalGate(verdicts: ('not_run' | 'fail')[]) {
+    const log = new LogBuilder().add('run.start', 'user', {
+      title: 'Clips',
+      size: 'quick',
+      budget_usd: 0,
+      gates: 'steer',
+    });
+    verdicts.forEach((verdict, index) =>
+      log.add('check', 'agent', {
+        id: `ck_${index}`,
+        kind: 'reviewed',
+        name: `c${index}`,
+        verdict,
+      }),
+    );
+    log.add('gate.open', 'agent', {
+      gate: 'final',
+      title: 'Ship?',
+      options: ['approve', 'accept-not-run'],
+    });
+    return gateView(fold(log.events));
+  }
+
+  it('suggests accepting missing checks when approve alone leaves delivery blocked', () => {
+    const view = finalGate(['not_run', 'not_run']);
+    expect(view?.answers.map(({ answer, primary }) => [answer, primary])).toEqual([
+      ['accept-not-run', true],
+      ['approve', false],
+      ['notes', false],
+      ['reject', false],
+    ]);
+    expect(view?.advice).toBe(
+      '2 checks did not run: approve alone keeps delivery blocked; “Accept missing checks” lets it ship.',
+    );
+  });
+
+  it('keeps the gate order when a check failed, since no answer ships then', () => {
+    const view = finalGate(['not_run', 'fail']);
+    expect(view?.answers[0]).toMatchObject({ answer: 'approve', primary: true });
+    expect(view?.advice).toBeNull();
   });
 
   it('shows no gate when none is open', () => {

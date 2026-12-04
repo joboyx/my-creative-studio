@@ -115,9 +115,20 @@ const START_HINT = 'start one with mycs run start --title <title> --size <size> 
  * undefined when the project has no run. Fails with a hint on a `--run` id that is not in the log.
  */
 export function selectRun(command: Command, events: readonly StudioEvent[]): string | undefined {
+  return selectStartedRun(
+    command,
+    events.filter((e) => e.type === 'run.start').map((e) => e.run),
+  );
+}
+
+/**
+ * Picks the run as `selectRun` does, from the runs the log started (the run of each `run.start`,
+ * in log order) instead of the events.
+ */
+export function selectStartedRun(command: Command, starts: readonly string[]): string | undefined {
   const { run } = command.optsWithGlobals<GlobalOptions>();
-  if (run === undefined) return latestRun(events);
-  const started = new Set(events.filter((e) => e.type === 'run.start').map((e) => e.run));
+  if (run === undefined) return starts.at(-1);
+  const started = new Set(starts);
   if (started.has(run)) return run;
   throw new CliError(
     `no run "${run}" in ${projectDirOf(command)}`,

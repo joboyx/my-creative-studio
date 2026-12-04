@@ -34,6 +34,12 @@ export const gatePreset = z.enum(['steer', 'checkpoints', 'autopilot']);
 export const gateMode = z.enum(['ask', 'auto']);
 
 /**
+ * Where a gate answer was given: on the studio page (`page`), or with `mycs gate resolve`
+ * (`cli`), where the agent relays the user's answer or answers a gate in `auto` mode itself.
+ */
+export const answerChannel = z.enum(['page', 'cli']);
+
+/**
  * The composed block types that the agent writes with `doc.put`.
  */
 export const blockType = z.enum([
@@ -88,6 +94,11 @@ export type GatePreset = z.infer<typeof gatePreset>;
  * The mode of one gate.
  */
 export type GateMode = z.infer<typeof gateMode>;
+
+/**
+ * Where a gate answer was given (`answerChannel`).
+ */
+export type AnswerChannel = z.infer<typeof answerChannel>;
 
 /**
  * A composed block type.
@@ -176,10 +187,12 @@ export const eventData = {
     asset: assetId.optional(),
     options: z.array(z.string()),
   }),
+  // `via` is absent on answers written before it was recorded, and on the studio's own `auto` pass.
   'gate.resolve': z.object({
     gate: gateName,
     answer: z.string(),
     note: z.string().optional(),
+    via: answerChannel.optional(),
   }),
   // One gate's mode, or a preset over all gates; never both in one event.
   'gates.set': z.union([

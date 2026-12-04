@@ -96,10 +96,15 @@ export async function loudnessFilter(file: string, aim: LoudnessTarget): Promise
   }
   let gain = aim.lufs - input;
   if (Number(measured['input_tp']) + gain <= aim.ceilingDbtp) {
+    // loudnorm in ffmpeg 8 can stamp a short output frame as a full 100 ms one, which leaves a
+    // gap in the timestamps: the audio track then ends up to 100 ms after its last sample (a 3 s
+    // track muxes as 3.1 s) and drifts behind the video. `asetpts` stamps each frame again from
+    // the samples before it, from the first frame's time.
     return (
       `loudnorm=${target}:measured_I=${measured['input_i']}:measured_TP=${measured['input_tp']}` +
       `:measured_LRA=${measured['input_lra']}:measured_thresh=${measured['input_thresh']}` +
-      `:offset=${measured['target_offset']}:linear=true,aresample=${aim.rate}`
+      `:offset=${measured['target_offset']}:linear=true,aresample=${aim.rate},` +
+      'asetpts=STARTPTS+N/SR/TB'
     );
   }
   for (let pass = 0; pass < LIMITER_PASSES; pass++) {

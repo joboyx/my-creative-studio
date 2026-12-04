@@ -149,11 +149,15 @@ export function clipWords(
 }
 
 /**
- * Whether `next` follows `last` in the same run of speech: the same transcript segment, with no
- * pause of `PAUSE_S` or more between them.
+ * Whether `next` follows `last` in the same run of speech: no pause of `PAUSE_S` or more between
+ * them, and the same transcript segment or a segment that starts inside a sentence (speech-to-text
+ * can end a segment mid-sentence, "… rarely true. Bridges" / "fall because …", and a run break
+ * there would cut the sentence across captions).
  */
 function sameRun(last: ClipWord, next: ClipWord): boolean {
-  return next.segment === last.segment && next.start - last.end < PAUSE_S;
+  return (
+    next.start - last.end < PAUSE_S && (next.segment === last.segment || breakRank(last.word) < 2)
+  );
 }
 
 /**
@@ -321,18 +325,34 @@ function joinText(words: readonly ClipWord[]): string {
 }
 
 /**
- * The rows of `words` as one caption: one row when they fit in `maxChars` characters, else the
- * most even split into two rows of at most `maxChars`; undefined when two rows cannot hold them.
+ * How good a break after `word` is for a reader: 2 after a sentence end (`.`, `!`, `?`, `…`), 1
+ * after a clause end (`,`, `;`, `:`, a dash), 0 inside a clause. A closing quote or bracket after
+ * the mark does not change it.
+ */
+export function breakRank(word: string): 0 | 1 | 2 {
+  const bare = word.replace(/["'”’)\]]+$/u, '');
+  if (/[.!?…]$/u.test(bare)) return 2;
+  if (/[,;:—–]$/u.test(bare)) return 1;
+  return 0;
+}
+
+/**
+ * The rows of `words` as one caption: one row when they fit in `maxChars` characters, else two
+ * rows of at most `maxChars`, broken after a sentence end when one fits, else after a clause end,
+ * else anywhere; the most even split of the best kind. Undefined when two rows cannot hold them.
  */
 function asRows(words: ClipWord[], maxChars: number): PlannedLine | undefined {
   if (joinText(words).length <= maxChars) return { words, breaks: [] };
-  let best: { at: number; spread: number } | undefined;
+  let best: { at: number; rank: number; spread: number } | undefined;
   for (let at = 1; at < words.length; at++) {
     const top = joinText(words.slice(0, at)).length;
     const bottom = joinText(words.slice(at)).length;
     if (top > maxChars || bottom > maxChars) continue;
     const spread = Math.abs(top - bottom);
-    if (best === undefined || spread < best.spread) best = { at, spread };
+    const rank = breakRank(words[at - 1]?.word ?? '');
+    if (best === undefined || rank > best.rank || (rank === best.rank && spread < best.spread)) {
+      best = { at, rank, spread };
+    }
   }
   return best === undefined ? undefined : { words, breaks: [best.at] };
 }
@@ -344,7 +364,8 @@ function asRows(words: ClipWord[], maxChars: number): PlannedLine | undefined {
  *
  * 1. The line joins the caption before it, else the caption after it, as one row when the words
  *    fit `maxChars` characters, else as two rows. A neighbour in the same run of speech comes
- *    first, then one across a pause or a new segment.
+ *    first, then one across a pause or a new segment; in each, a join that does not put the end
+ *    of one sentence and the start of the next in one caption comes first.
  * 2. Words move across the boundary with the caption before it, else the one after it, so both
  *    captions show `minS` and each fits two rows.
  *
@@ -386,8 +407,13 @@ function fixShortLines(
       plan: [...plan.slice(0, at), joined, ...plan.slice(at + 2)],
       touched: [at],
       inRun: last !== undefined && next !== undefined && sameRun(last, next),
+      // The joined caption would show the end of one sentence and the start of the next.
+      crosses: last !== undefined && breakRank(last.word) === 2,
     };
   };
+  // A join in the same run of speech first, then one that keeps whole sentences apart.
+  const joinOrder = (fix: { inRun: boolean; crosses: boolean }) =>
+    (fix.inRun ? 0 : 2) + (fix.crosses ? 1 : 0);
   /*
    * The plan with the words of the captions at `at` and `at + 1` split anew, at the boundary
    * where both show `minS` and the shorter one shows longest; undefined when no boundary does.
@@ -420,12 +446,10 @@ function fixShortLines(
     }
     const before = join(plan, index - 1);
     const after = join(plan, index);
-    const joins = [
-      before?.inRun === true ? before : undefined,
-      after?.inRun === true ? after : undefined,
-      before,
-      after,
-    ].filter((fix) => fix !== undefined);
+    // Array sort is stable: at the same order, the caption before comes first.
+    const joins = [before, after]
+      .filter((fix) => fix !== undefined)
+      .sort((a, b) => joinOrder(a) - joinOrder(b));
     const fixes = [...joins, move(plan, index - 1), move(plan, index)].filter(
       (fix) => fix !== undefined,
     );
@@ -448,13 +472,25 @@ function fixShortLines(
  */
 const SHORT_WEIGHT = 10_000;
 
+/*
+ * The costs of where a line breaks, on the same scale (squared characters from the mean): a break
+ * inside a clause, a break after a clause end (a break after a sentence end costs nothing), a
+ * sentence end inside a line, and one line more than the fewest.
+ */
+const PLAIN_BREAK_COST = 100;
+const CLAUSE_BREAK_COST = 40;
+const SENTENCE_INSIDE_COST = 600;
+const EXTRA_LINE_COST = 200;
+
 /**
- * Splits a run of words into the fewest lines of at most `maxChars` characters. Among those
- * splits it picks the one whose lines fall least short of `minS` seconds on screen (a line can
- * show from its first word to the next line's first word, the last line to `until`), then the one
- * with lengths most even (least squared distance from the mean), so a sentence does not end in a
- * one-word line that flashes by. A single word longer than `maxChars` gets a line of its own (the
- * chars check then fails).
+ * Splits a run of words into lines of at most `maxChars` characters: the fewest lines, or one
+ * more when that lets every line hold whole sentences. Among the splits it picks, in order of
+ * weight, the one whose lines fall least short of `minS` seconds on screen (a line can show from
+ * its first word to the next line's first word, the last line to `until`), then the one whose
+ * lines break after sentence ends, then after clause ends, and keep no sentence end inside a
+ * line, then the one with lengths most even (least squared distance from the mean), so a
+ * sentence does not end in a one-word line that flashes by. A single word longer than `maxChars`
+ * gets a line of its own (the chars check then fails).
  */
 export function balanceRun(
   words: readonly ClipWord[],
@@ -473,38 +509,67 @@ export function balanceRun(
     const end = words[to]?.start ?? until;
     return first === undefined ? 0 : Math.max(0, minS - (end - first.start));
   };
-  /*
-   * Two passes of the same dynamic programme over the word positions: the first finds the fewest
-   * lines, the second the best split into that many, against their mean length.
-   */
-  const solve = (target: number | undefined) => {
-    const best: { lines: number; cost: number; from: number }[] = [{ lines: 0, cost: 0, from: 0 }];
-    for (let to = 1; to <= words.length; to++) {
-      let pick = { lines: Infinity, cost: Infinity, from: 0 };
-      for (let from = 0; from < to; from++) {
-        const before = best[from];
-        if (before === undefined || !fits(from, to)) continue;
-        const cost =
-          before.cost +
-          (target === undefined
-            ? 0
-            : (length(from, to) - target) ** 2 + SHORT_WEIGHT * shortfall(from, to));
-        const lines = before.lines + 1;
-        if (lines < pick.lines || (lines === pick.lines && cost < pick.cost)) {
-          pick = { lines, cost, from };
-        }
-      }
-      best.push(pick);
-    }
-    return best;
+  // The cost of the break after the line, and of sentence ends inside it.
+  const breaking = (from: number, to: number) => {
+    const rank = to === words.length ? 2 : breakRank(words[to - 1]?.word ?? '');
+    const inside = words.slice(from, to - 1).filter((word) => breakRank(word.word) === 2).length;
+    const cost = rank === 2 ? 0 : rank === 1 ? CLAUSE_BREAK_COST : PLAIN_BREAK_COST;
+    return cost + SENTENCE_INSIDE_COST * inside;
   };
-  const fewest = solve(undefined)[words.length]?.lines ?? 1;
-  const best = solve(length(0, words.length) / fewest);
-  const lines: ClipWord[][] = [];
-  for (let to = words.length; to > 0; to = best[to]?.from ?? 0) {
-    lines.unshift(words.slice(best[to]?.from ?? 0, to));
-  }
-  return lines;
+  /*
+   * The fewest lines, then the best split into exactly `count` lines against their mean length:
+   * a dynamic programme over the word positions and the lines used so far.
+   */
+  const fewestLines = () => {
+    const lines: number[] = [0];
+    for (let to = 1; to <= words.length; to++) {
+      let pick = Infinity;
+      for (let from = 0; from < to; from++) {
+        if (fits(from, to)) pick = Math.min(pick, (lines[from] ?? Infinity) + 1);
+      }
+      lines.push(pick);
+    }
+    return lines[words.length] ?? 1;
+  };
+  const solve = (count: number) => {
+    const target = length(0, words.length) / count;
+    // best[k][to]: the cheapest split of the first `to` words into `k` lines.
+    const best: { cost: number; from: number }[][] = [
+      Array.from({ length: words.length + 1 }, (_, to) => ({
+        cost: to === 0 ? 0 : Infinity,
+        from: 0,
+      })),
+    ];
+    for (let k = 1; k <= count; k++) {
+      const row: { cost: number; from: number }[] = [{ cost: Infinity, from: 0 }];
+      for (let to = 1; to <= words.length; to++) {
+        let pick = { cost: Infinity, from: 0 };
+        for (let from = 0; from < to; from++) {
+          const before = best[k - 1]?.[from]?.cost ?? Infinity;
+          if (before === Infinity || !fits(from, to)) continue;
+          const cost =
+            before +
+            (length(from, to) - target) ** 2 +
+            SHORT_WEIGHT * shortfall(from, to) +
+            breaking(from, to);
+          if (cost < pick.cost) pick = { cost, from };
+        }
+        row.push(pick);
+      }
+      best.push(row);
+    }
+    const lines: ClipWord[][] = [];
+    for (let k = count, to = words.length; k > 0 && to > 0; k--) {
+      const from = best[k]?.[to]?.from ?? 0;
+      lines.unshift(words.slice(from, to));
+      to = from;
+    }
+    return { lines, cost: best[count]?.[words.length]?.cost ?? Infinity };
+  };
+  const fewest = fewestLines();
+  const few = solve(fewest);
+  const more = fewest < words.length ? solve(fewest + 1) : undefined;
+  return more !== undefined && more.cost + EXTRA_LINE_COST < few.cost ? more.lines : few.lines;
 }
 
 /**

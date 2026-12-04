@@ -8,7 +8,7 @@ import {
   type ToolRun,
   type ToolRunInput,
 } from '../core/tools/contract.js';
-import { type C2paOutcome, labelC2pa } from './c2pa.js';
+import { type C2paOutcome, c2paNotices, labelC2pa } from './c2pa.js';
 import { deliveryPreflight, freeTarget } from './delivery-rules.js';
 import { type EncoderUsed, encodeVideo, encoderChoice, encoderSettings } from './encode.js';
 import { type MediaInfo, probeMedia, runMedia } from './ffmpeg.js';
@@ -425,7 +425,13 @@ export const deliverFile: ToolRun = async (input) => {
   let file = made.file;
   let c2pa: C2paOutcome | undefined;
   if ((kind === 'video' || kind === 'audio' || kind === 'image') && source !== undefined) {
-    const label = await labelC2pa(made.file, input.outDir, deliverable, source.record.rights);
+    const label = await labelC2pa(
+      made.file,
+      input.outDir,
+      deliverable,
+      source.record.rights,
+      input.settings.c2pa_signing,
+    );
     file = label.file;
     c2pa = label.c2pa;
   }
@@ -433,6 +439,7 @@ export const deliverFile: ToolRun = async (input) => {
     file,
     type: KIND_TYPE[kind],
     checks: [made.decodes, made.spec],
+    ...c2paNotices(c2pa),
     settings: {
       kind,
       // A copy and the text kinds encode nothing; this replaces the --encoder input's value.

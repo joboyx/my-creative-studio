@@ -334,9 +334,12 @@ describe('mycs run speech.transcribe', SLOW, () => {
       const bin = join(scratch, 'bin');
       const pids = join(scratch, 'pids');
       mkdirSync(bin);
-      writeFileSync(join(bin, 'uv'), `#!/bin/sh\nsleep 300 &\necho "$$ $!" > "${pids}"\nwait\n`, {
-        mode: 0o755,
-      });
+      // The ids go to the file in one rename: the test must never read the file empty.
+      writeFileSync(
+        join(bin, 'uv'),
+        `#!/bin/sh\nsleep 300 &\necho "$$ $!" > "${pids}.part"\nmv "${pids}.part" "${pids}"\nwait\n`,
+        { mode: 0o755 },
+      );
       env = { PATH: `${bin}${delimiter}${process.env['PATH'] ?? ''}` };
 
       const mycs = spawn(

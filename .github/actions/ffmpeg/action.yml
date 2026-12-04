@@ -6,11 +6,17 @@ description: Puts ffmpeg and ffprobe on PATH on a Linux, macOS or Windows runner
 runs:
   using: composite
   steps:
+    # A static build from GitHub releases, not apt: the runner's apt mirror has served packages at
+    # about 50 kB/s, which made the ffmpeg install take 22 minutes. The n8.1 line matches the
+    # FFmpeg 8 that Ubuntu ships.
     - if: runner.os == 'Linux'
       shell: bash
       run: |
-        sudo apt-get update
-        sudo apt-get install -y ffmpeg
+        dir="$RUNNER_TEMP/ffmpeg"
+        mkdir -p "$dir"
+        curl -fsSL --retry 3 https://github.com/BtbN/FFmpeg-Builds/releases/download/latest/ffmpeg-n8.1-latest-linux64-gpl-8.1.tar.xz |
+          tar -xJ -C "$dir" --strip-components=1
+        echo "$dir/bin" >> "$GITHUB_PATH"
     - if: runner.os == 'macOS'
       shell: bash
       env:

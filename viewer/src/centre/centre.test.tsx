@@ -648,6 +648,42 @@ describe('a final pass that no longer covers the run', () => {
   });
 });
 
+describe('the wrap report', () => {
+  it('shows a delivered text file as a page with its name and first lines, not a video frame', async () => {
+    const log = Array.from({ length: 12 }, (_, line) => `line ${line + 1}`).join('\n');
+    const asked: string[] = [];
+    vi.stubGlobal('fetch', async (url: string) => {
+      asked.push(url);
+      return new Response(log, { headers: { 'Content-Type': 'text/plain; charset=utf-8' } });
+    });
+    const rights = asset('as_r', 'assets/deliver.file/as_r.md', {
+      type: 'text',
+      made: { tool: 'deliver.file', deterministic: true },
+    });
+    const builder = new LogBuilder();
+    builder.events.push(...clipsRun());
+    const events = builder.add('stage.enter', 'agent', { stage: 'W7' }).add('asset.add', 'studio', {
+      asset: 'as_r',
+      deliver: { platform: 'rights', deliverable: 'rights-log' },
+    }).events;
+
+    const page = centre('W7', { events, assets: [...ASSETS, rights] });
+    await act(async () => {
+      await Promise.resolve();
+    });
+
+    const files = page.querySelector('[data-testid="wrap-files"]')!;
+    expect(files.querySelector('video')).toBeNull();
+    const tile = files.querySelector('[data-testid="text-tile"]')!;
+    expect(asked).toEqual(['/media/assets/deliver.file/as_r.md']);
+    expect(tile.querySelector('svg')).not.toBeNull();
+    expect(tile.querySelector('.wtname')?.textContent).toBe('rights-log.md');
+    expect(tile.querySelector('pre')?.textContent).toBe(
+      'line 1\nline 2\nline 3\nline 4\nline 5\nline 6\nline 7\nline 8',
+    );
+  });
+});
+
 describe('an answered gate whose subject changed', () => {
   it('marks the gate and the plan block, with the changed rows before and after', () => {
     const page = centre('W2', { events: finalRun() });

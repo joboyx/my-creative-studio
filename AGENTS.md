@@ -108,6 +108,7 @@ A pass of the final gate binds what the user saw. On each passing `final` answer
 - A later version, take or pick.
 - A check verdict that changed, or a new check on what ships.
 - A delivery of a file that was not a version, take or pick at the pass (the source, or the video of subtitles). A file that was only in the run, such as a raw source, is not covered.
+- A delivery that reads another input (the transcript of subtitles) that was not in the run at the pass.
 
 Then deliveries, `mycs upload` and `mycs end` are refused with code `final_stale` until the user passes the final gate again. The message lists the changes, and the page shows the final gate waiting (`finalPassChanges`). The agent may record any check verdict, also `pass` on a `reviewed` check or on an accepted `not_run` one: the CLI cannot tell a real run from a made-up result, so the stale pass makes the user see it.
 

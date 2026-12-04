@@ -417,6 +417,27 @@ describe('mycs run deliver.file', SLOW, () => {
     expect(existsSync(join(project, 'deliver', 'master'))).toBe(false);
   });
 
+  it('refuses with final_stale subtitles made from a transcript added after the pass, with or without --video', () => {
+    startRun();
+    const video = add(pattern());
+    approveFinal(cli, video);
+    writeFileSync(join(project, 'sources', 'transcript.json'), JSON.stringify(TRANSCRIPT));
+    const transcript = add('sources/transcript.json', 'text');
+    const subtitles = (...extra: string[]) =>
+      cli.json(
+        ...['run', 'deliver.file', '--kind', 'subtitles', '--source', transcript],
+        ...[...extra, '--deliverable', 'cut'],
+      );
+
+    for (const result of [subtitles('--video', video), subtitles()]) {
+      expect(result).toMatchObject({ status: 3, json: { refused: true, code: 'final_stale' } });
+      expect(result.json?.['message']).toContain(
+        `${transcript}, an input of the delivery, was added`,
+      );
+    }
+    expect(existsSync(join(project, 'deliver', 'subtitles'))).toBe(false);
+  });
+
   it('refuses with asset_changed when the recorded file was replaced on disk after the pass', () => {
     startRun();
     const source = add(pattern());

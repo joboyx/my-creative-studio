@@ -344,6 +344,13 @@ export interface FinalDelivery {
    * the versions, takes and picks of the run, so it must be one of them at the pass.
    */
   ships?: string;
+  /**
+   * Every other asset the delivery reads, such as the transcript of subtitles: what it ships is
+   * made from them, so each must have been in the run at the pass (its file unchanged since is
+   * the `asset_changed` rule's). They need not be picked: a transcript's own checks (how much of
+   * its source has speech) say nothing about the subtitles, whose own checks do.
+   */
+  inputs?: readonly string[];
 }
 
 // What a delivery reads that the user's pass does not cover, as changes of the pass.
@@ -352,14 +359,19 @@ function deliveryChanges(
   delivery: FinalDelivery,
   changes: readonly FinalChange[],
 ): FinalChange[] {
+  const named = (asset: string) => changes.some((change) => change.asset === asset);
+  const added = (delivery.inputs ?? [])
+    .filter((asset) => asset !== delivery.ships && !named(asset) && !seen.assets.includes(asset))
+    .map((asset) => ({ asset, text: `${asset}, an input of the delivery, was added` }));
   const { ships } = delivery;
-  if (ships === undefined || changes.some((change) => change.asset === ships)) return [];
+  if (ships === undefined || named(ships)) return added;
   if (!seen.assets.includes(ships)) {
-    return [{ asset: ships, text: `${ships}, the file to deliver, was added` }];
+    return [{ asset: ships, text: `${ships}, the file to deliver, was added` }, ...added];
   }
   const passed = [...seen.versions, ...seen.takes, ...seen.picked];
-  if (passed.includes(ships)) return [];
+  if (passed.includes(ships)) return added;
   return [
+    ...added,
     {
       asset: ships,
       text: `${ships}, the file to deliver, was not a version, take or pick when the user passed the final gate (it was only in the run: pick it with mycs asset status ${ships} pick, or record it as a version, before you open the gate)`,

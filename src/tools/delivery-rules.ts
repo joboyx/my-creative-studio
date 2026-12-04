@@ -13,7 +13,8 @@ import { type Refused, refused } from '../core/writer.js';
  * The delivery rules every delivering tool runs before any work, in the order of `mycs end`: no
  * check of the run blocks delivery (`delivery_blocked`), the source is not rejected and has no
  * blocking check of its own (`delivery_blocked`), and the final gate passed when it asks the user
- * (`final_missing`), on the run as it is now and with the source in it (`final_stale`). Then the
+ * (`final_missing`), on the run as it is now, with `source` (the asset that ships) a version, take
+ * or pick at the pass and every input asset in the run then (`final_stale`). Then the
  * file of every input asset is the file its record names (`asset_changed`): a file replaced on
  * disk after the pass never ships. Returns the run state, or the refusal.
  */
@@ -28,7 +29,13 @@ export function deliveryPreflight(
     const own = checkSourceDelivery(state, source);
     if (!own.ok) return refused(own.code, own.message);
   }
-  const final = checkFinalGate(state, 'deliver', source === undefined ? {} : { ships: source });
+  // Every input is bound to the pass, not only the file that ships.
+  const inputs = Object.values(input.assets).map(({ record }) => record.id);
+  const final = checkFinalGate(
+    state,
+    'deliver',
+    source === undefined ? { inputs } : { ships: source, inputs },
+  );
   if (!final.ok) return refused(final.code, final.message);
   for (const { record } of Object.values(input.assets)) {
     const file = checkAssetFile(input.projectDir, record);

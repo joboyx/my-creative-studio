@@ -333,6 +333,27 @@ describe('checkFinalGate binds the pass to what the user saw', () => {
     ).toEqual({ ok: true });
   });
 
+  it('refuses with final_stale a delivery that reads an input added after the pass', () => {
+    const state = fold([...passed, ev('asset.add', { asset: 'as_text' }, { by: 'studio' })]);
+
+    expect(checkFinalGate(state, 'deliver', { ships: 'as_v1', inputs: ['as_text'] })).toMatchObject(
+      {
+        ok: false,
+        code: 'final_stale',
+        message: expect.stringContaining(
+          'the run changed after that answer: as_text, an input of the delivery, was added.',
+        ),
+      },
+    );
+    // Subtitles with no video: the transcript is the only input.
+    expect(checkFinalGate(state, 'deliver', { inputs: ['as_text'] })).toMatchObject({
+      code: 'final_stale',
+    });
+    expect(
+      checkFinalGate(fold(passed), 'deliver', { ships: 'as_v1', inputs: ['as_source'] }),
+    ).toEqual({ ok: true });
+  });
+
   it('lets the delivery go again once the user passes the final gate on the changed run', () => {
     const state = fold([
       ...passed,

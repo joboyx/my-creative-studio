@@ -76,8 +76,8 @@ export interface ResolvedGate {
 }
 
 /**
- * What the user saw when they passed the final gate: the assets, takes, versions and picks of the
- * run at that answer. A later change to any of them makes the pass stale (see `finalPassChanges`
+ * What the user saw when they passed the final gate: the assets, takes, versions, picks and check
+ * verdicts of the run at that answer. A later change to any of them makes the pass stale (see `finalPassChanges`
  * in `rules/delivery.ts`).
  */
 export interface FinalBinding {
@@ -97,6 +97,11 @@ export interface FinalBinding {
    * The picked assets.
    */
   picked: string[];
+  /**
+   * The verdict of each check that counted at the answer, by check id; the checks of delivered
+   * files are left out.
+   */
+  checks: Record<string, CheckVerdict>;
 }
 
 /**

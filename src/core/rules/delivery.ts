@@ -66,7 +66,8 @@ function unaccepted(state: RunState, checks: readonly CheckResult[]): CheckResul
  */
 export function liveChecks(state: RunState): CheckResult[] {
   const shipping = new Set([
-    ...state.picked,
+    // From the statuses, not the derived `picked`, so the rule holds in the middle of a fold.
+    ...Object.keys(state.assets).filter((id) => state.assets[id] === 'picked'),
     ...Object.values(state.slots).flat(),
     ...Object.values(state.versions)
       .flat()
@@ -225,7 +226,23 @@ export function finalBinding(state: RunState): FinalBinding {
       .map((entry) => entry.asset),
     takes: Object.values(state.slots).flat(),
     picked: ids.filter((id) => state.assets[id] === 'picked'),
+    checks: Object.fromEntries(
+      boundChecks(state).map((check) => [check.id, check.verdict] as const),
+    ),
   };
+}
+
+/*
+ * The checks a pass of the final gate binds: the checks that count (`liveChecks`), without the
+ * checks of the delivered files. A delivered file is made after the pass, by the delivery itself,
+ * and ships only when its own checks pass (see `deliver.platform`), so its checks are no change
+ * the user must see.
+ */
+function boundChecks(state: RunState): CheckResult[] {
+  const delivered = new Set(state.deliveries.map((entry) => entry.asset));
+  return liveChecks(state).filter(
+    (check) => check.asset === undefined || !delivered.has(check.asset),
+  );
 }
 
 // The user's answer that passes the final gate now, when the gate asks; else undefined.
@@ -266,6 +283,26 @@ function changesSincePass(state: RunState, seen: FinalBinding): FinalChange[] {
   }
   for (const asset of finalBinding(state).picked) {
     if (!seen.picked.includes(asset)) changes.push({ asset, text: `${asset} was picked` });
+  }
+  /*
+   * A check verdict the user did not see. The agent may record any verdict, also `pass` on a
+   * `reviewed` check or on a check the user accepted as not run: the CLI cannot tell a real run
+   * of a check from a made-up result, and refusing it would block the honest path (fix, run the
+   * check again, record the pass). So the rule does not judge who records a verdict; it makes the
+   * user see every new verdict on what ships before it ships: the changed verdict makes the pass
+   * stale, and the user answers the final gate again on the new result.
+   */
+  for (const check of boundChecks(state)) {
+    const before = seen.checks[check.id];
+    if (before === check.verdict) continue;
+    const subject = `check ${check.name} ${check.id} on ${check.asset ?? 'the run'}`;
+    changes.push({
+      asset: check.asset ?? check.id,
+      text:
+        before === undefined
+          ? `${subject} was recorded (${check.verdict})`
+          : `${subject} went from ${before} to ${check.verdict}`,
+    });
   }
   return changes;
 }

@@ -335,6 +335,41 @@ describe('checkFinalGate binds the pass to what the user saw', () => {
     expect(checkFinalGate(state, 'deliver', 'as_v2')).toEqual({ ok: true });
   });
 
+  it('refuses with final_stale when a check verdict on what ships changes after the pass', () => {
+    const notRun = check('ck_review', 'not_run', 'as_v1');
+    const state = fold([
+      ...seen,
+      notRun,
+      openFinal,
+      approve,
+      // The agent records the review again, now as a pass, after the user's answer.
+      { ...check('ck_review', 'pass', 'as_v1') },
+    ]);
+
+    expect(checkFinalGate(state, 'deliver', 'as_v1')).toMatchObject({
+      ok: false,
+      code: 'final_stale',
+      message: expect.stringContaining(
+        'the run changed after that answer: check review ck_review on as_v1 went from not_run to pass.',
+      ),
+    });
+  });
+
+  it('refuses with final_stale a new check on what ships, and keeps a check run again with the same verdict', () => {
+    const before = [...seen, check('ck_size', 'pass', 'as_v1'), openFinal, approve];
+    const same = fold([...before, check('ck_size', 'pass', 'as_v1')]);
+    const added = fold([...before, check('ck_loud', 'pass', 'as_v1')]);
+    const onSource = fold([...before, check('ck_probe', 'fail', 'as_source')]);
+
+    expect(checkFinalGate(same, 'end')).toEqual({ ok: true });
+    expect(checkFinalGate(added, 'end')).toMatchObject({
+      code: 'final_stale',
+      message: expect.stringContaining('check loud ck_loud on as_v1 was recorded (pass)'),
+    });
+    // A check on an asset that does not ship is information only (see liveChecks).
+    expect(checkFinalGate(onSource, 'end')).toEqual({ ok: true });
+  });
+
   it('lists what changed since the pass, and nothing before a change', () => {
     const state = fold([
       ...passed,

@@ -748,6 +748,14 @@ describe('mycs run deliver.platform', MEDIA, () => {
       '--verdict',
       'pass',
     );
+    // The user approved the version with a failed check: the new verdict needs the user's pass.
+    expect(
+      cli.json(
+        ...['run', 'deliver.platform', '--source', version, '--platform', 'reels'],
+        ...['--deliverable', 'clip-1'],
+      ),
+    ).toMatchObject({ status: 3, json: { code: 'final_stale' } });
+    approveFinal(cli);
     const delivered = cli.ok(
       'run',
       'deliver.platform',

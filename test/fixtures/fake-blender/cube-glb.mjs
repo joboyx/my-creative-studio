@@ -1,10 +1,14 @@
+// A 1x1 PNG.
+const TINY_PNG =
+  'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==';
+
 /**
  * Writes a small valid GLB 2.0 file: one cube (24 vertices with face normals, 12 triangles) with
  * one coloured PBR material. The fake Blender exports it and the page tests load it in the 3D
  * view. `triangles` overrides the index count that the JSON declares (the polygons check reads
- * only the JSON), for a test of a heavy model.
+ * only the JSON), for a test of a heavy model. `image` embeds one image, as a textured model has.
  */
-export function cubeGlb({ color = [0.8, 0.35, 0.2, 1], triangles = 12 } = {}) {
+export function cubeGlb({ color = [0.8, 0.35, 0.2, 1], triangles = 12, image = false } = {}) {
   const faces = [
     [
       [1, 0, 0],
@@ -66,6 +70,8 @@ export function cubeGlb({ color = [0.8, 0.35, 0.2, 1], triangles = 12 } = {}) {
     materials: [
       { name: 'Paint', pbrMetallicRoughness: { baseColorFactor: color, roughnessFactor: 0.4 } },
     ],
+    // An embedded texture, as Blender exports an image the scene script loaded.
+    ...(image ? { images: [{ uri: `data:image/png;base64,${TINY_PNG}` }] } : {}),
     buffers: [{ byteLength: bin.length }],
     bufferViews: [
       { buffer: 0, byteOffset: 0, byteLength: pos.length, target: 34962 },

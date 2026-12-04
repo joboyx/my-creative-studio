@@ -507,6 +507,11 @@ export interface RunState {
    */
   assetHashes: Record<string, string>;
   /**
+   * The hash of the preview the page plays in place of an asset's file, from its first
+   * `asset.add`, for the assets that have one.
+   */
+  previewHashes: Record<string, string>;
+  /**
    * The takes of each slot (a shot or an output): asset ids in the order they were added.
    */
   slots: Record<string, string[]>;
@@ -616,6 +621,7 @@ export function emptyRunState(): RunState {
     lastSwapIndex: null,
     assets: {},
     assetHashes: {},
+    previewHashes: {},
     slots: {},
     picked: [],
     rejected: [],

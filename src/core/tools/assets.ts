@@ -3,7 +3,9 @@ import { closeSync, constants, copyFileSync, mkdirSync, openSync, readSync } fro
 import { extname, join } from 'node:path';
 import { z } from 'zod';
 import { RunFormatError, appendAsset, readAssets } from '../log.js';
-import { previewPath } from '../playable.js';
+import { playablePath, previewPath } from '../playable.js';
+import { shippingHash } from '../rules/delivery.js';
+import type { RunState } from '../run-state.js';
 import { type AssetRecord, type AssetType, assetRecord } from '../schema/asset.js';
 import { FORMAT_VERSION, eventData } from '../schema/event.js';
 import { newAssetId } from '../schema/ids.js';
@@ -69,18 +71,85 @@ export interface NewAsset {
  * does not have to fit in memory.
  */
 export function hashFile(path: string): string {
-  const hash = createHash('sha256');
-  const buffer = Buffer.alloc(1 << 20);
   const fd = openSync(path, 'r');
   try {
-    let read: number;
-    while ((read = readSync(fd, buffer, 0, buffer.length, null)) > 0) {
-      hash.update(buffer.subarray(0, read));
-    }
+    return hashFd(fd);
   } finally {
     closeSync(fd);
   }
+}
+
+/**
+ * The SHA-256 of an open file as `sha256:<hex>`, read from its start without moving its
+ * position, so the same handle can then serve the bytes that were hashed.
+ */
+export function hashFd(fd: number): string {
+  const hash = createHash('sha256');
+  const buffer = Buffer.alloc(1 << 20);
+  let at = 0;
+  let read: number;
+  while ((read = readSync(fd, buffer, 0, buffer.length, at)) > 0) {
+    hash.update(buffer.subarray(0, read));
+    at += read;
+  }
   return `sha256:${hash.digest('hex')}`;
+}
+
+/**
+ * Decides whether every file of a run is still the file the run recorded, before the user is
+ * asked at the final gate and when the user answers it: what the page shows the user must be
+ * what may ship. For each asset of the run with a record, the file (and the preview the page
+ * plays in its place, when the run recorded one) must have the hash from the event log
+ * (`expected`, see `shippingHash`; `previews` holds the logged preview hashes). A file changed on
+ * disk, or gone, is refused with `asset_changed`.
+ */
+export function checkRunFiles(
+  projectDir: string,
+  assets: readonly string[],
+  expected: (record: AssetRecord) => string,
+  previews: Readonly<Record<string, string>>,
+): Extract<AssetFileDecision, { ok: false }> | null {
+  const records = new Map(readAssets(projectDir).map((record) => [record.id, record]));
+  for (const id of assets) {
+    const record = records.get(id);
+    if (record === undefined) continue;
+    const want = expected(record);
+    const now = hashOrGone(join(projectDir, record.path));
+    if (now !== want || record.hash !== want) return assetChanged(record, now, want);
+    const preview = previews[id];
+    const playable = playablePath(record);
+    if (preview !== undefined && playable !== record.path) {
+      const shown = hashOrGone(join(projectDir, playable));
+      if (shown !== preview) return assetChanged({ ...record, path: playable }, shown, preview);
+    }
+  }
+  return null;
+}
+
+/**
+ * `checkRunFiles` for every asset of a run state, against the hashes of its event log: the
+ * check of `gate open final` and of a passing final answer.
+ */
+export function checkFinalFiles(
+  projectDir: string,
+  state: RunState,
+): Extract<AssetFileDecision, { ok: false }> | null {
+  return checkRunFiles(
+    projectDir,
+    Object.keys(state.assets),
+    (record) => shippingHash(state, record.id, record.hash),
+    state.previewHashes,
+  );
+}
+
+// A recorded file that is gone does not match its hash: the step asks for it back.
+function hashOrGone(path: string): string {
+  try {
+    return hashFile(path);
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === 'ENOENT') return 'none (the file is gone)';
+    throw error;
+  }
 }
 
 /**
@@ -113,7 +182,11 @@ export function copyAssetFile(
   return assetChanged(record, now, expected);
 }
 
-function assetChanged(record: AssetRecord, now: string, expected: string): AssetFileDecision {
+function assetChanged(
+  record: Pick<AssetRecord, 'id' | 'path'>,
+  now: string,
+  expected: string,
+): Extract<AssetFileDecision, { ok: false }> {
   return {
     ok: false,
     code: 'asset_changed',
@@ -154,6 +227,8 @@ export function addAsset(
     ...(asset.slot === undefined ? {} : { slot: asset.slot }),
     ...(asset.deliver === undefined ? {} : { deliver: asset.deliver }),
     hash: record.hash,
+    // The page plays the preview in place of the file, so what it shows is recorded too.
+    ...(asset.preview === undefined ? {} : { preview_hash: hashFile(asset.preview) }),
   });
   const event = { run: asset.run, by: 'studio', type: 'asset.add', data } as const;
   // A refused take (a gate waits for the user) must leave no file or record behind.

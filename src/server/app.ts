@@ -19,7 +19,7 @@ import { GATES } from '../core/rules/gates.js';
 import type { EventOf, EventType, StudioEvent } from '../core/schema/event.js';
 import { workflowLayouts } from '../core/workflows.js';
 import type { WriteResult, WriterContext } from '../core/writer.js';
-import { fileResponse } from './files.js';
+import { FileHashes, fileResponse, recordedFileResponse } from './files.js';
 import { isMotionPreview, motionFrameCsp, motionFrameDocument } from './motion-frame.js';
 import type { LogLine, LogTail } from './tail.js';
 
@@ -114,6 +114,25 @@ const controlBody = z.object({
   action: z.enum(['pause', 'resume', 'stop']),
   reason: z.string().optional(),
 });
+
+/*
+ * The hashes the event log holds for an asset's file and preview, from its first `asset.add`
+ * that has them; none in a log from before `asset.add` carried them.
+ */
+function loggedHashes(
+  events: readonly StudioEvent[],
+  asset: string,
+): { hash?: string; preview?: string } {
+  const found: { hash?: string; preview?: string } = {};
+  for (const event of events) {
+    if (event.type !== 'asset.add') continue;
+    const { data } = event as EventOf<'asset.add'>;
+    if (data.asset !== asset) continue;
+    found.hash ??= data.hash;
+    found.preview ??= data.preview_hash;
+  }
+  return found;
+}
 
 function problem(error: string, hint: string): { error: string; hint: string } {
   return { error, hint };
@@ -402,20 +421,39 @@ export function createApp(options: AppOptions): Hono {
   /*
    * Media: only a file that an asset record names, and only inside the project. The record path
    * is written by the agent, so a path that leaves the project (`..` or a symlink) is refused:
-   * the real path of the file must be inside the real project folder.
+   * the real path of the file must be inside the real project folder. The page shows the user
+   * only the bytes the run recorded: a file whose hash is not the one in the event log gets 409
+   * `asset_changed`, and the page says the file changed on disk.
    */
+  const hashes = new FileHashes();
   app.get('/media/*', (c) => {
     const path = decodeURIComponent(new URL(c.req.url).pathname.slice('/media/'.length));
     const notFound = problem(`no asset file "${path}"`, 'use the path of an asset record');
     const record = readAssets(projectDir).find((asset) => asset.path === path);
     if (record === undefined) return c.json(notFound, 404);
     // A ProRes intermediate plays as its H.264 preview: browsers other than Safari cannot play it.
-    const file = join(projectDir, playablePath(record));
+    const playable = playablePath(record);
+    const file = join(projectDir, playable);
     if (!existsSync(file)) return c.json(notFound, 404);
     if (!realpathSync(file).startsWith(realpathSync(projectDir) + sep)) {
       return c.json(notFound, 404);
     }
-    return fileResponse(file, c.req.header('range'));
+    const logged = loggedHashes(readEvents(projectDir), record.id);
+    const expected = playable === record.path ? (logged.hash ?? record.hash) : logged.preview;
+    // Legacy logs from before `asset.add` carried a preview hash: their previews play unchecked.
+    if (expected === undefined) return fileResponse(file, c.req.header('range'));
+    const sent = recordedFileResponse(file, expected, c.req.header('range'), hashes);
+    if (sent instanceof Response) return sent;
+    return c.json(
+      {
+        ...problem(
+          `the file of ${record.id} changed on disk after the run recorded it (its hash is now ${sent.now}, the run recorded ${expected}), so the page does not show it`,
+          'the agent puts the recorded file back, or adds the new file as a new asset; do not approve what you cannot see',
+        ),
+        code: 'asset_changed',
+      },
+      409,
+    );
   });
 
   // The built page; a path with no file extension is a page route, so it gets index.html.

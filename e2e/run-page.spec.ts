@@ -1,8 +1,16 @@
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { appendFileSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { Locator, Page, TestInfo } from '@playwright/test';
-import { type Studio, expect, recordedEvents, serve, test } from './studio.js';
+import {
+  type Studio,
+  expect,
+  recordedAssets,
+  recordedEvents,
+  serve,
+  test,
+  watchProblems,
+} from './studio.js';
 
 /*
  * The run page against the recorded clips run, at the phone and the desktop size. The run ends
@@ -18,6 +26,50 @@ async function open(page: Page, studio: Studio): Promise<void> {
   await page.goto(studio.url);
   await expect(page.getByTestId('gate-banner')).toBeVisible();
 }
+
+/*
+ * A version file that changed on disk after the run recorded it is never shown at the final
+ * gate, and a pass on it is refused: the user approves only the bytes that would ship. The server
+ * answers 409 for that file, which the browser logs, so this test watches its own page and
+ * expects exactly those lines.
+ */
+test('the final gate says a version changed on disk, does not show it, and refuses the pass', async ({
+  context,
+  studio,
+}) => {
+  const page = await context.newPage();
+  const problems = await watchProblems(page);
+  const version = recordedEvents.find(
+    (event) =>
+      event.type === 'version.add' &&
+      event.data['deliverable'] === 'clip-2' &&
+      event.data['version'] === 2,
+  )!;
+  const record = recordedAssets.find((asset) => asset.id === version.data['asset'])!;
+  appendFileSync(join(studio.project, record.path), 'other bytes under the recorded name');
+
+  await open(page, studio);
+  await modeButton(page, 'Document').click();
+  const decision = page.getByTestId('gate-decision');
+  const clip2 = decision.getByTestId('deliverable-clip-2');
+  await expect(clip2.getByTestId('file-changed')).toContainText(
+    'This file changed on disk after the run recorded it',
+  );
+  await expect(clip2.locator('video')).toHaveCount(0);
+  // The other version is still the recorded file, so it plays.
+  await expect(decision.getByTestId('deliverable-clip-1').locator('video')).toHaveCount(1);
+  const answers = () => studio.events().filter((event) => event.type === 'gate.resolve').length;
+  const before = answers();
+  await decision.getByRole('button', { name: 'Accept missing checks' }).click();
+
+  await expect(decision).toContainText(`The file of ${record.id} (${record.path}) changed`);
+  expect(answers(), 'gate answers recorded').toBe(before);
+  expect(
+    problems.filter((line) => !line.includes('status of 409 (Conflict)')),
+    'page errors, console errors and CSP violations other than the refused file',
+  ).toEqual([]);
+  await page.close();
+});
 
 async function stage(page: Page, name: RegExp): Promise<void> {
   await page.getByTestId('stages').getByRole('button', { name }).click();

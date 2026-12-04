@@ -12,7 +12,7 @@ import { type IncomingMessage, type Server, type ServerResponse, createServer } 
 import type { AddressInfo } from 'node:net';
 import { delimiter, join } from 'node:path';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
-import { readAssets } from '../src/core/index.js';
+import { readAssets, readEvents } from '../src/core/index.js';
 import { writeZip } from '../src/core/share/zip.js';
 import { FAKE_TOOL_BUNDLE, approveFinal, cliRunner } from './cli/bundle.js';
 import { ffprobe, makeSource } from './cli/media.js';
@@ -512,6 +512,35 @@ describe('mycs run deliver.file', SLOW, () => {
     expect(result).toMatchObject({ status: 3, json: { refused: true, code: 'asset_changed' } });
     expect(result.json?.['message']).toContain(`The file of ${source} (${record.path}) changed`);
     expect(existsSync(join(project, 'deliver', 'master'))).toBe(false);
+  });
+
+  it('refuses to open or pass the final gate with asset_changed while a file of the run is not the recorded one', () => {
+    startRun();
+    const source = add(pattern());
+    cli.ok('asset', 'status', source, 'pick');
+    const record = readAssets(project).find((item) => item.id === source)!;
+    const recorded = readFileSync(join(project, record.path));
+    const harmless = makeSource(
+      project,
+      'harmless.mp4',
+      2,
+      ['testsrc=duration=2:size=320x240:rate=25'],
+      '[0:v]null[v]',
+    );
+    // Other bytes under the recorded name while the user looks; the recorded ones go back after.
+    copyFileSync(join(project, harmless), join(project, record.path));
+
+    const open = cli.json('gate', 'open', 'final', '--title', 'Ship it?');
+    writeFileSync(join(project, record.path), recorded);
+    cli.ok('gate', 'open', 'final', '--title', 'Ship it?');
+    copyFileSync(join(project, harmless), join(project, record.path));
+    const pass = cli.json('gate', 'resolve', 'final', 'approve', '--by', 'user');
+
+    for (const result of [open, pass]) {
+      expect(result).toMatchObject({ status: 3, json: { refused: true, code: 'asset_changed' } });
+      expect(result.json?.['message']).toContain(`The file of ${source} (${record.path}) changed`);
+    }
+    expect(readEvents(project).filter((event) => event.type === 'gate.resolve')).toEqual([]);
   });
 
   it('refuses with asset_changed when the asset record was rewritten to match a replaced file', () => {

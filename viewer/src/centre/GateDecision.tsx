@@ -46,9 +46,32 @@ function TextFile(props: { url: string }) {
 }
 
 /*
+ * Whether the server refuses the file at `url` because it changed on disk after the run
+ * recorded it (409 `asset_changed`): the page then never shows other bytes under its name. It
+ * asks for one byte only. A request that fails another way leaves the media element to show it.
+ */
+function useChangedOnDisk(url: string | null): boolean {
+  const [known, setKnown] = useState<{ url: string; changed: boolean } | null>(null);
+  useEffect(() => {
+    if (url === null) return;
+    let live = true;
+    fetch(url, { headers: { Range: 'bytes=0-0' } })
+      .then((response) => response.status === 409)
+      .catch(() => false)
+      .then((changed) => {
+        if (live) setKnown({ url, changed });
+      });
+    return () => {
+      live = false;
+    };
+  }, [url]);
+  return known?.url === url && known.changed;
+}
+
+/*
  * One file the gate decides on: the video playing in place (it opens on a frame from the middle
  * of the clip), or the text of a text file, its length, its checks as chips and what blocks it
- * in plain words.
+ * in plain words. A file that changed on disk is not shown: the card says so instead.
  */
 function MediaCard(props: {
   testId: string;
@@ -72,6 +95,14 @@ function MediaCard(props: {
     media = <Model3D src={mediaUrl(record)} alt={props.title} interactive />;
   } else if (record?.type === 'text') {
     media = <TextFile url={mediaUrl(record)} />;
+  }
+  if (useChangedOnDisk(record === undefined ? null : mediaUrl(record))) {
+    media = (
+      <p className="vtext" data-testid="file-changed" data-tone="risk">
+        This file changed on disk after the run recorded it, so the page cannot show it and it is
+        not what would ship. Do not approve: ask the agent to put the recorded file back.
+      </p>
+    );
   }
   return (
     <article className="vcard" data-testid={props.testId} aria-label={props.title}>

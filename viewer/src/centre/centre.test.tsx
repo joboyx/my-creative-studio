@@ -515,8 +515,31 @@ describe('a gate that waits in the centre', () => {
       });
 
       const card = page.querySelector('[data-testid="deliverable-clip-1-subtitles"]')!;
-      expect(asked).toEqual(['/media/assets/subtitles.make/as_s.srt']);
+      expect(asked).toContain('/media/assets/subtitles.make/as_s.srt');
       expect(card.querySelector('pre')?.textContent).toBe(srt);
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it('says at the final gate that a file changed on disk, in place of the file the page cannot show', async () => {
+    vi.stubGlobal('fetch', async () =>
+      Response.json(
+        { error: 'the file of as_a changed on disk', hint: 'put it back', code: 'asset_changed' },
+        { status: 409 },
+      ),
+    );
+    try {
+      const page = centre('W5', { events: finalRun() });
+      await act(async () => {
+        await Promise.resolve();
+      });
+
+      const card = page.querySelector('[data-testid="deliverable-clip-1"]')!;
+      expect(card.querySelector('video')).toBeNull();
+      expect(card.querySelector('[data-testid="file-changed"]')?.textContent).toBe(
+        'This file changed on disk after the run recorded it, so the page cannot show it and it is not what would ship. Do not approve: ask the agent to put the recorded file back.',
+      );
     } finally {
       vi.unstubAllGlobals();
     }

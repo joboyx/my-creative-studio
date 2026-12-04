@@ -4,6 +4,7 @@ import { fold } from '../projection.js';
 import { changesAfter } from '../rules/delivery.js';
 import { type Gate, allowedAnswers, isPassingAnswer } from '../rules/gates.js';
 import type { RunState } from '../run-state.js';
+import { checkFinalFiles } from '../tools/assets.js';
 import type { AnswerChannel, Author, StudioEvent } from '../schema/event.js';
 import { type WriteResult, type WriterContext, refused, writeEvent } from '../writer.js';
 
@@ -82,6 +83,11 @@ export function resolveGate(
           ? 'The page did not say which event it showed last, so your answer was not recorded: reload the page, look at the run as it is now, then answer the final gate again.'
           : changedSince(events, run, seen, state);
       if (changed !== null) return refused('gate_changed', changed);
+    }
+    // The pass binds the files the run recorded: other bytes under their names are refused.
+    if (gate === 'final' && isPassingAnswer(answer)) {
+      const files = checkFinalFiles(context.projectDir, state);
+      if (files !== null) return refused(files.code, files.message);
     }
     const data = note === undefined ? { gate, answer, via } : { gate, answer, note, via };
     return writeEvent(context, { run, by, type: 'gate.resolve', data });

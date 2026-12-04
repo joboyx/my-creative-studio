@@ -232,6 +232,14 @@ export const eventData = {
       .string()
       .regex(/^sha256:[0-9a-f]{64}$/)
       .optional(),
+    /*
+     * The SHA-256 of the preview the page plays in place of the file (a ProRes intermediate's
+     * H.264 copy), when the asset has one.
+     */
+    preview_hash: z
+      .string()
+      .regex(/^sha256:[0-9a-f]{64}$/)
+      .optional(),
   }),
   'asset.status': z.object({ asset: assetId, status: assetStatus }),
   'version.add': z.object({

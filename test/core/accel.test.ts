@@ -379,36 +379,47 @@ const hasVideoToolbox =
   process.env['CI'] === undefined &&
   /\sh264_videotoolbox\s/.test(encoders ?? '');
 
-describe.skipIf(!hasVideoToolbox)('hardware encode on this machine', () => {
-  it('picks VideoToolbox after a real test encode, and it makes an H.264 file', () => {
-    const home = tempHome();
-    const chosen = chooseH264({ home, env: {} });
-    const out = join(home, 'hw.mp4');
-    const args = videoEncodeArgs(chosen.name, { crf: 20 });
-    const encode = runCommand('ffmpeg', [
-      '-v',
-      'error',
-      '-f',
-      'lavfi',
-      '-i',
-      'testsrc2=size=640x360:rate=30:duration=1',
-      ...args.output,
-      out,
-    ]);
-    const codec = runCommand('ffprobe', [
-      '-v',
-      'error',
-      '-select_streams',
-      'v:0',
-      '-show_entries',
-      'stream=codec_name',
-      '-of',
-      'csv=p=0',
-      out,
-    ]);
+/*
+ * A real cold detection and encode starts several ffmpeg processes on the media engine: about
+ * 1.5 s on an idle Apple Silicon Mac, and 3.1 to 5.8 s while the rest of the suite runs beside
+ * it (load average 14 to 43). The limit leaves room above the slowest measured run.
+ */
+const HARDWARE_ENCODE_TIMEOUT_MS = 20_000;
 
-    expect(chosen).toEqual({ name: 'h264_videotoolbox' });
-    expect(encode.code).toBe(0);
-    expect(codec.stdout.trim()).toBe('h264');
-  });
+describe.skipIf(!hasVideoToolbox)('hardware encode on this machine', () => {
+  it(
+    'picks VideoToolbox after a real test encode, and it makes an H.264 file',
+    { timeout: HARDWARE_ENCODE_TIMEOUT_MS },
+    () => {
+      const home = tempHome();
+      const chosen = chooseH264({ home, env: {} });
+      const out = join(home, 'hw.mp4');
+      const args = videoEncodeArgs(chosen.name, { crf: 20 });
+      const encode = runCommand('ffmpeg', [
+        '-v',
+        'error',
+        '-f',
+        'lavfi',
+        '-i',
+        'testsrc2=size=640x360:rate=30:duration=1',
+        ...args.output,
+        out,
+      ]);
+      const codec = runCommand('ffprobe', [
+        '-v',
+        'error',
+        '-select_streams',
+        'v:0',
+        '-show_entries',
+        'stream=codec_name',
+        '-of',
+        'csv=p=0',
+        out,
+      ]);
+
+      expect(chosen).toEqual({ name: 'h264_videotoolbox' });
+      expect(encode.code).toBe(0);
+      expect(codec.stdout.trim()).toBe('h264');
+    },
+  );
 });

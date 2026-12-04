@@ -1,14 +1,24 @@
 import { act } from 'react';
-import { createRoot } from 'react-dom/client';
-import { describe, expect, it } from 'vitest';
+import { type Root, createRoot } from 'react-dom/client';
+import { afterEach, describe, expect, it } from 'vitest';
 import type { CheckResult, CheckVerdict } from '../../../src/core/pure.js';
 import { CheckSummary } from './parts.js';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
+const roots: Root[] = [];
+
+// Every root unmounts after its test, so React schedules no work after the environment is gone.
+afterEach(() => {
+  act(() => {
+    for (const root of roots.splice(0)) root.unmount();
+  });
+});
+
 function render(node: React.ReactNode): HTMLElement {
   const host = document.createElement('div');
   const root = createRoot(host);
+  roots.push(root);
   act(() => root.render(node));
   return host;
 }

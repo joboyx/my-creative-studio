@@ -14,11 +14,11 @@ const RUNS = 30;
 /*
  * The design bar: `mycs status --json` answers in under 100 ms at the 95th percentile on a log of
  * 10k events, through the launcher a user or agent runs, on the user's machine. A wall-clock bar
- * alone also measures the machine: on a 2-vCPU CI runner Node itself starts about twice as slowly
- * as on a laptop. So the test times a bare Node start (the same Node running an empty script) in
- * the same loop, and holds only what mycs adds on top of it (launcher, bundle load, read, fold,
- * print) to the bar minus a bare Node start on a laptop (about 20 ms): 80 ms at the 95th
- * percentile and 60 ms at the median. On a laptop (p50/p95), the read before the fold cache added
+ * alone also measures the machine: how fast it starts Node, and how busy it is. So the test times
+ * a bare Node start (the same Node running an empty script) in turns with the status call, and
+ * holds only what mycs adds on top of it (launcher, bundle load, read, fold, print) to the bar
+ * minus a bare Node start on a laptop (about 20 ms): 80 ms at the 95th percentile and 60 ms at the
+ * median. On a laptop (p50/p95), the read before the fold cache added
  * about 85/110 ms, the fold cache without the status fast path about 50/60 ms, and the fast path
  * about 20/25 ms. It runs in its own vitest project after the other tests (`npm run test:perf`),
  * so they do not slow it.

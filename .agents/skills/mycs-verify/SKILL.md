@@ -13,7 +13,7 @@ A change is proven when the gate passes **and** the changed feature ran on the r
 npm run check; echo "exit=$?"
 ```
 
-Exit 0 is required. `npm run check` also builds `dist/`, so the drive below runs the current source. When the gate fails on a missing tool, run the `mycs-setup` skill. Never skip or loosen a gate step to get green.
+Exit 0 is required. `npm run check` also builds `dist/`, so the drive below runs the current source. For a studio page change, run `npm run check:all` instead (the gate plus the Playwright page tests, the same gate CI runs). When the gate fails on a missing tool, run the `mycs-setup` skill. Never skip or loosen a gate step to get green.
 
 ## 2. Launch
 

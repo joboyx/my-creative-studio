@@ -3,6 +3,7 @@ import {
   type NoteState,
   type RunState,
   type VersionEntry,
+  deliverablesInPlanOrder,
   isNoteOpen,
   sortedNotes,
   versionOf,
@@ -23,12 +24,10 @@ export interface ReviewDeliverable {
 }
 
 /**
- * The deliverables that have a version, in the order their first version was added.
+ * The deliverables that have a version, in plan order (`deliverablesInPlanOrder`).
  */
 export function reviewDeliverables(state: RunState): ReviewDeliverable[] {
-  return Object.entries(state.versions)
-    .filter(([, versions]) => versions.length > 0)
-    .map(([name, versions]) => ({ name, versions }));
+  return deliverablesInPlanOrder(state).map(([name, versions]) => ({ name, versions }));
 }
 
 /**

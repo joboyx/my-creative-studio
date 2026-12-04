@@ -488,6 +488,7 @@ describe('a gate that waits in the centre', () => {
     expect([...page.querySelectorAll('.col > .lbl')].map((n) => n.textContent)).toEqual(['c1']);
   });
 
+  // The reviewer did not run, so approve alone keeps delivery blocked: accepting it comes first.
   it('answers the gate in place with the gate bar answers', async () => {
     const sent: string[][] = [];
     const page = centre('W5', {
@@ -499,12 +500,18 @@ describe('a gate that waits in the centre', () => {
     });
     const buttons = [...page.querySelectorAll('[data-testid="gate-decision"] .answers button')];
     expect(buttons.map((button) => button.textContent)).toEqual([
-      'Approve',
       'Accept missing checks',
+      'Approve',
       'Notes',
       'Reject',
     ]);
-    await act(async () => (buttons[1] as HTMLElement).click());
+    expect(buttons[0]?.className).toBe('btn primary');
+    expect(
+      page.querySelector('[data-testid="gate-decision"] [data-testid="gate-advice"]')?.textContent,
+    ).toBe(
+      '1 check did not run: approve alone keeps delivery blocked; “Accept missing checks” lets it ship.',
+    );
+    await act(async () => (buttons[0] as HTMLElement).click());
     expect(sent).toEqual([['final', 'accept-not-run']]);
   });
 

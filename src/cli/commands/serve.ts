@@ -1,7 +1,6 @@
 import { resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { type Command, InvalidArgumentError } from 'commander';
-import { runningServer, startServer } from '../../server/start.js';
 import { projectContext } from '../context.js';
 import { example } from '../help.js';
 import { printJson } from '../output.js';
@@ -40,6 +39,9 @@ export function register(program: Command): void {
     )
     .option('--port <port>', 'the port; 0 picks a free one', parsePort, 0)
     .action(async (options: ServeOptions, self: Command) => {
+      // Loaded here, not at start-up: the server module reads the web globals, which loads
+      // Node's fetch code (about 15 ms) on every command.
+      const { runningServer, startServer } = await import('../../server/start.js');
       const context = projectContext(self);
       const running = await runningServer(context.projectDir);
       if (running !== undefined) {

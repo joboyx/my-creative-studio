@@ -1,0 +1,109 @@
+import { spawnSync } from 'node:child_process';
+import { mkdirSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { EVENTS_FILE, type StudioEvent } from '../../src/core/index.js';
+import { ev, sampleRun } from '../core/builders.js';
+import { makeTempDir, removeTempDir } from '../temp-dir.js';
+
+const repoRoot = fileURLToPath(new URL('../..', import.meta.url));
+const EVENTS = 10_000;
+const RUNS = 30;
+
+/*
+ * The design bar: `mycs status --json` answers in under 100 ms at the 95th percentile on a log of
+ * 10k events, through the launcher a user or agent runs, on the user's machine. A wall-clock bar
+ * alone also measures the machine: how fast it starts Node, and how busy it is. So the test times
+ * a bare Node start (the same Node running an empty script) in turns with the status call, and
+ * holds only what mycs adds on top of it (launcher, bundle load, read, fold, print) to the bar
+ * minus a bare Node start on a laptop (about 20 ms): 80 ms at the 95th percentile and 60 ms at the
+ * median. On a laptop (p50/p95), the read before the fold cache added
+ * about 85/110 ms, the fold cache without the status fast path about 50/60 ms, and the fast path
+ * about 20/25 ms. It runs in its own vitest project after the other tests (`npm run test:perf`),
+ * so they do not slow it.
+ */
+const ADDED_P95_LIMIT_MS = 80;
+const ADDED_P50_LIMIT_MS = 60;
+
+let dir: string;
+
+function bigLog(): StudioEvent[] {
+  const events: StudioEvent[] = sampleRun();
+  for (let i = 0; events.length < EVENTS; i += 1) {
+    events.push(
+      i % 3 === 0
+        ? ev('spend.reserve', { call: `c${i}`, provider: 'example', usd: 0.01 })
+        : i % 3 === 1
+          ? ev('spend.settle', { call: `c${i - 1}`, usd: 0.01 })
+          : ev('say', { text: `step ${i} of the cut` }),
+    );
+  }
+  return events;
+}
+
+beforeAll(() => {
+  dir = makeTempDir('mycs-latency-');
+  mkdirSync(join(dir, 'project', '.my-creative-studio'), { recursive: true });
+  mkdirSync(join(dir, 'home'));
+  const lines = bigLog().map((event) => `${JSON.stringify(event)}\n`);
+  writeFileSync(join(dir, 'project', EVENTS_FILE), lines.join(''));
+});
+
+afterAll(() => removeTempDir(dir));
+
+function percentile(sorted: readonly number[], p: number): number {
+  return sorted[Math.min(sorted.length - 1, Math.ceil((p / 100) * sorted.length) - 1)]!;
+}
+
+describe('status latency', { timeout: 60_000 }, () => {
+  it(`answers status --json at ${EVENTS} events within the bar`, () => {
+    // Windows runs the .cmd launcher through a shell; time the bundle there.
+    const [command, prefix] =
+      process.platform === 'win32'
+        ? [process.execPath, [join(repoRoot, 'dist', 'mycs.mjs')]]
+        : [join(repoRoot, 'bin', 'mycs'), []];
+    const empty = join(dir, 'empty.mjs');
+    writeFileSync(empty, '');
+    const timed = (bin: string, args: string[]) => {
+      const started = performance.now();
+      const result = spawnSync(bin, args, {
+        cwd: join(dir, 'project'),
+        encoding: 'utf8',
+        env: { ...process.env, MY_CREATIVE_STUDIO_HOME: join(dir, 'home') },
+      });
+      expect(result, result.stderr).toMatchObject({ status: 0 });
+      return performance.now() - started;
+    };
+    const status = () => timed(command, [...prefix, 'status', '--json']);
+    const bare = () => timed(process.execPath, [empty]);
+    // The first calls write the fold cache and Node's compile cache, as the first call after a
+    // build does for a user.
+    for (let i = 0; i < 3; i += 1) {
+      status();
+      bare();
+    }
+    // Taken in turns, so a busy moment of the machine slows both alike.
+    const statusTimes: number[] = [];
+    const bareTimes: number[] = [];
+    for (let i = 0; i < RUNS; i += 1) {
+      statusTimes.push(status());
+      bareTimes.push(bare());
+    }
+    statusTimes.sort((a, b) => a - b);
+    bareTimes.sort((a, b) => a - b);
+
+    const at = (p: number) => ({
+      status: Math.round(percentile(statusTimes, p)),
+      bare: Math.round(percentile(bareTimes, p)),
+      added: Math.round(percentile(statusTimes, p) - percentile(bareTimes, p)),
+    });
+    const [p50, p95] = [at(50), at(95)];
+    const report =
+      `status p50 ${p50.status} ms, p95 ${p95.status} ms; bare Node p50 ${p50.bare} ms, ` +
+      `p95 ${p95.bare} ms; added by mycs p50 ${p50.added} ms, p95 ${p95.added} ms`;
+    console.log(report);
+    expect(p95.added, report).toBeLessThan(ADDED_P95_LIMIT_MS);
+    expect(p50.added, report).toBeLessThan(ADDED_P50_LIMIT_MS);
+  });
+});

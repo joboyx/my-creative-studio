@@ -1,4 +1,5 @@
 import type {
+  AnswerChannel,
   AssetStatus,
   Author,
   CheckVerdict,
@@ -49,6 +50,10 @@ export interface ResolvedGate {
    * Who answered.
    */
   by: Author;
+  /**
+   * Where the answer was given (the page or the CLI); absent on older answers and auto passes.
+   */
+  via?: AnswerChannel;
   /**
    * When the gate was answered.
    */

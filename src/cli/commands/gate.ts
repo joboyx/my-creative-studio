@@ -106,6 +106,7 @@ export function register(program: Command): void {
           answer,
           note: options.note,
           by: options.by,
+          via: 'cli',
         }),
       );
       printEvent(event, { gate, answer });

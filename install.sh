@@ -6,7 +6,8 @@
 # links `mycs` into a user bin folder (default ~/.local/bin; never sudo) and, only with
 # --skills-dir, links the skill folder into that skills folder. It ends with `mycs doctor` and
 # exits with its exit code. A second run changes nothing. It refuses to replace a file or a link
-# that is not its own, and it checks for that before it changes anything.
+# that is not its own and to use a folder it cannot write to, and it checks for both before it
+# changes anything.
 set -euo pipefail
 
 usage() {
@@ -95,6 +96,21 @@ check_link() {
   fi
 }
 
+# Fails when the link `path` cannot be made: its folder (or, when the folder is missing, the
+# nearest folder above it, where mkdir -p starts) is not a folder this user can write to. A link
+# that is already right needs no write.
+check_writable() {
+  local target=$1 path=$2 option=$3 dir
+  if [[ -L $path && $(readlink "$path") == "$target" ]]; then return 0; fi
+  dir=$(dirname "$path")
+  while [[ ! -e $dir && $dir != / && $dir != . ]]; do dir=$(dirname "$dir"); done
+  if [[ ! -d $dir ]]; then
+    problems+=("$dir is not a folder, so $path cannot be made; pass $option with a folder you own")
+  elif [[ ! -w $dir || ! -x $dir ]]; then
+    problems+=("cannot write to $dir, so $path cannot be made; pass $option with a folder you own (no sudo needed)")
+  fi
+}
+
 # Links `path` to `target`, or says it already is.
 link() {
   local target=$1 path=$2
@@ -113,7 +129,11 @@ for program in ffmpeg ffprobe; do
   command -v "$program" >/dev/null 2>&1 || problems+=("needs $program on PATH: $(hint ffmpeg)")
 done
 check_link "$LAUNCHER" "$BIN_DIR/mycs"
-[[ -z $SKILLS_DIR ]] || check_link "$SKILL" "$SKILLS_DIR/my-creative-studio"
+check_writable "$LAUNCHER" "$BIN_DIR/mycs" --bin-dir
+if [[ -n $SKILLS_DIR ]]; then
+  check_link "$SKILL" "$SKILLS_DIR/my-creative-studio"
+  check_writable "$SKILL" "$SKILLS_DIR/my-creative-studio" --skills-dir
+fi
 if ((${#problems[@]})); then
   for problem in "${problems[@]}"; do printf 'my-creative-studio: %s\n' "$problem" >&2; done
   fail "nothing was changed"

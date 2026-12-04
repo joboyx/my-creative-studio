@@ -489,6 +489,90 @@ test('the feed names takes, versions and notes, not their ids', async ({ page, s
   await expect(feed).not.toContainText(/not_run|: (pass|fail)\b/);
 });
 
+/*
+ * Every answer of the gate bar sits fully inside the screen at a phone width: on a touch phone,
+ * and in a 390 px window with a keyboard, where the key caps make each button wider. The answers
+ * wrap rather than scroll out of view: first at the recorded final gate, then at a choice gate
+ * with long options and no line under the answers.
+ */
+for (const keyboard of [false, true]) {
+  test(`every gate answer is fully in view at 390 px${keyboard ? ' with key caps' : ''}`, async ({
+    page,
+    studio,
+    isMobile,
+  }) => {
+    test.skip(keyboard === isMobile, 'touch phones run the touch case, desktops the key caps');
+    await page.setViewportSize({ width: 390, height: 844 });
+    await open(page, studio);
+    const answers = page.getByTestId('gate-banner').locator('.acts > .btn');
+    const expectAllInView = async () => {
+      const boxes = await answers.evaluateAll((buttons) =>
+        buttons.map((button) => {
+          const box = button.getBoundingClientRect();
+          return { left: box.left, right: box.right, label: button.scrollWidth };
+        }),
+      );
+      for (const box of boxes) {
+        expect(box.left).toBeGreaterThanOrEqual(0);
+        expect(box.right).toBeLessThanOrEqual(390);
+        // The label is not cut inside the button either.
+        expect(box.label).toBeLessThanOrEqual(Math.ceil(box.right - box.left));
+      }
+    };
+    await expect(answers).toHaveText([/^Accept missing checks/, /^Approve/, /^Notes/, 'Reject']);
+    if (keyboard) await expect(answers.first().locator('.kbd')).toBeVisible();
+    await expectAllInView();
+
+    studio.mycs('gate', 'resolve', 'final', 'accept-not-run', '--by', 'user');
+    studio.mycs(
+      ...['gate', 'open', 'final', '--title', 'Which clips ship?'],
+      ...['--options', 'ship-all-three-clips,ship-clip-1-only'],
+    );
+    await expect(answers).toHaveText([
+      /^Ship-all-three-clips/,
+      'Ship-clip-1-only',
+      /^Notes/,
+      'Reject',
+    ]);
+    await expect(page.getByTestId('gate-advice')).toHaveCount(0);
+    await expectAllInView();
+  });
+}
+
+test('key caps and key hints show with a keyboard and hide on a touch phone', async ({
+  page,
+  studio,
+  isMobile,
+}) => {
+  await open(page, studio);
+  // The phone project is a touch context (hasTouch, isMobile); the desktop one has a mouse.
+  const touch = await page.evaluate(
+    () =>
+      (globalThis as unknown as { matchMedia: (query: string) => { matches: boolean } }).matchMedia(
+        '(hover: none) and (pointer: coarse)',
+      ).matches,
+  );
+  expect(touch).toBe(isMobile);
+  const dock = page.getByTestId('gate-banner');
+  const hints = page.locator('.kbd, .keyhint');
+  await expect(dock.locator('.kbd').first()).toBeAttached();
+  await expect(page.locator('.keyhint').first()).toBeAttached();
+  if (isMobile) {
+    for (const hint of await hints.all()) await expect(hint).toBeHidden();
+  } else {
+    await expect(
+      dock.getByRole('button', { name: /^Accept missing checks/ }).locator('.kbd'),
+    ).toBeVisible();
+    await expect(page.locator('.keyhint').first()).toBeVisible();
+  }
+  // The notes field names Ctrl+Enter only where a keyboard is likely.
+  await dock.getByRole('button', { name: /^Notes/ }).click();
+  await expect(dock.getByLabel('Notes for the agent')).toHaveAttribute(
+    'placeholder',
+    isMobile ? 'What should change?' : 'What should change? Ctrl+Enter sends.',
+  );
+});
+
 test('the dock folds the gate details under one line, and opens them over the page', async ({
   page,
   studio,
@@ -507,7 +591,7 @@ test('the dock folds the gate details under one line, and opens them over the pa
     // centre.
     await expect(details).toBeHidden();
     const answers = dock.locator('.acts > .btn');
-    await expect(answers).toHaveText([/^Approve/, /^Notes/, 'Accept missing checks', 'Reject']);
+    await expect(answers).toHaveText([/^Accept missing checks/, 'Approve', /^Notes/, 'Reject']);
     const tops = await answers.evaluateAll((buttons) =>
       buttons.map((button) => Math.round(button.getBoundingClientRect().top)),
     );
@@ -675,8 +759,26 @@ test('a gate answered on the page is written to the log by the user', async ({ p
   expect(last).toMatchObject({
     by: 'user',
     type: 'gate.resolve',
-    data: { gate: 'final', answer: 'accept-not-run' },
+    data: { gate: 'final', answer: 'accept-not-run', via: 'page' },
   });
+  // The feed says where each answer was given: this one on the page, a relayed one from the CLI.
+  studio.mycs('gate', 'open', 'final', '--title', 'Ship the last cut?');
+  studio.mycs('gate', 'resolve', 'final', 'approve', '--by', 'user');
+  expect(studio.events().at(-1)).toMatchObject({ by: 'user', data: { via: 'cli' } });
+  await page.keyboard.press('f');
+  const feed = page.getByTestId('feed');
+  await expect(feed).toContainText(
+    'final: accept-not-run (Ship the clips?) · answered on the page',
+  );
+  await expect(feed).toContainText('final: approve (Ship the last cut?) · answered from the CLI');
+  await page.keyboard.press('f');
+  // The stage the answer signed off says it too.
+  await expect(
+    page.getByTestId('stages').getByRole('button', { name: /^Review rounds/ }),
+  ).toHaveAttribute(
+    'title',
+    /^W5 Review rounds: signed off \d\d:\d\d by you, answered from the CLI$/,
+  );
   // The accepted check no longer blocks, and v2 passed the caption check that failed on v1.
   await stage(page, /^Delivery/);
   await expect(page.getByTestId('delivery').locator('.bh').first()).toHaveText(
@@ -846,8 +948,9 @@ test('keyboard shortcuts switch the mode, open the feed and the palette', async 
   await expect(palette).toHaveCount(0);
   await expect(centre.locator('h3')).toHaveText('Brief');
 
+  // A focuses the suggested answer: here accepting the check that did not run.
   await page.keyboard.press('a');
   await expect(
-    page.getByTestId('gate-banner').getByRole('button', { name: /^Approve/ }),
+    page.getByTestId('gate-banner').getByRole('button', { name: /^Accept missing checks/ }),
   ).toBeFocused();
 });

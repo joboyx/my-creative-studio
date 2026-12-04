@@ -246,3 +246,13 @@ describe('the commands in the agent docs', () => {
     ]);
   });
 });
+
+describe('the sections of the skill', () => {
+  // The skill points to its parts by number ("section 5"), so the numbered sections count 1, 2, 3 in order.
+  it('are numbered once each, in order', () => {
+    const text = readFileSync(join(repoRoot, 'skills/my-creative-studio/SKILL.md'), 'utf8');
+    const numbers = [...text.matchAll(/^## (\d+)\. /gm)].map((match) => Number(match[1]));
+    expect(numbers.length).toBeGreaterThan(0);
+    expect(numbers).toEqual(numbers.map((_, index) => index + 1));
+  });
+});

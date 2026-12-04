@@ -20,9 +20,9 @@ import { WrapView } from './Wrap.js';
 import {
   STAGES,
   type StageMark,
-  authorName,
   clockText,
   defaultMode,
+  signerText,
   stageMarks,
   stageOfGate,
   statusText,
@@ -146,7 +146,7 @@ function InlineGate(props: {
         )}
       </div>
       <span className="meta">
-        {mark.signedBy === null ? statusText(mark) : `by ${authorName(mark.signedBy)}`}
+        {mark.signedBy === null ? statusText(mark) : `by ${signerText(mark)}`}
       </span>
       {change !== undefined && first !== undefined && (
         <p className="meta">

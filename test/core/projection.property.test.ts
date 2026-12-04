@@ -1,10 +1,12 @@
 import fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
 import {
+  type RunState,
   type StudioEvent,
   apply,
   emptyRunState,
   fold,
+  foldInto,
   parseEventLine,
   stateAt,
 } from '../../src/core/index.js';
@@ -144,6 +146,17 @@ describe('projection properties', () => {
 
         expect(fold(events)).toEqual(state);
         expect(stateAt(events, events.length)).toEqual(fold(events));
+      }),
+    );
+  });
+
+  it('folding on from a JSON copy of a fold equals folding the whole log', () => {
+    fc.assert(
+      fc.property(eventLog, fc.nat(), fc.constantFrom(undefined, 'r1'), (events, cut, runId) => {
+        const at = cut % (events.length + 1);
+        const kept = JSON.parse(JSON.stringify(fold(events.slice(0, at), runId))) as RunState;
+
+        expect(foldInto(kept, events.slice(at), runId)).toEqual(fold(events, runId));
       }),
     );
   });

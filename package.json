@@ -15,12 +15,14 @@
     "lint": "eslint . --max-warnings=0",
     "format": "prettier --write .",
     "format:check": "prettier --check .",
-    "test": "vitest run",
+    "test": "vitest run --project cli --project viewer && npm run test:perf",
+    "test:perf": "vitest run --project perf",
     "test:e2e": "playwright test --pass-with-no-tests",
     "history": "node scripts/check-history.mjs",
     "setup": "node scripts/setup.mjs",
     "setup:check": "node scripts/setup.mjs --check",
-    "check": "npm run history && npm run typecheck && npm run lint && npm run format:check && npm run build && npm test"
+    "check": "npm run history && npm run typecheck && npm run lint && npm run format:check && npm run build && npm test",
+    "check:all": "npm run check && npm run test:e2e"
   },
   "dependencies": {
     "@fontsource/ibm-plex-sans": "^5.3.0",

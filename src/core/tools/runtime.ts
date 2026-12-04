@@ -240,6 +240,9 @@ export async function runTool(
       ...(version === undefined ? {} : { version }),
       ...(delivered === undefined ? {} : { delivered }),
       ...(spend === undefined ? {} : { spend }),
+      ...(output.notices === undefined || output.notices.length === 0
+        ? {}
+        : { notices: output.notices }),
     };
   } finally {
     rmSync(outDir, { recursive: true, force: true });

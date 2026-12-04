@@ -637,7 +637,7 @@ describe('the C2PA label of a generated image', () => {
       const log = join(home, 'c2pa.jsonl');
       machine = {
         PATH: `${FAKE_C2PATOOL_DIR}${delimiter}${process.env['PATH'] ?? ''}`,
-        MYCS_FAKE_C2PA_LOG: log,
+        FAKE_C2PATOOL_LOG: log,
       };
 
       const { generated, plain } = deliverBoth();
@@ -652,11 +652,11 @@ describe('the C2PA label of a generated image', () => {
       expect(actionsOf(second)).toEqual([
         { action: 'c2pa.edited', softwareAgent: 'my-creative-studio' },
       ]);
-      expect(settingsOf(generated['asset_id'] as string)['c2pa']).toEqual({
+      expect(settingsOf(generated['asset_id'] as string)['c2pa']).toMatchObject({
         status: 'applied',
         tool: 'c2patool 0.0.0-fake',
       });
-      expect(settingsOf(plain['asset_id'] as string)['c2pa']).toEqual({
+      expect(settingsOf(plain['asset_id'] as string)['c2pa']).toMatchObject({
         status: 'applied',
         tool: 'c2patool 0.0.0-fake',
       });

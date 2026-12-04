@@ -1,7 +1,7 @@
 import fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
 import { captionRows } from '../src/tools/caption-render.js';
-import { breakLines, isWeakEnd, timeLines } from '../src/tools/captions-make.js';
+import { breakLines, breakRank, isWeakEnd, timeLines } from '../src/tools/captions-make.js';
 
 /*
  * The line breaker of captions.make on word times alone: the media and the drawing are proven
@@ -44,6 +44,24 @@ function segment(index: number, offset: number, words: [string, number, number][
     end: Math.round((end - offset) * 1000) / 1000,
     segment: index,
   }));
+}
+
+/**
+ * The words of `text` as one segment spoken with no pause, one word every `step` seconds from
+ * 0.2 s.
+ */
+function steady(text: string, step: number): ClipWord[] {
+  return segment(
+    0,
+    0,
+    text
+      .split(' ')
+      .map((word, index): [string, number, number] => [
+        word,
+        0.2 + index * step,
+        0.2 + index * step + step * 0.9,
+      ]),
+  );
 }
 
 describe('the caption line breaker', () => {
@@ -164,6 +182,112 @@ describe('the caption line breaker', () => {
     expect(rows).toEqual(['The real reason was', 'the wind and the rain', 'of the night']);
     expect(lines.filter((line) => line.shown < MIN_S - 0.001)).toEqual([]);
     expect(rows.join(' ')).toBe(spoken.join(' '));
+  });
+
+  it('breaks lines after a sentence end, not inside the next sentence', () => {
+    // One segment with no pause, at 2.5 words a second.
+    const lines = plan(steady('Small forces add up. They beat strong materials.', 0.4), 8);
+
+    // The most even split was "Small forces add / up. They beat / strong materials.".
+    expect(lines.map((line) => line.rows.join(' / '))).toEqual([
+      'Small forces add up.',
+      'They beat strong',
+      'materials.',
+    ]);
+  });
+
+  it('breaks lines after a clause end when no sentence ends in reach', () => {
+    const lines = plan(steady('If it rains, we stay home and read.', 0.4), 6);
+
+    // The most even split was "If it rains, we / stay home and read.".
+    expect(lines.map((line) => line.rows.join(' / '))).toEqual([
+      'If it rains,',
+      'we stay home and read.',
+    ]);
+  });
+
+  it('keeps a sentence together across a segment break that speech-to-text put inside it', () => {
+    // Word times from speech-to-text of a synthetic voice: segment 0 ends on "Bridges", in the
+    // middle of a sentence that segment 1 goes on with, with no pause between them.
+    const words = [
+      ...segment(0, 0, [
+        ['Why', 0, 0.18],
+        ['do', 0.18, 0.32],
+        ['bridges', 0.32, 0.62],
+        ['fall?', 0.62, 1.02],
+        ['Most', 1.28, 1.66],
+        ['people', 1.66, 1.94],
+        ['think', 1.94, 2.18],
+        ['one', 2.18, 2.46],
+        ['big', 2.46, 2.74],
+        ['force', 2.74, 3.08],
+        ['breaks', 3.08, 3.38],
+        ['them.', 3.38, 3.62],
+        ['That', 3.84, 4.16],
+        ['is', 4.16, 4.3],
+        ['rarely', 4.3, 4.6],
+        ['true.', 4.6, 4.94],
+        ['Bridges', 5.34, 5.64],
+      ]),
+      ...segment(1, 0, [
+        ['fall', 5.64, 5.96],
+        ['because', 5.96, 6.22],
+        ['of', 6.22, 6.4],
+        ['many', 6.4, 6.64],
+        ['small', 6.64, 7.0],
+        ['forces,', 7.0, 7.48],
+        ['repeated', 7.66, 8.14],
+        ['for', 8.14, 8.34],
+        ['years.', 8.34, 8.7],
+      ]),
+    ];
+
+    const lines = plan(words, 9);
+
+    // It was "them. That is rarely" / "true. Bridges" / "fall because of many".
+    expect(lines.map((line) => line.rows.join(' / '))).toEqual([
+      'Why do bridges fall?',
+      'Most people think one',
+      'big force breaks them.',
+      'That is rarely true.',
+      'Bridges fall because',
+      'of many small forces,',
+      'repeated for years.',
+    ]);
+    expect(lines.filter((line) => line.shown < MIN_S - 0.001)).toEqual([]);
+  });
+
+  it('breaks the rows of a joined caption at the sentence end', () => {
+    /*
+     * "Stop." is spoken alone and the next sentence starts 0.4 s later, so "Stop." cannot show
+     * 0.8 s on its own and joins the next caption as a row of its own.
+     */
+    const words = [
+      ...segment(0, 0, [['Stop.', 0, 0.3]]),
+      ...segment(
+        1,
+        0,
+        'Look at the road ahead.'
+          .split(' ')
+          .map((word, index): [string, number, number] => [
+            word,
+            0.4 + index * 0.3,
+            0.65 + index * 0.3,
+          ]),
+      ),
+    ];
+
+    expect(plan(words, 4).map((line) => line.rows.join(' / '))).toEqual([
+      'Stop. / Look at the road ahead.',
+    ]);
+  });
+
+  it('ranks a break after a sentence end over one after a clause end', () => {
+    expect(
+      ['lesson.', 'up!', 'why?', 'said."', 'then…', 'forces,', 'note:', 'it;', 'the'].map(
+        breakRank,
+      ),
+    ).toEqual([2, 2, 2, 2, 2, 1, 1, 1, 0]);
   });
 
   it('keeps a weak row end when no single word can move within the limits', () => {

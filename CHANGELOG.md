@@ -16,5 +16,6 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - Snapshots and share links of a run, export to OpenTimelineIO and FCPXML, and upload to YouTube.
 - Craft notes, lessons, the wrap report and a library of earlier runs.
 - One-command install on macOS, Linux and Windows.
+- A showcase reel and an animated hero in the README, made with mycs itself at $0.
 
 [Unreleased]: https://github.com/joboyx/my-creative-studio/commits/main

@@ -29,3 +29,20 @@ my-creative-studio includes code adapted from, and files copied from, the projec
 - Source: https://github.com/IBM/plex
 - Used in: `data/fonts/ibm-plex-sans/` (unchanged copies of the TrueType files that caption rendering draws with)
 - License: SIL Open Font License 1.1. The full text is in [`data/fonts/ibm-plex-sans/OFL.txt`](data/fonts/ibm-plex-sans/OFL.txt).
+
+## Showcase reel media
+
+`docs/media/reel.mp4` and `docs/media/hero.webp` were made with mycs from the sources below and from captures of the studio page.
+
+### "No Cadillac" by Loyalty Freak Music
+
+- Source: https://commons.wikimedia.org/wiki/File:Loyalty_Freak_Music_-_07_-_No_Cadillac.webm
+- Used in: the music of `docs/media/reel.mp4`
+- License: CC0 1.0 (https://creativecommons.org/publicdomain/zero/1.0/)
+- Credit: "Loyalty Freak Music - 07 - No Cadillac" by Loyalty Freak Music, CC0, via Wikimedia Commons
+
+### NASA "STEMonstrations: Chemistry in Space"
+
+- Used in: footage in `docs/media/reel.mp4`
+- Terms: NASA media, which generally is not subject to copyright in the United States, used under the NASA media guidelines (https://www.nasa.gov/nasa-brand-center/images-and-media/). The use does not imply NASA endorsement.
+- Credit: NASA

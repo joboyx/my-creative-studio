@@ -13,7 +13,11 @@
   <a href="https://github.com/joboyx/my-creative-studio/actions/workflows/ci.yml"><img src="https://img.shields.io/github/actions/workflow/status/joboyx/my-creative-studio/ci.yml?branch=main&label=CI" alt="CI status of the main branch"></a>
 </p>
 
-<!-- hero: added with the showcase reel -->
+<p align="center">
+  <a href="docs/media/reel.mp4?raw=true"><img src="docs/media/hero.webp" width="960" alt="Animated loop from the showcase reel. The title reads: Your agent runs the studio. You make the calls. Then the studio page asks the user to pick a concept for the reel ($0, all local), with the caption: It asks. You decide. A rejected take shows a failed text_fits check, with the caption: Checks that block. A title card plays in the review room, with the caption: Motion from code. A 3D mycs mark turns, with the caption: 3D from a script."></a>
+</p>
+
+<p align="center"><a href="docs/media/reel.mp4?raw=true">Watch the 84 s reel</a> (MP4, 12 MB, with music). mycs made the reel itself, at $0, through its own gates.</p>
 
 **Pre-release:** under active development; expect breaking changes until v1.
 
@@ -198,6 +202,7 @@ See [CONTRIBUTING.md](CONTRIBUTING.md) for setup, the checks and the pull reques
 
 - [OpenMontage](https://github.com/calesthio/OpenMontage) (AGPL-3.0): several tools and Python helpers are adapted from it. Each adapted file names its source at the top.
 - [IBM Plex Sans](https://github.com/IBM/plex) (SIL Open Font License 1.1): the caption and layout font.
+- The showcase reel uses ["No Cadillac" by Loyalty Freak Music](https://commons.wikimedia.org/wiki/File:Loyalty_Freak_Music_-_07_-_No_Cadillac.webm) (CC0, via Wikimedia Commons) and footage from NASA's "STEMonstrations: Chemistry in Space" (credit: NASA), used under the [NASA media guidelines](https://www.nasa.gov/nasa-brand-center/images-and-media/).
 
 The full list is in [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
 

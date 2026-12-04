@@ -251,17 +251,26 @@ function DeliveryTable({ props }: { props: CentreProps }) {
           </thead>
           <tbody>
             {delivered.map((row) => (
-              <tr key={row.path}>
+              <tr key={row.path} data-superseded={row.superseded ? 'true' : undefined}>
                 <td>
                   {row.deliverable} <span className="meta">for {row.platform}</span>
+                  {row.superseded && (
+                    <span className="meta" data-testid="superseded">
+                      {' '}
+                      · superseded, not delivered
+                    </span>
+                  )}
                   {/* A narrow column wraps the path after a slash, never inside a name. */}
                   <span className="path num">
-                    {row.path.split('/').map((part, index, parts) => (
-                      <Fragment key={index}>
-                        <span>{index < parts.length - 1 ? `${part}/` : part}</span>
-                        {index < parts.length - 1 && <wbr />}
-                      </Fragment>
-                    ))}
+                    {row.path.split('/').map((part, index, parts) => {
+                      const text = index < parts.length - 1 ? `${part}/` : part;
+                      return (
+                        <Fragment key={index}>
+                          <span>{row.superseded ? <s>{text}</s> : text}</span>
+                          {index < parts.length - 1 && <wbr />}
+                        </Fragment>
+                      );
+                    })}
                   </span>
                 </td>
                 <td>

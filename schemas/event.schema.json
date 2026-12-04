@@ -962,6 +962,23 @@
                 "preview_hash": {
                   "type": "string",
                   "pattern": "^sha256:[0-9a-f]{64}$"
+                },
+                "supersedes": {
+                  "type": "object",
+                  "properties": {
+                    "asset": {
+                      "type": "string",
+                      "pattern": "^as_[0-9A-Za-z]+$"
+                    },
+                    "path": {
+                      "type": "string",
+                      "minLength": 1
+                    }
+                  },
+                  "required": [
+                    "asset",
+                    "path"
+                  ]
                 }
               },
               "required": [

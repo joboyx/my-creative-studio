@@ -1,4 +1,12 @@
-import type { CheckResult, FinalBinding, ResolvedGate, RunState } from '../run-state.js';
+import { versionOf } from '../review.js';
+import {
+  type CheckResult,
+  type DeliveryEntry,
+  type FinalBinding,
+  type ResolvedGate,
+  type RunState,
+  currentDeliveries,
+} from '../run-state.js';
 import { APPROVE, type Gate, countsAsAnswer, effectiveGateMode, isGatePassed } from './gates.js';
 
 /**
@@ -454,6 +462,116 @@ export function checkFinalGate(
       ? `The final gate asks the user, and the user has not answered it, so ${what}. To unblock: ${ask}, then ${retry}.`
       : `The user answered ${latest.answer} at the final gate, so ${what}. To unblock: do what the answer asks, ${ask}, then ${retry}.`;
   return { ok: false, code: 'final_missing', message };
+}
+
+/**
+ * The answer to a delivery whose target file in `deliver/` exists: replace it (the earlier file
+ * moves to `deliver/superseded/`), or an `already_delivered` refusal.
+ */
+export type RedeliveryDecision =
+  { ok: true } | { ok: false; code: 'already_delivered'; message: string };
+
+/**
+ * What a delivery to a taken name may replace.
+ */
+export interface Redelivery {
+  /**
+   * The target path, `deliver/<platform>/<deliverable><ext>`.
+   */
+  target: string;
+  /**
+   * The current delivery of the run whose file is at the target; undefined when no delivery of
+   * this run made it (another run's delivery, or a file put there by hand).
+   */
+  earlier: DeliveryEntry | undefined;
+  /**
+   * The asset the new delivery ships (its `--source`); undefined for the rights log.
+   */
+  source: string | undefined;
+  /**
+   * The parents of an asset, from its record.
+   */
+  parentsOf: (asset: string) => readonly string[];
+}
+
+/**
+ * Decides whether a delivery may replace the file of an earlier delivery at the same path. A
+ * studio ships a newer approved version after a review round, so the answer is yes in two cases:
+ *
+ * - The source is a later version of the same deliverable as the earlier file's source (a version
+ *   among its parents), and the user passed it at the final gate: it is a version in the binding
+ *   of the pass that covers the run now.
+ * - The rights log, when the current deliveries are not the ones the earlier log lists (its
+ *   parents): the rights log is about what the client gets.
+ *
+ * Every other case is refused with `already_delivered`: a file that no delivery of this run
+ * made, a source that is no version, the same version again, an older version, a version of
+ * another deliverable, or a version the user did not pass at the final gate. The message names
+ * the step that unblocks it.
+ */
+export function checkRedelivery(state: RunState, redelivery: Redelivery): RedeliveryDecision {
+  const { target, earlier, source, parentsOf } = redelivery;
+  const refuse = (why: string, unblock: string): RedeliveryDecision => ({
+    ok: false,
+    code: 'already_delivered',
+    message: `${target} exists: ${why}. A delivered file is replaced only by a later version of its deliverable that the user passed at the final gate. To unblock: ${unblock}.`,
+  });
+  const otherName = 'or deliver it under another --deliverable name';
+  if (earlier === undefined) {
+    return refuse(
+      'no delivery of this run made it (a file of another run, or one put there by hand)',
+      `leave it, and deliver under another --deliverable name`,
+    );
+  }
+  if (source === undefined) {
+    const listed = new Set(parentsOf(earlier.asset));
+    const now = currentDeliveries(state)
+      .filter((entry) => entry.platform !== earlier.platform)
+      .map((entry) => entry.asset);
+    const same = now.length === listed.size && now.every((asset) => listed.has(asset));
+    if (!same) return { ok: true };
+    return refuse(
+      `it already lists the current deliveries`,
+      'deliver the rights log again only after a delivery changed',
+    );
+  }
+  const made = versionOf(state, source);
+  if (made === null) {
+    return refuse(
+      `${source} is no version of a deliverable`,
+      `record it as a version (mycs version add <deliverable> --asset ${source}), let the user pass it at the final gate, then deliver again, ${otherName}`,
+    );
+  }
+  const before = parentsOf(earlier.asset)
+    .map((asset) => versionOf(state, asset))
+    .filter((ref) => ref !== null && ref.deliverable === made.deliverable)
+    .map((ref) => ref?.version ?? 0);
+  if (before.length === 0) {
+    return refuse(
+      `it is the file of another deliverable, not of ${made.deliverable}`,
+      `deliver ${made.deliverable} v${made.version} under its own --deliverable name`,
+    );
+  }
+  const delivered = Math.max(...before);
+  if (made.version === delivered) {
+    return refuse(
+      `it is ${made.deliverable} v${made.version} already`,
+      'nothing: that version is delivered; to ship a change, make the next version and let the user pass it at the final gate',
+    );
+  }
+  if (made.version < delivered) {
+    return refuse(
+      `it holds ${made.deliverable} v${delivered}, a later version than v${made.version}`,
+      `deliver v${delivered} or a later version, ${otherName}`,
+    );
+  }
+  if (finalPass(state)?.binding?.versions.includes(source) !== true) {
+    return refuse(
+      `the user has not passed ${made.deliverable} v${made.version} at the final gate`,
+      'open the final gate (mycs gate open final --title <question>), wait for the user (mycs wait, or relay their answer: mycs gate resolve final approve --by user; when the final gate is auto, the user sets it to ask first: mycs gates set --gate final --mode ask --by user), then deliver again',
+    );
+  }
+  return { ok: true };
 }
 
 /**

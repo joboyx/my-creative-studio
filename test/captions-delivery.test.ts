@@ -1067,10 +1067,9 @@ describe('mycs run deliver.platform', MEDIA, () => {
     const again = deliver('shorts');
     const unknown = deliver('vine');
 
-    expect(again.status).toBe(1);
-    expect(JSON.parse(again.stderr)).toMatchObject({
-      error: 'deliver/shorts/clip-1.mp4 exists: a delivered file is never replaced',
-    });
+    expect(again).toMatchObject({ status: 3, json: { code: 'already_delivered' } });
+    expect(again.json?.['message']).toMatch(/^deliver\/shorts\/clip-1\.mp4 exists: /);
+    expect(existsSync(join(project, 'deliver', 'superseded'))).toBe(false);
     expect(unknown.status).toBe(1);
     expect(JSON.parse(unknown.stderr)).toEqual({
       error: '--platform vine is not a platform preset',

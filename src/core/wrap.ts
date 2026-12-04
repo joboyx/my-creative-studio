@@ -3,7 +3,7 @@ import { roundUsd, usdText } from './money.js';
 import { promiseItems } from './review.js';
 import { ACCEPT_NOT_RUN } from './rules/delivery.js';
 import { isPassingAnswer } from './rules/gates.js';
-import { type RunState, deliveredPath } from './run-state.js';
+import { type RunState, currentDeliveries, deliveryFilePath } from './run-state.js';
 import type { AssetRecord } from './schema/asset.js';
 import type {
   CheckVerdict,
@@ -141,9 +141,15 @@ export interface WrapFile {
    */
   platform: string;
   /**
-   * The project path of the file (`deliver/<platform>/<deliverable><ext>`).
+   * The project path of the file (`deliver/<platform>/<deliverable><ext>`, or its path under
+   * `deliver/superseded/` when a later delivery replaced it).
    */
   path: string;
+  /**
+   * The asset of the later delivery that replaced it, or null while it is part of the delivered
+   * set.
+   */
+  superseded_by: string | null;
   /**
    * The asset id.
    */
@@ -560,7 +566,8 @@ export function wrapReport(input: WrapInput): WrapReport {
     return {
       deliverable: entry.deliverable,
       platform: entry.platform,
-      path: deliveredPath(entry, ext),
+      path: deliveryFilePath(entry, ext),
+      superseded_by: entry.superseded?.by ?? null,
       asset: entry.asset,
       type: record?.type ?? null,
       licence: record?.rights.licence ?? null,
@@ -568,7 +575,8 @@ export function wrapReport(input: WrapInput): WrapReport {
       checks: countVerdicts(state, entry.asset),
     };
   });
-  const records = state.deliveries.flatMap((entry) => byId.get(entry.asset) ?? []);
+  // The rights summary is about what the client gets: the files a later version replaced are out.
+  const records = currentDeliveries(state).flatMap((entry) => byId.get(entry.asset) ?? []);
   const licences = new Map<string, number>();
   for (const record of records) {
     licences.set(record.rights.licence, (licences.get(record.rights.licence) ?? 0) + 1);
@@ -814,7 +822,9 @@ export function wrapMarkdown(report: WrapReport): string {
       : table(
           ['File', 'Type', 'Licence', 'AI-made', 'Checks'],
           report.delivered.map((file) => [
-            file.path,
+            file.superseded_by === null
+              ? file.path
+              : `~~${file.path}~~ superseded by ${file.superseded_by}, not delivered`,
             file.type ?? 'unknown',
             file.licence ?? 'unknown',
             file.ai_made ? 'yes' : 'no',

@@ -793,9 +793,9 @@ describe('mycs run deliver.file', SLOW, () => {
 
     const again = deliver();
 
-    expect(again.status).toBe(1);
-    expect(JSON.parse(again.stderr)['error']).toBe(
-      'deliver/master/cut.mp4 exists: a delivered file is never replaced',
+    expect(again).toMatchObject({ status: 3, json: { code: 'already_delivered' } });
+    expect(again.json?.['message']).toContain(
+      `deliver/master/cut.mp4 exists: ${source} is no version of a deliverable.`,
     );
   });
 
@@ -814,5 +814,158 @@ describe('mycs run deliver.file', SLOW, () => {
 
     expect(zip).toMatchObject({ delivered: 'deliver/archive/project-files.zip' });
     expect(verdicts(zip)).toEqual({ decodes: 'pass', spec: 'pass' });
+  });
+});
+
+describe('redelivery of a later approved version', SLOW, () => {
+  /**
+   * Records `seconds` of the test pattern as the next version of `deliverable`, with `licence`;
+   * returns its asset id. Each length makes other bytes, so each version is its own file.
+   */
+  function version(deliverable: string, seconds: number, licence = 'public-domain'): string {
+    const path = makeSource(
+      project,
+      `${deliverable}-${seconds}.mp4`,
+      seconds,
+      [`testsrc2=duration=${seconds}:size=640x360:rate=30`],
+      '[0:v]null[v]',
+    );
+    const asset = cli.ok('asset', 'add', path, '--licence', licence, '--source', 'lavfi')[
+      'asset_id'
+    ] as string;
+    cli.ok('version', 'add', deliverable, '--asset', asset);
+    return asset;
+  }
+
+  const master = (source: string, deliverable = 'cut') =>
+    cli.json(
+      ...['run', 'deliver.file', '--kind', 'video', '--source', source],
+      ...['--deliverable', deliverable],
+    );
+
+  const rightsLog = () =>
+    cli.json('run', 'deliver.file', '--kind', 'rights', '--deliverable', 'rights-log');
+
+  it('moves the earlier file to deliver/superseded/, records the supersede and writes the new file', () => {
+    startRun();
+    const v1 = version('cut', 2);
+    approveFinal(cli);
+    const first = master(v1).json ?? {};
+    const old = readFileSync(join(project, 'deliver/master/cut.mp4'));
+    const v2 = version('cut', 3);
+    approveFinal(cli);
+
+    const second = master(v2);
+
+    const moved = `deliver/superseded/cut.${String(first['asset_id'])}.mp4`;
+    expect(second).toMatchObject({
+      status: 0,
+      json: {
+        delivered: 'deliver/master/cut.mp4',
+        superseded: { asset: first['asset_id'], path: moved },
+      },
+    });
+    // Moved, never deleted: the same bytes under the new name, and the new file in place.
+    expect(readFileSync(join(project, moved)).equals(old)).toBe(true);
+    expect(readFileSync(join(project, 'deliver/master/cut.mp4')).equals(old)).toBe(false);
+    const added = readEvents(project).findLast((event) => event.type === 'asset.add');
+    expect(added?.data).toMatchObject({
+      asset: second.json?.['asset_id'],
+      deliver: { platform: 'master', deliverable: 'cut' },
+      supersedes: { asset: first['asset_id'], path: moved },
+    });
+  });
+
+  it('refuses with already_delivered the same version again, an older version, another deliverable and an unpassed version', () => {
+    startRun();
+    const v1 = version('cut', 2);
+    const v2 = version('cut', 3);
+    const teaser = version('teaser', 4);
+    approveFinal(cli);
+    expect(master(v2).status).toBe(0);
+    const refusal = (result: ReturnType<typeof master>) => ({
+      status: result.status,
+      code: result.json?.['code'],
+      why: String(result.json?.['message']).split('. A delivered file')[0],
+    });
+
+    expect(refusal(master(v2))).toEqual({
+      status: 3,
+      code: 'already_delivered',
+      why: 'deliver/master/cut.mp4 exists: it is cut v2 already',
+    });
+    expect(refusal(master(v1))).toEqual({
+      status: 3,
+      code: 'already_delivered',
+      why: 'deliver/master/cut.mp4 exists: it holds cut v2, a later version than v1',
+    });
+    expect(refusal(master(teaser))).toEqual({
+      status: 3,
+      code: 'already_delivered',
+      why: 'deliver/master/cut.mp4 exists: it is the file of another deliverable, not of teaser',
+    });
+
+    // With the final gate auto, no pass of the user covers v3, so it cannot replace v2.
+    cli.ok('gates', 'set', '--gate', 'final', '--mode', 'auto', '--by', 'user');
+    const v3 = version('cut', 5);
+    expect(refusal(master(v3))).toEqual({
+      status: 3,
+      code: 'already_delivered',
+      why: 'deliver/master/cut.mp4 exists: the user has not passed cut v3 at the final gate',
+    });
+    // Nothing moved: the delivered file and no superseded folder.
+    expect(existsSync(join(project, 'deliver/superseded'))).toBe(false);
+  });
+
+  it('refuses with already_delivered a file that no delivery of this run made', () => {
+    startRun();
+    const v1 = version('cut', 2);
+    approveFinal(cli);
+    mkdirSync(join(project, 'deliver', 'master'), { recursive: true });
+    writeFileSync(join(project, 'deliver/master/cut.mp4'), 'a file put here by hand');
+
+    const result = master(v1);
+
+    expect(result).toMatchObject({ status: 3, json: { code: 'already_delivered' } });
+    expect(result.json?.['message']).toContain(
+      'deliver/master/cut.mp4 exists: no delivery of this run made it',
+    );
+    expect(readFileSync(join(project, 'deliver/master/cut.mp4'), 'utf8')).toBe(
+      'a file put here by hand',
+    );
+  });
+
+  it('replaces the rights log only after the delivered set changed', () => {
+    startRun();
+    const v1 = version('cut', 2);
+    approveFinal(cli);
+    expect(master(v1).status).toBe(0);
+    const first = rightsLog().json ?? {};
+
+    const same = rightsLog();
+    expect(same).toMatchObject({ status: 3, json: { code: 'already_delivered' } });
+    expect(same.json?.['message']).toContain('it already lists the current deliveries');
+
+    const v2 = version('cut', 3);
+    approveFinal(cli);
+    expect(master(v2).status).toBe(0);
+    const again = rightsLog();
+
+    expect(again).toMatchObject({
+      status: 0,
+      json: {
+        delivered: 'deliver/rights/rights-log.md',
+        superseded: {
+          asset: first['asset_id'],
+          path: `deliver/superseded/rights-log.${String(first['asset_id'])}.md`,
+        },
+      },
+    });
+    expect(
+      readFileSync(
+        join(project, `deliver/superseded/rights-log.${String(first['asset_id'])}.md`),
+        'utf8',
+      ),
+    ).toContain('## Delivered');
   });
 });

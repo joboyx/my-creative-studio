@@ -9,7 +9,7 @@ import {
 } from '../core/tools/contract.js';
 import type { LoadedSettings } from '../core/settings/schema.js';
 import { c2paNotices, labelC2pa } from './c2pa.js';
-import { deliveryPreflight, freeTarget } from './delivery-rules.js';
+import { deliveryPreflight, deliveryTarget } from './delivery-rules.js';
 import {
   type EncoderChoice,
   type EncoderUsed,
@@ -265,8 +265,17 @@ export const deliverPlatform: ToolRun = async (given) => {
   const platform = String(input.values['platform']);
   const preset = choosePreset(platform, input.settings);
   const deliverable = String(input.values['deliverable']);
-  freeTarget(input.projectDir, platform, deliverable, '.mp4');
-  return platformFile(input, preset, platform, deliverable, encoderChoice(input));
+  const target = deliveryTarget(
+    input.projectDir,
+    preflight.state,
+    { folder: platform, deliverable, ext: '.mp4' },
+    source.record.id,
+  );
+  if ('refused' in target) return target;
+  const made = await platformFile(input, preset, platform, deliverable, encoderChoice(input));
+  return target.supersedes === undefined || made.deliver === undefined
+    ? made
+    : { ...made, deliver: { ...made.deliver, supersedes: target.supersedes } };
 };
 
 /**

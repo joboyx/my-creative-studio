@@ -84,25 +84,32 @@ export function hashFile(path: string): string {
 }
 
 /**
- * The answer to a step that ships a recorded file: go on, or an `asset_changed` refusal.
+ * The answer to a step that ships a recorded file: the private copy to read, or an
+ * `asset_changed` refusal.
  */
 export type AssetFileDecision =
-  { ok: true } | { ok: false; code: 'asset_changed'; message: string };
+  { ok: true; file: string } | { ok: false; code: 'asset_changed'; message: string };
 
 /**
- * Decides whether the file of an asset is still the file the run recorded: the SHA-256 of
- * `<projectDir>/<record.path>` and the record's own hash both equal `expected`, the hash from
- * the event log (see `shippingHash`). A delivery and an upload ship only the file the run
- * recorded, which is the file the user saw; a file replaced on disk under the same id, or a
- * record rewritten to match it, is refused with `asset_changed`.
+ * Copies the file of an asset once into `dir`, a folder only this step writes, and decides
+ * whether the copy is the file the run recorded: its SHA-256 and the record's own hash both equal
+ * `expected`, the hash from the event log (see `shippingHash`). A delivery and an upload then
+ * read only the copy, so a file swapped or edited on disk after this check never ships; a file
+ * changed before it, or a record rewritten to match one, is refused with `asset_changed`. A
+ * symlink is followed and its bytes are copied, so the hash covers what is read.
  */
-export function checkAssetFile(
+export function copyAssetFile(
   projectDir: string,
   record: AssetRecord,
   expected: string,
+  dir: string,
 ): AssetFileDecision {
-  const now = hashFile(join(projectDir, record.path));
-  if (now === expected && record.hash === expected) return { ok: true };
+  mkdirSync(dir, { recursive: true });
+  const file = join(dir, `${record.id}${extname(record.path).toLowerCase()}`);
+  // EXCL: the copy is new, never a file someone else put there first.
+  copyFileSync(join(projectDir, record.path), file, constants.COPYFILE_EXCL);
+  const now = hashFile(file);
+  if (now === expected && record.hash === expected) return { ok: true, file };
   return assetChanged(record, now, expected);
 }
 

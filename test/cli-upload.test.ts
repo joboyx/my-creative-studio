@@ -267,6 +267,33 @@ describe('mycs upload', SLOW, () => {
     expect(types()).toEqual([]);
   });
 
+  it.skipIf(process.platform === 'win32')(
+    'sends the bytes it checked when the delivered file is swapped after the check',
+    async () => {
+      const { master } = delivered();
+      const record = readAssets(project).find((item) => item.id === master)!;
+      const recorded = join(project, record.path);
+      const size = statSync(recorded).size;
+      const other = join(project, 'other.mp4');
+      writeFileSync(other, Buffer.concat([readFileSync(recorded), Buffer.alloc(4096, 1)]));
+      // keys_command runs after the hash check and before the send: it swaps the file there.
+      token = undefined;
+      writeFileSync(
+        join(home, 'settings.json'),
+        JSON.stringify({
+          upload: { platforms: ['youtube'] },
+          keys_command: `mv '${other}' '${recorded}' && echo YOUTUBE_ACCESS_TOKEN=${TOKEN}`,
+        }),
+      );
+
+      const result = await upload(master, '--by', 'user');
+
+      expect(result).toMatchObject({ status: 0, json: { type: 'upload.done' } });
+      expect(statSync(recorded).size).toBe(size + 4096);
+      expect(seen[1]!.bytes).toBe(size);
+    },
+  );
+
   it('refuses with upload_not_authorised when there is no token, and asks nothing in chat', async () => {
     enable();
     const { master } = delivered();

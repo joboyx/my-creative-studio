@@ -1,9 +1,16 @@
 import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { copyFileSync, existsSync, readFileSync, writeFileSync } from 'node:fs';
+import {
+  chmodSync,
+  copyFileSync,
+  existsSync,
+  mkdirSync,
+  readFileSync,
+  writeFileSync,
+} from 'node:fs';
 import { type IncomingMessage, type Server, type ServerResponse, createServer } from 'node:http';
 import type { AddressInfo } from 'node:net';
-import { join } from 'node:path';
+import { delimiter, join } from 'node:path';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { readAssets } from '../src/core/index.js';
 import { writeZip } from '../src/core/share/zip.js';
@@ -505,6 +512,97 @@ describe('mycs run deliver.file', SLOW, () => {
     expect(result).toMatchObject({ status: 3, json: { refused: true, code: 'asset_changed' } });
     expect(result.json?.['message']).toContain(`the run recorded ${record.hash}`);
     expect(existsSync(join(project, 'deliver', 'master'))).toBe(false);
+  });
+
+  describe.skipIf(process.platform === 'win32')('a file swapped while the tool runs', () => {
+    /*
+     * An ffprobe first on PATH that, on its first start, moves another file over the asset's
+     * recorded file (an atomic rename, as `mv` does), then runs the real ffprobe. The swap lands
+     * after the delivery checked the hash and before its passes read the file.
+     */
+    function swapOnFirstProbe(recorded: string, other: string): void {
+      const real = execFileSync('sh', ['-c', 'command -v ffprobe'], { encoding: 'utf8' }).trim();
+      const bin = join(home, 'swap-bin');
+      mkdirSync(bin);
+      writeFileSync(
+        join(bin, 'ffprobe'),
+        [
+          '#!/bin/sh',
+          'if [ ! -e "$SWAP_DONE" ]; then',
+          '  : > "$SWAP_DONE"',
+          '  mv "$SWAP_FROM" "$SWAP_TO"',
+          'fi',
+          'exec "$SWAP_REAL" "$@"',
+          '',
+        ].join('\n'),
+      );
+      chmodSync(join(bin, 'ffprobe'), 0o755);
+      extraEnv = {
+        PATH: `${bin}${delimiter}${process.env['PATH'] ?? ''}`,
+        SWAP_DONE: join(bin, 'done'),
+        SWAP_FROM: join(project, other),
+        SWAP_TO: join(project, recorded),
+        SWAP_REAL: real,
+      };
+    }
+
+    function swapped(): { source: string; good: string } {
+      startRun();
+      const source = add(pattern(3));
+      approveFinal(cli, source);
+      const record = readAssets(project).find((item) => item.id === source)!;
+      const good = packets(join(project, record.path));
+      const other = makeSource(
+        project,
+        'other.mp4',
+        2,
+        ['testsrc=duration=2:size=320x240:rate=25'],
+        '[0:v]null[v]',
+      );
+      swapOnFirstProbe(record.path, other);
+      return { source, good };
+    }
+
+    it('delivers the bytes it checked when the source is swapped during a master copy', () => {
+      const { source, good } = swapped();
+
+      cli.ok(
+        ...['run', 'deliver.file', '--kind', 'video', '--source', source, '--deliverable', 'cut'],
+      );
+
+      expect(existsSync(extraEnv['SWAP_DONE']!)).toBe(true);
+      expect(packets(join(project, 'deliver/master/cut.mp4'))).toBe(good);
+    });
+
+    it('delivers the bytes it checked when the source is swapped during an H.264 master', () => {
+      const { source } = swapped();
+
+      cli.ok(
+        ...['run', 'deliver.file', '--kind', 'video', '--source', source, '--encode', 'h264'],
+        ...['--deliverable', 'cut'],
+      );
+
+      expect(existsSync(extraEnv['SWAP_DONE']!)).toBe(true);
+      const probe = ffprobe(project, 'deliver/master/cut.mp4');
+      expect(Number(probe.format.duration)).toBeCloseTo(3, 0);
+      expect(probe.streams.find((stream) => stream.codec_type === 'video')).toMatchObject({
+        width: 640,
+        height: 360,
+      });
+    });
+
+    it('delivers the bytes it checked when the source is swapped during a platform encode', () => {
+      const { source } = swapped();
+
+      cli.ok(
+        ...['run', 'deliver.platform', '--source', source, '--platform', 'reels'],
+        ...['--deliverable', 'clip-1'],
+      );
+
+      expect(existsSync(extraEnv['SWAP_DONE']!)).toBe(true);
+      const probe = ffprobe(project, 'deliver/reels/clip-1.mp4');
+      expect(Number(probe.format.duration)).toBeCloseTo(3, 0);
+    });
   });
 
   it('writes SRT and VTT subtitles that a player reads back, timed to the video', () => {

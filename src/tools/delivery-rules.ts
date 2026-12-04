@@ -9,7 +9,7 @@ import {
   shippingHash,
 } from '../core/rules/delivery.js';
 import { type RunState, deliveredPath } from '../core/run-state.js';
-import { checkAssetFile } from '../core/tools/assets.js';
+import { copyAssetFile } from '../core/tools/assets.js';
 import { ToolFailure, type ToolRunInput } from '../core/tools/contract.js';
 import { DELIVERABLE_NAME } from '../core/versions.js';
 import { type Refused, refused } from '../core/writer.js';
@@ -19,14 +19,15 @@ import { type Refused, refused } from '../core/writer.js';
  * check of the run blocks delivery (`delivery_blocked`), the source is not rejected and has no
  * blocking check of its own (`delivery_blocked`), and the final gate passed when it asks the user
  * (`final_missing`), on the run as it is now, with `source` (the asset that ships) a version, take
- * or pick at the pass and every input asset in the run then (`final_stale`). Then the
- * file of every input asset is the file its record names (`asset_changed`): a file replaced on
- * disk after the pass never ships. Returns the run state, or the refusal.
+ * or pick at the pass and every input asset in the run then (`final_stale`). Then the file of
+ * every input asset is copied once into the tool's own `outDir`, and each copy must have the hash
+ * the run recorded (`asset_changed`). Returns the run state and `input` with every asset's `file`
+ * set to its checked copy, or the refusal. The tool reads only that `input`, so a file swapped
+ * or edited in the project while the tool runs never ships.
  */
-export function deliveryPreflight(
-  input: Pick<ToolRunInput, 'projectDir' | 'run' | 'assets'>,
-  source: string | undefined,
-): { state: RunState } | Refused {
+export function deliveryPreflight<
+  T extends Pick<ToolRunInput, 'projectDir' | 'run' | 'assets' | 'outDir'>,
+>(input: T, source: string | undefined): { state: RunState; input: T } | Refused {
   const state = fold(readEvents(input.projectDir), input.run);
   const decision = checkDelivery(state, 'deliver');
   if (!decision.ok) return refused(decision.code, decision.message);
@@ -42,15 +43,18 @@ export function deliveryPreflight(
     source === undefined ? { inputs } : { ships: source, inputs },
   );
   if (!final.ok) return refused(final.code, final.message);
-  for (const { record } of Object.values(input.assets)) {
-    const file = checkAssetFile(
+  const assets: ToolRunInput['assets'] = {};
+  for (const [name, { record }] of Object.entries(input.assets)) {
+    const copy = copyAssetFile(
       input.projectDir,
       record,
       shippingHash(state, record.id, record.hash),
+      join(input.outDir, 'inputs'),
     );
-    if (!file.ok) return refused(file.code, file.message);
+    if (!copy.ok) return refused(copy.code, copy.message);
+    assets[name] = { record, file: copy.file };
   }
-  return { state };
+  return { state, input: { ...input, assets } };
 }
 
 /**

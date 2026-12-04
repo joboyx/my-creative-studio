@@ -388,8 +388,8 @@ function deliverRights(
  * outcome or the reason it was skipped is recorded as `c2pa`. Checks: `decodes` (the file opens
  * as its kind, read back as a player would) and `spec` (the kind's spec, in its evidence).
  */
-export const deliverFile: ToolRun = async (input) => {
-  const kind = String(input.values['kind']) as FileKind;
+export const deliverFile: ToolRun = async (given) => {
+  const kind = String(given.values['kind']) as FileKind;
   const folder = FILE_KINDS[kind];
   if (folder === undefined) {
     throw new ToolFailure(
@@ -397,15 +397,17 @@ export const deliverFile: ToolRun = async (input) => {
       `use --kind ${Object.keys(FILE_KINDS).join('|')}`,
     );
   }
-  const source = input.assets['source'];
+  const source = given.assets['source'];
   /*
    * The asset whose own checks must not block: the file that ships as it is, or for subtitles the
    * video they go with. A transcript's checks (how much of its source has speech) say nothing
    * about the subtitles; their own checks below do.
    */
-  const ships = kind === 'subtitles' ? input.assets['video'] : source;
-  const preflight = deliveryPreflight(input, ships?.record.id);
+  const ships = kind === 'subtitles' ? given.assets['video'] : source;
+  const preflight = deliveryPreflight(given, ships?.record.id);
   if ('refused' in preflight) return preflight;
+  // From here on, every input file is the checked private copy, never the project file.
+  const input = preflight.input;
   const deliverable = String(input.values['deliverable']);
   const out = join(input.outDir, deliverable);
   freeTarget(input.projectDir, folder, deliverable, '');

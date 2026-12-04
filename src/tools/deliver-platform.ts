@@ -254,11 +254,13 @@ function specChecks(made: MediaInfo, source: MediaInfo, preset: PlatformPreset):
  * Checks on the delivered file: size, duration, frame rate, video codec and bit rate, audio
  * codec, sample rate and bit rate, loudness, true peak and the encoder.
  */
-export const deliverPlatform: ToolRun = async (input) => {
-  const source = input.assets['source'];
+export const deliverPlatform: ToolRun = async (given) => {
+  const source = given.assets['source'];
   if (source === undefined) throw new Error('the source input is required');
-  const preflight = deliveryPreflight(input, source.record.id);
+  const preflight = deliveryPreflight(given, source.record.id);
   if ('refused' in preflight) return preflight;
+  // From here on, the source file is the checked private copy, never the project file.
+  const input = preflight.input;
 
   const platform = String(input.values['platform']);
   const preset = choosePreset(platform, input.settings);

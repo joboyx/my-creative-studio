@@ -5,6 +5,8 @@ import { defineConfig } from '@playwright/test';
  */
 export default defineConfig({
   testDir: 'e2e',
+  // Tests the video encoders once for the run; the fixtures share the cache (see the file).
+  globalSetup: './e2e/global-setup.ts',
   forbidOnly: !!process.env.CI,
   reporter: process.env.CI ? 'github' : 'list',
   /*

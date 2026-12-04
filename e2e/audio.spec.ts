@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { test as base } from '@playwright/test';
-import { expect, serve, test as clips, watchProblems } from './studio.js';
+import { expect, freshHome, serve, test as clips, watchProblems } from './studio.js';
 
 /*
  * The audio views of the board, on a run made with the CLI as an agent makes one: a cleaned voice
@@ -33,7 +33,7 @@ const test = base.extend<{ audio: AudioRun; problems: string[] }>({
     const root = mkdtempSync(join(tmpdir(), 'mycs-e2e-audio-'));
     const home = join(root, 'home');
     const project = join(root, 'project');
-    mkdirSync(home);
+    freshHome(home);
     mkdirSync(project);
     const env = { ...process.env, MY_CREATIVE_STUDIO_HOME: home, MYCS_FAKE_DEVICES: 'cpu' };
     const mycs = (...args: string[]) => {

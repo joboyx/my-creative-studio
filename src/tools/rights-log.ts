@@ -1,4 +1,5 @@
-import { extname } from 'node:path';
+import { existsSync } from 'node:fs';
+import { extname, join } from 'node:path';
 import { readAssets } from '../core/log.js';
 import {
   type DeliveryEntry,
@@ -7,6 +8,9 @@ import {
   deliveryFilePath,
 } from '../core/run-state.js';
 import type { AssetRecord } from '../core/schema/asset.js';
+import { hashFile } from '../core/tools/assets.js';
+import { buildRights } from './scene3d/build.js';
+import { type GlbFacts, readGlb } from './scene3d/glb.js';
 
 /**
  * One source in the rights log: a media asset that was brought in or made from nothing (a file
@@ -60,7 +64,9 @@ export function rightsLog(
   rows: RightsRow[];
   superseded: SupersededFile[];
 } {
-  const records = new Map(readAssets(projectDir).map((record) => [record.id, record]));
+  const records = new Map(
+    readAssets(projectDir).map((record) => [record.id, legacyBuildRights(projectDir, record)]),
+  );
   const rows = new Map<string, RightsRow>();
   const current: DeliveryEntry[] = [];
   const delivered: string[] = [];
@@ -85,6 +91,34 @@ export function rightsLog(
     }
   }
   return { current, delivered, rows: [...rows.values()], superseded };
+}
+
+/*
+ * Legacy only: a `scene3d.build` record written before the tool recorded its own-work rights has
+ * no parents and the licence `unknown`. It reads here as the run's own work, made from its script,
+ * by the rule a new build applies (`buildRights`: the GLB holds no image), when its file is still
+ * the recorded one. Every other record reads as written.
+ */
+function legacyBuildRights(projectDir: string, record: AssetRecord): AssetRecord {
+  const script = record.made.settings?.['script'];
+  if (
+    record.made.tool !== 'scene3d.build' ||
+    record.parents.length > 0 ||
+    record.rights.licence !== 'unknown' ||
+    typeof script !== 'string'
+  ) {
+    return record;
+  }
+  const file = join(projectDir, record.path);
+  if (!existsSync(file) || hashFile(file) !== record.hash) return record;
+  let glb: GlbFacts | Error;
+  try {
+    glb = readGlb(file);
+  } catch (error) {
+    glb = error as Error;
+  }
+  const { rights } = buildRights(script, glb);
+  return rights === undefined ? record : { ...record, rights };
 }
 
 /*

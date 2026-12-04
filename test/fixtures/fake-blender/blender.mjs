@@ -5,7 +5,8 @@
  *
  * - build.py: a .blend (the script's bytes, so a changed script changes its hash), the test cube
  *   as the GLB, and the scene facts. A line `# fake-facts: {...}` in the scene script overrides
- *   facts (`triangles` also changes the GLB); a script with `raise` fails as Blender does, with a
+ *   facts (`triangles` also changes the GLB, and `texture: true` embeds an image in it); a script
+ *   with `raise` fails as Blender does, with a
  *   traceback and exit 1.
  * - render.py: PNG frames of a test pattern with ffmpeg (black when `MYCS_FAKE_BLENDER_BLACK` is
  *   set), and the render facts.
@@ -59,7 +60,7 @@ if (basename(script) === 'build.py') {
     ...(override === undefined ? {} : JSON.parse(override)),
   };
   writeFileSync(arg('blend'), `BLENDER-fake\n${source}`);
-  writeFileSync(arg('glb'), cubeGlb({ triangles: facts.triangles }));
+  writeFileSync(arg('glb'), cubeGlb({ triangles: facts.triangles, image: facts.texture === true }));
   writeFileSync(arg('facts'), JSON.stringify(facts));
   process.exit(0);
 }

@@ -9,6 +9,7 @@ import {
   buildFailure,
   bundleOptions,
   motionCode,
+  motionRights,
   propsAssets,
   readComposition,
   readProps,
@@ -113,7 +114,8 @@ function value(input: ToolRunInput, name: string): string | undefined {
  * version of `deliverable`. The review room plays it at once in a sandboxed frame, before any
  * render; notes pin on it as on a video. The record keeps the code path, the composition, its
  * size, frame rate and length, the props and the source hash; every asset the props name is a
- * parent of the record (`propsAssets`). It renders no frame and records no
+ * parent of the record (`propsAssets`), and with none the code's own work (`motionRights`). It
+ * renders no frame and records no
  * check: `motion.render` makes the video and checks it.
  */
 export const motionPreview: ToolRun = async (input) => {
@@ -171,6 +173,7 @@ export const motionPreview: ToolRun = async (input) => {
     },
     checks: [],
     parents,
+    ...motionRights(code, parents),
     version: deliverable,
   };
 };

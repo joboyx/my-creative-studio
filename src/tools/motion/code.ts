@@ -3,8 +3,10 @@ import { existsSync, readFileSync, readdirSync, realpathSync, statSync } from 'n
 import { extname, join, relative, resolve, sep } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { readAssets, readEvents } from '../../core/log.js';
+import type { AssetRecord } from '../../core/schema/asset.js';
 import { isKnownEvent } from '../../core/schema/event.js';
 import { assetId } from '../../core/schema/ids.js';
+import { ownWorkRights } from '../../core/tools/assets.js';
 import { ToolFailure } from '../../core/tools/contract.js';
 import { loadMotionPackage, motionPackageDir } from './cache.js';
 
@@ -82,6 +84,33 @@ function sourceFiles(dir: string, base = dir): string[] {
       if (entry.isDirectory()) return sourceFiles(path, base);
       return entry.isFile() ? [relative(base, path).split(sep).join('/')] : [];
     });
+}
+
+/*
+ * The file types of pictures and sound. A font is not here: the code sets text with it.
+ */
+const MEDIA_FILE =
+  /\.(png|jpe?g|gif|webp|avif|bmp|tiff?|svg|mp4|mov|m4v|webm|mkv|mp3|wav|m4a|aac|ogg|opus|flac)$/i;
+
+/**
+ * The rights of a motion asset when the props name no asset (`parents` is empty): the run's own
+ * work, made from the motion project's code, when the project folder holds no picture or sound
+ * file. A picture or sound file in the folder (an imported logo) is media the run has no licence
+ * for, so the licence stays `unknown`, and a notice names the files and the fix. With parents the
+ * runtime derives the rights from them, as for any tool.
+ */
+export function motionRights(
+  code: { dir: string; path: string },
+  parents: readonly string[],
+): { rights?: AssetRecord['rights']; notices?: string[] } {
+  if (parents.length > 0) return {};
+  const media = sourceFiles(code.dir).filter((file) => MEDIA_FILE.test(file));
+  if (media.length === 0) return { rights: ownWorkRights(code.path) };
+  return {
+    notices: [
+      `${code.path} holds media files that are not assets of the run (${media.join(', ')}): the run has no licence for them, so the licence of this output is unknown and a rights log of a delivery made from it fails. Bring each file in with its licence (mycs asset add <file> --licence <id> --source <where>) and name it in the props by its asset path, then run the step again.`,
+    ],
+  };
 }
 
 /**

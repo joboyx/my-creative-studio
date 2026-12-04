@@ -72,6 +72,7 @@ export interface Probe {
     height?: number;
     sample_rate?: string;
     avg_frame_rate?: string;
+    duration?: string;
   }[];
 }
 

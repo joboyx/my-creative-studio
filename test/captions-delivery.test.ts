@@ -998,6 +998,36 @@ describe('mycs run deliver.platform', MEDIA, () => {
     expect(peak).toBeLessThanOrEqual(-1);
   });
 
+  it('keeps the audio as long as the source audio through the linear loudness pass', () => {
+    cli.ok('init');
+    cli.ok('run', 'start', '--title', 'Plain tone', '--size', 'quick');
+    // A quiet steady tone: the gain to -14 LUFS keeps its peak far under the ceiling, so the
+    // loudness pass is loudnorm's linear mode, which in ffmpeg 8 left a gap that made the audio
+    // of this 3 s source 3.1 s long and failed the duration check.
+    const tone = makeSource(
+      project,
+      'tone.mp4',
+      3,
+      ['testsrc2=duration=3:size=1080x1920:rate=30'],
+      '[0:v]null[v]',
+    );
+    const source = cli.ok('asset', 'add', tone, '--licence', 'own', '--source', 'lavfi')[
+      'asset_id'
+    ] as string;
+    approveFinal(cli);
+
+    const delivered = cli.ok(
+      ...['run', 'deliver.platform', '--source', source, '--platform', 'reels'],
+      ...['--deliverable', 'tone'],
+    );
+
+    expect(verdicts(delivered)).toMatchObject({ duration: 'pass', loudness: 'pass' });
+    const audioOf = (path: string) =>
+      Number(ffprobe(project, path).streams.find((s) => s.codec_type === 'audio')?.duration);
+    // Within one video frame of the source audio, as the duration check allows.
+    expect(Math.abs(audioOf('deliver/reels/tone.mp4') - audioOf(tone))).toBeLessThanOrEqual(1 / 30);
+  });
+
   it('never replaces a delivered file and names the presets for an unknown platform', () => {
     const { contract } = burned();
     const version = contract['asset_id'] as string;

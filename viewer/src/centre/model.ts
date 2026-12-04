@@ -8,6 +8,7 @@ import {
   SETTLE_BASIS_TEXT,
   type Stage,
   type StudioEvent,
+  deliverablesInPlanOrder,
   deliveredPath,
   deliveryBlockers,
   isKnownEvent,
@@ -352,12 +353,12 @@ export interface DeliveryRow {
 }
 
 /**
- * The delivery table of a run: one row per deliverable.
+ * The delivery table of a run: one row per deliverable, in plan order.
  */
 export function deliveryRows(state: RunState): DeliveryRow[] {
   const blockers = deliveryBlockers(state);
   const checks = Object.values(state.checks);
-  return Object.entries(state.versions).flatMap(([deliverable, versions]) => {
+  return deliverablesInPlanOrder(state).flatMap(([deliverable, versions]) => {
     const latest = versions.at(-1);
     if (latest === undefined) return [];
     return [

@@ -271,6 +271,36 @@ describe('apply rules', () => {
     ]);
   });
 
+  it('says where a gate answer was given, and keeps it on the answer', () => {
+    const open = (gate: string) => ev('gate.open', { gate, title: 'Ship?', options: [] });
+    const page = ev(
+      'gate.resolve',
+      { gate: 'final', answer: 'notes', note: 'Shorter', via: 'page' },
+      { by: 'user' },
+    );
+    const cli = ev(
+      'gate.resolve',
+      { gate: 'storyboard', answer: 'approve', via: 'cli' },
+      { by: 'user' },
+    );
+    const older = ev('gate.resolve', { gate: 'brief', answer: 'approve' }, { by: 'user' });
+
+    const state = fold([open('final'), page, open('storyboard'), cli, open('brief'), older]);
+
+    expect(
+      state.feed.filter((item) => item.kind === 'gate.resolve').map((item) => item.text),
+    ).toEqual([
+      'final: notes (Ship?): Shorter · answered on the page',
+      'storyboard: approve (Ship?) · answered from the CLI',
+      'brief: approve (Ship?)',
+    ]);
+    expect(state.resolvedGates.map((gate) => [gate.by, gate.via])).toEqual([
+      ['user', 'page'],
+      ['user', 'cli'],
+      ['user', undefined],
+    ]);
+  });
+
   it('shows shares in the feed', () => {
     const state = fold([ev('share.push', { target: 'dailies' }, { by: 'studio' })]);
 

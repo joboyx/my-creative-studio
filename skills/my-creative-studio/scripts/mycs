@@ -13,8 +13,7 @@ set -euo pipefail
 # so there the links are followed one at a time.
 real_path() {
   local p=$1 dir link
-  if readlink -f / >/dev/null 2>&1; then
-    readlink -f "$p"
+  if readlink -f "$p" 2>/dev/null; then
     return
   fi
   while [[ -L $p ]]; do
@@ -37,13 +36,20 @@ node_ok() {
   ((major > 22 || (major == 22 && minor >= 12)))
 }
 
+# The Node binary that last passed node_ok, kept in dist/ so a call does not start node only to
+# read its version (about 10 ms). It counts while it is newer than that binary.
+NODE_STAMP_NAME=dist/.node-ok
+
 # The Node binary to use: `node` on PATH when it is 22.12 or later, else the newest nvm install
 # that is. Prints nothing and fails when there is none.
 pick_node() {
-  local cand cands=()
-  if cand=$(command -v node 2>/dev/null) && node_ok "$cand"; then
-    printf '%s\n' "$cand"
-    return 0
+  local cand cands=() stamp=$ROOT/$NODE_STAMP_NAME checked=
+  if [[ -f $stamp ]]; then read -r checked <"$stamp" || true; fi
+  if cand=$(command -v node 2>/dev/null); then
+    if [[ $cand == "$checked" && $stamp -nt $cand ]] || node_ok "$cand"; then
+      printf '%s\n' "$cand"
+      return 0
+    fi
   fi
   shopt -s nullglob
   cands=("${NVM_DIR:-$HOME/.nvm}"/versions/node/v*/bin/node)
@@ -69,19 +75,21 @@ needs_install() {
 # The files and folders the build reads. dist/ is stale when one of them is newer than the bundle.
 BUILD_INPUTS=(src viewer data/tools scripts package.json package-lock.json tsconfig.json)
 
-# True when the bundle or the page is missing, or a build input is newer than the bundle.
+# True when the bundle or the page is missing, or a build input is newer than the bundle. One
+# find walks every input and stops at the first newer file.
 needs_build() {
-  local bundle=$ROOT/dist/mycs.mjs input newer
+  local bundle=$ROOT/dist/mycs.mjs input inputs=() newer
   [[ -f $bundle && -f $ROOT/dist/viewer/index.html ]] || return 0
   for input in "${BUILD_INPUTS[@]}"; do
-    [[ -e $ROOT/$input ]] || continue
-    newer=$(find "$ROOT/$input" -name node_modules -prune -o -type f -newer "$bundle" -print 2>/dev/null | head -n 1 || true)
-    [[ -n $newer ]] && return 0
+    [[ -e $ROOT/$input ]] && inputs+=("$ROOT/$input")
   done
-  return 1
+  ((${#inputs[@]})) || return 1
+  newer=$(find "${inputs[@]}" -name node_modules -prune -o -type f -newer "$bundle" -print -quit 2>/dev/null || true)
+  [[ -n $newer ]]
 }
 
-SCRIPT_DIR=$(dirname "$(real_path "${BASH_SOURCE[0]}")")
+SCRIPT_PATH=$(real_path "${BASH_SOURCE[0]}")
+SCRIPT_DIR=${SCRIPT_PATH%/*}
 if ! ROOT=$(cd "$SCRIPT_DIR/../../.." 2>/dev/null && pwd -P) || [[ ! -f $ROOT/package.json || ! -f $ROOT/scripts/build.mjs ]]; then
   echo "my-creative-studio: no repo at $SCRIPT_DIR/../../.. (the skill needs the my-creative-studio repo around skills/)" >&2
   exit 1
@@ -92,7 +100,7 @@ if ! NODE=$(pick_node); then
   exit 1
 fi
 # npm of the same Node.
-PATH="$(dirname "$NODE"):$PATH"
+PATH="${NODE%/*}:$PATH"
 export PATH
 
 # Runs `npm ci` and `npm run build` under a lock folder, so two mycs calls at once (a background
@@ -128,6 +136,14 @@ prepare() {
 
 if needs_install || needs_build; then
   prepare
+fi
+
+# Remember the node that passed, for the next call (and for bin/mycs, which reads the same stamp).
+# A dist/ this user cannot write only skips the stamp.
+STAMPED=
+if [[ -f $ROOT/$NODE_STAMP_NAME ]]; then read -r STAMPED <"$ROOT/$NODE_STAMP_NAME" || true; fi
+if [[ $STAMPED != "$NODE" || ! $ROOT/$NODE_STAMP_NAME -nt $NODE ]]; then
+  { printf '%s\n' "$NODE" >"$ROOT/$NODE_STAMP_NAME"; } 2>/dev/null || true
 fi
 
 exec "$NODE" "$ROOT/dist/mycs.mjs" "$@"

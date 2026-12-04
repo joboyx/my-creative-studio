@@ -577,6 +577,13 @@
                 },
                 "note": {
                   "type": "string"
+                },
+                "via": {
+                  "type": "string",
+                  "enum": [
+                    "page",
+                    "cli"
+                  ]
                 }
               },
               "required": [

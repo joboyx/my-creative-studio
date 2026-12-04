@@ -3,6 +3,12 @@ import type { ActionResult } from '../data/api.js';
 import { type Command, isTextField, matchCommand } from './commands.js';
 
 /**
+ * The media query of a touch screen with no hover, where no keyboard is likely: the page hides
+ * its key caps and key hints there (the same query is in styles.css).
+ */
+export const TOUCH_ONLY = '(hover: none) and (pointer: coarse)';
+
+/**
  * Tells whether a media query matches, and follows its changes.
  */
 export function useMedia(query: string): boolean {

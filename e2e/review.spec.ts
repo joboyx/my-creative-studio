@@ -1,3 +1,5 @@
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
 import type { Page } from '@playwright/test';
 import { type Studio, expect, recordedEvents, test } from './studio.js';
 
@@ -279,4 +281,74 @@ test('Send notes answers the final gate with notes, as the user', async ({ page,
     type: 'gate.resolve',
     data: { gate: 'final', answer: 'notes', note: '2 pinned notes' },
   });
+});
+
+test('the final gate suggests accepting the check that did not run, says why, and keeps Approve', async ({
+  page,
+  studio,
+}) => {
+  await openRoom(page, studio);
+  const dock = page.getByTestId('gate-banner');
+  // Approve alone would pass the gate with the reviewer still blocking delivery.
+  const primary = dock.locator('.btn.primary');
+  await expect(primary).toHaveCount(1);
+  await expect(primary).toHaveText(/^Accept missing checks/);
+  await expect(dock.getByTestId('gate-advice')).toHaveText(
+    '1 check did not run: approve alone keeps delivery blocked; “Accept missing checks” lets it ship.',
+  );
+  const approve = dock.getByRole('button', { name: 'Approve', exact: true });
+  await expect(approve).toBeEnabled();
+  await approve.click();
+  await expect(dock).toHaveCount(0);
+  expect(studio.events().at(-1)).toMatchObject({
+    by: 'user',
+    type: 'gate.resolve',
+    data: { gate: 'final', answer: 'approve' },
+  });
+});
+
+test('the deliverable tabs keep the order of the plan, not the order the versions came in', async ({
+  page,
+  studio,
+}) => {
+  // A second run of the project: the plan names clip-1, clip-2, clip-3; the agent makes clip-3
+  // first.
+  studio.mycs(
+    ...['run', 'start', '--title', 'Map clips', '--size', 'quick', '--budget', '0'],
+    ...['--gates', 'steer', '--by', 'user'],
+  );
+  studio.mycs('stage', 'W2');
+  const row = (n: number) => ({
+    id: `clip-${n}`,
+    title: `Clip ${n}`,
+    in_s: n,
+    out_s: n + 1,
+    hook: 'A hook',
+    why: 'A reason',
+  });
+  const sources = join(studio.project, 'sources');
+  mkdirSync(sources, { recursive: true });
+  const plan = join(sources, 'plan.json');
+  writeFileSync(plan, JSON.stringify({ rows: [row(1), row(2), row(3)] }));
+  studio.mycs('doc', 'put', 'storyboard', 'plan', '--file', plan);
+  studio.mycs('gate', 'open', 'storyboard', '--title', 'Approve the plan?');
+  studio.mycs('gate', 'resolve', 'storyboard', 'approve', '--by', 'user');
+  studio.mycs('stage', 'W3');
+  for (const n of [3, 1, 2]) {
+    const file = join(sources, `clip-${n}.txt`);
+    writeFileSync(file, `clip ${n}`);
+    studio.mycs('asset', 'add', file, '--licence', 'CC0-1.0', '--source', 'made here');
+    const records = readFileSync(
+      join(studio.project, '.my-creative-studio', 'assets.jsonl'),
+      'utf8',
+    )
+      .trim()
+      .split('\n');
+    const asset = (JSON.parse(records.at(-1)!) as { id: string }).id;
+    studio.mycs('version', 'add', `clip-${n}`, '--asset', asset);
+  }
+
+  await page.goto(`${studio.url}/#/?run=r2&view=review`);
+  const tabs = page.getByRole('group', { name: 'Deliverable' }).getByRole('button');
+  await expect(tabs).toHaveText(['clip-1', 'clip-2', 'clip-3']);
 });

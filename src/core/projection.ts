@@ -16,6 +16,7 @@ import {
   emptyRunState,
 } from './run-state.js';
 import {
+  type AnswerChannel,
   type CheckVerdict,
   type EventDataOf,
   type KnownEvent,
@@ -53,7 +54,20 @@ export function apply(state: RunState, event: StudioEvent): RunState {
  * draft state is changed in place and the derived totals are computed once at the end.
  */
 export function fold(events: readonly StudioEvent[], runId?: string): RunState {
-  const draft = emptyRunState();
+  return foldInto(emptyRunState(), events, runId);
+}
+
+/**
+ * Goes on with a fold, in place: `foldInto(fold(a, run), b, run)` equals `fold([...a, ...b],
+ * run)`, also when the state went through JSON in between (the fold cache keeps it in a file). It
+ * changes and returns `draft`, so a caller that keeps the old state passes a copy. `step` reads
+ * only the fields that `derive` does not write, so a derived state can go on folding.
+ */
+export function foldInto(
+  draft: RunState,
+  events: readonly StudioEvent[],
+  runId?: string,
+): RunState {
   for (const event of events) {
     if (runId === undefined || event.run === runId) step(draft, event);
   }
@@ -160,7 +174,7 @@ function applyKnown(draft: RunState, event: KnownEvent): void {
       return;
     }
     case 'gate.resolve': {
-      const { gate, answer, note } = event.data;
+      const { gate, answer, note, via } = event.data;
       const open = draft.openGates.find((g) => g.gate === gate);
       const resolved: ResolvedGate = {
         gate,
@@ -172,6 +186,7 @@ function applyKnown(draft: RunState, event: KnownEvent): void {
         stage: open?.stage ?? draft.stage,
       };
       if (note !== undefined) resolved.note = note;
+      if (via !== undefined) resolved.via = via;
       draft.openGates = draft.openGates.filter((g) => g.gate !== gate);
       draft.resolvedGates.push(resolved);
       // `withAuthority` already dropped an agent answer at an ask gate, so every answer here counts.
@@ -446,6 +461,13 @@ function namedText(event: KnownEvent, before: RunState): string | null {
   }
 }
 
+/**
+ * Says where a gate answer was given, for the feed and the details pane.
+ */
+export function answerChannelText(via: AnswerChannel): string {
+  return via === 'page' ? 'answered on the page' : 'answered from the CLI';
+}
+
 function withReason(text: string, reason: string | undefined): string {
   return reason === undefined ? text : `${text}: ${reason}`;
 }
@@ -480,8 +502,9 @@ function feedText(event: KnownEvent, before: RunState): string | null {
       if (event.data.answer === AUTO) return `Auto-approved ${event.data.gate}`;
       const title = before.openGates.find((g) => g.gate === event.data.gate)?.title;
       const head = `${event.data.gate}: ${event.data.answer}`;
-      const text = title === undefined ? head : `${head} (${title})`;
-      return withReason(text, event.data.note);
+      const text = withReason(title === undefined ? head : `${head} (${title})`, event.data.note);
+      const via = event.data.via;
+      return via === undefined ? text : `${text} · ${answerChannelText(via)}`;
     }
     case 'gates.set':
       return 'preset' in event.data

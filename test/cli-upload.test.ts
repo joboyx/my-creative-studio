@@ -137,7 +137,7 @@ function delivered(): { source: string; master: string } {
   const source = cli.ok(
     ...['asset', 'add', media, '--licence', 'public-domain', '--source', 'lavfi'],
   )['asset_id'] as string;
-  approveFinal(cli);
+  approveFinal(cli, source);
   const master = cli.ok(
     ...['run', 'deliver.file', '--kind', 'video', '--source', source, '--deliverable', 'launch'],
   )['asset_id'] as string;

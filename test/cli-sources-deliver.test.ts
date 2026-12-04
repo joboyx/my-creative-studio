@@ -325,7 +325,7 @@ describe('source.get, the master and the rights log', SLOW, () => {
       attribution: '"Test launch", NASA/KSC/Test Photographer, NASA Image and Video Library',
     });
 
-    approveFinal(cli);
+    approveFinal(cli, source);
     const master = cli.ok(
       ...['run', 'deliver.file', '--kind', 'video', '--source', source],
       ...['--deliverable', 'launch-master'],
@@ -401,11 +401,26 @@ describe('mycs run deliver.file', SLOW, () => {
     expect(result).toMatchObject({ status: 3, json: { refused: true, code: 'delivery_blocked' } });
   });
 
+  it('refuses with final_stale a source that was only in the run at the pass, not a version, take or pick', () => {
+    startRun();
+    const source = add(pattern());
+    approveFinal(cli);
+
+    const result = cli.json(
+      ...['run', 'deliver.file', '--kind', 'video', '--source', source, '--deliverable', 'cut'],
+    );
+
+    expect(result).toMatchObject({ status: 3, json: { refused: true, code: 'final_stale' } });
+    expect(result.json?.['message']).toContain(
+      `${source}, the file to deliver, was not a version, take or pick when the user passed the final gate`,
+    );
+    expect(existsSync(join(project, 'deliver', 'master'))).toBe(false);
+  });
+
   it('refuses with asset_changed when the recorded file was replaced on disk after the pass', () => {
     startRun();
     const source = add(pattern());
-    cli.ok('asset', 'status', source, 'pick');
-    approveFinal(cli);
+    approveFinal(cli, source);
     const record = readAssets(project).find((item) => item.id === source)!;
     const other = makeSource(
       project,
@@ -430,7 +445,7 @@ describe('mycs run deliver.file', SLOW, () => {
     const video = add(pattern());
     writeFileSync(join(project, 'sources', 'transcript.json'), JSON.stringify(TRANSCRIPT));
     const transcript = add('sources/transcript.json', 'text');
-    approveFinal(cli);
+    approveFinal(cli, video);
 
     const srt = cli.ok(
       ...['run', 'deliver.file', '--kind', 'subtitles', '--source', transcript],
@@ -478,7 +493,7 @@ describe('mycs run deliver.file', SLOW, () => {
     const video = add(pattern(1));
     writeFileSync(join(project, 'sources', 'transcript.json'), JSON.stringify(TRANSCRIPT));
     const transcript = add('sources/transcript.json', 'text');
-    approveFinal(cli);
+    approveFinal(cli, video);
 
     const result = cli.json(
       ...['run', 'deliver.file', '--kind', 'subtitles', '--source', transcript],
@@ -492,7 +507,7 @@ describe('mycs run deliver.file', SLOW, () => {
   it('encodes a master in H.264 on request and records the encoder', () => {
     startRun();
     const source = add(pattern());
-    approveFinal(cli);
+    approveFinal(cli, source);
 
     const master = cli.ok(
       ...['run', 'deliver.file', '--kind', 'video', '--source', source, '--encode', 'h264'],
@@ -518,7 +533,7 @@ describe('mycs run deliver.file', SLOW, () => {
   it('never replaces a delivered file', () => {
     startRun();
     const source = add(pattern());
-    approveFinal(cli);
+    approveFinal(cli, source);
     const deliver = () =>
       cli.json(
         ...['run', 'deliver.file', '--kind', 'video', '--source', source, '--deliverable', 'cut'],
@@ -539,7 +554,7 @@ describe('mycs run deliver.file', SLOW, () => {
     // The studio's own zip writer: no zip program on every machine (Windows has none).
     writeZip(join(project, 'work'), ['notes.txt'], join(project, 'sources', 'project.zip'));
     const archive = add('sources/project.zip', 'other');
-    approveFinal(cli);
+    approveFinal(cli, archive);
 
     const zip = cli.ok(
       ...['run', 'deliver.file', '--kind', 'archive', '--source', archive],

@@ -336,18 +336,51 @@ const FINAL_STEPS = {
 } as const;
 
 /**
+ * The assets a delivery reads, for the final gate's binding.
+ */
+export interface FinalDelivery {
+  /**
+   * The asset that ships: the source of a delivery, or the video of subtitles. The user passed
+   * the versions, takes and picks of the run, so it must be one of them at the pass.
+   */
+  ships?: string;
+}
+
+// What a delivery reads that the user's pass does not cover, as changes of the pass.
+function deliveryChanges(
+  seen: FinalBinding,
+  delivery: FinalDelivery,
+  changes: readonly FinalChange[],
+): FinalChange[] {
+  const { ships } = delivery;
+  if (ships === undefined || changes.some((change) => change.asset === ships)) return [];
+  if (!seen.assets.includes(ships)) {
+    return [{ asset: ships, text: `${ships}, the file to deliver, was added` }];
+  }
+  const passed = [...seen.versions, ...seen.takes, ...seen.picked];
+  if (passed.includes(ships)) return [];
+  return [
+    {
+      asset: ships,
+      text: `${ships}, the file to deliver, was not a version, take or pick when the user passed the final gate (it was only in the run: pick it with mycs asset status ${ships} pick, or record it as a version, before you open the gate)`,
+    },
+  ];
+}
+
+/**
  * Decides whether a file may be delivered or the run may end: when the `final` gate
  * asks the user (Steer and Checkpoints), the user must have passed it (`approve`, another option
  * or `accept-not-run`; see `isGatePassed`), else `final_missing`. The pass covers only what the
- * user saw: after a change since the answer (see `finalPassChanges`), or for a file to deliver
- * (`source`) that was not in the run at the answer, the refusal is `final_stale`, and the user
- * passes the gate again on the run as it is now. With the final gate `auto`, the run needs no
- * answer. A final gate that is open and waits is the `gate_open` rule's (see `checkEventHold`).
+ * user saw: after a change since the answer (see `finalPassChanges`), or for a delivery whose
+ * file is not one the user passed (see `deliveryChanges`), the refusal is `final_stale`, and the
+ * user passes the gate again on the run as it is now. With the final gate `auto`, the run needs
+ * no answer. A final gate that is open and waits is the `gate_open` rule's (see
+ * `checkEventHold`).
  */
 export function checkFinalGate(
   state: RunState,
   step: keyof typeof FINAL_STEPS,
-  source?: string,
+  delivery?: FinalDelivery,
 ): FinalDecision {
   const mode = effectiveGateMode(state, 'final');
   if (mode !== 'ask') return { ok: true };
@@ -355,13 +388,7 @@ export function checkFinalGate(
   const seen = finalPass(state)?.binding;
   if (seen !== undefined) {
     const changes = changesSincePass(state, seen);
-    if (
-      source !== undefined &&
-      !seen.assets.includes(source) &&
-      !changes.some((change) => change.asset === source)
-    ) {
-      changes.push({ asset: source, text: `${source}, the file to deliver, was added` });
-    }
+    if (delivery !== undefined) changes.push(...deliveryChanges(seen, delivery, changes));
     if (changes.length === 0) return { ok: true };
     const list = changes.map((change) => change.text).join('; ');
     return {

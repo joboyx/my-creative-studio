@@ -940,7 +940,7 @@ describe('mycs run deliver.platform', MEDIA, () => {
     const source = cli.ok('asset', 'add', spiky, '--licence', 'public-domain', '--source', 'lavfi')[
       'asset_id'
     ] as string;
-    approveFinal(cli);
+    approveFinal(cli, source);
 
     const delivered = cli.ok(
       'run',
@@ -984,7 +984,7 @@ describe('mycs run deliver.platform', MEDIA, () => {
       '--source',
       'lavfi',
     )['asset_id'] as string;
-    approveFinal(cli);
+    approveFinal(cli, source);
 
     const delivered = cli.ok(
       'run',
@@ -1022,7 +1022,7 @@ describe('mycs run deliver.platform', MEDIA, () => {
     const source = cli.ok('asset', 'add', tone, '--licence', 'own', '--source', 'lavfi')[
       'asset_id'
     ] as string;
-    approveFinal(cli);
+    approveFinal(cli, source);
 
     const delivered = cli.ok(
       ...['run', 'deliver.platform', '--source', source, '--platform', 'reels'],

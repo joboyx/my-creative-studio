@@ -28,7 +28,7 @@ export function deliveryPreflight(
     const own = checkSourceDelivery(state, source);
     if (!own.ok) return refused(own.code, own.message);
   }
-  const final = checkFinalGate(state, 'deliver', source);
+  const final = checkFinalGate(state, 'deliver', source === undefined ? {} : { ships: source });
   if (!final.ok) return refused(final.code, final.message);
   for (const { record } of Object.values(input.assets)) {
     const file = checkAssetFile(input.projectDir, record);

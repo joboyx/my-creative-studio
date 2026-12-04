@@ -29,7 +29,7 @@ sources:
 
 ## Order
 
-1. The final gate passes.
+1. The final gate passes. The pass covers only the versions, takes and picks of the run, so the source of each delivery (the `--video` of subtitles) must be one of them at that answer: pick a file that is none of them, such as a zip or a still you added, before you open the gate (`mycs asset status <asset_id> pick`).
 2. The master: `mycs run deliver.file --kind video --source <version> --deliverable cut-16x9`.
 3. The platform files: `mycs run deliver.platform`.
 4. The subtitles of each cut: `mycs run deliver.file --kind subtitles --source <transcript> --video <cut> --deliverable cut-9x16`. Subtitles must match the cut's timeline: transcribe the cut itself, not its sources.

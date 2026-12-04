@@ -1,14 +1,15 @@
 import { existsSync } from 'node:fs';
-import { join } from 'node:path';
-import { readEvents } from '../core/log.js';
+import { extname, join } from 'node:path';
+import { readAssets, readEvents } from '../core/log.js';
 import { fold } from '../core/projection.js';
 import {
   checkDelivery,
   checkFinalGate,
+  checkRedelivery,
   checkSourceDelivery,
   shippingHash,
 } from '../core/rules/delivery.js';
-import { type RunState, deliveredPath } from '../core/run-state.js';
+import { type RunState, currentDeliveries, deliveredPath } from '../core/run-state.js';
 import { copyAssetFile } from '../core/tools/assets.js';
 import { ToolFailure, type ToolRunInput } from '../core/tools/contract.js';
 import { DELIVERABLE_NAME } from '../core/versions.js';
@@ -58,27 +59,45 @@ export function deliveryPreflight<
 }
 
 /**
- * Checks the deliverable name and that `deliver/<folder>/<deliverable><ext>` is free: a delivered
- * file is never replaced. Throws a ToolFailure that says what to do.
+ * Checks the deliverable name. Throws a ToolFailure that says what to do.
  */
-export function freeTarget(
-  projectDir: string,
-  folder: string,
-  deliverable: string,
-  ext: string,
-): string {
+export function checkDeliverableName(deliverable: string): void {
   if (!DELIVERABLE_NAME.test(deliverable)) {
     throw new ToolFailure(
       `"${deliverable}" is not a deliverable name`,
       'use lowercase letters, digits and -, such as clip-1',
     );
   }
+}
+
+/**
+ * Decides where a delivery goes: `deliver/<folder>/<deliverable><ext>`, or a refusal. A free
+ * path is the target. A taken one is replaced only by a later version of the same deliverable
+ * that the user passed at the final gate, or by a rights log of a changed delivered set
+ * (`checkRedelivery`); then `supersedes` names the earlier delivery, whose file the runtime moves
+ * to `deliver/superseded/` before it writes the new one. Any other taken path is refused with
+ * `already_delivered`. `source` is the asset that ships, undefined for the rights log.
+ */
+export function deliveryTarget(
+  projectDir: string,
+  state: RunState,
+  where: { folder: string; deliverable: string; ext: string },
+  source: string | undefined,
+): { target: string; supersedes?: string } | Refused {
+  const { folder, deliverable, ext } = where;
+  checkDeliverableName(deliverable);
   const target = deliveredPath({ platform: folder, deliverable }, ext);
-  if (existsSync(join(projectDir, target))) {
-    throw new ToolFailure(
-      `${target} exists: a delivered file is never replaced`,
-      `move or delete ${target} to deliver this version, or deliver it under another --deliverable name`,
-    );
-  }
-  return target;
+  if (!existsSync(join(projectDir, target))) return { target };
+  const records = new Map(readAssets(projectDir).map((record) => [record.id, record]));
+  const earlier = currentDeliveries(state).find(
+    (entry) => deliveredPath(entry, extname(records.get(entry.asset)?.path ?? '')) === target,
+  );
+  const decision = checkRedelivery(state, {
+    target,
+    earlier,
+    source,
+    parentsOf: (asset) => records.get(asset)?.parents ?? [],
+  });
+  if (!decision.ok) return refused(decision.code, decision.message);
+  return earlier === undefined ? { target } : { target, supersedes: earlier.asset };
 }

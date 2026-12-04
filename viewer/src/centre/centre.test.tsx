@@ -263,6 +263,50 @@ describe('document mode', () => {
     expect(table.textContent).toContain('Nothing is delivered to a platform yet.');
   });
 
+  it('shows a superseded delivered file as superseded, struck through at its moved path', () => {
+    const moved = 'deliver/superseded/shorts-c1.as_d1.mp4';
+    const run = clipsRun();
+    const deliveries = new LogBuilder()
+      .add('asset.add', 'studio', {
+        asset: 'as_d1',
+        deliver: { platform: 'shorts', deliverable: 'shorts-c1' },
+      })
+      .add('asset.add', 'studio', {
+        asset: 'as_d2',
+        deliver: { platform: 'shorts', deliverable: 'shorts-c1' },
+        supersedes: { asset: 'as_d1', path: moved },
+      })
+      // Event ids after the run's own, so every id in the log stays unique.
+      .events.map((event, index) => ({
+        ...event,
+        id: `ev_${String(run.length + index + 1).padStart(26, '0')}`,
+      }));
+    const events = [...run, ...deliveries];
+    const assets = [
+      ...ASSETS,
+      asset('as_d1', 'assets/deliver.platform/as_d1.mp4'),
+      asset('as_d2', 'assets/deliver.platform/as_d2.mp4'),
+    ];
+
+    const rows = [
+      ...centre('W6', { events, assets }).querySelectorAll<HTMLElement>(
+        '[data-testid="delivered"] tbody tr',
+      ),
+    ];
+
+    expect(
+      rows.map((row) => [
+        row.querySelector('.path')?.textContent,
+        row.dataset['superseded'] ?? null,
+        row.querySelector('[data-testid="superseded"]')?.textContent ?? null,
+        row.querySelectorAll('.path s').length > 0,
+      ]),
+    ).toEqual([
+      [moved, 'true', ' · superseded, not delivered', true],
+      ['deliver/shorts/shorts-c1.mp4', null, null, false],
+    ]);
+  });
+
   it('says a stage is not reached yet', () => {
     const page = centre('W4', { events: clipsRun(false) });
     expect(page.querySelector('[data-testid="centre-empty"]')?.textContent).toContain(
@@ -681,6 +725,42 @@ describe('the wrap report', () => {
     expect(tile.querySelector('pre')?.textContent).toBe(
       'line 1\nline 2\nline 3\nline 4\nline 5\nline 6\nline 7\nline 8',
     );
+  });
+
+  it('labels a superseded delivered file and counts it apart from the delivered set', () => {
+    const moved = 'deliver/superseded/shorts-c1.as_d1.mp4';
+    const builder = new LogBuilder();
+    builder.events.push(...clipsRun());
+    const events = builder
+      .add('stage.enter', 'agent', { stage: 'W7' })
+      .add('asset.add', 'studio', {
+        asset: 'as_d1',
+        deliver: { platform: 'shorts', deliverable: 'shorts-c1' },
+      })
+      .add('asset.add', 'studio', {
+        asset: 'as_d2',
+        deliver: { platform: 'shorts', deliverable: 'shorts-c1' },
+        supersedes: { asset: 'as_d1', path: moved },
+      }).events;
+    const assets = [
+      ...ASSETS,
+      asset('as_d1', 'assets/deliver.platform/as_d1.mp4'),
+      asset('as_d2', 'assets/deliver.platform/as_d2.mp4'),
+    ];
+
+    const files = centre('W7', { events, assets }).querySelector('[data-testid="wrap-files"]')!;
+
+    expect(files.querySelector('.bh span')?.textContent).toBe('1 file · 1 superseded');
+    expect(
+      [...files.querySelectorAll<HTMLElement>('.wfile')].map((file) => [
+        file.querySelector('.path')?.textContent,
+        file.querySelector('.path s') !== null,
+        file.querySelector('[data-testid="superseded"]')?.textContent ?? null,
+      ]),
+    ).toEqual([
+      [moved, true, 'superseded, not delivered'],
+      ['deliver/shorts/shorts-c1.mp4', false, null],
+    ]);
   });
 });
 

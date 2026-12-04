@@ -240,6 +240,13 @@ export const eventData = {
       .string()
       .regex(/^sha256:[0-9a-f]{64}$/)
       .optional(),
+    /*
+     * On a delivered file that replaces an earlier delivery of the same deliverable (a later
+     * version the user passed at the final gate): the asset of that earlier delivery, and the
+     * path the studio moved its file to (`deliver/superseded/<deliverable>.<asset><ext>`). An
+     * optional field within format v1: a reader from before it shows both deliveries.
+     */
+    supersedes: z.object({ asset: assetId, path: z.string().min(1) }).optional(),
   }),
   'asset.status': z.object({ asset: assetId, status: assetStatus }),
   'version.add': z.object({

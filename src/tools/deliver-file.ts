@@ -9,7 +9,7 @@ import {
   type ToolRunInput,
 } from '../core/tools/contract.js';
 import { type C2paOutcome, c2paNotices, labelC2pa } from './c2pa.js';
-import { deliveryPreflight, freeTarget } from './delivery-rules.js';
+import { checkDeliverableName, deliveryPreflight, deliveryTarget } from './delivery-rules.js';
 import { type EncoderUsed, encodeVideo, encoderChoice, encoderSettings } from './encode.js';
 import { type MediaInfo, probeMedia, runMedia } from './ffmpeg.js';
 import { round3 } from './measure.js';
@@ -320,7 +320,8 @@ function deliverRights(
     ({ asset }) => needsCredit(asset.rights.licence) && asset.rights.attribution === undefined,
   );
   const records = new Map(readAssets(input.projectDir).map((record) => [record.id, record]));
-  const parents = state.deliveries.flatMap((delivery) => {
+  // The log lists the delivered set: a later rights log may replace it once that set changes.
+  const parents = log.current.flatMap((delivery) => {
     const record = records.get(delivery.asset);
     return record === undefined ? [] : [record];
   });
@@ -358,7 +359,9 @@ function deliverRights(
 /**
  * `deliver.file`: delivers a file that has no platform preset to `deliver/<folder>/<deliverable>`
  * under the same rules as `deliver.platform` (refused with `delivery_blocked` or `final_missing`
- * before any work; a delivered file is never replaced; the file goes to `deliver/` only when its
+ * before any work; a delivered file is replaced only by a later version the user passed at the
+ * final gate, and then moved to `deliver/superseded/`, never deleted (`deliveryTarget`, else
+ * `already_delivered`); the file goes to `deliver/` only when its
  * checks pass). Kinds: `video` (a master: a copy, or H.264 with `--encode h264`, in hardware when
  * present), `audio` (a master, copied), `image`, `subtitles` (the SRT or VTT file of
  * `subtitles.make`, copied: the text the user read at the final gate), `archive` (a zip), and `rights` (the rights log of the run's delivered files, as
@@ -387,7 +390,7 @@ export const deliverFile: ToolRun = async (given) => {
   const input = preflight.input;
   const deliverable = String(input.values['deliverable']);
   const out = join(input.outDir, deliverable);
-  freeTarget(input.projectDir, folder, deliverable, '');
+  checkDeliverableName(deliverable);
   const made =
     kind === 'video'
       ? await deliverVideo(input, out)
@@ -400,7 +403,14 @@ export const deliverFile: ToolRun = async (given) => {
             : kind === 'archive'
               ? await deliverArchive(input, out)
               : deliverRights(input, preflight.state, out);
-  freeTarget(input.projectDir, folder, deliverable, extname(made.file));
+  // The made file's extension names the target, so the target is known only now.
+  const target = deliveryTarget(
+    input.projectDir,
+    preflight.state,
+    { folder, deliverable, ext: extname(made.file) },
+    source?.record.id,
+  );
+  if ('refused' in target) return target;
   let file = made.file;
   let c2pa: C2paOutcome | undefined;
   if ((kind === 'video' || kind === 'audio' || kind === 'image') && source !== undefined) {
@@ -427,6 +437,10 @@ export const deliverFile: ToolRun = async (given) => {
       ...(c2pa === undefined ? {} : { c2pa }),
     },
     ...(made.parents === undefined ? {} : { parents: made.parents.map((record) => record.id) }),
-    deliver: { platform: folder, deliverable },
+    deliver: {
+      platform: folder,
+      deliverable,
+      ...(target.supersedes === undefined ? {} : { supersedes: target.supersedes }),
+    },
   };
 };

@@ -9,8 +9,8 @@ import {
   type Stage,
   type StudioEvent,
   deliverablesInPlanOrder,
-  deliveredPath,
   deliveryBlockers,
+  deliveryFilePath,
   isKnownEvent,
   usdText,
 } from '../../../src/core/pure.js';
@@ -386,9 +386,14 @@ export interface DeliveredRow {
    */
   platform: string;
   /**
-   * Its path in the project, `deliver/<platform>/<deliverable>.<ext>`.
+   * Its path in the project, `deliver/<platform>/<deliverable>.<ext>`, or its path under
+   * `deliver/superseded/` when a later delivery replaced it.
    */
   path: string;
+  /**
+   * True when a later version of the deliverable replaced it: it is no longer delivered.
+   */
+  superseded: boolean;
   /**
    * The checks on the file.
    */
@@ -411,7 +416,8 @@ export function deliveredRows(state: RunState, assets: readonly AssetRecord[]): 
     return {
       deliverable: entry.deliverable,
       platform: entry.platform,
-      path: deliveredPath(entry, ext),
+      path: deliveryFilePath(entry, ext),
+      superseded: entry.superseded !== undefined,
       checks: checks.filter((check) => check.asset === entry.asset),
       blockers: blockers.filter((check) => check.asset === entry.asset),
     };

@@ -293,6 +293,45 @@ describe('wrapReport', () => {
     expect(markdown).toContain('- review note: The hook is slow (nt_hook)');
     expect(markdown).toContain('1 delivered file, 1 AI-made. Licences: generated (1).');
   });
+
+  it('shows a superseded delivery as superseded, at its moved path, out of the rights count', () => {
+    const { events, assets } = endedRun();
+    const moved = 'deliver/superseded/clip-1.as_final.mp4';
+    events.splice(
+      events.length - 1,
+      0,
+      ev(
+        'asset.add',
+        {
+          asset: 'as_final2',
+          deliver: { platform: 'tiktok', deliverable: 'clip-1' },
+          supersedes: { asset: 'as_final', path: moved },
+        },
+        { by: 'studio', ...at(35) },
+      ),
+    );
+    assets.push(
+      record('as_final2', {
+        path: 'assets/deliver.platform/as_final2.mp4',
+        rights: { source: null, licence: 'CC0-1.0', ai_made: false, people: [] },
+      }),
+    );
+
+    const report = wrapReport({ state: fold(events), events, assets });
+    const markdown = wrapMarkdown(report);
+
+    expect(report.delivered.map((file) => [file.path, file.superseded_by])).toEqual([
+      [moved, 'as_final2'],
+      ['deliver/tiktok/clip-1.mp4', null],
+    ]);
+    expect(report.rights).toMatchObject({
+      files: 1,
+      ai_made: 0,
+      licences: [{ licence: 'CC0-1.0', files: 1 }],
+    });
+    expect(markdown).toContain(`| ~~${moved}~~ superseded by as_final2, not delivered | video |`);
+    expect(markdown).toContain('| deliver/tiktok/clip-1.mp4 | video | CC0-1.0 |');
+  });
 });
 
 describe('durationText', () => {

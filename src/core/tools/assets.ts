@@ -73,6 +73,10 @@ export interface NewAsset {
    * The platform and deliverable the asset is the final file of (`deliver.platform`).
    */
   deliver?: { platform: string; deliverable: string };
+  /**
+   * The earlier delivery this delivered file replaced, and where its file was moved.
+   */
+  supersedes?: { asset: string; path: string };
 }
 
 /**
@@ -293,6 +297,7 @@ export function addAsset(
     asset: id,
     ...(asset.slot === undefined ? {} : { slot: asset.slot }),
     ...(asset.deliver === undefined ? {} : { deliver: asset.deliver }),
+    ...(asset.supersedes === undefined ? {} : { supersedes: asset.supersedes }),
     hash: record.hash,
     // The page plays the preview in place of the file, so what it shows is recorded too.
     ...(asset.preview === undefined ? {} : { preview_hash: hashFile(asset.preview) }),

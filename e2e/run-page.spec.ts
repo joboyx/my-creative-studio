@@ -648,7 +648,10 @@ test('the gate question takes the free width of the bar and wraps to two lines b
   expect(size.lines).toBe(2);
   await shot(page, testInfo, 'gate-question-two-lines');
 
-  reopen(`${wraps} ${wraps} ${wraps}`);
+  const long = `${wraps} ${wraps} ${wraps}`;
+  reopen(long);
+  // Measure the reopened question, not the bar while it changes to it.
+  await expect(question).toHaveText(long);
   size = await measure();
   expect(size.lines).toBe(2);
   expect(size.cut, 'question cut after two lines').toBe(true);

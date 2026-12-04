@@ -157,9 +157,11 @@ export interface ToolRunOutput {
   /**
    * Also copy the output to `deliver/<platform>/<deliverable>.<ext>`, the final file for a
    * platform, and mark it delivered in its `asset.add`, so its checks block delivery. The copy
-   * never replaces a file.
+   * never replaces a file. `supersedes` names the earlier delivery at that path that the delivery
+   * rules let this one replace (`deliveryTarget`): the runtime moves its file to
+   * `deliver/superseded/` first, and records the move in the `asset.add`.
    */
-  deliver?: { platform: string; deliverable: string };
+  deliver?: { platform: string; deliverable: string; supersedes?: string };
   /**
    * How a generated file was made, for the record's `made`: provider, model, prompt and seed.
    */
@@ -326,6 +328,11 @@ export interface ToolContract {
    * The final platform file (`deliver/<platform>/<deliverable>.<ext>`), when the tool delivers.
    */
   delivered?: string;
+  /**
+   * The earlier delivery this one replaced, when it replaced one: its asset and the path its file
+   * was moved to (`deliver/superseded/<deliverable>.<asset><ext>`).
+   */
+  superseded?: { asset: string; path: string };
   /**
    * The money of a paid call: its id, the reserved worst case, the settled amount and where that
    * amount comes from.

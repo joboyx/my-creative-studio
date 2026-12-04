@@ -177,6 +177,12 @@ export type AssetFileDecision =
  * symlink is followed and its bytes are copied, so the hash covers what is read.
  * A disk too full for the copy throws a ToolFailure that names the space it needs and how to move
  * the temp folder.
+ *
+ * What this protects against: an agent that acts through the CLI and the project folder. It does
+ * not protect against an agent that edits the tool's own files, its temp folders (this copy among
+ * them) or the CLI itself: a process of the same OS user that writes there can change the tool,
+ * as it can rewrite `dist/` or the event log by hand. The copy stays outside the project folder so
+ * that a swap of it is in that second class, never something a step of a run does.
  */
 export function copyAssetFile(
   projectDir: string,

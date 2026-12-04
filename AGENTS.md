@@ -48,6 +48,10 @@ A change is done when `npm run check` passes locally (`npm run check:all` for a 
 
 ## CLI contract
 
+### Threat model
+
+The rules below hold for an agent that acts through the CLI and the project folder: what it runs, the files it adds, edits or replaces in the project, and the records it writes there. They do not hold for an agent that edits the tool's own files (`dist/`, the source), its temp folders (the private copies a delivery or an upload checks) or the event log by hand: a process of the same OS user that writes there can change the tool itself. The studio keeps its checks out of the project folder for that reason, and does not try to defend them further.
+
 ### Output and exit codes
 
 A command that writes, and every `--json` read, prints one JSON line on stdout.

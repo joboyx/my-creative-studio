@@ -790,9 +790,9 @@ export function ReviewRoom({ centre, review }: { centre: CentreProps; review: Re
             </button>
           ))}
         </div>
-        {!review.narrow && before !== null && (
+        {before !== null && (
           <div className="seg" role="group" aria-label="Compare">
-            {(['single', 'wipe', 'side'] as const).map((mode) => (
+            {review.compareModes.map((mode) => (
               <button
                 key={mode}
                 type="button"

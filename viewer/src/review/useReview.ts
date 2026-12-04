@@ -45,7 +45,7 @@ export interface ReviewControl {
    */
   seeked: () => void;
   /**
-   * The compare mode (always `single` on a phone).
+   * The compare mode (never `side` on a narrow screen).
    */
   compare: CompareMode;
   /**
@@ -53,7 +53,12 @@ export interface ReviewControl {
    */
   setCompare: (mode: CompareMode) => void;
   /**
-   * True on a narrow screen: one version at a time, no wipe or side by side.
+   * The compare modes this screen offers: all three on a wide screen; one version or a wipe on
+   * a narrow screen, where two versions side by side are too small to judge.
+   */
+  compareModes: readonly CompareMode[];
+  /**
+   * True on a narrow screen.
    */
   narrow: boolean;
   /**
@@ -106,7 +111,11 @@ export function useReview(args: {
   const player = useRef<PlayerApi | null>(null);
   const [lastPin, setLastPin] = useState<string | null>(null);
   const saving = lastPin !== null && state.notes[lastPin] === undefined;
-  const compare = narrow ? 'single' : compareMode;
+  // Side by side on a wide screen becomes a wipe on a narrow one, so the compare stays on.
+  const compare = narrow && compareMode === 'side' ? 'wipe' : compareMode;
+  const compareModes: readonly CompareMode[] = narrow
+    ? ['single', 'wipe']
+    : ['single', 'wipe', 'side'];
 
   const deliverables = reviewDeliverables(state);
   const focus = reviewFocus(deliverables, pick);
@@ -186,8 +195,8 @@ export function useReview(args: {
         noVersion ??
         (compare === mode
           ? 'This view is on'
-          : mode !== 'single' && narrow
-            ? 'Needs a wider screen; switch versions with V'
+          : !compareModes.includes(mode)
+            ? 'Needs a wider screen; use the wipe'
             : mode !== 'single' && focus?.before === null
               ? 'Only one version'
               : undefined),
@@ -216,6 +225,7 @@ export function useReview(args: {
       seeked: () => setSeekS(null),
       compare,
       setCompare,
+      compareModes,
       narrow,
       register: (api) => {
         player.current = api;

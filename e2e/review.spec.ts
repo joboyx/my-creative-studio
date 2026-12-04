@@ -167,20 +167,41 @@ test('V and the palette switch versions; a click on a note shows its version', a
   await expect(versionButton(page, 'v1')).toHaveAttribute('aria-pressed', 'true');
 });
 
-test('a desktop compares v2 with v1 as a wipe or side by side; a phone toggles only', async ({
+test('a desktop compares v2 with v1 as a wipe or side by side; a phone compares with a wipe', async ({
   page,
   studio,
   isMobile,
-}) => {
+}, testInfo) => {
   const room = await openRoom(page, studio);
   const compare = room.getByRole('group', { name: 'Compare' });
   if (isMobile) {
-    await expect(compare).toHaveCount(0);
+    // A touch screen at 390 px: One and Wipe, no side by side.
+    await expect(compare.getByRole('button')).toHaveText(['One', 'Wipe']);
+    await compare.getByRole('button', { name: 'Wipe' }).tap();
+    await expect(compare.getByRole('button', { name: 'Wipe' })).toHaveAttribute(
+      'aria-pressed',
+      'true',
+    );
+    await expect(room.locator('.rv-wipe video')).toHaveAttribute(
+      'src',
+      new RegExp(`/${versionAsset('clip-2', 1)}\\.mp4`),
+    );
+    const slider = room.getByRole('slider', { name: 'Wipe position' });
+    await expect(slider).toBeInViewport();
+    // A tap a quarter of the way along the slider moves the wipe there.
+    const box = (await slider.boundingBox())!;
+    await page.touchscreen.tap(box.x + box.width * 0.25, box.y + box.height / 2);
+    const value = Number(await slider.inputValue());
+    expect(value).toBeGreaterThan(15);
+    expect(value).toBeLessThan(35);
+    await expect(room.locator('.rv-wipe')).toHaveAttribute(
+      'style',
+      `clip-path: inset(0px ${100 - value}% 0px 0px);`,
+    );
+    await page.screenshot({ path: testInfo.outputPath('phone-wipe.png') });
     await page.keyboard.press('ControlOrMeta+k');
     await page.keyboard.type('Compare: side by side');
-    await expect(page.getByRole('dialog')).toContainText(
-      'Needs a wider screen; switch versions with V',
-    );
+    await expect(page.getByRole('dialog')).toContainText('Needs a wider screen; use the wipe');
     return;
   }
   await compare.getByRole('button', { name: 'Side by side' }).click();

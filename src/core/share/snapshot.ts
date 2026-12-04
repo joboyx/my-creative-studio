@@ -1,7 +1,8 @@
 import { existsSync, mkdtempSync, readFileSync, readdirSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { basename, join, relative, sep } from 'node:path';
-import { readAssets, readEvents } from '../log.js';
+import { readRightsRecords } from '../../tools/rights-log.js';
+import { readEvents } from '../log.js';
 import { CSP, FRAME_CSP_BODY, metaCsp } from '../page-csp.js';
 import type { StudioEvent } from '../schema/event.js';
 import { assetChanged, playedFileHash, privateCopy } from '../tools/assets.js';
@@ -155,7 +156,8 @@ function htmlFrames(events: readonly StudioEvent[], run: string): { path: string
  */
 export function prepareSnapshot(options: SnapshotOptions): PreparedSnapshot {
   const events = readEvents(options.projectDir);
-  const assets = readAssets(options.projectDir);
+  // As the rights log reads them, so the snapshot's wrap report says what the rights log says.
+  const assets = readRightsRecords(options.projectDir);
   const records = new Map(assets.map((record) => [record.id, record]));
   const { json, media } = buildRunJson({
     events,

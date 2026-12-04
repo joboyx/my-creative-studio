@@ -1,6 +1,7 @@
 import { TEST_CERTIFICATE_NOTICE, signedWithTestCertificate } from './c2pa.js';
 import { roundUsd, usdText } from './money.js';
 import { promiseItems } from './review.js';
+import { mediaSources, sourceRights } from './rights.js';
 import { ACCEPT_NOT_RUN } from './rules/delivery.js';
 import { isPassingAnswer } from './rules/gates.js';
 import { type RunState, currentDeliveries, deliveryFilePath } from './run-state.js';
@@ -159,7 +160,8 @@ export interface WrapFile {
    */
   type: AssetRecord['type'] | null;
   /**
-   * The licence, or null when its record is missing.
+   * The licence its media sources give it, read as the rights log reads them (`mediaSources`,
+   * `sourceRights`), or null when its record is missing.
    */
   licence: string | null;
   /**
@@ -341,7 +343,8 @@ export interface WrapInput {
    */
   events: readonly StudioEvent[];
   /**
-   * The asset records of the project.
+   * The asset records of the project, as the rights read them (`readRightsRecords` in Node), so
+   * the licences match the rights log.
    */
   assets: readonly AssetRecord[];
 }
@@ -560,6 +563,9 @@ export function wrapReport(input: WrapInput): WrapReport {
   const items = promiseItems(state) ?? [];
   const failed = failures(events);
   const fixed = fixedChecks(state, failed);
+  // A delivered file's licence is the one its media sources give it, as the rights log reads it.
+  const licenceOf = (record: AssetRecord): string =>
+    sourceRights(mediaSources(record, byId)).licence;
   const delivered = state.deliveries.map((entry): WrapFile => {
     const record = byId.get(entry.asset);
     const ext = record === undefined ? '' : (/\.[^./]+$/.exec(record.path)?.[0] ?? '');
@@ -570,7 +576,7 @@ export function wrapReport(input: WrapInput): WrapReport {
       superseded_by: entry.superseded?.by ?? null,
       asset: entry.asset,
       type: record?.type ?? null,
-      licence: record?.rights.licence ?? null,
+      licence: record === undefined ? null : licenceOf(record),
       ai_made: record?.rights.ai_made ?? false,
       checks: countVerdicts(state, entry.asset),
     };
@@ -579,7 +585,8 @@ export function wrapReport(input: WrapInput): WrapReport {
   const records = currentDeliveries(state).flatMap((entry) => byId.get(entry.asset) ?? []);
   const licences = new Map<string, number>();
   for (const record of records) {
-    licences.set(record.rights.licence, (licences.get(record.rights.licence) ?? 0) + 1);
+    const licence = licenceOf(record);
+    licences.set(licence, (licences.get(licence) ?? 0) + 1);
   }
   const notes = Object.values(state.notes);
   const lock = state.promise;

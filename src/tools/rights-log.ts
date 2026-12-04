@@ -1,6 +1,7 @@
 import { existsSync } from 'node:fs';
 import { extname, join } from 'node:path';
 import { readAssets } from '../core/log.js';
+import { mediaSources } from '../core/rights.js';
 import {
   type DeliveryEntry,
   type RunState,
@@ -64,9 +65,7 @@ export function rightsLog(
   rows: RightsRow[];
   superseded: SupersededFile[];
 } {
-  const records = new Map(
-    readAssets(projectDir).map((record) => [record.id, legacyBuildRights(projectDir, record)]),
-  );
+  const records = new Map(readRightsRecords(projectDir).map((record) => [record.id, record]));
   const rows = new Map<string, RightsRow>();
   const current: DeliveryEntry[] = [];
   const delivered: string[] = [];
@@ -78,13 +77,13 @@ export function rightsLog(
     const ext = extname(record.path);
     if (delivery.superseded !== undefined) {
       const path = deliveryFilePath(delivery, ext);
-      superseded.push({ path, delivery, sources: sourcesOf(record, records) });
+      superseded.push({ path, delivery, sources: mediaSources(record, records) });
       continue;
     }
     const path = deliveredPath(delivery, ext);
     current.push(delivery);
     delivered.push(path);
-    for (const asset of sourcesOf(record, records)) {
+    for (const asset of mediaSources(record, records)) {
       const row = rows.get(asset.id) ?? { asset, used_in: [] };
       if (!row.used_in.includes(path)) row.used_in.push(path);
       rows.set(asset.id, row);
@@ -121,34 +120,14 @@ function legacyBuildRights(projectDir: string, record: AssetRecord): AssetRecord
   return rights === undefined ? record : { ...record, rights };
 }
 
-/*
- * The media sources of a delivered file: a media asset with no media parent is a source (a file
- * brought in, fetched from an archive with its search result as a text parent, or generated); a
- * text asset (subtitles, a caption plan) leads to the media it was made from.
+/**
+ * The asset records of a project as the rights read them: as written, but a legacy
+ * `scene3d.build` record reads as the run's own work (`legacyBuildRights`). The rights log, the
+ * wrap report (file, page and snapshot) and a library reuse read records through this function,
+ * so they agree on the rights of one file.
  */
-function sourcesOf(start: AssetRecord, records: ReadonlyMap<string, AssetRecord>): AssetRecord[] {
-  const seen = new Set<string>();
-  const found: AssetRecord[] = [];
-  const walk = (asset: AssetRecord): void => {
-    if (seen.has(asset.id)) return;
-    seen.add(asset.id);
-    const parents = asset.parents.flatMap((id) => {
-      const parent = records.get(id);
-      return parent === undefined ? [] : [parent];
-    });
-    if (asset.type === 'text') {
-      parents.forEach(walk);
-      return;
-    }
-    const media = parents.filter((parent) => parent.type !== 'text');
-    if (media.length > 0) {
-      media.forEach(walk);
-      return;
-    }
-    found.push(asset);
-  };
-  walk(start);
-  return found;
+export function readRightsRecords(projectDir: string): AssetRecord[] {
+  return readAssets(projectDir).map((record) => legacyBuildRights(projectDir, record));
 }
 
 /**

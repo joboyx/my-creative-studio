@@ -294,9 +294,13 @@ function changesSincePass(state: RunState, seen: FinalBinding): FinalChange[] {
    * user see every new verdict on what ships before it ships: the changed verdict makes the pass
    * stale, and the user answers the final gate again on the new result.
    */
+  // The checks of a new version, take or pick are part of that change: name the asset once.
+  const named = new Set(changes.map((change) => change.asset));
   for (const check of boundChecks(state)) {
     const before = seen.checks[check.id];
-    if (before === check.verdict) continue;
+    if (before === check.verdict || (check.asset !== undefined && named.has(check.asset))) {
+      continue;
+    }
     const subject = `check ${check.name} ${check.id} on ${check.asset ?? 'the run'}`;
     changes.push({
       asset: check.asset ?? check.id,

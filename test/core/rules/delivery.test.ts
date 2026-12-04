@@ -269,6 +269,8 @@ describe('checkFinalGate binds the pass to what the user saw', () => {
       ...passed,
       ev('asset.add', { asset: 'as_v2' }, { by: 'studio' }),
       ev('version.add', { deliverable: 'clip-1', version: 2, asset: 'as_v2' }),
+      // The checks of the new version are part of that change, so the message names it once.
+      check('ck_v2size', 'pass', 'as_v2'),
     ]);
 
     expect(checkFinalGate(state, 'deliver', 'as_v2')).toEqual({

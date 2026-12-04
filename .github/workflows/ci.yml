@@ -4,6 +4,8 @@ on:
   push:
     branches: [main]
   pull_request:
+  # Run it on any branch from the Actions tab or with `gh workflow run ci.yml --ref <branch>`.
+  workflow_dispatch:
 
 concurrency:
   group: ci-${{ github.ref }}
@@ -11,12 +13,18 @@ concurrency:
 
 jobs:
   check:
+    name: check (${{ matrix.os }})
     strategy:
       fail-fast: false
       matrix:
-        # macOS runs locally (npm run check before each push); Windows runs on demand in
-        # windows.yml.
-        os: [ubuntu-latest]
+        include:
+          - os: ubuntu-latest
+            gate: check:all
+          - os: macos-latest
+            gate: check:all
+          # The page tests start bin/mycs, a POSIX shell launcher, so Windows runs the fast gate.
+          - os: windows-latest
+            gate: check
     runs-on: ${{ matrix.os }}
     # A run takes about 10 to 20 minutes; a hang fails here, not at the 6-hour default.
     timeout-minutes: 40
@@ -29,17 +37,74 @@ jobs:
         with:
           node-version: 22
           cache: npm
-      # The clip tools run ffmpeg and ffprobe; captions are drawn as images, so no libass is needed.
       # Each install takes under a minute; a slow package mirror fails the step that waits on it.
       - name: Install ffmpeg
+        uses: ./.github/actions/ffmpeg
         timeout-minutes: 10
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y ffmpeg
-          ffmpeg -version
       - run: npm ci
         timeout-minutes: 10
-      - run: npx playwright install --with-deps chromium
+      - if: matrix.gate == 'check:all'
+        run: npx playwright install --with-deps chromium
         timeout-minutes: 10
-      # The same gate as `npm run check:all` locally: npm run check, then the page tests.
-      - run: npm run check:all
+      # The same gate as locally: `npm run check`, and with `check:all` the page tests after it.
+      - run: npm run ${{ matrix.gate }}
+
+  # The one-command install from a fresh clone, as a user runs it: install.sh on macOS and Linux,
+  # install.ps1 on Windows, then mycs setup and mycs doctor through the installed command, then
+  # the installer again, which must change nothing.
+  install:
+    name: install (${{ matrix.os }})
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - name: Install ffmpeg
+        uses: ./.github/actions/ffmpeg
+        timeout-minutes: 10
+      # mycs doctor needs uv: speech to text runs Whisper through it.
+      - uses: astral-sh/setup-uv@v7
+      - name: Install with install.sh, then mycs setup and mycs doctor
+        if: runner.os != 'Windows'
+        shell: bash
+        run: |
+          set -euo pipefail
+          ./install.sh --skills-dir "$RUNNER_TEMP/skills"
+          mycs="$HOME/.local/bin/mycs"
+          "$mycs" setup --yes
+          "$mycs" doctor
+          log="$RUNNER_TEMP/second.log"
+          ./install.sh --skills-dir "$RUNNER_TEMP/skills" >"$log" 2>&1 || { cat "$log"; exit 1; }
+          cat "$log"
+          grep -q 'already links to' "$log"
+          if grep -E '^my-creative-studio: (linked|installing|building)' "$log"; then
+            echo 'the second run changed something' >&2
+            exit 1
+          fi
+      - name: Install with install.ps1, then mycs setup and mycs doctor
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          powershell -NoProfile -ExecutionPolicy Bypass -File install.ps1 -SkillsDir "$env:RUNNER_TEMP\skills"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $bin = Join-Path $env:USERPROFILE '.local\bin'
+          $userPath = [Environment]::GetEnvironmentVariable('Path', 'User')
+          if (-not ($userPath -split ';' -contains $bin)) { throw "$bin is not on the user PATH: $userPath" }
+          & "$bin\mycs.cmd" setup --yes
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          & "$bin\mycs.cmd" doctor
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $second = powershell -NoProfile -ExecutionPolicy Bypass -File install.ps1 -SkillsDir "$env:RUNNER_TEMP\skills" 2>&1 | Out-String
+          $code = $LASTEXITCODE
+          $second
+          if ($code -ne 0) { exit $code }
+          if ($second -notmatch 'already runs' -or $second -notmatch 'already links to') { throw 'the second run did not find its own files' }
+          if ($second -match '(?m)^my-creative-studio: (wrote|linked|added|installing|building)') { throw 'the second run changed something' }

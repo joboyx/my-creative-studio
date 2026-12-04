@@ -1,0 +1,27 @@
+name: Install ffmpeg
+description: Puts ffmpeg and ffprobe on PATH on a Linux, macOS or Windows runner.
+
+# The clip tools run ffmpeg and ffprobe, and the tests cut real media with them. Captions are
+# drawn as images, so no libass is needed.
+runs:
+  using: composite
+  steps:
+    - if: runner.os == 'Linux'
+      shell: bash
+      run: |
+        sudo apt-get update
+        sudo apt-get install -y ffmpeg
+    - if: runner.os == 'macOS'
+      shell: bash
+      env:
+        HOMEBREW_NO_AUTO_UPDATE: '1'
+        HOMEBREW_NO_INSTALL_CLEANUP: '1'
+      run: brew install ffmpeg
+    # Chocolatey puts its shims in a folder that is already on the runner's PATH.
+    - if: runner.os == 'Windows'
+      shell: pwsh
+      run: choco install ffmpeg --no-progress -y
+    - shell: bash
+      run: |
+        ffmpeg -version | head -1
+        ffprobe -version | head -1

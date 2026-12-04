@@ -1,4 +1,5 @@
 import { execFileSync } from 'node:child_process';
+import { createHash } from 'node:crypto';
 import { copyFileSync, existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { type IncomingMessage, type Server, type ServerResponse, createServer } from 'node:http';
 import type { AddressInfo } from 'node:net';
@@ -474,6 +475,35 @@ describe('mycs run deliver.file', SLOW, () => {
 
     expect(result).toMatchObject({ status: 3, json: { refused: true, code: 'asset_changed' } });
     expect(result.json?.['message']).toContain(`The file of ${source} (${record.path}) changed`);
+    expect(existsSync(join(project, 'deliver', 'master'))).toBe(false);
+  });
+
+  it('refuses with asset_changed when the asset record was rewritten to match a replaced file', () => {
+    startRun();
+    const source = add(pattern());
+    approveFinal(cli, source);
+    const record = readAssets(project).find((item) => item.id === source)!;
+    const other = makeSource(
+      project,
+      'other.mp4',
+      2,
+      ['testsrc=duration=2:size=320x240:rate=25'],
+      '[0:v]null[v]',
+    );
+    copyFileSync(join(project, other), join(project, record.path));
+    // The record file is outside the event log: rewrite its hash to the new file's.
+    const records = join(project, '.my-creative-studio', 'assets.jsonl');
+    const otherHash = `sha256:${createHash('sha256')
+      .update(readFileSync(join(project, other)))
+      .digest('hex')}`;
+    writeFileSync(records, readFileSync(records, 'utf8').replace(record.hash, otherHash));
+
+    const result = cli.json(
+      ...['run', 'deliver.file', '--kind', 'video', '--source', source, '--deliverable', 'cut'],
+    );
+
+    expect(result).toMatchObject({ status: 3, json: { refused: true, code: 'asset_changed' } });
+    expect(result.json?.['message']).toContain(`the run recorded ${record.hash}`);
     expect(existsSync(join(project, 'deliver', 'master'))).toBe(false);
   });
 

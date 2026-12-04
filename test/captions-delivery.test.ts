@@ -897,7 +897,8 @@ describe('mycs run deliver.platform', MEDIA, () => {
       .at(-1)?.data as { asset: string };
     const loudness = checkData(added.asset)['loudness'];
     expect(loudness).toMatchObject({ threshold: '-5 ±1', verdict: 'fail' });
-    expect(added).toEqual({ asset: added.asset });
+    // No deliver: it ships nowhere. The hash is the recorded file's.
+    expect(added).toEqual({ asset: added.asset, hash: expect.stringMatching(/^sha256:/) });
     expect(blocked).toMatchObject({
       status: 3,
       json: {

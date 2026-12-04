@@ -231,7 +231,18 @@ export function finalBinding(state: RunState): FinalBinding {
     checks: Object.fromEntries(
       boundChecks(state).map((check) => [check.id, check.verdict] as const),
     ),
+    hashes: { ...state.assetHashes },
   };
+}
+
+/**
+ * The file hash an asset must have to ship: the hash in the final pass's binding when the final
+ * gate binds one, else the hash of its `asset.add` event, else (a log from before the event held
+ * a hash) `recorded`, the hash in its asset record. Both of the first two come from the event
+ * log, so a rewritten `assets.jsonl` does not change them.
+ */
+export function shippingHash(state: RunState, asset: string, recorded: string): string {
+  return finalPass(state)?.binding?.hashes[asset] ?? state.assetHashes[asset] ?? recorded;
 }
 
 /*

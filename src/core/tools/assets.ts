@@ -90,18 +90,27 @@ export type AssetFileDecision =
   { ok: true } | { ok: false; code: 'asset_changed'; message: string };
 
 /**
- * Decides whether the file of an asset is still the file its record names: the SHA-256 of
- * `<projectDir>/<record.path>` equals `record.hash`. A delivery and an upload ship only the file
- * the run recorded, which is the file the user saw; a file replaced on disk under the same id is
- * refused with `asset_changed`.
+ * Decides whether the file of an asset is still the file the run recorded: the SHA-256 of
+ * `<projectDir>/<record.path>` and the record's own hash both equal `expected`, the hash from
+ * the event log (see `shippingHash`). A delivery and an upload ship only the file the run
+ * recorded, which is the file the user saw; a file replaced on disk under the same id, or a
+ * record rewritten to match it, is refused with `asset_changed`.
  */
-export function checkAssetFile(projectDir: string, record: AssetRecord): AssetFileDecision {
+export function checkAssetFile(
+  projectDir: string,
+  record: AssetRecord,
+  expected: string,
+): AssetFileDecision {
   const now = hashFile(join(projectDir, record.path));
-  if (now === record.hash) return { ok: true };
+  if (now === expected && record.hash === expected) return { ok: true };
+  return assetChanged(record, now, expected);
+}
+
+function assetChanged(record: AssetRecord, now: string, expected: string): AssetFileDecision {
   return {
     ok: false,
     code: 'asset_changed',
-    message: `The file of ${record.id} (${record.path}) changed after it was recorded: its hash is now ${now}, and the record says ${record.hash}. Only the file the run recorded, which the user saw, may ship. To unblock: put the recorded file back; or add the new file as a new asset (mycs asset add <file>), take it through review, and let the user pass the final gate again.`,
+    message: `The file of ${record.id} (${record.path}) changed after it was recorded: its hash is now ${now}, and the run recorded ${expected}. Only the file the run recorded, which the user saw, may ship. To unblock: put the recorded file back; or add the new file as a new asset (mycs asset add <file>), take it through review, and let the user pass the final gate again.`,
   };
 }
 
@@ -137,6 +146,7 @@ export function addAsset(
     asset: id,
     ...(asset.slot === undefined ? {} : { slot: asset.slot }),
     ...(asset.deliver === undefined ? {} : { deliver: asset.deliver }),
+    hash: record.hash,
   });
   const event = { run: asset.run, by: 'studio', type: 'asset.add', data } as const;
   // A refused take (a gate waits for the user) must leave no file or record behind.

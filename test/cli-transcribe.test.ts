@@ -139,7 +139,11 @@ describe('mycs run speech.transcribe', SLOW, () => {
         .slice(eventsBefore)
         .map((e) => [e.by, e.type, e.data]),
     ).toEqual([
-      ['studio', 'asset.add', { asset: assetId }],
+      [
+        'studio',
+        'asset.add',
+        { asset: assetId, hash: expect.stringMatching(/^sha256:[0-9a-f]{64}$/) },
+      ],
       [
         'studio',
         'check',

@@ -73,7 +73,7 @@ The rule is in one place: `src/core/rules/authority.ts`, called from `writeEvent
 - Only these checks block: checks on the run (no asset), on a picked asset, on a take of a slot, on a version or on a delivered file (`deliver.platform`). They do not block when that asset is rejected. Checks on other assets (sources, probe reports, transcripts that are not picked) are information only.
 - `deliver.platform` also refuses a source that is rejected or has a blocking check of its own. It puts a file in `deliver/` only when all its checks pass; else it exits 3 with `delivery_blocked`, and the file is recorded as an asset that ships nowhere.
 - `deliver.file` (masters, subtitles, archives, the rights log) shares these rules and the final gate with it (`src/tools/delivery-rules.ts`).
-- A delivery checks the file of every input asset, and `mycs upload` the file it sends, against the hash in its asset record (`checkAssetFile` in `src/core/tools/assets.ts`). A file replaced or edited on disk after it was recorded is refused with code `asset_changed`.
+- A delivery checks the file of every input asset, and `mycs upload` the file it sends, against the hash the run recorded (`checkAssetFile` in `src/core/tools/assets.ts`). That hash comes from the event log, not from `assets.jsonl`, which the agent can write: the first `asset.add` of an asset carries it, and the final binding keeps it (`shippingHash` in `src/core/rules/delivery.ts`; a log from before the event held a hash falls back to the record). A file replaced or edited on disk after it was recorded, or a record rewritten to match it, is refused with code `asset_changed`.
 
 ### Encodes and batches
 

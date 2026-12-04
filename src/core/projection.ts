@@ -232,8 +232,10 @@ function applyKnown(draft: RunState, event: KnownEvent): void {
       return;
     }
     case 'asset.add': {
-      const { asset, slot, deliver } = event.data;
+      const { asset, slot, deliver, hash } = event.data;
       draft.assets[asset] = 'draft';
+      // The first hash of an asset holds: a later asset.add cannot name another file.
+      if (hash !== undefined) draft.assetHashes[asset] ??= hash;
       if (slot !== undefined) (draft.slots[slot] ??= []).push(asset);
       if (deliver !== undefined) draft.deliveries.push({ asset, ...deliver, at: event.at });
       return;

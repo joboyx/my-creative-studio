@@ -2,7 +2,12 @@ import { existsSync } from 'node:fs';
 import { join } from 'node:path';
 import { readEvents } from '../core/log.js';
 import { fold } from '../core/projection.js';
-import { checkDelivery, checkFinalGate, checkSourceDelivery } from '../core/rules/delivery.js';
+import {
+  checkDelivery,
+  checkFinalGate,
+  checkSourceDelivery,
+  shippingHash,
+} from '../core/rules/delivery.js';
 import { type RunState, deliveredPath } from '../core/run-state.js';
 import { checkAssetFile } from '../core/tools/assets.js';
 import { ToolFailure, type ToolRunInput } from '../core/tools/contract.js';
@@ -38,7 +43,11 @@ export function deliveryPreflight(
   );
   if (!final.ok) return refused(final.code, final.message);
   for (const { record } of Object.values(input.assets)) {
-    const file = checkAssetFile(input.projectDir, record);
+    const file = checkAssetFile(
+      input.projectDir,
+      record,
+      shippingHash(state, record.id, record.hash),
+    );
     if (!file.ok) return refused(file.code, file.message);
   }
   return { state };

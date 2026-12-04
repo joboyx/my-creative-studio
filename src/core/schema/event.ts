@@ -219,10 +219,19 @@ export const eventData = {
    * marks the final file of a deliverable for a platform (`deliver/<platform>/<deliverable>`),
    * which ships, so its checks block delivery.
    */
+  /*
+   * `hash` is the SHA-256 of the file as recorded (`sha256:<hex>`). It is in the log as well as
+   * in `assets.jsonl`, so a rewritten record does not match the log. The first `asset.add` of an
+   * asset holds it; a later one (`asset slot`) has none. Logs from before it have none either.
+   */
   'asset.add': z.object({
     asset: assetId,
     slot: z.string().min(1).optional(),
     deliver: z.object({ platform: z.string().min(1), deliverable: z.string().min(1) }).optional(),
+    hash: z
+      .string()
+      .regex(/^sha256:[0-9a-f]{64}$/)
+      .optional(),
   }),
   'asset.status': z.object({ asset: assetId, status: assetStatus }),
   'version.add': z.object({

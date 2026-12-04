@@ -102,6 +102,10 @@ export interface FinalBinding {
    * files are left out.
    */
   checks: Record<string, CheckVerdict>;
+  /**
+   * The file hash of each asset at the answer whose `asset.add` carried one (see `assetHashes`).
+   */
+  hashes: Record<string, string>;
 }
 
 /**
@@ -498,6 +502,11 @@ export interface RunState {
    */
   assets: Record<string, AssetStatus>;
   /**
+   * The file hash (`sha256:<hex>`) of each asset, from its first `asset.add`. An asset added
+   * before the event carried a hash has none here; its record's hash stands in.
+   */
+  assetHashes: Record<string, string>;
+  /**
    * The takes of each slot (a shot or an output): asset ids in the order they were added.
    */
   slots: Record<string, string[]>;
@@ -606,6 +615,7 @@ export function emptyRunState(): RunState {
     promiseSwaps: 0,
     lastSwapIndex: null,
     assets: {},
+    assetHashes: {},
     slots: {},
     picked: [],
     rejected: [],

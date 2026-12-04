@@ -117,7 +117,8 @@ describe('mycs run <tool> through the bundle', SLOW, () => {
     ]);
     const written = readEvents(project).slice(eventsBefore);
     expect(written.map((event) => [event.by, event.type, event.data])).toEqual([
-      ['studio', 'asset.add', { asset: assetId, slot: 'clip-1' }],
+      // The event log carries the file hash too, so a rewritten record does not match it.
+      ['studio', 'asset.add', { asset: assetId, slot: 'clip-1', hash: sha256(output) }],
       [
         'studio',
         'check',

@@ -8,6 +8,7 @@ import {
   checkUploadEnabled,
   checkUploadable,
 } from '../../core/rules/upload.js';
+import { shippingHash } from '../../core/rules/delivery.js';
 import type { Author } from '../../core/schema/event.js';
 import { rememberSecret } from '../../core/secrets.js';
 import { checkAssetFile } from '../../core/tools/assets.js';
@@ -78,12 +79,17 @@ export function register(program: Command): void {
       // The user's go comes first: an agent-authored upload is refused with needs_user.
       const authority = checkWrite(context, start);
       if (authority !== null) throw new Refusal(authority.code, authority.message);
-      const decision = checkUploadable(runState(context), asset, platform);
+      const state = runState(context);
+      const decision = checkUploadable(state, asset, platform);
       if (!decision.ok) throw new Refusal(decision.code, decision.message);
       const record = readAssets(context.projectDir).find((item) => item.id === asset);
       if (record === undefined) throw new Error(`the delivered file ${asset} has no asset record`);
       // Only the file the run delivered goes up, not one replaced on disk since.
-      const file = checkAssetFile(context.projectDir, record);
+      const file = checkAssetFile(
+        context.projectDir,
+        record,
+        shippingHash(state, asset, record.hash),
+      );
       if (!file.ok) throw new Refusal(file.code, file.message);
 
       const { keys } = resolveKeys([adapter.tokenEnv], {

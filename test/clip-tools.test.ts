@@ -175,7 +175,9 @@ describe('mycs run video.cut', SLOW, () => {
       rights: { licence: 'public-domain', source: 'lavfi' },
     });
     expect(readEvents(project).filter((event) => event.type === 'asset.add')).toContainEqual(
-      expect.objectContaining({ data: { asset: id, slot: 'clip-1' } }),
+      expect.objectContaining({
+        data: { asset: id, slot: 'clip-1', hash: expect.stringMatching(/^sha256:[0-9a-f]{64}$/) },
+      }),
     );
   });
 

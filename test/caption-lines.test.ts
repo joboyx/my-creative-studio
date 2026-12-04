@@ -282,6 +282,51 @@ describe('the caption line breaker', () => {
     ]);
   });
 
+  it('ends a caption with its sentence when two-row captions still show the minimum', () => {
+    /*
+     * Fast speech, one segment, no pause. One-row lines of "And here is the surprising part."
+     * cannot each show 0.8 s, so the line split used to keep a sentence end inside a caption:
+     * "bit every year. And here".
+     */
+    const words = segment(0, 0, [
+      ['Clear', 0, 0.26],
+      ['the', 0.295, 0.48],
+      ['drains', 0.524, 0.673],
+      ['a', 0.751, 0.912],
+      ['little', 0.948, 1.144],
+      ['bit', 1.19, 1.455],
+      ['every', 1.466, 1.759],
+      ['year.', 1.831, 2.047],
+      ['And', 2.083, 2.278],
+      ['here', 2.33, 2.56],
+      ['is', 2.623, 2.802],
+      ['the', 2.804, 3.01],
+      ['surprising', 3.024, 3.29],
+      ['part.', 3.307, 3.447],
+      ['A', 3.502, 3.719],
+      ['bridge', 3.798, 4.137],
+      ['that', 4.181, 4.421],
+      ['sways', 4.443, 4.645],
+      ['is', 4.671, 5.005],
+      ['not', 5.024, 5.192],
+      ['a', 5.212, 5.374],
+      ['bridge', 5.444, 5.783],
+      ['that', 5.789, 6.025],
+      ['fails.', 6.069, 6.288],
+    ]);
+
+    const lines = plan(words, 6.5);
+
+    expect(lines.map((line) => line.rows.join(' / '))).toEqual([
+      'Clear / the drains a little',
+      'bit every year.',
+      'And here is / the surprising part.',
+      'A bridge that sways is',
+      'not a bridge that fails.',
+    ]);
+    expect(lines.filter((line) => line.shown < MIN_S - 0.001)).toEqual([]);
+  });
+
   it('ranks a break after a sentence end over one after a clause end', () => {
     expect(
       ['lesson.', 'up!', 'why?', 'said."', 'then…', 'forces,', 'note:', 'it;', 'the'].map(

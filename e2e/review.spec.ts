@@ -167,20 +167,41 @@ test('V and the palette switch versions; a click on a note shows its version', a
   await expect(versionButton(page, 'v1')).toHaveAttribute('aria-pressed', 'true');
 });
 
-test('a desktop compares v2 with v1 as a wipe or side by side; a phone toggles only', async ({
+test('a desktop compares v2 with v1 as a wipe or side by side; a phone compares with a wipe', async ({
   page,
   studio,
   isMobile,
-}) => {
+}, testInfo) => {
   const room = await openRoom(page, studio);
   const compare = room.getByRole('group', { name: 'Compare' });
   if (isMobile) {
-    await expect(compare).toHaveCount(0);
+    // A touch screen at 390 px: One and Wipe, no side by side.
+    await expect(compare.getByRole('button')).toHaveText(['One', 'Wipe']);
+    await compare.getByRole('button', { name: 'Wipe' }).tap();
+    await expect(compare.getByRole('button', { name: 'Wipe' })).toHaveAttribute(
+      'aria-pressed',
+      'true',
+    );
+    await expect(room.locator('.rv-wipe video')).toHaveAttribute(
+      'src',
+      new RegExp(`/${versionAsset('clip-2', 1)}\\.mp4`),
+    );
+    const slider = room.getByRole('slider', { name: 'Wipe position' });
+    await expect(slider).toBeInViewport();
+    // A tap a quarter of the way along the slider moves the wipe there.
+    const box = (await slider.boundingBox())!;
+    await page.touchscreen.tap(box.x + box.width * 0.25, box.y + box.height / 2);
+    const value = Number(await slider.inputValue());
+    expect(value).toBeGreaterThan(15);
+    expect(value).toBeLessThan(35);
+    await expect(room.locator('.rv-wipe')).toHaveAttribute(
+      'style',
+      `clip-path: inset(0px ${100 - value}% 0px 0px);`,
+    );
+    await page.screenshot({ path: testInfo.outputPath('phone-wipe.png') });
     await page.keyboard.press('ControlOrMeta+k');
     await page.keyboard.type('Compare: side by side');
-    await expect(page.getByRole('dialog')).toContainText(
-      'Needs a wider screen; switch versions with V',
-    );
+    await expect(page.getByRole('dialog')).toContainText('Needs a wider screen; use the wipe');
     return;
   }
   await compare.getByRole('button', { name: 'Side by side' }).click();
@@ -211,14 +232,22 @@ test('the details show the check diff of v2 against v1 and the promise against d
   const row = (name: string) => diff.locator(`li:has(b:text-is("${name}"))`);
   await expect(row('captions')).toContainText('fixed');
   await expect(row('captions')).toContainText('v1 fail → v2 pass');
-  await expect(row('reviewer')).toContainText('still failing');
+  await expect(row('reviewer').locator('.chip')).toHaveText('still not run');
   await expect(row('reviewer')).toContainText('v1 not run → v2 not run');
   await expect(row('duration')).toContainText('still passing');
-  // Broken and failing checks come first.
-  await expect(diff.locator('li').first()).toHaveAttribute('data-change', 'still_failing');
+  // Broken, failing and not run checks come first.
+  await expect(diff.locator('li').first()).toHaveAttribute('data-change', 'still_not_run');
 
   const promise = page.getByTestId('promise');
-  await expect(promise.getByTestId('promise-clip-1-reels')).toContainText('delivered');
+  await expect(promise.getByTestId('promise-clip-1-reels').locator('.chip')).toHaveText(
+    'delivered',
+  );
+  // The run is at review rounds: what is not delivered yet is pending, not missing.
+  await expect(promise.getByTestId('promise-clip-2-reels').locator('.chip')).toHaveText('pending');
+  await expect(promise.getByTestId('promise-clip-2-reels').locator('.chip')).toHaveAttribute(
+    'data-tone',
+    'neutral',
+  );
   await expect(promise.getByTestId('promise-clip-1-reels')).toContainText(
     'Delivered: deliver/reels/clip-1.mp4',
   );
@@ -306,6 +335,44 @@ test('the final gate suggests accepting the check that did not run, says why, an
     data: { gate: 'final', answer: 'approve' },
   });
 });
+
+test('the final gate screen shows one primary colour: Send with no pinned note looks like a plain button', async ({
+  page,
+  studio,
+}) => {
+  await openRoom(page, studio);
+  const send = page.getByTestId('review-round').getByRole('button', { name: /^Send 0 notes/ });
+  await expect(send).toBeDisabled();
+  const colours = (await page.evaluate(BUTTON_COLOURS)) as {
+    primaries: string[];
+    send: string;
+    approve: string;
+  };
+  // Every primary that can act has the same colour.
+  expect(colours.primaries).toHaveLength(1);
+  // A primary that cannot act has the colour of the gate bar's plain Approve.
+  expect(colours.send).toBe(colours.approve);
+});
+
+/*
+ * The background colours of the shown primary buttons that can act (each colour once), of the
+ * round's Send and of the gate bar's Approve. Browser code goes in as text, because the repo
+ * type-checks without the DOM library.
+ */
+const BUTTON_COLOURS = `(() => {
+  const colour = (button) => getComputedStyle(button).backgroundColor;
+  const shown = [...document.querySelectorAll('.btn.primary:not(:disabled)')].filter(
+    (button) => button.offsetParent !== null,
+  );
+  const approve = [...document.querySelectorAll('[data-testid="gate-banner"] .btn')].find(
+    (button) => button.textContent.trim() === 'Approve',
+  );
+  return {
+    primaries: [...new Set(shown.map(colour))],
+    send: colour(document.querySelector('[data-testid="review-round"] .btn')),
+    approve: colour(approve),
+  };
+})()`;
 
 test('the deliverable tabs keep the order of the plan, not the order the versions came in', async ({
   page,

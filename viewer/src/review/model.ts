@@ -141,10 +141,35 @@ export const CHANGE_TEXT: Record<CheckChange, { text: string; tone: string }> = 
   fixed: { text: 'fixed', tone: 'ok' },
   broke: { text: 'broke', tone: 'risk' },
   still_failing: { text: 'still failing', tone: 'risk' },
+  still_not_run: { text: 'still not run', tone: 'warn' },
   still_passing: { text: 'still passing', tone: 'neutral' },
   new: { text: 'new', tone: 'info' },
   not_rechecked: { text: 'not rechecked', tone: 'warn' },
 };
+
+/**
+ * The line for a version with no version before it in this run. Version numbers count across the
+ * project, so v2 can be the first version of a run when v1 belongs to an earlier run.
+ */
+export function firstVersionText(deliverable: string, version: number): string {
+  return version === 1
+    ? `v1 is the first version of ${deliverable}: nothing to compare yet.`
+    : `v${version} is the first version of ${deliverable} in this run (earlier versions are in other runs): nothing to compare yet.`;
+}
+
+/**
+ * The chip of a promised item: `delivered` once its file is delivered; `missing` when the run is
+ * past delivery (at wrap or ended) without it; else `pending`, since delivery has not happened
+ * yet.
+ */
+export function promiseChip(
+  state: Pick<RunState, 'ended' | 'stage'>,
+  delivered: boolean,
+): { text: string; tone: string } {
+  if (delivered) return { text: 'delivered', tone: 'ok' };
+  if (state.ended || state.stage === 'W7') return { text: 'missing', tone: 'risk' };
+  return { text: 'pending', tone: 'neutral' };
+}
 
 /**
  * A region drawn by a drag, in fractions of the frame: the rectangle between two points, kept

@@ -1,17 +1,9 @@
 import { type Command, Option } from 'commander';
-import {
-  type CraftNote,
-  type StaleNote,
-  findNote,
-  loadCraft,
-  shippedCraftDir,
-  staleEngineNotes,
-} from '../../core/craft.js';
-import { loadModels } from '../../core/models.js';
+import { type CraftNote, findNote } from '../../core/craft.js';
 import { CRAFT_KINDS, type CraftKind } from '../../core/schema/craft.js';
 import { studioHome } from '../../core/settings/home.js';
-import { SettingsError } from '../../core/settings/load.js';
 import { projectDirOf } from '../context.js';
+import { craftLibrary, craftSummary, printCraftList, staleness } from '../craft-list.js';
 import { example } from '../help.js';
 import { CliError, printJson } from '../output.js';
 
@@ -19,36 +11,7 @@ const KINDS = Object.keys(CRAFT_KINDS) as CraftKind[];
 
 function library(command: Command): { notes: CraftNote[]; home: string } {
   const home = studioHome();
-  const notes = loadCraft({ shipped: shippedCraftDir(), home, projectDir: projectDirOf(command) });
-  return { notes, home };
-}
-
-/*
- * The staleness of the engine notes against the model list. A model list that does not load
- * leaves the check to mycs doctor, which reports the broken file; craft reads must still work.
- */
-function staleness(notes: readonly CraftNote[], home: string): Map<string, StaleNote> {
-  let models: { id: string; checked: string }[];
-  try {
-    models = loadModels(home);
-  } catch (error) {
-    if (!(error instanceof SettingsError)) throw error;
-    return new Map();
-  }
-  const { stale } = staleEngineNotes(notes, models, new Date());
-  return new Map(stale.map((note) => [note.id, note]));
-}
-
-function summary(note: CraftNote, stale: StaleNote | undefined) {
-  return {
-    id: note.id,
-    kind: note.kind,
-    title: note.title,
-    verified: note.verified,
-    ...(note.kind === 'engine' ? { models: note.models } : {}),
-    layers: note.parts.map((part) => part.layer),
-    ...(stale === undefined ? {} : { stale: stale.reasons }),
-  };
+  return { notes: craftLibrary(projectDirOf(command), home), home };
 }
 
 /**
@@ -69,20 +32,7 @@ export function register(program: Command): void {
     .option('--json', 'print the notes as JSON for agents and scripts')
     .action((options: { kind?: CraftKind; json?: boolean }, self: Command) => {
       const { notes, home } = library(self);
-      const stale = staleness(notes, home);
-      const shown = notes.filter(
-        (note) => options.kind === undefined || note.kind === options.kind,
-      );
-      if (options.json) {
-        printJson({ notes: shown.map((note) => summary(note, stale.get(note.id))) });
-        return;
-      }
-      const lines = shown.map((note) => {
-        const layers = note.parts.map((part) => part.layer).join('+');
-        const mark = stale.has(note.id) ? '  (stale: mycs doctor)' : '';
-        return `${note.id}  ${note.kind}  ${note.title}  verified ${note.verified ?? 'never'}  ${layers}${mark}`;
-      });
-      process.stdout.write(`${lines.length === 0 ? 'No craft notes.' : lines.join('\n')}\n`);
+      printCraftList(notes, home, options);
     });
   example(list, 'mycs craft list --kind engine');
 
@@ -110,7 +60,7 @@ export function register(program: Command): void {
       const stale = staleness(notes, home).get(note.id);
       if (options.json) {
         printJson({
-          ...summary(note, stale),
+          ...craftSummary(note, stale),
           sources: note.sources,
           parts: note.parts,
           text: note.text,

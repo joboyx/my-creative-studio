@@ -13,7 +13,9 @@ const RUNS = 30;
 
 /*
  * The design bar: `mycs status --json` answers in under 100 ms at the 95th percentile on a log of
- * 10k events, through the launcher a user or agent runs, on the user's machine. A wall-clock bar
+ * 10k events, through the launcher a user or agent runs, on the user's machine. The same bar holds
+ * for the other plain reads with a fast path: `--version`, and the list commands that read the
+ * log or the project (`note list`, `learn list`, `craft list`). A wall-clock bar
  * alone also measures the machine: how fast it starts Node, and how busy it is. So the test times
  * a bare Node start (the same Node running an empty script) in turns with the status call, and
  * holds only what mycs adds on top of it (launcher, bundle load, read, fold, print) to the bar
@@ -59,13 +61,19 @@ function percentile(sorted: readonly number[], p: number): number {
 /*
  * The bar is for a user's laptop, so it does not run on the macOS CI runner: a shared virtual
  * machine where each process start costs more, and where mycs added p50 55 ms and p95 97 ms to a
- * bare Node start while a laptop adds about 20/25 ms. Ubuntu and Windows CI and every local run
- * on a Mac still hold it.
+ * bare Node start for `status --json` while a laptop adds about 20/25 ms. Ubuntu and Windows CI
+ * and every local run on a Mac still hold it.
  */
 const MACOS_CI = process.platform === 'darwin' && process.env['CI'] === 'true';
 
-describe.skipIf(MACOS_CI)('status latency', { timeout: 60_000 }, () => {
-  it(`answers status --json at ${EVENTS} events within the bar`, () => {
+describe.skipIf(MACOS_CI)('read latency', { timeout: 60_000 }, () => {
+  it.each([
+    [['status', '--json']],
+    [['--version']],
+    [['note', 'list', '--json']],
+    [['learn', 'list', '--json']],
+    [['craft', 'list', '--json']],
+  ])(`answers %j at ${EVENTS} events within the bar`, (read) => {
     // Windows runs the .cmd launcher through a shell; time the bundle there.
     const [command, prefix] =
       process.platform === 'win32'
@@ -83,7 +91,7 @@ describe.skipIf(MACOS_CI)('status latency', { timeout: 60_000 }, () => {
       expect(result, result.stderr).toMatchObject({ status: 0 });
       return performance.now() - started;
     };
-    const status = () => timed(command, [...prefix, 'status', '--json']);
+    const status = () => timed(command, [...prefix, ...read]);
     const bare = () => timed(process.execPath, [empty]);
     // The first calls write the fold cache and Node's compile cache, as the first call after a
     // build does for a user.
@@ -108,7 +116,7 @@ describe.skipIf(MACOS_CI)('status latency', { timeout: 60_000 }, () => {
     });
     const [p50, p95] = [at(50), at(95)];
     const report =
-      `status p50 ${p50.status} ms, p95 ${p95.status} ms; bare Node p50 ${p50.bare} ms, ` +
+      `${read.join(' ')} p50 ${p50.status} ms, p95 ${p95.status} ms; bare Node p50 ${p50.bare} ms, ` +
       `p95 ${p95.bare} ms; added by mycs p50 ${p50.added} ms, p95 ${p95.added} ms`;
     console.log(report);
     expect(p95.added, report).toBeLessThan(ADDED_P95_LIMIT_MS);

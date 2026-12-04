@@ -45,12 +45,18 @@ export function mediaSources(
 }
 
 /**
- * The rights of a file as its media sources give them: their licences (each one once, joined with
- * `AND`; `unknown` when there is no source), their authors, origins and credit lines
- * (joined when they differ, left out when no source has one), every person in them, and AI-made
- * when any source is.
+ * The rights of a file as its media sources (`mediaSources`) give them: their licences (each one
+ * once, joined with `AND`), their authors, origins and credit lines (joined when they differ, left
+ * out when no source has one), and every person in them; AI-made when the file or any source is.
+ * A data file that leads to no media (a script, a transcript brought in) has the rights of its own
+ * record.
  */
-export function sourceRights(sources: readonly AssetRecord[]): AssetRecord['rights'] {
+export function fileRights(
+  file: AssetRecord,
+  records: ReadonlyMap<string, AssetRecord>,
+): AssetRecord['rights'] {
+  const sources = mediaSources(file, records);
+  if (sources.length === 0) return { ...file.rights };
   const distinct = (values: (string | null | undefined)[]): string[] => [
     ...new Set(values.flatMap((value) => (value === null || value === undefined ? [] : [value]))),
   ];
@@ -61,9 +67,9 @@ export function sourceRights(sources: readonly AssetRecord[]): AssetRecord['righ
   const credits = distinct(sources.map((source) => source.rights.attribution));
   return {
     source: origins.length === 0 ? null : origins.join('; '),
-    licence: licences.length === 0 ? 'unknown' : licences.join(' AND '),
-    ai_made: sources.some((source) => source.rights.ai_made),
-    people: distinct(sources.flatMap((source) => source.rights.people)),
+    licence: licences.join(' AND '),
+    ai_made: file.rights.ai_made || sources.some((source) => source.rights.ai_made),
+    people: distinct([...file.rights.people, ...sources.flatMap((source) => source.rights.people)]),
     ...(authors.length === 0 ? {} : { author: authors.join(', ') }),
     ...(credits.length === 0 ? {} : { attribution: credits.join('; ') }),
   };

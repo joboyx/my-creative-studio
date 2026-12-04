@@ -378,6 +378,50 @@ describe('source.get, the master and the rights log', SLOW, () => {
     );
   });
 
+  it('keeps the author, origin and credit line of an archive source through a library reuse in another project', async () => {
+    // The earlier project: a NASA video, delivered as a master made from it.
+    startRun();
+    media = join(home, 'launch.mp4');
+    execFileSync('ffmpeg', [
+      ...['-v', 'error', '-f', 'lavfi', '-i', 'testsrc2=duration=2:size=640x360:rate=30'],
+      ...['-c:v', 'libx264', '-pix_fmt', 'yuv420p', media],
+    ]);
+    const search = (await cli.start('run', 'source.search', '--query', 'launch')).json?.[
+      'asset_id'
+    ] as string;
+    const source = (await cli.start('run', 'source.get', '--search', search, '--pick', '1')).json?.[
+      'asset_id'
+    ] as string;
+    approveFinal(cli, source);
+    const master = cli.ok(
+      ...['run', 'deliver.file', '--kind', 'video', '--source', source],
+      ...['--deliverable', 'launch-master'],
+    )['asset_id'] as string;
+    const earlier = project;
+    project = makeTempDir('mycs-deliver-later-');
+    try {
+      // This project reuses the master, then delivers it with a rights log.
+      startRun();
+      const reused = cli.ok('library', 'reuse', master, '--from', earlier)['asset_id'] as string;
+      approveFinal(cli, reused);
+      cli.ok(
+        ...['run', 'deliver.file', '--kind', 'video', '--source', reused],
+        ...['--deliverable', 'promo'],
+      );
+
+      const rights = cli.ok(
+        ...['run', 'deliver.file', '--kind', 'rights', '--deliverable', 'rights-log'],
+      );
+
+      expect(verdicts(rights)).toEqual({ decodes: 'pass', spec: 'pass' });
+      expect(readFileSync(join(project, 'deliver/rights/rights-log.md'), 'utf8')).toContain(
+        `| \`${reused}\` | video | NASA-media-guidelines | Test Photographer | https://images.nasa.gov/details/launch-1 | "Test launch", NASA/KSC/Test Photographer, NASA Image and Video Library | \`deliver/master/promo.mp4\` |`,
+      );
+    } finally {
+      removeTempDir(earlier);
+    }
+  });
+
   it('fails with the result count when --pick is past the results', async () => {
     startRun();
     const search = (await cli.start('run', 'source.search', '--query', 'launch')).json?.[

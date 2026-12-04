@@ -87,7 +87,7 @@ export function register(program: Command): void {
   const reuse = library
     .command('reuse')
     .description(
-      'Bring a file of an earlier run into the current run, with its rights record (licence, source, AI-made)',
+      'Bring a file of an earlier run into the current run, with the rights of the media it was made from (licence, origin, author, credit line, AI-made)',
     )
     .argument('<asset_id>', 'the asset id that mycs library list --json prints')
     .option('--from <dir>', 'the project folder of the file (default: this project)')

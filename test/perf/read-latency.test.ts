@@ -59,15 +59,17 @@ function percentile(sorted: readonly number[], p: number): number {
 }
 
 /*
- * The bar is for the user's machine, a Mac: every local run (`npm run check` before each push) and
- * the macOS CI job hold it. The Ubuntu and Windows CI jobs are shared virtual machines that
- * measure themselves as much as mycs: on a busy one every read added 10 to 15 ms more than on the
- * runner before it (`note list` p50 61 ms, `craft list` 63 ms), and Windows added 70/71 ms for
- * `craft list`. There the same test guards against a regression instead: the reads before their
- * fast paths, which loaded the full CLI bundle, added 91 to 114 ms on those runners, so a median
- * of 85 ms and a 95th percentile of 100 ms fail a lost fast path and pass a busy runner.
+ * The bar is for the user's machine: every local run holds it (`npm run check` before each push).
+ * The CI runners, macOS included, are shared virtual machines that measure themselves as much as
+ * mycs: on the macOS runner a bare Node start alone had a 95th percentile of 52 ms and
+ * `status --json` added p50/p95 42/84 ms; on a busy Ubuntu runner every read added 10 to 15 ms
+ * more than on the runner before it (`note list` p50 61 ms, `craft list` 63 ms); Windows added
+ * 70/71 ms for `craft list`. There the same test guards against a regression instead: the reads
+ * before their fast paths, which loaded the full CLI bundle, added 91 to 114 ms on those runners,
+ * so a median of 85 ms and a 95th percentile of 100 ms fail a lost fast path and pass a busy
+ * runner.
  */
-const CI_REGRESSION = process.env['CI'] === 'true' && process.platform !== 'darwin';
+const CI_REGRESSION = process.env['CI'] === 'true';
 const P50_LIMIT_MS = CI_REGRESSION ? 85 : ADDED_P50_LIMIT_MS;
 const P95_LIMIT_MS = CI_REGRESSION ? 100 : ADDED_P95_LIMIT_MS;
 

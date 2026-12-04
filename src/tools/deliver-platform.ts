@@ -1,4 +1,5 @@
-import { join } from 'node:path';
+import { renameSync } from 'node:fs';
+import { basename, dirname, join } from 'node:path';
 import {
   type ToolCheckResult,
   ToolFailure,
@@ -7,7 +8,7 @@ import {
   type ToolRunOutput,
 } from '../core/tools/contract.js';
 import type { LoadedSettings } from '../core/settings/schema.js';
-import { labelC2pa } from './c2pa.js';
+import { c2paNotices, labelC2pa } from './c2pa.js';
 import { deliveryPreflight, freeTarget } from './delivery-rules.js';
 import {
   type EncoderChoice,
@@ -22,7 +23,7 @@ import {
 } from './encode.js';
 import { type MediaInfo, analyzeMedia, probeMedia, runMedia } from './ffmpeg.js';
 import { sourceFile } from './inputs.js';
-import { loudnessFilter } from './loudness.js';
+import { LOUDNESS_RANGE_LU, loudnessFilter, measureLoudness } from './loudness.js';
 import { loudnessCheck, notRun, round3, sizeCheck, truePeakCheck } from './measure.js';
 import { type PlatformPreset, platformNames, platformPreset } from './platforms.js';
 import { socialThresholds } from './profile.js';
@@ -37,6 +38,95 @@ const TRUE_PEAK_MARGIN_DB = 0.5;
  * The share of the preset's audio bit rate cap the AAC encode aims at.
  */
 const AAC_TARGET_SHARE = 0.95;
+
+/**
+ * The most times the audio of a delivery is limited again when its true peak, measured on the
+ * encoded file, is over the preset ceiling.
+ */
+const TRUE_PEAK_RETRIES = 3;
+
+/**
+ * How far, in dB, each retry aims under the ceiling past the overshoot it measured.
+ */
+const TRUE_PEAK_RETRY_MARGIN_DB = 0.3;
+
+/**
+ * The audio filters and AAC settings of a delivery: the loudness pass to the preset target under
+ * `ceilingDbtp`, then AAC at the preset bit rate and sample rate.
+ */
+async function audioArgs(
+  file: string,
+  preset: PlatformPreset,
+  ceilingDbtp: number,
+): Promise<string[]> {
+  return [
+    '-af',
+    await loudnessFilter(file, {
+      lufs: preset.loudness_lufs,
+      ceilingDbtp,
+      rate: preset.audio_sample_rate,
+    }),
+    '-c:a',
+    'aac',
+    '-b:a',
+    // ffmpeg's AAC encoder overshoots its target by about 1% on dense sound (measured:
+    // 193 kbit/s at -b:a 192k), so it aims 5% under the cap the audio check measures.
+    `${Math.floor(preset.audio_bitrate_max_kbps * AAC_TARGET_SHARE)}k`,
+    '-ar',
+    String(preset.audio_sample_rate),
+  ];
+}
+
+/**
+ * The true peak of the first audio stream of `file`, in dBTP, as the `true_peak` check measures it.
+ */
+async function truePeakOf(file: string, preset: PlatformPreset): Promise<number> {
+  const report = await measureLoudness(
+    file,
+    `I=${preset.loudness_lufs}:TP=${preset.true_peak_max_dbtp}:LRA=${LOUDNESS_RANGE_LU}`,
+  );
+  return Number(report?.['input_tp']);
+}
+
+/**
+ * Keeps the true peak of the encoded delivery `out` under the preset ceiling. The AAC encode can
+ * raise the peaks between samples above what the limiter let through (square-edged sound, such
+ * as clipped or synthetic speech, rings after AAC's low pass), so the peak is measured on the
+ * encoded file. While it is over, the audio is made again from `source` with the limiter
+ * ceiling lowered by the overshoot plus `TRUE_PEAK_RETRY_MARGIN_DB`, and muxed with the video of
+ * `out` as it is (no video encode), up to `TRUE_PEAK_RETRIES` times. Returns what it did, for the
+ * asset settings; `relimited` is undefined when the first encode was under the ceiling.
+ */
+async function holdTruePeak(
+  source: string,
+  out: string,
+  preset: PlatformPreset,
+): Promise<{ relimited?: string }> {
+  const limit = preset.true_peak_max_dbtp;
+  const first = await truePeakOf(out, preset);
+  if (!(first > limit)) return {};
+  let ceiling = limit - TRUE_PEAK_MARGIN_DB;
+  let peak = first;
+  let passes = 0;
+  while (peak > limit && passes < TRUE_PEAK_RETRIES) {
+    ceiling -= peak - limit + TRUE_PEAK_RETRY_MARGIN_DB;
+    const remux = join(dirname(out), `remux-${basename(out)}`);
+    await runMedia('ffmpeg', [
+      ...['-v', 'error', '-y', '-i', out, '-i', source],
+      ...['-map', '0:v:0', '-c:v', 'copy', '-map', '1:a:0'],
+      ...(await audioArgs(source, preset, ceiling)),
+      ...['-map_metadata', '-1', '-movflags', '+faststart', remux],
+    ]);
+    renameSync(remux, out);
+    peak = await truePeakOf(out, preset);
+    passes += 1;
+  }
+  return {
+    relimited:
+      `the AAC encode raised the true peak to ${round3(first)} dBTP, over ${limit}; ` +
+      `limited again at ${round3(ceiling)} dBTP (${passes} ${passes === 1 ? 'pass' : 'passes'}), now ${round3(peak)} dBTP`,
+  };
+}
 
 function choosePreset(name: string, settings: LoadedSettings): PlatformPreset {
   const preset = platformPreset(name, settings);
@@ -158,7 +248,8 @@ function specChecks(made: MediaInfo, source: MediaInfo, preset: PlatformPreset):
  * to the preset size, its frame rate capped, and encoded as H.264 under the bit rate cap: with
  * VideoToolbox when this machine has it (`encoder` auto; a failed or over-cap hardware encode goes
  * again in software), else libx264. The audio gets two-pass loudness normalisation (measure,
- * then a linear gain to the target) and AAC. When `c2patool` is installed the file gets a C2PA
+ * then a linear gain to the target) and AAC; the true peak is measured on the encoded file and,
+ * when the AAC encode raised it over the ceiling, the audio is limited again (`holdTruePeak`). When `c2patool` is installed the file gets a C2PA
  * label; the outcome, or the reason it was skipped, is recorded as `c2pa` in the settings.
  * Checks on the delivered file: size, duration, frame rate, video codec and bit rate, audio
  * codec, sample rate and bit rate, loudness, true peak and the encoder.
@@ -209,20 +300,7 @@ export async function platformFile(
       : [
           '-map',
           '0:a:0',
-          '-af',
-          await loudnessFilter(file, {
-            lufs: preset.loudness_lufs,
-            ceilingDbtp: preset.true_peak_max_dbtp - TRUE_PEAK_MARGIN_DB,
-            rate: preset.audio_sample_rate,
-          }),
-          '-c:a',
-          'aac',
-          '-b:a',
-          // ffmpeg's AAC encoder overshoots its target by about 1% on dense sound (measured:
-          // 193 kbit/s at -b:a 192k), so it aims 5% under the cap the audio check measures.
-          `${Math.floor(preset.audio_bitrate_max_kbps * AAC_TARGET_SHARE)}k`,
-          '-ar',
-          String(preset.audio_sample_rate),
+          ...(await audioArgs(file, preset, preset.true_peak_max_dbtp - TRUE_PEAK_MARGIN_DB)),
         ];
   const out = join(input.outDir, `${deliverable}.mp4`);
   const target = { crf: 20, maxKbps: preset.video_bitrate_max_kbps };
@@ -246,11 +324,14 @@ export async function platformFile(
     };
     encoded = await probeMedia(out);
   }
+  const peak = info.audio === undefined ? undefined : await holdTruePeak(file, out, preset);
+  if (peak?.relimited !== undefined) encoded = await probeMedia(out);
   const label = await labelC2pa(
     out,
     input.outDir,
     `${deliverable} for ${preset.label}`,
     source.record.rights,
+    input.settings.c2pa_signing,
   );
   const made = label.file === out ? encoded : await probeMedia(label.file);
   const limits = {
@@ -276,7 +357,12 @@ export async function platformFile(
       truePeakCheck(analysis.loudness, limits),
       encoderCheck(used, made.video?.codec),
     ],
-    settings: { ...encoderSettings(used), c2pa: label.c2pa },
+    settings: {
+      ...encoderSettings(used),
+      ...(peak?.relimited === undefined ? {} : { true_peak_relimited: peak.relimited }),
+      c2pa: label.c2pa,
+    },
+    ...c2paNotices(label.c2pa),
     deliver: { platform, deliverable },
   };
 }

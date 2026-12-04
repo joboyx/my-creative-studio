@@ -214,6 +214,43 @@
       ],
       "additionalProperties": false
     },
+    "c2pa_signing": {
+      "description": "Your own certificate for the C2PA labels of delivered files, as file paths (the studio reads the files only when it signs and never logs their content). Without it c2patool signs with its built-in test certificate, which C2PA validators report as untrusted. Read from the home settings only.",
+      "type": "object",
+      "properties": {
+        "sign_cert": {
+          "type": "string",
+          "description": "The absolute path of your signing certificate chain (PEM)."
+        },
+        "private_key": {
+          "type": "string",
+          "description": "The absolute path of the private key of that certificate (PEM)."
+        },
+        "alg": {
+          "description": "The signing algorithm of the key; c2patool uses es256 when it is not set.",
+          "type": "string",
+          "enum": [
+            "es256",
+            "es384",
+            "es512",
+            "ps256",
+            "ps384",
+            "ps512",
+            "ed25519"
+          ]
+        },
+        "ta_url": {
+          "description": "The URL of an RFC 3161 time-stamp authority, for a signing time.",
+          "type": "string",
+          "pattern": "^https?:\\/\\/[^\\s/]+"
+        }
+      },
+      "required": [
+        "sign_cert",
+        "private_key"
+      ],
+      "additionalProperties": false
+    },
     "video_encoder": {
       "description": "auto (the default): every video encode uses the hardware H.264 encoder of this machine when its test encode works, else libx264, and decodes with the hardware decoder when its test decode works; software: always libx264 and software decode.",
       "type": "string",

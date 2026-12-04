@@ -1,6 +1,7 @@
 import { existsSync } from 'node:fs';
 import { join } from 'node:path';
 import { chooseH264, softwareForced } from '../accel.js';
+import { TEST_CERTIFICATE_NOTICE } from '../c2pa.js';
 import { DEVICE_NAMES, detectDevices, pickDevice } from '../devices.js';
 import { PROVIDER_KEY_ENV } from '../provider-keys.js';
 import type { ToolEntry } from '../schema/registry.js';
@@ -166,7 +167,60 @@ export function runDoctor({ probe, projectDir, tools }: DoctorOptions): DoctorCh
     hooksCheck(loaded === undefined ? undefined : Object.keys(loaded.hooks ?? {})),
     keysCheck(probe.env, loaded?.keys_command !== undefined, join(home, SETTINGS_FILE)),
     keysCommandCheck(loaded === undefined ? undefined : loaded.keys_command !== undefined),
+    c2paSigningCheck(
+      requirements.find((check) => check.id === 'c2patool')?.state === 'found',
+      loaded,
+      probe,
+      join(home, SETTINGS_FILE),
+    ),
   ];
+}
+
+/**
+ * Which certificate signs the C2PA labels: the user's own (`c2pa_signing`, its files there) or
+ * c2patool's test certificate. It names the setting and file paths only, never their content.
+ */
+function c2paSigningCheck(
+  hasC2patool: boolean,
+  loaded: LoadedSettingsResult['settings'] | undefined,
+  probe: SystemProbe,
+  homeFile: string,
+): DoctorCheck {
+  const base = {
+    id: 'c2pa-signing',
+    label: 'C2PA signing',
+    need: 'optional: your own certificate for the C2PA labels (c2pa_signing)',
+  };
+  if (loaded === undefined) {
+    return {
+      ...base,
+      status: 'warn',
+      found: 'not checked: settings.json does not load',
+      fix: null,
+    };
+  }
+  if (!hasC2patool) {
+    return { ...base, status: 'ok', found: 'no C2PA labels: c2patool is not installed', fix: null };
+  }
+  const signing = loaded.c2pa_signing;
+  if (signing === undefined) {
+    return {
+      ...base,
+      status: 'warn',
+      found: TEST_CERTIFICATE_NOTICE,
+      fix: `Set c2pa_signing with the absolute paths of your certificate (sign_cert) and key (private_key) in ${homeFile}`,
+    };
+  }
+  const absent = [signing.sign_cert, signing.private_key].filter((path) => !probe.exists(path));
+  if (absent.length > 0) {
+    return {
+      ...base,
+      status: 'warn',
+      found: `c2pa_signing names a file that is not there: ${absent.join(', ')}`,
+      fix: `Fix the paths under c2pa_signing in ${homeFile}`,
+    };
+  }
+  return { ...base, status: 'ok', found: `your own certificate: ${signing.sign_cert}`, fix: null };
 }
 
 /**

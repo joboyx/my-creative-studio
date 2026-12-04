@@ -1,6 +1,8 @@
+import { TEST_CERTIFICATE_NOTICE, signedWithTestCertificate } from './c2pa.js';
 import { roundUsd, usdText } from './money.js';
 import { promiseItems } from './review.js';
 import { ACCEPT_NOT_RUN } from './rules/delivery.js';
+import { isPassingAnswer } from './rules/gates.js';
 import { type RunState, deliveredPath } from './run-state.js';
 import type { AssetRecord } from './schema/asset.js';
 import type {
@@ -260,13 +262,15 @@ export interface WrapReport {
     missing: number;
   };
   /**
-   * The checks per latest verdict, the checks that failed on the way and passed later, and
-   * whether the user accepted checks that did not run.
+   * The checks per latest verdict, the checks that failed on the way and were fixed (passed
+   * when recorded again, or on a later version of the same deliverable), and whether the user
+   * accepted checks that did not run.
    */
   checks: Record<CheckVerdict, number> & { fixed: number; accepted_not_run: boolean };
   /**
-   * The review rounds (answers at the final gate), the notes and their answers, and the versions
-   * per deliverable.
+   * The review rounds at the final gate (each answer that sends it back with notes or a reject
+   * ends one, and so does the answer that passes it; an `accept-not-run` right after an approve
+   * is the same round), the notes and their answers, and the versions per deliverable.
    */
   review: {
     rounds: number;
@@ -296,12 +300,14 @@ export interface WrapReport {
    */
   tools: WrapTool[];
   /**
-   * The rights of the delivered files: how many, how many AI-made, their licences, and the people
-   * and sources they name.
+   * The rights of the delivered files: how many, how many AI-made, how many carry a C2PA label
+   * signed with c2patool's test certificate, their licences, and the people and sources they
+   * name.
    */
   rights: {
     files: number;
     ai_made: number;
+    c2pa_test_signed: number;
     licences: { licence: string; files: number }[];
     people: string[];
     sources: string[];
@@ -431,7 +437,74 @@ function failures(events: readonly StudioEvent[]): Map<string, string> {
   return failed;
 }
 
-function proposedLessons(state: RunState, failed: Map<string, string>): ProposedLesson[] {
+/*
+ * The ids of the checks that failed and were fixed: the same check passes now (recorded again
+ * under its id), or a later version of the same deliverable passes a check of the same kind and
+ * name, as the version check diff of the page shows it (`checkDiff`).
+ */
+function fixedChecks(state: RunState, failed: Map<string, string>): Set<string> {
+  const checks = Object.values(state.checks);
+  const passes = (asset: string, kind: string, name: string) =>
+    checks.some(
+      (check) =>
+        check.asset === asset &&
+        check.kind === kind &&
+        check.name === name &&
+        check.verdict === 'pass',
+    );
+  const fixed = new Set<string>();
+  for (const id of failed.keys()) {
+    const check = state.checks[id];
+    if (check === undefined) continue;
+    if (check.verdict === 'pass') {
+      fixed.add(id);
+      continue;
+    }
+    for (const versions of Object.values(state.versions)) {
+      const at = versions.findIndex((entry) => entry.asset === check.asset);
+      if (at === -1) continue;
+      if (versions.slice(at + 1).some((entry) => passes(entry.asset, check.kind, check.name))) {
+        fixed.add(id);
+      }
+    }
+  }
+  return fixed;
+}
+
+/*
+ * The review rounds at the final gate. A round ends at each answer that sends the gate back
+ * (`notes`, `reject`) and at the first answer that passes it after such an answer or at the
+ * start; a passing answer right after another (`accept-not-run` after `approve`) is the same
+ * round.
+ */
+function reviewRounds(state: RunState): number {
+  let rounds = 0;
+  let passed = false;
+  for (const gate of state.resolvedGates) {
+    if (gate.gate !== 'final') continue;
+    if (!isPassingAnswer(gate.answer)) {
+      rounds += 1;
+      passed = false;
+    } else if (!passed) {
+      rounds += 1;
+      passed = true;
+    }
+  }
+  return rounds;
+}
+
+/**
+ * `count` and the noun for it, singular for one: `1 note`, `2 notes`.
+ */
+function counted(count: number, noun: string, plural = `${noun}s`): string {
+  return `${count} ${count === 1 ? noun : plural}`;
+}
+
+function proposedLessons(
+  state: RunState,
+  failed: Map<string, string>,
+  fixed: Set<string>,
+): ProposedLesson[] {
   const learned = new Set(
     state.lessons.map((lesson) =>
       lesson.from.kind === 'note'
@@ -461,7 +534,7 @@ function proposedLessons(state: RunState, failed: Map<string, string>): Proposed
     const what = check.kind === 'reviewed' ? 'reviewer finding' : 'check failed';
     proposed.push({
       from: { kind: 'check', check: check.id },
-      about: check.verdict === 'pass' ? `${what}, fixed later: ${first}` : `${what}: ${first}`,
+      about: fixed.has(check.id) ? `${what}, fixed later: ${first}` : `${what}: ${first}`,
     });
   }
   return proposed;
@@ -480,6 +553,7 @@ export function wrapReport(input: WrapInput): WrapReport {
   const closedAt = state.ended || state.stopped ? (close?.at ?? null) : null;
   const items = promiseItems(state) ?? [];
   const failed = failures(events);
+  const fixed = fixedChecks(state, failed);
   const delivered = state.deliveries.map((entry): WrapFile => {
     const record = byId.get(entry.asset);
     const ext = record === undefined ? '' : (/\.[^./]+$/.exec(record.path)?.[0] ?? '');
@@ -539,13 +613,13 @@ export function wrapReport(input: WrapInput): WrapReport {
     },
     checks: {
       ...state.checkCounts,
-      fixed: [...failed.keys()].filter((id) => state.checks[id]?.verdict === 'pass').length,
+      fixed: fixed.size,
       accepted_not_run: state.resolvedGates.some(
         (gate) => gate.gate === 'final' && gate.answer === ACCEPT_NOT_RUN,
       ),
     },
     review: {
-      rounds: state.resolvedGates.filter((gate) => gate.gate === 'final').length,
+      rounds: reviewRounds(state),
       notes: notes.length,
       answered: notes.filter((note) => note.answers.length > 0).length,
       addressed: notes.filter((note) => note.addressedIn !== undefined).length,
@@ -559,6 +633,9 @@ export function wrapReport(input: WrapInput): WrapReport {
     rights: {
       files: records.length,
       ai_made: records.filter((record) => record.rights.ai_made).length,
+      c2pa_test_signed: records.filter((record) =>
+        signedWithTestCertificate(record.made.settings?.['c2pa']),
+      ).length,
       licences: [...licences.entries()]
         .sort(([a], [b]) => a.localeCompare(b))
         .map(([licence, files]) => ({ licence, files })),
@@ -574,7 +651,7 @@ export function wrapReport(input: WrapInput): WrapReport {
         text,
         promoted,
       })),
-      proposed: proposedLessons(state, failed),
+      proposed: proposedLessons(state, failed, fixed),
     },
   };
 }
@@ -622,7 +699,7 @@ export function wrapMarkdown(report: WrapReport): string {
   if (lock !== null) {
     lines.push(
       `Promise: ${lock.provider}/${lock.model}, ${lock.length_s} s, ${lock.format}, ${lock.motion}` +
-        (report.promise.swaps === 0 ? '' : ` (${report.promise.swaps} swaps)`),
+        (report.promise.swaps === 0 ? '' : ` (${counted(report.promise.swaps, 'swap')})`),
       '',
     );
   }
@@ -653,7 +730,7 @@ export function wrapMarkdown(report: WrapReport): string {
     `Checks: ${checks.pass} pass, ${checks.fail} fail, ${checks.not_run} not run; ${checks.fixed} fixed after a failure` +
       (checks.accepted_not_run ? '; the user accepted the checks that did not run.' : '.'),
     '',
-    `Review: ${review.rounds} ${review.rounds === 1 ? 'round' : 'rounds'}, ${review.notes} notes (${review.answered} answered, ${review.addressed} addressed in a later version).` +
+    `Review: ${counted(review.rounds, 'round')}, ${counted(review.notes, 'note')} (${review.answered} answered, ${review.addressed} addressed in a later version).` +
       (Object.keys(review.versions).length === 0
         ? ''
         : ` Versions: ${Object.entries(review.versions)
@@ -718,12 +795,15 @@ export function wrapMarkdown(report: WrapReport): string {
     '',
     '## Rights',
     '',
-    `${report.rights.files} delivered ${report.rights.files === 1 ? 'file' : 'files'}, ${report.rights.ai_made} AI-made. Licences: ${
+    `${counted(report.rights.files, 'delivered file')}, ${report.rights.ai_made} AI-made. Licences: ${
       report.rights.licences.map((entry) => `${entry.licence} (${entry.files})`).join(', ') ||
       'none'
     }.` +
       (report.rights.people.length === 0 ? '' : ` People: ${report.rights.people.join(', ')}.`) +
-      (report.rights.sources.length === 0 ? '' : ` Sources: ${report.rights.sources.join(', ')}.`),
+      (report.rights.sources.length === 0 ? '' : ` Sources: ${report.rights.sources.join(', ')}.`) +
+      (report.rights.c2pa_test_signed === 0
+        ? ''
+        : ` ${TEST_CERTIFICATE_NOTICE} (${counted(report.rights.c2pa_test_signed, 'file')}).`),
     '',
     '## Files delivered',
     '',

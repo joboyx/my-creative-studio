@@ -164,6 +164,22 @@ function difference(a: string, b: string, at: number, box: Parameters<typeof are
   return sum / one.length;
 }
 
+/**
+ * The number of video frames of a project file, counted by decoding it.
+ */
+function frameCount(path: string): number {
+  return Number(
+    execFileSync(
+      'ffprobe',
+      [
+        ...['-v', 'error', '-select_streams', 'v:0', '-count_frames'],
+        ...['-show_entries', 'stream=nb_read_frames', '-of', 'csv=p=0', join(project, path)],
+      ],
+      { encoding: 'utf8' },
+    ).trim(),
+  );
+}
+
 // The caption band: the full width of the frame around the caption baseline (70% of 1920).
 const BAND = { x: 0, y: 1260, w: 1080, h: 120 };
 
@@ -402,6 +418,51 @@ describe('mycs run captions.burn', MEDIA, () => {
       expect(difference(clipPath, render, at, BAND)).toBeLessThan(2);
     // Outside the band the frame is the clip, also while a caption shows.
     expect(difference(clipPath, render, 1.0, { x: 0, y: 300, w: 1080, h: 600 })).toBeLessThan(2);
+  });
+
+  it('keeps the frame count of a whole-frame cut, so its duration check passes', () => {
+    /*
+     * A cut of 5.9 s at 30 fps is 177 whole frames. The caption layer used to add one frame past
+     * the clip end (177 to 178), and the duration check then failed on a longer cut.
+     */
+    const { transcript } = prepare();
+    const source = (
+      readEvents(project).find((event) => event.type === 'asset.add')?.data as { asset: string }
+    ).asset;
+    const clip = cli.ok(
+      'run',
+      'video.cut',
+      '--source',
+      source,
+      '--in',
+      '1.1',
+      '--out',
+      '7',
+      '--slot',
+      'clip-2',
+    )['asset_id'] as string;
+    const plan = cli.ok('run', 'captions.make', '--clip', clip, '--transcript', transcript)[
+      'asset_id'
+    ] as string;
+
+    const contract = cli.ok(
+      'run',
+      'captions.burn',
+      '--clip',
+      clip,
+      '--plan',
+      plan,
+      '--deliverable',
+      'clip-2',
+    );
+
+    expect(verdicts(contract)['duration']).toBe('pass');
+    expect(frameCount(`assets/video.edit/${clip}.mp4`)).toBe(177);
+    expect(frameCount(contract['path'] as string)).toBe(177);
+    expect(checkData(contract['asset_id'] as string)['duration']).toMatchObject({
+      value: 5.9,
+      threshold: 5.9,
+    });
   });
 
   it('puts the spoken word on an accent pill that moves with the speech', () => {
@@ -888,6 +949,83 @@ describe('mycs run deliver.platform', MEDIA, () => {
     const { lufs, peak } = meter('deliver/reels/spiky.mp4');
     expect(Math.abs(lufs + 14)).toBeLessThanOrEqual(1);
     expect(peak).toBeLessThanOrEqual(-1);
+  });
+
+  it('limits the audio again when the AAC encode lifts its true peak over the ceiling', () => {
+    cli.ok('init');
+    cli.ok('run', 'start', '--title', 'Square bursts', '--size', 'quick');
+    /*
+     * A tone with a square-wave burst every 0.5 s. The limiter holds the bursts under the
+     * ceiling, but the square edges ring after the resample and AAC's low pass: the first encode
+     * measured about +0.6 dBTP against the -1 dBTP limit of reels.
+     */
+    const square = makeSource(
+      project,
+      'square.mp4',
+      6,
+      ['testsrc2=duration=6:size=1080x1920:rate=30'],
+      '[0:v]null[v]',
+      "aevalsrc='0.2*sin(2*PI*220*t)+if(lt(mod(t,0.5),0.05),0.8*sgn(sin(2*PI*300*t)),0)':s=48000:d=6",
+    );
+    const source = cli.ok(
+      'asset',
+      'add',
+      square,
+      '--licence',
+      'public-domain',
+      '--source',
+      'lavfi',
+    )['asset_id'] as string;
+    approveFinal(cli);
+
+    const delivered = cli.ok(
+      'run',
+      'deliver.platform',
+      '--source',
+      source,
+      '--platform',
+      'reels',
+      '--deliverable',
+      'square',
+    );
+
+    expect(verdicts(delivered)).toMatchObject({ loudness: 'pass', true_peak: 'pass' });
+    expect(settingsOf(delivered['asset_id'] as string)?.['true_peak_relimited']).toMatch(
+      /^the AAC encode raised the true peak to -?[\d.]+ dBTP, over -1; limited again at -[\d.]+ dBTP \(\d passe?s?\), now -[\d.]+ dBTP$/,
+    );
+    const { lufs, peak } = meter('deliver/reels/square.mp4');
+    expect(Math.abs(lufs + 14)).toBeLessThanOrEqual(1);
+    expect(peak).toBeLessThanOrEqual(-1);
+  });
+
+  it('keeps the audio as long as the source audio through the linear loudness pass', () => {
+    cli.ok('init');
+    cli.ok('run', 'start', '--title', 'Plain tone', '--size', 'quick');
+    // A quiet steady tone: the gain to -14 LUFS keeps its peak far under the ceiling, so the
+    // loudness pass is loudnorm's linear mode, which in ffmpeg 8 left a gap that made the audio
+    // of this 3 s source 3.1 s long and failed the duration check.
+    const tone = makeSource(
+      project,
+      'tone.mp4',
+      3,
+      ['testsrc2=duration=3:size=1080x1920:rate=30'],
+      '[0:v]null[v]',
+    );
+    const source = cli.ok('asset', 'add', tone, '--licence', 'own', '--source', 'lavfi')[
+      'asset_id'
+    ] as string;
+    approveFinal(cli);
+
+    const delivered = cli.ok(
+      ...['run', 'deliver.platform', '--source', source, '--platform', 'reels'],
+      ...['--deliverable', 'tone'],
+    );
+
+    expect(verdicts(delivered)).toMatchObject({ duration: 'pass', loudness: 'pass' });
+    const audioOf = (path: string) =>
+      Number(ffprobe(project, path).streams.find((s) => s.codec_type === 'audio')?.duration);
+    // Within one video frame of the source audio, as the duration check allows.
+    expect(Math.abs(audioOf('deliver/reels/tone.mp4') - audioOf(tone))).toBeLessThanOrEqual(1 / 30);
   });
 
   it('never replaces a delivered file and names the presets for an unknown platform', () => {

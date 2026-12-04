@@ -45,7 +45,7 @@ One pass (`loudnorm` with no measured values) is dynamic: it rides the gain thro
 Short, spiky speech (a laugh, a shout, a plosive) has peaks that hit the ceiling before the average reaches −14 LUFS. Linear mode then stops short. Fix it in this order:
 
 1. Fix the source: clip-gain the few peaks down, or compress the voice (about 3:1, fast attack) before the mix.
-2. Apply the gain anyway and hold the peaks with a true-peak limiter (`alimiter` at the ceiling, at 4× the sample rate), then measure and correct the gain once more. This is what `deliver.platform` does.
+2. Apply the gain anyway and hold the peaks with a true-peak limiter (`alimiter` at the ceiling, at 4× the sample rate), then measure and correct the gain once more. This is what `deliver.platform` does. The AAC encode after it can lift the peaks between samples again (square-edged or clipped sound rings after the low pass), so `deliver.platform` also measures the true peak of the encoded file and, when it is over, limits again with the ceiling lowered by the overshoot (the asset settings record it as `true_peak_relimited`).
 3. Still short: tell the user the measured value. Never change the threshold to pass the check; that is the user's call.
 
 ## Mix before you level

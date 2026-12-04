@@ -1,0 +1,38 @@
+#!/usr/bin/env node
+/*
+ * A stand-in for c2patool in the tests, so a test never needs the real tool or a real
+ * certificate. `--version` prints a version line. `<file> --manifest <m> --output <o> --force`
+ * copies the file to <o>, keeps the manifest beside it as `<o>.manifest.json` and appends the
+ * manifest to the log file in FAKE_C2PATOOL_LOG. `<file>` alone prints the kept manifest and,
+ * when the manifest names no certificate, the validation code c2patool reports for its built-in
+ * test certificate.
+ */
+import { appendFileSync, copyFileSync, existsSync, readFileSync, writeFileSync } from 'node:fs';
+
+const args = process.argv.slice(2);
+if (args[0] === '--version') {
+  console.log('c2patool 0.0.0-fake');
+  process.exit(0);
+}
+const [file] = args;
+const at = (flag) => {
+  const index = args.indexOf(flag);
+  return index === -1 ? undefined : args[index + 1];
+};
+const manifest = at('--manifest');
+const output = at('--output');
+if (manifest !== undefined && output !== undefined) {
+  const text = readFileSync(manifest, 'utf8');
+  copyFileSync(file, output);
+  writeFileSync(`${output}.manifest.json`, text);
+  if (process.env.FAKE_C2PATOOL_LOG) appendFileSync(process.env.FAKE_C2PATOOL_LOG, `${text}\n`);
+  process.exit(0);
+}
+const kept = `${file}.manifest.json`;
+if (!existsSync(kept)) {
+  console.error('No claim found');
+  process.exit(1);
+}
+const read = JSON.parse(readFileSync(kept, 'utf8'));
+console.log(JSON.stringify(read));
+if (read.sign_cert === undefined) console.log('signingCredential.untrusted');

@@ -92,6 +92,44 @@
 .wrap .wposter .meta {
   color: var(--stage-ink);
 }
+/* A text file fills its tile as a page: its name, then its first lines. */
+.wrap .wposter .wtext {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 12px 14px;
+  background: var(--surface-2);
+  border: 1px solid var(--line);
+  border-radius: inherit;
+  color: var(--ink);
+}
+.wrap .wtext .wtname {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  font-size: var(--fs-sm);
+  color: var(--ink-2);
+}
+.wrap .wtext .wtname > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.wrap .wtext pre {
+  flex: 1;
+  min-height: 0;
+  margin: 0;
+  overflow: hidden;
+  font: 400 var(--fs-xs) / 1.5 var(--f-mono);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.wrap .wtext .meta {
+  color: var(--ink-2);
+}
 .wrap .wfmeta {
   display: grid;
   gap: 4px;

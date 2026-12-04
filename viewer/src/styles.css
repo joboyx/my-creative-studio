@@ -497,7 +497,10 @@
     border-radius: 50%;
     background: var(--decide);
   }
-  /* The question on one line: it gives way (an ellipsis) before the answers do. */
+  /*
+   * The question takes the width the answers leave. A longer one wraps to a second line, and only
+   * a question longer than two lines gives way (an ellipsis) before the answers do.
+   */
   .banner .q {
     flex: 1 1 240px;
     min-width: 0;
@@ -507,9 +510,13 @@
     white-space: nowrap;
   }
   .banner .q strong {
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
     min-width: 0;
     overflow: hidden;
-    text-overflow: ellipsis;
+    overflow-wrap: anywhere;
+    white-space: normal;
     font: 600 var(--fs-md) / 1.3 var(--f-body);
   }
   .banner .gmeta {
@@ -573,6 +580,14 @@
     flex-wrap: wrap;
     align-items: center;
     gap: 8px;
+  }
+  /*
+   * The lines under the answers (advice, messages, the notes field) each take a row of their own,
+   * so they add no width to the answers: the answers keep the width of their buttons, and the
+   * question gets the rest of the bar.
+   */
+  .banner .acts > :is(.said, .notes) {
+    contain: inline-size;
   }
   .banner .btn {
     background: var(--surface);

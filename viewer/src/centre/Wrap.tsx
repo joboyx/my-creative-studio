@@ -1,3 +1,4 @@
+import { FileText } from 'lucide-react';
 import type { ReactNode } from 'react';
 import {
   type AssetRecord,
@@ -10,6 +11,7 @@ import {
 import { NOT_IN_SNAPSHOT, inSnapshot } from '../data/mode.js';
 import { STAGES } from '../model/run-view.js';
 import { mediaUrl } from './model.js';
+import { useFileText } from './file-text.js';
 import './wrap.css';
 
 const STAGE_NAME = new Map(STAGES.map((entry) => [entry.stage, entry.name]));
@@ -29,9 +31,33 @@ function Stat(props: { label: string; value: string; tone?: string; children?: R
   );
 }
 
+// The lines of a text file that its tile shows.
+const TEXT_TILE_LINES = 8;
+
 /*
- * A delivered file as media first: its frame on the stage colour, then what it is, its rights
- * and its checks.
+ * A delivered text file (a rights log, subtitles) as a page: an icon, the file name and its first
+ * lines, so it never reads as an empty video frame.
+ */
+function TextTile(props: { url: string; name: string }) {
+  const text = useFileText(props.url);
+  return (
+    <div className="wtext" data-testid="text-tile">
+      <span className="wtname">
+        <FileText size={14} aria-hidden="true" />
+        <span className="num">{props.name}</span>
+      </span>
+      {text === null ? (
+        <span className="meta">loading</span>
+      ) : (
+        <pre>{text.split('\n').slice(0, TEXT_TILE_LINES).join('\n')}</pre>
+      )}
+    </div>
+  );
+}
+
+/*
+ * A delivered file as media first: its frame on the stage colour (a text file as a page), then
+ * what it is, its rights and its checks.
  */
 function FileCard({ file, record }: { file: WrapFile; record: AssetRecord | undefined }) {
   const shown = record !== undefined && inSnapshot(record.id);
@@ -51,6 +77,8 @@ function FileCard({ file, record }: { file: WrapFile; record: AssetRecord | unde
     );
   } else if (shown && record.type === 'image') {
     media = <img src={mediaUrl(record)} alt={`${file.deliverable} for ${file.platform}`} />;
+  } else if (shown && record.type === 'text') {
+    media = <TextTile url={mediaUrl(record)} name={file.path.split('/').at(-1) ?? file.path} />;
   } else if (shown) {
     media = <span className="meta">{record.type}</span>;
   }

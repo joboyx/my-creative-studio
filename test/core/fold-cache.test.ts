@@ -1,4 +1,4 @@
-import { appendFileSync, chmodSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { appendFileSync, chmodSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import fc from 'fast-check';
 import { afterEach, describe, expect, it } from 'vitest';
@@ -151,6 +151,13 @@ describe('the fold cache', () => {
             ev('spend.settle', { call, usd: usd / 100 }),
       );
     const log = fc.array(fc.oneof(say, start, spend, settle), { maxLength: 30 });
+    /*
+     * One project folder for all the cases, with an empty log and no cache at the start of each:
+     * the same start as a new folder, without a temp folder per case, which is slow on Windows.
+     */
+    const dir = project();
+    const logFile = join(dir, EVENTS_FILE);
+    const cacheFile = join(dir, FOLD_CACHE_FILE);
 
     fc.assert(
       fc.property(log, fc.nat(), fc.constantFrom('r1', 'r2', 'latest'), (makers, cut, which) => {
@@ -160,7 +167,8 @@ describe('the fold cache', () => {
           which === 'latest'
             ? latest
             : (starts: readonly string[]) => (starts.includes(which) ? which : undefined);
-        const dir = project();
+        writeFileSync(logFile, '');
+        rmSync(cacheFile, { force: true });
         append(dir, events.slice(0, at));
         readRunState(dir, 'b1', pick);
         append(dir, events.slice(at));

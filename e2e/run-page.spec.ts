@@ -595,6 +595,65 @@ for (const keyboard of [false, true]) {
   });
 }
 
+/*
+ * On a desktop the question of the gate bar takes the width the answers leave, and a question
+ * longer than that wraps to a second line before it is cut. A question longer than two lines is
+ * cut at the end of the second line.
+ */
+test('the gate question takes the free width of the bar and wraps to two lines before it is cut', async ({
+  page,
+  studio,
+  isMobile,
+}, testInfo) => {
+  test.skip(isMobile, 'a phone bar always wraps the question');
+  await open(page, studio);
+  const banner = page.getByTestId('gate-banner');
+  const question = banner.locator('.q strong');
+  const measure = () =>
+    question.evaluate((node) => {
+      const box = node.getBoundingClientRect();
+      const style = (
+        globalThis as unknown as { getComputedStyle: (node: unknown) => { lineHeight: string } }
+      ).getComputedStyle(node);
+      const line = Number.parseFloat(style.lineHeight);
+      return {
+        lines: Math.round(box.height / line),
+        cut: node.scrollHeight > node.clientHeight + 1 || node.scrollWidth > node.clientWidth + 1,
+        right: box.right,
+        answers: node.closest('.banner')!.querySelector('.acts')!.getBoundingClientRect().left,
+      };
+    });
+  // A reject leaves the check that did not run unaccepted, so the advice line stays.
+  const reopen = (title: string) => {
+    studio.mycs('gate', 'resolve', 'final', 'reject', '--by', 'user');
+    studio.mycs('gate', 'open', 'final', '--title', title, '--detail', 'clip-1 v1\nclip-2 v2');
+  };
+
+  const fits = 'Deliver 2 clips to reels and shorts, both with burned-in captions?';
+  reopen(fits);
+  await expect(question).toHaveText(fits);
+  // The advice line under the answers takes no width from the question.
+  await expect(banner.getByTestId('gate-advice')).toBeVisible();
+  let size = await measure();
+  expect(size.cut, 'question cut').toBe(false);
+  expect(size.lines).toBe(1);
+  expect(size.right).toBeLessThanOrEqual(size.answers);
+  await shot(page, testInfo, 'gate-question-one-line');
+
+  const wraps = `${fits} The second clip opens on the bucket challenge, and the first on the four square meters line, as the plan says.`;
+  reopen(wraps);
+  await expect(question).toHaveText(wraps);
+  size = await measure();
+  expect(size.cut, 'question cut').toBe(false);
+  expect(size.lines).toBe(2);
+  await shot(page, testInfo, 'gate-question-two-lines');
+
+  reopen(`${wraps} ${wraps} ${wraps}`);
+  size = await measure();
+  expect(size.lines).toBe(2);
+  expect(size.cut, 'question cut after two lines').toBe(true);
+});
+
 test('key caps and key hints show with a keyboard and hide on a touch phone', async ({
   page,
   studio,

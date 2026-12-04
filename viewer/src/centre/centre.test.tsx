@@ -1,6 +1,6 @@
 import { act } from 'react';
-import { createRoot } from 'react-dom/client';
-import { describe, expect, it, vi } from 'vitest';
+import { type Root, createRoot } from 'react-dom/client';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { type AssetRecord, type Stage, fold } from '../../../src/core/pure.js';
 import { defaultMode } from '../model/run-view.js';
 import { LogBuilder } from '../model/run-fixture.js';
@@ -11,10 +11,30 @@ import { Centre } from './index.js';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
+const roots: Root[] = [];
+
+/*
+ * The gate cards ask the server for their files when they mount. No server runs here, so each
+ * test answers with an empty file unless it stubs `fetch` itself, and every root unmounts after
+ * its test: a late answer then reaches no live component, so React schedules no work after the
+ * test environment is gone.
+ */
+beforeEach(() => {
+  vi.stubGlobal('fetch', async () => new Response(''));
+});
+
+afterEach(() => {
+  act(() => {
+    for (const root of roots.splice(0)) root.unmount();
+  });
+  vi.unstubAllGlobals();
+});
+
 // A detached host: happy-dom loads no frame page for a node outside the document.
 function render(node: React.ReactNode): HTMLElement {
   const host = document.createElement('div');
   const root = createRoot(host);
+  roots.push(root);
   act(() => root.render(node));
   return host;
 }
@@ -502,24 +522,20 @@ describe('a gate that waits in the centre', () => {
       asked.push(url);
       return new Response(srt, { headers: { 'Content-Type': 'text/plain; charset=utf-8' } });
     });
-    try {
-      const events = finalRun(undefined, true);
-      const subtitles = asset('as_s', 'assets/subtitles.make/as_s.srt', {
-        type: 'text',
-        made: { tool: 'subtitles.make', deterministic: true },
-      });
+    const events = finalRun(undefined, true);
+    const subtitles = asset('as_s', 'assets/subtitles.make/as_s.srt', {
+      type: 'text',
+      made: { tool: 'subtitles.make', deterministic: true },
+    });
 
-      const page = centre('W5', { events, assets: [...ASSETS, subtitles] });
-      await act(async () => {
-        await Promise.resolve();
-      });
+    const page = centre('W5', { events, assets: [...ASSETS, subtitles] });
+    await act(async () => {
+      await Promise.resolve();
+    });
 
-      const card = page.querySelector('[data-testid="deliverable-clip-1-subtitles"]')!;
-      expect(asked).toContain('/media/assets/subtitles.make/as_s.srt');
-      expect(card.querySelector('pre')?.textContent).toBe(srt);
-    } finally {
-      vi.unstubAllGlobals();
-    }
+    const card = page.querySelector('[data-testid="deliverable-clip-1-subtitles"]')!;
+    expect(asked).toContain('/media/assets/subtitles.make/as_s.srt');
+    expect(card.querySelector('pre')?.textContent).toBe(srt);
   });
 
   it('says at the final gate that a file changed on disk, in place of the file the page cannot show', async () => {
@@ -529,20 +545,16 @@ describe('a gate that waits in the centre', () => {
         { status: 409 },
       ),
     );
-    try {
-      const page = centre('W5', { events: finalRun() });
-      await act(async () => {
-        await Promise.resolve();
-      });
+    const page = centre('W5', { events: finalRun() });
+    await act(async () => {
+      await Promise.resolve();
+    });
 
-      const card = page.querySelector('[data-testid="deliverable-clip-1"]')!;
-      expect(card.querySelector('video')).toBeNull();
-      expect(card.querySelector('[data-testid="file-changed"]')?.textContent).toBe(
-        'This file changed on disk after the run recorded it, so the page cannot show it and it is not what would ship. Do not approve: ask the agent to put the recorded file back.',
-      );
-    } finally {
-      vi.unstubAllGlobals();
-    }
+    const card = page.querySelector('[data-testid="deliverable-clip-1"]')!;
+    expect(card.querySelector('video')).toBeNull();
+    expect(card.querySelector('[data-testid="file-changed"]')?.textContent).toBe(
+      'This file changed on disk after the run recorded it, so the page cannot show it and it is not what would ship. Do not approve: ask the agent to put the recorded file back.',
+    );
   });
 
   // The reviewer did not run, so approve alone keeps delivery blocked: accepting it comes first.
@@ -632,6 +644,42 @@ describe('a final pass that no longer covers the run', () => {
       .add('version.add', 'studio', { deliverable: 'shorts-c1', version: 2, asset: 'as_v2' });
     expect(note(changed.events)).toBe(
       'The run changed after your pass: shorts-c1 v2 (as_v2) was added. Nothing ships until you pass the final gate again.',
+    );
+  });
+});
+
+describe('the wrap report', () => {
+  it('shows a delivered text file as a page with its name and first lines, not a video frame', async () => {
+    const log = Array.from({ length: 12 }, (_, line) => `line ${line + 1}`).join('\n');
+    const asked: string[] = [];
+    vi.stubGlobal('fetch', async (url: string) => {
+      asked.push(url);
+      return new Response(log, { headers: { 'Content-Type': 'text/plain; charset=utf-8' } });
+    });
+    const rights = asset('as_r', 'assets/deliver.file/as_r.md', {
+      type: 'text',
+      made: { tool: 'deliver.file', deterministic: true },
+    });
+    const builder = new LogBuilder();
+    builder.events.push(...clipsRun());
+    const events = builder.add('stage.enter', 'agent', { stage: 'W7' }).add('asset.add', 'studio', {
+      asset: 'as_r',
+      deliver: { platform: 'rights', deliverable: 'rights-log' },
+    }).events;
+
+    const page = centre('W7', { events, assets: [...ASSETS, rights] });
+    await act(async () => {
+      await Promise.resolve();
+    });
+
+    const files = page.querySelector('[data-testid="wrap-files"]')!;
+    expect(files.querySelector('video')).toBeNull();
+    const tile = files.querySelector('[data-testid="text-tile"]')!;
+    expect(asked).toEqual(['/media/assets/deliver.file/as_r.md']);
+    expect(tile.querySelector('svg')).not.toBeNull();
+    expect(tile.querySelector('.wtname')?.textContent).toBe('rights-log.md');
+    expect(tile.querySelector('pre')?.textContent).toBe(
+      'line 1\nline 2\nline 3\nline 4\nline 5\nline 6\nline 7\nline 8',
     );
   });
 });

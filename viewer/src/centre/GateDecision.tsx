@@ -16,32 +16,18 @@ import {
   mediaFacts,
 } from './decisions.js';
 import { mediaUrl, videoUrl } from './model.js';
+import { useFileText } from './file-text.js';
 
 /*
- * The text of a text file, such as subtitles: at the final gate the user reads the exact text
- * that ships. It shows nothing until the file loads, and says so when it cannot load.
+ * The whole text of a text file, such as subtitles: at the final gate the user reads the exact
+ * text that ships. It shows nothing until the file loads, and says so when it cannot load.
  */
 function TextFile(props: { url: string }) {
-  // The text with the url it was read from, so a new url shows loading until its text comes.
-  const [loaded, setLoaded] = useState<{ url: string; text: string } | null>(null);
-  useEffect(() => {
-    let live = true;
-    fetch(props.url)
-      .then(async (response) =>
-        response.ok ? response.text() : `The file did not load (HTTP ${response.status}).`,
-      )
-      .catch((error: unknown) => `The file did not load (${String(error)}).`)
-      .then((text) => {
-        if (live) setLoaded({ url: props.url, text });
-      });
-    return () => {
-      live = false;
-    };
-  }, [props.url]);
-  return loaded?.url !== props.url ? (
+  const text = useFileText(props.url);
+  return text === null ? (
     <span className="meta">loading</span>
   ) : (
-    <pre className="vtext">{loaded.text}</pre>
+    <pre className="vtext">{text}</pre>
   );
 }
 

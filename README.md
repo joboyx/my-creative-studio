@@ -24,7 +24,13 @@ Run it again at any time: it changes only what is missing, and it never replaces
 
 The launcher `skills/my-creative-studio/scripts/mycs` (the file `mycs` links to) builds the CLI again after a `git pull` changes the sources; its setup lines go to stderr. An agent without `mycs` on its PATH calls the launcher by its full path, as the skill says.
 
-`install.sh` does not support Windows yet. On Windows, install Node, ffmpeg and uv with `winget install OpenJS.NodeJS.LTS Gyan.FFmpeg astral-sh.uv`, clone the repo, run `npm ci` and `npm run build` in it, and call `bin\mycs.cmd` (put `bin\` on your PATH); the skill launcher needs bash.
+On Windows, install Node, ffmpeg and uv first (`winget install OpenJS.NodeJS.LTS Gyan.FFmpeg astral-sh.uv`), then in PowerShell:
+
+```powershell
+git clone https://github.com/joboyx/my-creative-studio.git "$HOME\my-creative-studio"; powershell -ExecutionPolicy Bypass -File "$HOME\my-creative-studio\install.ps1" -SkillsDir "$HOME\.claude\skills"
+```
+
+`install.ps1` does the same as `install.sh`, with no admin rights: it writes `mycs.cmd` into `%USERPROFILE%\.local\bin` (`-BinDir` picks another folder) and adds that folder to your user PATH (`-NoModifyPath` only prints it), and `-SkillsDir` links the skill as a directory junction. Open a new terminal after the first install. The skill launcher `scripts/mycs` needs bash; on Windows an agent calls `mycs` from PATH.
 
 ### Setup and checks
 

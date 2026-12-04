@@ -52,6 +52,8 @@ function batchFile(jobs: unknown[]): string {
 }
 
 describe('mycs batch', SLOW, () => {
+  // Three jobs of a cut and a probe: 16 s on the Ubuntu CI runner, 27 s on macOS and 31 s on
+  // Windows, so 60 s.
   it('runs the jobs side by side, chains each job by {N}, and prints them in file order', () => {
     const source = startWithSource();
     const cut = (start: number) => [
@@ -88,7 +90,7 @@ describe('mycs batch', SLOW, () => {
     const times = events.map((event) => event.at);
     expect(times).toEqual([...times].sort());
     expect(events.filter((event) => event.type === 'asset.add')).toHaveLength(1 + 3 + 3);
-  });
+  }, 60_000);
 
   it('stops starting jobs after a studio rule refuses a step, and exits 3', () => {
     const source = startWithSource('checkpoints');

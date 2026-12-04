@@ -42,11 +42,16 @@ function startChild(command: string, args: readonly string[]) {
  * own. A SIGKILL of mycs cannot be caught, so it leaves the child running.
  */
 export function spawnTool(command: string, args: readonly string[]): ToolChild {
-  const child = startChild(command, args);
+  /*
+   * The handlers go on before the spawn: the child runs as soon as spawn returns, in a process
+   * group of its own that a Ctrl-C of the terminal does not reach. A signal that came between the
+   * spawn and the handlers would stop mycs with the default action and leave the child running.
+   */
   if (running.size === 0) {
     for (const signal of SIGNALS) process.on(signal, onSignal);
     process.on('exit', stopAll);
   }
+  const child = startChild(command, args);
   running.add(child);
   const done = () => {
     running.delete(child);

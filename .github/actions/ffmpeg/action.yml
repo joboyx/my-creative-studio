@@ -1,0 +1,33 @@
+name: Install ffmpeg
+description: Puts ffmpeg and ffprobe on PATH on a Linux, macOS or Windows runner.
+
+# The clip tools run ffmpeg and ffprobe, and the tests cut real media with them. Captions are
+# drawn as images, so no libass is needed.
+runs:
+  using: composite
+  steps:
+    # A static build from GitHub releases, not apt: the runner's apt mirror has served packages at
+    # about 50 kB/s, which made the ffmpeg install take 22 minutes. The n8.1 line matches the
+    # FFmpeg 8 that Ubuntu ships.
+    - if: runner.os == 'Linux'
+      shell: bash
+      run: |
+        dir="$RUNNER_TEMP/ffmpeg"
+        mkdir -p "$dir"
+        curl -fsSL --retry 3 https://github.com/BtbN/FFmpeg-Builds/releases/download/latest/ffmpeg-n8.1-latest-linux64-gpl-8.1.tar.xz |
+          tar -xJ -C "$dir" --strip-components=1
+        echo "$dir/bin" >> "$GITHUB_PATH"
+    - if: runner.os == 'macOS'
+      shell: bash
+      env:
+        HOMEBREW_NO_AUTO_UPDATE: '1'
+        HOMEBREW_NO_INSTALL_CLEANUP: '1'
+      run: brew install ffmpeg
+    # Chocolatey puts its shims in a folder that is already on the runner's PATH.
+    - if: runner.os == 'Windows'
+      shell: pwsh
+      run: choco install ffmpeg --no-progress -y
+    - shell: bash
+      run: |
+        ffmpeg -version | head -1
+        ffprobe -version | head -1

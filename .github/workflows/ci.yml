@@ -18,6 +18,8 @@ jobs:
         # windows.yml.
         os: [ubuntu-latest]
     runs-on: ${{ matrix.os }}
+    # A run takes about 10 to 20 minutes; a hang fails here, not at the 6-hour default.
+    timeout-minutes: 40
     steps:
       - uses: actions/checkout@v4
         with:
@@ -28,12 +30,16 @@ jobs:
           node-version: 22
           cache: npm
       # The clip tools run ffmpeg and ffprobe; captions are drawn as images, so no libass is needed.
+      # Each install takes under a minute; a slow package mirror fails the step that waits on it.
       - name: Install ffmpeg
+        timeout-minutes: 10
         run: |
           sudo apt-get update
           sudo apt-get install -y ffmpeg
           ffmpeg -version
       - run: npm ci
+        timeout-minutes: 10
       - run: npx playwright install --with-deps chromium
+        timeout-minutes: 10
       # The same gate as `npm run check:all` locally: npm run check, then the page tests.
       - run: npm run check:all

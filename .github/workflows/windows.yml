@@ -7,6 +7,8 @@ on:
 jobs:
   check:
     runs-on: windows-latest
+    # A run takes about 10 to 20 minutes; a hang fails here, not at the 6-hour default.
+    timeout-minutes: 40
     steps:
       - uses: actions/checkout@v4
         with:

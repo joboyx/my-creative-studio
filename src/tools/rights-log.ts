@@ -4,6 +4,7 @@ import { readAssets } from '../core/log.js';
 import { mediaSources } from '../core/rights.js';
 import {
   type DeliveryEntry,
+  RIGHTS_LOG_PLATFORM,
   type RunState,
   deliveredPath,
   deliveryFilePath,
@@ -71,7 +72,9 @@ export function rightsLog(
   const delivered: string[] = [];
   const superseded: SupersededFile[] = [];
   // An earlier rights log is not a delivered work.
-  for (const delivery of state.deliveries.filter((entry) => entry.platform !== 'rights')) {
+  for (const delivery of state.deliveries.filter(
+    (entry) => entry.platform !== RIGHTS_LOG_PLATFORM,
+  )) {
     const record = records.get(delivery.asset);
     if (record === undefined) continue;
     const ext = extname(record.path);

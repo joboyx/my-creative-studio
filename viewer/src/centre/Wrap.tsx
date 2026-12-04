@@ -228,7 +228,9 @@ export function WrapView({
                   <td>
                     {item.title} <span className="meta">{item.platform ?? 'any platform'}</span>
                   </td>
-                  <td className="num">{item.promised_s} s</td>
+                  <td className="num">
+                    {item.promised_s === null ? 'not in the plan' : `${item.promised_s} s`}
+                  </td>
                   <td>
                     {item.delivered === null ? (
                       <span className="chip" data-tone="risk">

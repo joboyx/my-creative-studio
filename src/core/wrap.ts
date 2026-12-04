@@ -30,11 +30,11 @@ import type {
  */
 export interface WrapPromiseItem {
   /**
-   * The deliverable: the plan row id.
+   * The deliverable: its id in the plan.
    */
   deliverable: string;
   /**
-   * The plan row title.
+   * Its title in the plan, or the deliverable id when the plan does not name it.
    */
   title: string;
   /**
@@ -42,9 +42,10 @@ export interface WrapPromiseItem {
    */
   platform: string | null;
   /**
-   * The planned length in seconds.
+   * The planned length in seconds, or null when the plan does not name the deliverable (a legacy
+   * plan of shots, see `promiseItems`).
    */
-  promised_s: number;
+  promised_s: number | null;
   /**
    * The measured length of the delivered file, or null when it is missing or was not measured.
    */
@@ -726,14 +727,17 @@ export function wrapMarkdown(report: WrapReport): string {
         report.promise.items.map((item) => [
           item.title,
           item.platform ?? 'any',
-          `${item.promised_s} s`,
+          item.promised_s === null ? 'not in the plan' : `${item.promised_s} s`,
           item.delivered === null
             ? 'missing'
             : `${item.delivered}${item.delivered_s === null ? '' : ` (${item.delivered_s} s)`}`,
         ]),
       ),
       '',
-      `${report.promise.delivered} delivered, ${report.promise.missing} missing.`,
+      `${report.promise.delivered} delivered, ${report.promise.missing} missing.` +
+        (report.promise.items.some((item) => item.promised_s === null)
+          ? ' The approved plan lists shots and names no deliverables, so these are the files the run delivered.'
+          : ''),
       '',
     );
   }

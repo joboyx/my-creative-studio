@@ -64,7 +64,7 @@ Run every command in the project folder (or add `--project <dir>`). `--run <id>`
    mycs doc put brief brief --file work/brief.json --title Brief
    mycs doc put storyboard plan --file work/plan.json --title "Clip plan"
    ```
-   A body that does not fit its schema is exit 1; the error names the field. A later `doc put` with the same id replaces the block. Write a short line to the feed when it helps the user follow: `mycs say "<what happened>" --why "<reason>"`.
+   A body that does not fit its schema is exit 1; the error names the field. A later `doc put` with the same id replaces the block. The deliverables of the plan are what the run promises: each storyboard row is one (a clip), unless the rows are shots of finished files (a reel and its loop); then list those files in the storyboard's `deliverables` (`id` as the `--deliverable` you will use, `title`, `length_s`). Write a short line to the feed when it helps the user follow: `mycs say "<what happened>" --why "<reason>"`.
 6. **Bring in sources and run tools.**
 
    ```sh

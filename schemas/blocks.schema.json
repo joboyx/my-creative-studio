@@ -122,7 +122,7 @@
           "minLength": 1
         },
         "platforms": {
-          "description": "The platform presets the user picked (deliver.platform ids, such as reels). With the plan rows approved at the storyboard gate, they make the promise that the page holds against what was delivered.",
+          "description": "The platform presets the user picked (deliver.platform ids, such as reels). With the deliverables of the plan approved at the storyboard gate, they make the promise that the page holds against what was delivered.",
           "type": "array",
           "items": {
             "type": "string",
@@ -298,6 +298,35 @@
               "out_s",
               "hook",
               "why"
+            ]
+          }
+        },
+        "deliverables": {
+          "description": "The finished files the plan makes when its rows are shots of them (a reel and its cut-down loop). With the platforms of the brief, they make the promise that the page and the wrap hold against what was delivered. Leave it out when each row is a finished file of its own (a clip, a variant): each row is then a deliverable, with the row id as its id.",
+          "minItems": 1,
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string",
+                "minLength": 1,
+                "description": "The deliverable: the --deliverable of its versions and deliveries."
+              },
+              "title": {
+                "type": "string",
+                "minLength": 1
+              },
+              "length_s": {
+                "type": "number",
+                "exclusiveMinimum": 0,
+                "description": "The planned length in seconds."
+              }
+            },
+            "required": [
+              "id",
+              "title",
+              "length_s"
             ]
           }
         }

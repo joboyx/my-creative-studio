@@ -150,3 +150,15 @@ The projection closes the open gates at `run.stop`.
 - This repo will be public. Do not put private names, hosts, paths or client material in code, tests, fixtures or commits. Use made-up examples.
 - Commit scopes and branch names use the area (`core`, `cli`, `repo`), never a task or ticket id, because the repo will be public. `npm run history` checks it (part of `npm run check` and CI).
 - The repo is AGPL-3.0-only. Code may be adapted from OpenMontage (also AGPL-3.0); an adapted file starts with a comment that names the OpenMontage source path and says it was modified. Do not copy code under a licence that is not compatible with AGPL-3.0.
+
+## Release
+
+Every merge to `main` whose checks pass is released by CI. Nobody pushes a release tag or publishes a release by hand.
+
+- `ci.yml`: on a push to `main`, `release-gate` needs every check job and passes only while the tested commit is still the tip of `main`; then `release` calls `.github/workflows/release.yml` (`workflow_call` only, no trigger of its own).
+- `scripts/tag-release.sh`: tags `v<version>` from `package.json` when that tag is free; else it bumps the patch past every taken tag in one `chore(release): v<X.Y.Z>` commit (`package.json` and `package-lock.json`). It skips an incoming `chore(release):` commit, so a release never starts another. The workflow checks that the tag, `package.json` and `package-lock.json` name the same version, then pushes `main` and the tag in one atomic push.
+- A minor or major version: raise it in the pull request with `npm version <X.Y.Z> --no-git-tag-version`; the merge releases it.
+- Release notes: `scripts/release-notes.mjs`, the commit subjects since the previous tag, grouped by type.
+- The release is the source archive GitHub makes (mycs installs from a clone); below 1.0.0 it is a GitHub pre-release.
+- The `chore(release):` push needs the deploy key that the `main` ruleset lets bypass it: secret `RELEASE_DEPLOY_KEY` of the `release` environment, which only `main` may use. Without it, a release that only adds a tag works and a version bump is refused.
+- `test/release.test.ts` fails when a check job leaves the gate, the release workflow gets a trigger, or the scripts change behaviour.

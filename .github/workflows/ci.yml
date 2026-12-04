@@ -108,3 +108,42 @@ jobs:
           if ($code -ne 0) { exit $code }
           if ($second -notmatch 'already runs' -or $second -notmatch 'already links to') { throw 'the second run did not find its own files' }
           if ($second -match '(?m)^my-creative-studio: (wrote|linked|added|installing|building)') { throw 'the second run changed something' }
+
+  # Every job above is a check; release-gate needs all of them (test/release.test.ts fails when
+  # one is missing). It runs only on a push to main and passes only while the tested commit is
+  # still the tip of main: when a newer merge landed during the checks, the newer run releases,
+  # so merges that land close together share one release.
+  release-gate:
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    needs: [check, install]
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    outputs:
+      current: ${{ steps.tip.outputs.current }}
+    steps:
+      - id: tip
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          tip=$(gh api "repos/${GITHUB_REPOSITORY}/git/ref/heads/main" --jq .object.sha)
+          if [[ "$tip" == "$GITHUB_SHA" ]]; then
+            echo "current=true" >>"$GITHUB_OUTPUT"
+          else
+            echo "skip: main moved from $GITHUB_SHA to $tip; the newer run releases"
+            echo "current=false" >>"$GITHUB_OUTPUT"
+          fi
+
+  # Releases the tested commit (.github/workflows/release.yml). A called job cannot get more
+  # permissions than its caller job has, and cannot set timeout-minutes (the called job does).
+  release:
+    needs: release-gate
+    if: needs.release-gate.outputs.current == 'true'
+    permissions:
+      contents: write
+    uses: ./.github/workflows/release.yml
+    # The `release` environment secret RELEASE_DEPLOY_KEY reaches the called workflow only with
+    # `inherit`.
+    secrets: inherit

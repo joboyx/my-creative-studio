@@ -4,7 +4,11 @@
  * so the tests call them without git; scripts/check-history.mjs applies them to the history.
  */
 
-const COMMIT_TYPES = ['feat', 'fix', 'docs', 'style', 'refactor', 'test', 'chore'];
+/**
+ * The commit types a subject may start with. scripts/release-notes.mjs groups the release notes by
+ * them, in this order.
+ */
+export const COMMIT_TYPES = ['feat', 'fix', 'docs', 'style', 'refactor', 'test', 'chore'];
 
 const CONVENTIONAL_SUBJECT = new RegExp(`^(?:${COMMIT_TYPES.join('|')})\\(([^()]+)\\)!?: \\S`);
 

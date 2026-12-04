@@ -140,15 +140,22 @@ const refusalWire = z.object({ code: z.string(), message: z.string() });
 const errorWire = z.object({ error: z.string(), hint: z.string().optional() });
 
 /**
- * Answers an open gate as the user: `POST /api/runs/:run/gates/:gate {answer, note?}`.
+ * Answers an open gate as the user: `POST /api/runs/:run/gates/:gate {answer, note?, seen?}`.
+ * `seen` is the id of the last event of the run the page showed; the server refuses a pass of
+ * the final gate with `gate_changed` when what ships changed after it.
  */
 export function postGateAnswer(
   run: string,
   gate: string,
   answer: string,
   note?: string,
+  seen?: string,
 ): Promise<ActionResult> {
-  const body = note === undefined ? { answer } : { answer, note };
+  const body = {
+    answer,
+    ...(note === undefined ? {} : { note }),
+    ...(seen === undefined ? {} : { seen }),
+  };
   return postAction(`/api/runs/${encodeURIComponent(run)}/gates/${encodeURIComponent(gate)}`, body);
 }
 

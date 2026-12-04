@@ -95,7 +95,12 @@ export interface AppOptions extends WriterContext {
   tail: LogTail;
 }
 
-const gateBody = z.object({ answer: z.string().min(1), note: z.string().optional() });
+// `seen` is the id of the last event the page showed (see resolveGate).
+const gateBody = z.object({
+  answer: z.string().min(1),
+  note: z.string().optional(),
+  seen: z.string().min(1).optional(),
+});
 const fraction = z.number().min(0).max(1);
 const noteBody = z.object({
   asset: z.string().min(1),
@@ -257,13 +262,17 @@ export function createApp(options: AppOptions): Hono {
         400,
       );
     }
-    const body = await readBody(c, gateBody, 'send {"answer": "<option>", "note": "<optional>"}');
+    const body = await readBody(
+      c,
+      gateBody,
+      'send {"answer": "<option>", "note": "<optional>", "seen": "<id of the last event shown>"}',
+    );
     if ('problem' in body) return c.json(body.problem, 400);
     const missing = unknownRun(run);
     if (missing !== undefined) return c.json(missing, 400);
-    const { answer, note } = body.value;
+    const { answer, note, seen } = body.value;
     return reply(c, () =>
-      resolveGate(options, { run, gate: gate.data, answer, note, by: 'user', via: 'page' }),
+      resolveGate(options, { run, gate: gate.data, answer, note, seen, by: 'user', via: 'page' }),
     );
   });
 

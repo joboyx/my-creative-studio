@@ -128,6 +128,86 @@ describe('resolveGate', () => {
     });
     expect(fold(readEvents(context.projectDir)).openGates).toEqual([]);
   });
+
+  it('refuses a page pass of the final gate with gate_changed when what ships changed after the event the page showed', () => {
+    given(
+      userStart,
+      { run: 'r1', by: 'studio', type: 'asset.add', data: { asset: 'as_v1' } },
+      {
+        run: 'r1',
+        by: 'agent',
+        type: 'version.add',
+        data: { deliverable: 'clip-1', version: 1, asset: 'as_v1' },
+      },
+      {
+        run: 'r1',
+        by: 'agent',
+        type: 'gate.open',
+        data: { gate: 'final', title: 'Ship clip-1?', options: ['approve'] },
+      },
+    );
+    const shown = readEvents(context.projectDir).at(-1)!.id;
+    // While the final gate waits, the agent picks an asset and records a check.
+    given(
+      { run: 'r1', by: 'studio', type: 'asset.add', data: { asset: 'as_other' } },
+      {
+        run: 'r1',
+        by: 'agent',
+        type: 'asset.status',
+        data: { asset: 'as_other', status: 'picked' },
+      },
+    );
+    const answer = (seen: string) =>
+      resolveGate(context, {
+        run: 'r1',
+        gate: 'final',
+        answer: 'approve',
+        by: 'user',
+        via: 'page',
+        seen,
+      });
+
+    const stale = answer(shown);
+    const reject = resolveGate(context, {
+      run: 'r1',
+      gate: 'final',
+      answer: 'reject',
+      by: 'user',
+      via: 'page',
+      seen: shown,
+    });
+
+    expect(stale).toEqual({
+      refused: true,
+      code: 'gate_changed',
+      message:
+        'The run changed after the page showed it: as_other was picked. Your answer was not recorded: look at the run as it is now, then answer the final gate again.',
+    });
+    // A rejection passes nothing, so it needs no fresh view.
+    expect(reject).toMatchObject({ ok: true });
+  });
+
+  it('records a page pass of the final gate when nothing that ships changed after the event the page showed', () => {
+    given(userStart, {
+      run: 'r1',
+      by: 'agent',
+      type: 'gate.open',
+      data: { gate: 'final', title: 'Ship it?', options: ['approve'] },
+    });
+    const shown = readEvents(context.projectDir).at(-1)!.id;
+    given({ run: 'r1', by: 'agent', type: 'say', data: { text: 'Waiting for you.' } });
+
+    const result = resolveGate(context, {
+      run: 'r1',
+      gate: 'final',
+      answer: 'approve',
+      by: 'user',
+      via: 'page',
+      seen: shown,
+    });
+
+    expect(result).toMatchObject({ ok: true });
+  });
 });
 
 describe('controlRun', () => {

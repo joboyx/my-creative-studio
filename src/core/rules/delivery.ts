@@ -324,6 +324,29 @@ export function finalPassChanges(state: RunState): string[] {
 }
 
 /**
+ * Lists, in words, what changed in what ships (versions, takes, picks, check verdicts) between
+ * an earlier state of the run (`shown`, such as the state the page showed) and `state`; empty
+ * when nothing did. The same comparison as a stale final pass (`finalPassChanges`).
+ */
+export function changesAfter(state: RunState, shown: RunState): string[] {
+  return changesSincePass(state, finalBinding(shown)).map((change) => change.text);
+}
+
+/**
+ * Lists the assets added to the run after the user passed the final gate that a delivery may not
+ * read until the user passes it again (see `checkFinalGate`): every asset that was not in the run
+ * at the pass, except the delivered files. Empty when there is no pass that binds.
+ */
+export function addedSincePass(state: RunState): string[] {
+  const seen = finalPass(state)?.binding;
+  if (seen === undefined) return [];
+  const delivered = new Set(state.deliveries.map((entry) => entry.asset));
+  return Object.keys(state.assets).filter(
+    (asset) => !seen.assets.includes(asset) && !delivered.has(asset),
+  );
+}
+
+/**
  * The steps that need the user's answer at the final gate, with the words the refusal uses.
  */
 const FINAL_STEPS = {

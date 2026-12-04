@@ -260,8 +260,9 @@ function RunView(props: {
   }, [state.title, run, data.project.name]);
 
   // The gate bar and the gate in the centre send answers through the same action.
+  // The answer names the last event the page showed, so a pass covers only what the user saw.
   const answerGate = (name: string, value: string, note?: string) =>
-    gateAction.send(() => postGateAnswer(run, name, value, note));
+    gateAction.send(() => postGateAnswer(run, name, value, note, live.lastEventId ?? undefined));
   const answer = (value: string, note?: string) => answerGate(gate?.gate ?? '', value, note);
   const control = (action: ControlAction) =>
     void controlAction.send(() => postControl(run, action));

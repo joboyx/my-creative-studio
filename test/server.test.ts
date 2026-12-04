@@ -336,6 +336,37 @@ describe('page actions', SLOW, () => {
     expect(readEvents(studio.dir)).toHaveLength(1);
   });
 
+  it('refuses a page pass of the final gate with gate_changed when a pick came after the event the page showed', async () => {
+    const studio = await serve(userStart, {
+      run: 'r1',
+      by: 'agent',
+      type: 'gate.open',
+      data: { gate: 'final', title: 'Ship it?', options: ['approve'] },
+    });
+    const shown = readEvents(studio.dir).at(-1)!.id;
+    appendEvent(studio.dir, {
+      run: 'r1',
+      by: 'studio',
+      type: 'asset.add',
+      data: { asset: 'as_x' },
+    });
+    appendEvent(studio.dir, {
+      run: 'r1',
+      by: 'agent',
+      type: 'asset.status',
+      data: { asset: 'as_x', status: 'picked' },
+    });
+
+    const result = await post(studio.url, '/api/runs/r1/gates/final', {
+      answer: 'approve',
+      seen: shown,
+    });
+
+    expect(result.status).toBe(409);
+    expect(JSON.parse(result.body)).toMatchObject({ refused: true, code: 'gate_changed' });
+    expect(readEvents(studio.dir)).toHaveLength(4);
+  });
+
   it('pins a review note as the user while the final gate waits', async () => {
     const studio = await serve(
       userStart,

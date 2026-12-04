@@ -551,6 +551,34 @@ describe('a gate that waits in the centre', () => {
   });
 });
 
+describe('a final pass that no longer covers the run', () => {
+  const passed = () => {
+    const log = new LogBuilder();
+    log.events.push(...clipsRun());
+    return log
+      .add('gate.open', 'agent', { gate: 'final', title: 'Ship it?', options: [] })
+      .add('gate.resolve', 'user', { gate: 'final', answer: 'accept-not-run' });
+  };
+  const note = (events: ReturnType<typeof clipsRun>) =>
+    centre('W6', { events }).querySelector('[data-testid="final-pass-note"]')?.textContent;
+
+  it('names a file added after the pass, which no delivery can use', () => {
+    expect(note(passed().events)).toBeUndefined();
+    expect(note(passed().add('asset.add', 'studio', { asset: 'as_text' }).events)).toBe(
+      'Added after your pass: as_text. No delivery can use it until you pass the final gate again.',
+    );
+  });
+
+  it('lists what changed after the pass while the final gate waits again', () => {
+    const changed = passed()
+      .add('asset.add', 'studio', { asset: 'as_v2' })
+      .add('version.add', 'studio', { deliverable: 'shorts-c1', version: 2, asset: 'as_v2' });
+    expect(note(changed.events)).toBe(
+      'The run changed after your pass: shorts-c1 v2 (as_v2) was added. Nothing ships until you pass the final gate again.',
+    );
+  });
+});
+
 describe('an answered gate whose subject changed', () => {
   it('marks the gate and the plan block, with the changed rows before and after', () => {
     const page = centre('W2', { events: finalRun() });

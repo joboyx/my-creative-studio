@@ -81,7 +81,7 @@ The rule is in one place: `src/core/rules/authority.ts`, called from `writeEvent
 - `mycs batch` runs jobs side by side as child `mycs` processes, so every rule holds per step.
 - `mycs bench` writes the machine profile (`src/core/machine-profile.ts`) that sets the job limit and the analysis decode.
 
-### Review and gates (`review_missing`, `gate_open`, `final_missing`, `final_stale`, `run_stopped`)
+### Review and gates (`review_missing`, `gate_open`, `final_missing`, `final_stale`, `gate_changed`, `run_stopped`)
 
 On a `standard` or `full` run, `gate open final` and `mycs end` are refused with code `review_missing` until a `reviewed` check exists on a picked asset, take or version that is not rejected.
 
@@ -110,7 +110,11 @@ A pass of the final gate binds what the user saw. On each passing `final` answer
 - A delivery of a file that was not a version, take or pick at the pass (the source, or the video of subtitles). A file that was only in the run, such as a raw source, is not covered.
 - A delivery that reads another input (the transcript of subtitles) that was not in the run at the pass.
 
-Then deliveries, `mycs upload` and `mycs end` are refused with code `final_stale` until the user passes the final gate again. The message lists the changes, and the page shows the final gate waiting (`finalPassChanges`). The agent may record any check verdict, also `pass` on a `reviewed` check or on an accepted `not_run` one: the CLI cannot tell a real run from a made-up result, so the stale pass makes the user see it.
+Then deliveries, `mycs upload` and `mycs end` are refused with code `final_stale` until the user passes the final gate again. The message lists the changes, and the page shows the final gate waiting (`finalPassChanges`). On a pass that still covers the run, the page names the files added since, which no delivery may read (`finalPassNote` in `viewer/src/model/run-view.ts`, from `addedSincePass`).
+
+A page answer sends `seen`, the id of the last event the page showed. `resolveGate` (`src/core/actions/gate.ts`) refuses a pass of the final gate with code `gate_changed` when a version, take, pick or check verdict changed after that event (`changesAfter`), so the user answers again on the run as it is. The CLI relay (`gate resolve --by user`) sends no `seen`.
+
+The agent may record any check verdict, also `pass` on a `reviewed` check or on an accepted `not_run` one: the CLI cannot tell a real run from a made-up result, so the stale pass makes the user see it.
 
 `mycs end` checks `gate_open`, `review_missing`, `delivery_blocked`, then `final_missing` and `final_stale`.
 

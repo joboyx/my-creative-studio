@@ -226,7 +226,11 @@ test('the final gate shows each deliverable playing in place, its checks and blo
   );
   await shot(page, testInfo, 'final-gate');
 
+  // The answer names the last event the page showed, so the server can tell what the user saw.
+  const shown = studio.events().at(-1)!.id;
+  const sent = page.waitForRequest((request) => request.url().endsWith('/gates/final'));
   await decision.getByRole('button', { name: 'Accept missing checks' }).click();
+  expect((await sent).postDataJSON()).toMatchObject({ answer: 'accept-not-run', seen: shown });
   await expect(page.getByTestId('gate-banner')).toHaveCount(0);
   await expect(page.getByTestId('gate-decision')).toHaveCount(0);
   expect(studio.events().at(-1)).toMatchObject({

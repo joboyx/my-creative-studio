@@ -22,6 +22,7 @@ import {
   type StageMark,
   clockText,
   defaultMode,
+  finalPassNote,
   signerText,
   stageMarks,
   stageOfGate,
@@ -111,8 +112,9 @@ function changedBlocks(changes: readonly ApprovalChange[]): Map<string, ChangedB
 
 /*
  * The gate of the stage where it sits in the document: open (what it decides and its answers)
- * or signed off, marked when the agent changed what the user approved. Nothing while the stage
- * has not reached its gate.
+ * or signed off, marked when the agent changed what the user approved. A final pass says what it
+ * no longer covers, by the CLI's rules (`finalPassNote`), also when the run changed so much that
+ * the final gate waits again. Nothing while the stage has not reached its gate.
  */
 function InlineGate(props: {
   centre: CentreProps;
@@ -123,6 +125,26 @@ function InlineGate(props: {
   const { centre, mark } = props;
   const open = openGateHere(centre);
   if (open !== undefined) return <GateDecision centre={centre} open={open} shown={props.shown} />;
+  const passNote = mark.gate === 'final' ? finalPassNote(centre.state) : null;
+  const passed =
+    passNote === null ? null : (
+      <p className="meta" data-testid="final-pass-note">
+        {passNote}
+      </p>
+    );
+  if (mark.status === 'waiting' && passed !== null) {
+    return (
+      <div className="gate" data-testid="inline-gate">
+        <div className="h">
+          <span className="lbl">Gate · {mark.gate}</span>
+          <span className="chip" data-tone="warn">
+            your pass no longer covers the run
+          </span>
+        </div>
+        {passed}
+      </div>
+    );
+  }
   if (mark.status !== 'signed' || mark.gate === null) return null;
   const change =
     mark.signedBy === 'user'
@@ -148,6 +170,7 @@ function InlineGate(props: {
       <span className="meta">
         {mark.signedBy === null ? statusText(mark) : `by ${signerText(mark)}`}
       </span>
+      {passed}
       {change !== undefined && first !== undefined && (
         <p className="meta">
           The agent changed {change.blocks.map((block) => block.title).join(', ')} after your

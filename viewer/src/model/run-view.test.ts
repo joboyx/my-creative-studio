@@ -3,6 +3,7 @@ import { emptyRunState, fold } from '../../../src/core/pure.js';
 import { LogBuilder, waitingAtPilotGate } from './run-fixture.js';
 import {
   detailLines,
+  finalPassNote,
   gateView,
   positionOfFeedLine,
   replayState,
@@ -103,6 +104,30 @@ describe('stage marks of a run that skips post and review', () => {
       .add('asset.add', 'studio', { asset: 'as_v2' })
       .add('version.add', 'agent', { deliverable: 'teaser', version: 2, asset: 'as_v2' });
     expect(statuses(changed.events).slice(4)).toEqual(['skipped', 'skipped', 'waiting', 'todo']);
+  });
+
+  it('says what the final pass no longer covers, as the CLI refuses it', () => {
+    const passed = new LogBuilder();
+    passed.events.push(...builder.events);
+    passed.add('gate.resolve', 'user', { gate: 'final', answer: 'approve' });
+    const changed = new LogBuilder();
+    changed.events.push(...passed.events);
+    changed
+      .add('asset.add', 'studio', { asset: 'as_v2' })
+      .add('version.add', 'agent', { deliverable: 'teaser', version: 2, asset: 'as_v2' });
+    const added = new LogBuilder();
+    added.events.push(...passed.events);
+    added.add('asset.add', 'studio', { asset: 'as_text' });
+
+    expect(finalPassNote(fold(passed.events))).toBeNull();
+    expect(finalPassNote(fold(changed.events))).toBe(
+      'The run changed after your pass: teaser v2 (as_v2) was added. Nothing ships until you pass the final gate again.',
+    );
+    // A file added after the pass: the stage stays signed, and the note names what is not covered.
+    expect(statuses(added.events).slice(4)).toEqual(['skipped', 'skipped', 'signed', 'todo']);
+    expect(finalPassNote(fold(added.events))).toBe(
+      'Added after your pass: as_text. No delivery can use it until you pass the final gate again.',
+    );
   });
 });
 

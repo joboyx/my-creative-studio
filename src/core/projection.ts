@@ -111,10 +111,12 @@ function step(draft: RunState, event: StudioEvent): void {
 /*
  * An agent-authored event that needs the user (see rules/authority.ts) does not count: it is
  * skipped, and a `run.start` gets the strict terms instead of its own preset and budget. The CLI
- * refuses such events; this catches one that reached the log another way.
+ * refuses such events; this catches one that reached the log another way. A `run.stop` always
+ * counts: a log from before a stop needed the user can hold an agent stop, and dropping it would
+ * reopen the stopped run and its spend. Only the write rule refuses a new agent stop.
  */
 function withAuthority(draft: RunState, event: KnownEvent): KnownEvent | null {
-  if (hasAuthority(draft, event)) return event;
+  if (event.type === 'run.stop' || hasAuthority(draft, event)) return event;
   if (event.type === 'run.start') return { ...event, data: { ...event.data, ...AGENT_RUN_TERMS } };
   return null;
 }

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { fold, stateAt } from '../../src/core/index.js';
+import { checkPaidCall, fold, stateAt } from '../../src/core/index.js';
 import { PROMISE, ev, sampleRun, unknownEv } from './builders.js';
 
 describe('fold over the sample run', () => {
@@ -252,6 +252,27 @@ describe('apply rules', () => {
       'Stopped',
       'Run ended',
     ]);
+  });
+
+  it('applies an agent stop from an old log: a stop never reopens the run or its spend', () => {
+    // Before the stop needed the user, the agent could stop a run; that stop still holds.
+    const state = fold([
+      ev(
+        'run.start',
+        { title: 'T', size: 'standard', budget_usd: 5, gates: 'checkpoints' },
+        {
+          by: 'user',
+        },
+      ),
+      ev('run.stop', { reason: 'Stuck' }, { by: 'agent' }),
+    ]);
+
+    expect(state.stopped).toBe(true);
+    expect(state.feed.at(-1)?.text).toBe('Stopped: Stuck');
+    expect(checkPaidCall(state, { provider: 'fal', usd: 0.5 })).toMatchObject({
+      ok: false,
+      code: 'run_stopped',
+    });
   });
 
   it('clears the pause on resume', () => {

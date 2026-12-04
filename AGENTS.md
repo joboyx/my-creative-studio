@@ -61,7 +61,7 @@ A command that writes, and every `--json` read, prints one JSON line on stdout.
 
 - A change of who decides or how much may be spent: run preset and budget, `gates set`, `budget set`, resuming the user's pause, an answer at an `ask` gate.
 - A review note the agent writes (`note add`). The agent answers notes with `note reply`.
-- A stop (`mycs stop`). A stop is final, so the agent pauses the run and asks the user.
+- A stop (`mycs stop`). A stop is final, so the agent pauses the run and asks the user. The projection drops the other agent-authored events of this list that reach the log another way, but it always applies a `run.stop`: an agent stop in an older log keeps the run stopped.
 
 The rule is in one place: `src/core/rules/authority.ts`, called from `writeEvent` in `src/core/writer.ts`.
 

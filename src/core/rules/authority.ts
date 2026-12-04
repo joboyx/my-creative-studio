@@ -56,7 +56,9 @@ export const AUTHORITY_TYPES: ReadonlySet<EventInput['type']> = new Set([
  *   agent made, the agent may resume.
  * - `run.stop`: a stop is final (no resume, no delivery after it), so it ends the user's job, and
  *   that is the user's call. The agent that cannot go on pauses the run (a pause can be undone)
- *   and asks. A rule in the CLI holds where a line in the skill can be missed.
+ *   and asks. A rule in the CLI holds where a line in the skill can be missed. Unlike the other
+ *   types, the projection still applies an agent stop that is already in a log: dropping it
+ *   would reopen a stopped run.
  * - `gate.resolve` at a gate whose mode is `ask`. This also covers the approval again of the
  *   concept and budget after a promise swap, which is a `concept-and-budget` answer.
  * - `note.add`: a review note is the user's judgement of the work; the agent answers notes

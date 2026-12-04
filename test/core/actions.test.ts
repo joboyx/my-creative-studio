@@ -115,6 +115,7 @@ describe('resolveGate', () => {
       note: 'Looks good',
       by: 'user',
       via: 'page',
+      seen: readEvents(context.projectDir).at(-1)!.id,
     });
 
     expect(agent).toMatchObject({ refused: true, code: 'needs_user' });
@@ -185,6 +186,27 @@ describe('resolveGate', () => {
     });
     // A rejection passes nothing, so it needs no fresh view.
     expect(reject).toMatchObject({ ok: true });
+  });
+
+  it('refuses a page pass of the final gate that does not say which event the page showed, and takes the CLI relay without one', () => {
+    given(userStart, {
+      run: 'r1',
+      by: 'agent',
+      type: 'gate.open',
+      data: { gate: 'final', title: 'Ship it?', options: ['approve'] },
+    });
+    const pass = (via: 'page' | 'cli') =>
+      resolveGate(context, { run: 'r1', gate: 'final', answer: 'approve', by: 'user', via });
+
+    const page = pass('page');
+    const relay = pass('cli');
+
+    expect(page).toMatchObject({
+      refused: true,
+      code: 'gate_changed',
+      message: expect.stringContaining('did not say which event it showed last'),
+    });
+    expect(relay).toMatchObject({ ok: true });
   });
 
   it('records a page pass of the final gate when nothing that ships changed after the event the page showed', () => {

@@ -36,8 +36,9 @@ export interface GateAnswer {
    */
   via: AnswerChannel;
   /**
-   * The id of the last event of the run that the answering view showed (the page sends it). A
-   * pass of the final gate is refused when what ships changed after it.
+   * The id of the last event of the run that the answering view showed. A pass of the final gate
+   * is refused when what ships changed after it. A page pass of the final gate must send it; the
+   * CLI relay (`gate resolve --by user`) has no view, so it sends none.
    */
   seen?: string;
 }
@@ -48,8 +49,8 @@ export interface GateAnswer {
  * open, `answer_not_allowed` for an answer that is not one of its options, and `needs_user` for
  * an agent answer at an `ask` gate. A pass of the final gate with `seen` is refused with
  * `gate_changed` when a version, take, pick or check verdict changed after that event: the user
- * answered a run they did not see (the page sends `seen`; see `changesAfter`). Throws
- * LogLockError when the lock stays busy.
+ * answered a run they did not see (see `changesAfter`). A page pass of the final gate with no
+ * `seen` is refused with `gate_changed` too. Throws LogLockError when the lock stays busy.
  */
 export function resolveGate(
   context: WriterContext,
@@ -74,8 +75,12 @@ export function resolveGate(
         `"${answer}" is not an answer of the ${gate} gate; answer with one of: ${allowed.join(', ')}.`,
       );
     }
-    if (gate === 'final' && seen !== undefined && isPassingAnswer(answer)) {
-      const changed = changedSince(events, run, seen, state);
+    // A page pass names what the page showed; the CLI relay cannot, by design.
+    if (gate === 'final' && isPassingAnswer(answer) && (via === 'page' || seen !== undefined)) {
+      const changed =
+        seen === undefined
+          ? 'The page did not say which event it showed last, so your answer was not recorded: reload the page, look at the run as it is now, then answer the final gate again.'
+          : changedSince(events, run, seen, state);
       if (changed !== null) return refused('gate_changed', changed);
     }
     const data = note === undefined ? { gate, answer, via } : { gate, answer, note, via };

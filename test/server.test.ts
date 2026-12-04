@@ -367,6 +367,21 @@ describe('page actions', SLOW, () => {
     expect(readEvents(studio.dir)).toHaveLength(4);
   });
 
+  it('refuses a page pass of the final gate with no seen event with gate_changed', async () => {
+    const studio = await serve(userStart, {
+      run: 'r1',
+      by: 'agent',
+      type: 'gate.open',
+      data: { gate: 'final', title: 'Ship it?', options: ['approve'] },
+    });
+
+    const result = await post(studio.url, '/api/runs/r1/gates/final', { answer: 'approve' });
+
+    expect(result.status).toBe(409);
+    expect(JSON.parse(result.body)).toMatchObject({ refused: true, code: 'gate_changed' });
+    expect(readEvents(studio.dir)).toHaveLength(2);
+  });
+
   it('pins a review note as the user while the final gate waits', async () => {
     const studio = await serve(
       userStart,

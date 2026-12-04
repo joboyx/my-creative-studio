@@ -10,6 +10,7 @@ import {
 import { blockerText } from '../centre/decisions.js';
 import { durationOf, mediaUrl } from '../centre/model.js';
 import { postNote } from '../data/api.js';
+import { play } from '../shell/media.js';
 import { SNAPSHOT_MODE } from '../data/mode.js';
 import { authorName, stageOfGate } from '../model/run-view.js';
 import type { CentreProps } from '../shell/centre-slot.js';
@@ -373,7 +374,7 @@ function Player(props: {
             aria-label={playing ? 'Pause' : 'Play'}
             onClick={() => {
               if (playing) pause();
-              else for (const video of [main.current, other.current]) void video?.play();
+              else for (const video of [main.current, other.current]) if (video) play(video);
             }}
           >
             {playing ? 'Pause' : 'Play'}

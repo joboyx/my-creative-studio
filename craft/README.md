@@ -34,7 +34,7 @@ Write imperative, short and specific: what to do, the numbers, what fails. No fi
 
 `mycs craft show` reads, in order:
 
-1. **Shipped:** this folder. It changes only by pull request.
+1. **Shipped:** this folder. It changes only by pull request. `npm run build` reads and checks it and compiles the notes into the CLI, so an edit shows after the next build (the skill launcher rebuilds when a file here is newer than the bundle).
 2. **Studio home:** `$MY_CREATIVE_STUDIO_HOME/craft/` (default `~/.config/my-creative-studio/craft/`).
 3. **Project:** `<project>/.my-creative-studio/craft/`.
 

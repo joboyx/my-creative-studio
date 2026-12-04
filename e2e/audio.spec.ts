@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { test as base } from '@playwright/test';
-import { expect, serve, test as clips, watchProblems } from './studio.js';
+import { expect, freshHome, serve, test as clips, watchProblems } from './studio.js';
 
 /*
  * The audio views of the board, on a run made with the CLI as an agent makes one: a cleaned voice
@@ -33,7 +33,7 @@ const test = base.extend<{ audio: AudioRun; problems: string[] }>({
     const root = mkdtempSync(join(tmpdir(), 'mycs-e2e-audio-'));
     const home = join(root, 'home');
     const project = join(root, 'project');
-    mkdirSync(home);
+    freshHome(home);
     mkdirSync(project);
     const env = { ...process.env, MY_CREATIVE_STUDIO_HOME: home, MYCS_FAKE_DEVICES: 'cpu' };
     const mycs = (...args: string[]) => {
@@ -153,6 +153,42 @@ test('audio takes show as waveforms that play, stems grouped with mute and solo,
   await expect(beats).toHaveAttribute('data-peaks', 'drawn');
 
   await page.screenshot({ path: testInfo.outputPath('audio-board.png'), fullPage: true });
+});
+
+test('a pause before a take has loaded stops it with no page error', async ({
+  page,
+  audio,
+  problems,
+}) => {
+  await page.goto(audio.url);
+  const mix = page.getByTestId(`take-${audio.mix}`);
+  const wave = mix.getByTestId('waveform');
+  await wave.scrollIntoViewIfNeeded();
+  await expect(wave).toHaveAttribute('data-peaks', 'drawn');
+  // The file is held, as a slow disk or network holds it, so the pause comes before playback starts.
+  const src = await mix.locator('audio').getAttribute('src');
+  let release = () => {};
+  const held = new Promise<void>((resolve) => (release = resolve));
+  await page.route(`**${String(src)}*`, async (route) => {
+    await held;
+    await route.continue();
+  });
+  await mix.getByRole('button', { name: /^Play take/ }).click();
+  await mix.getByRole('button', { name: /^Pause take/ }).click();
+  await expect(mix.getByRole('button', { name: /^Play take/ })).toHaveAttribute(
+    'aria-pressed',
+    'false',
+  );
+  release();
+  // The play of the next click still starts, so the stop left the take usable.
+  await mix.getByRole('button', { name: /^Play take/ }).click();
+  await expect(mix.getByRole('button', { name: /^Pause take/ })).toHaveAttribute(
+    'aria-pressed',
+    'true',
+  );
+  await mix.getByRole('button', { name: /^Pause take/ }).click();
+  // The problems fixture fails the test on the page error of a rejected play().
+  expect(problems).toEqual([]);
 });
 
 /*

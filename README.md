@@ -34,7 +34,7 @@ git clone https://github.com/joboyx/my-creative-studio.git "$HOME\my-creative-st
 
 ### Setup and checks
 
-- `mycs setup` writes a starter `settings.json` and prints install commands for any missing tool. The file holds the gate preset and no budget: each run asks you for one, until you set `budget_usd` there.
+- `mycs setup` writes a starter `settings.json` and prints install commands for any missing tool. The file holds the gate preset and no budget: each run asks you for one, until you set `budget_usd` there. It also tests the video encoders of this machine once and keeps the result in the studio home, so the first encode starts without that test.
 - `mycs doctor` lists every program, model and package the tools and commands can use, required ones first. Each missing one names what it disables and how to install it on this machine; each model shows its size until its first use downloads it. It must show `✓` for ffmpeg, ffprobe and uv.
 - `mycs doctor` also shows the video encoder the tools use: the GPU's H.264 encoder when its test encode works (VideoToolbox, NVENC, Quick Sync, VA-API or AMF), else libx264. On Apple Silicon it also shows the ProRes engine and hardware decode. Set `"video_encoder": "software"` in `settings.json` (or `MYCS_HW_VIDEO=0`) to force software.
 - `mycs bench` measures each heavy step on this machine, GPU against CPU, and how many encodes to run side by side (`mycs batch`).

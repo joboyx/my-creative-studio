@@ -5,8 +5,17 @@ import { defineConfig } from '@playwright/test';
  */
 export default defineConfig({
   testDir: 'e2e',
+  // Tests the video encoders once for the run; the fixtures share the cache (see the file).
+  globalSetup: './e2e/global-setup.ts',
   forbidOnly: !!process.env.CI,
   reporter: process.env.CI ? 'github' : 'list',
+  /*
+   * One worker on the macOS CI runner. Its fixtures run the real tools (ffmpeg encodes, Remotion
+   * renders) on a shared virtual machine; a runner that reported enough cores for two workers ran
+   * the suite in 18 minutes instead of 7, and the audio, image and motion fixtures timed out in
+   * setup. Elsewhere Playwright picks the count (half the cores).
+   */
+  workers: process.env.CI === 'true' && process.platform === 'darwin' ? 1 : undefined,
   projects: [
     {
       name: 'phone',

@@ -3,9 +3,10 @@ import {
   type StaleNote,
   loadCraft,
   shippedCraftDir,
+  shippedCraftNotes,
   staleEngineNotes,
 } from '../core/craft.js';
-import { loadModels } from '../core/models.js';
+import { modelFacts } from '../core/models.js';
 import type { CraftKind } from '../core/schema/craft.js';
 import { SettingsError } from '../core/settings/load.js';
 import { printJson } from './json-output.js';
@@ -20,7 +21,8 @@ import { printJson } from './json-output.js';
  * The craft notes merged from the shipped notes, the studio home and the project.
  */
 export function craftLibrary(projectDir: string, home: string): CraftNote[] {
-  return loadCraft({ shipped: shippedCraftDir(), home, projectDir });
+  const shipped = shippedCraftDir();
+  return loadCraft({ shipped, home, projectDir }, shippedCraftNotes(shipped));
 }
 
 /**
@@ -30,7 +32,7 @@ export function craftLibrary(projectDir: string, home: string): CraftNote[] {
 export function staleness(notes: readonly CraftNote[], home: string): Map<string, StaleNote> {
   let models: { id: string; checked: string }[];
   try {
-    models = loadModels(home);
+    models = modelFacts(home);
   } catch (error) {
     if (!(error instanceof SettingsError)) throw error;
     return new Map();

@@ -1,7 +1,10 @@
 import { createHash } from 'node:crypto';
 import { existsSync, readFileSync, readdirSync, realpathSync, statSync } from 'node:fs';
-import { join, relative, resolve, sep } from 'node:path';
+import { extname, join, relative, resolve, sep } from 'node:path';
 import { pathToFileURL } from 'node:url';
+import { readAssets, readEvents } from '../../core/log.js';
+import { isKnownEvent } from '../../core/schema/event.js';
+import { assetId } from '../../core/schema/ids.js';
 import { ToolFailure } from '../../core/tools/contract.js';
 import { loadMotionPackage, motionPackageDir } from './cache.js';
 
@@ -123,6 +126,59 @@ export function readProps(
     );
   }
   return parsed as Record<string, unknown>;
+}
+
+/*
+ * Every string in a props value, at any depth of its arrays and objects.
+ */
+function propStrings(value: unknown): string[] {
+  if (typeof value === 'string') return [value];
+  if (Array.isArray(value)) return value.flatMap(propStrings);
+  if (typeof value === 'object' && value !== null) return Object.values(value).flatMap(propStrings);
+  return [];
+}
+
+/**
+ * The assets that the props of a composition name, by asset id, in the order they first appear:
+ * each string at any depth that is the path of an asset record (`assets/<tool>/<asset id>.<ext>`),
+ * the path of a version (`renders/<deliverable>/v<N>.<ext>`) or a bare asset id. They become the
+ * parents of the motion asset, so its rights come from them and the rights log can trace a
+ * delivered render back to its sources. A string that has the shape of an asset path or id but
+ * names no asset of the project throws a ToolFailure, since the render would load nothing there.
+ */
+export function propsAssets(
+  projectDir: string,
+  props: Record<string, unknown> | undefined,
+  propsPath: string | undefined,
+): string[] {
+  if (props === undefined) return [];
+  const records = readAssets(projectDir);
+  const byId = new Map(records.map((record) => [record.id, record]));
+  const byPath = new Map(records.map((record) => [record.path, record.id]));
+  for (const event of readEvents(projectDir)) {
+    if (!isKnownEvent(event) || event.type !== 'version.add') continue;
+    const { deliverable, version, asset } = event.data;
+    const record = byId.get(asset);
+    if (record === undefined) continue;
+    byPath.set(`renders/${deliverable}/v${version}${extname(record.path)}`, asset);
+  }
+  const found = new Set<string>();
+  for (const text of propStrings(props)) {
+    const named = byPath.get(text) ?? (byId.has(text) ? text : undefined);
+    if (named !== undefined) {
+      found.add(named);
+      continue;
+    }
+    const shaped =
+      text.startsWith('assets/') || text.startsWith('renders/') || assetId.safeParse(text).success;
+    if (shaped) {
+      throw new ToolFailure(
+        `--props ${propsPath ?? ''} names ${text}, which is not an asset of this project`,
+        'name each media file by the path or asset_id of an asset record (mycs asset add <file> brings a file in, mycs run <tool> prints the path of what it made, a version is renders/<deliverable>/v<N>.<ext>)',
+      );
+    }
+  }
+  return [...found];
 }
 
 /**

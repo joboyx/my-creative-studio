@@ -207,6 +207,7 @@ describe('a run driven through the CLI', SLOW, () => {
       ['gates', 'set', '--preset', 'autopilot', '--by', 'agent'],
       ['gates', 'set', '--gate', 'concept-and-budget', '--mode', 'auto', '--by', 'agent'],
       ['resume'],
+      ['stop', '--reason', 'Stuck'],
       ['run', 'start', '--title', 'Again', '--size', 'standard', '--gates', 'autopilot'],
       ['run', 'start', '--title', 'Again', '--size', 'standard', '--budget', '900'],
     ];

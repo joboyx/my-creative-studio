@@ -200,7 +200,9 @@ export function checkDelivery(
       `To deliver without the checks that did not run, ${askFirst}open the final gate (mycs gate open final --title <question>) and the user answers ${ACCEPT_NOT_RUN} (mycs gate resolve final ${ACCEPT_NOT_RUN} --by user).`,
     );
   }
-  sentences.push('To quit without delivery, use mycs stop.');
+  sentences.push(
+    'To quit without delivery, ask the user: only the user stops a run (mycs stop --by user).',
+  );
   return { ok: false, code: 'delivery_blocked', message: sentences.join(' ') };
 }
 

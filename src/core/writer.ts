@@ -3,6 +3,7 @@ import { type EventInput, type EventInputOf, appendEvent, readEvents } from './l
 import { fold } from './projection.js';
 import { AUTHORITY_TYPES, checkAuthority } from './rules/authority.js';
 import { HOLD_TYPES, checkEventHold } from './rules/gate-hold.js';
+import { STOPPED_TYPES, checkStoppedRun } from './rules/stops.js';
 import type { EventOf, EventType } from './schema/event.js';
 import type { LoadedSettings } from './settings/schema.js';
 
@@ -67,7 +68,8 @@ export function refused(code: string, message: string): Refused {
 let hooksStarted = false;
 
 /**
- * Returns the refusal the writer would give an event, or null when it may be written: an
+ * Returns the refusal the writer would give an event, or null when it may be written: a resume or
+ * a gate on a stopped run (see `checkStoppedRun`) is refused with `run_stopped`, an
  * agent-authored event that needs the user (see `checkAuthority`) is refused with `needs_user`,
  * and an event that moves the run past a gate that waits for the user (see `checkEventHold`)
  * with `gate_open`. A step that copies a file before its event (`addAsset`, `addVersion`) calls
@@ -75,8 +77,11 @@ let hooksStarted = false;
  */
 export function checkWrite(context: WriterContext, input: EventInput): Refused | null {
   const authority = input.by === 'agent' && AUTHORITY_TYPES.has(input.type);
-  if (!authority && !HOLD_TYPES.has(input.type)) return null;
+  if (!authority && !HOLD_TYPES.has(input.type) && !STOPPED_TYPES.has(input.type)) return null;
   const state = fold(readEvents(context.projectDir), input.run);
+  // A stopped run is named first: no answer or other step brings it back.
+  const stopped = checkStoppedRun(state, input);
+  if (!stopped.ok) return refused(stopped.code, stopped.message);
   if (authority) {
     const decision = checkAuthority(state, input);
     if (!decision.ok) return refused(decision.code, decision.message);

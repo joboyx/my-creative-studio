@@ -126,7 +126,7 @@ describe('checkDelivery', () => {
       ok: false,
       code: 'delivery_blocked',
       message:
-        'Checks block delivery, so the run cannot end: loud ck_loud (not_run), peak ck_peak (fail). To unblock: fix what a check found, run it again and record the new result under its id: mycs check record --id ck_loud --asset <id> --kind measured --name loud --verdict pass|fail|not_run; mycs check record --id ck_peak --asset as_take --kind measured --name peak --verdict pass|fail|not_run. Checks on a rejected asset do not block (mycs asset status <asset_id> reject); only checks on a picked asset, a take (--slot), a version or the run do. To deliver without the checks that did not run, open the final gate (mycs gate open final --title <question>) and the user answers accept-not-run (mycs gate resolve final accept-not-run --by user). To quit without delivery, use mycs stop.',
+        'Checks block delivery, so the run cannot end: loud ck_loud (not_run), peak ck_peak (fail). To unblock: fix what a check found, run it again and record the new result under its id: mycs check record --id ck_loud --asset <id> --kind measured --name loud --verdict pass|fail|not_run; mycs check record --id ck_peak --asset as_take --kind measured --name peak --verdict pass|fail|not_run. Checks on a rejected asset do not block (mycs asset status <asset_id> reject); only checks on a picked asset, a take (--slot), a version or the run do. To deliver without the checks that did not run, open the final gate (mycs gate open final --title <question>) and the user answers accept-not-run (mycs gate resolve final accept-not-run --by user). To quit without delivery, ask the user: only the user stops a run (mycs stop --by user).',
     });
   });
 

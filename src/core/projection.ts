@@ -157,6 +157,8 @@ function applyKnown(draft: RunState, event: KnownEvent): void {
       return;
     case 'run.stop':
       draft.stopped = true;
+      // A stopped run waits for nobody, as an ended one: its open gates close unanswered.
+      draft.openGates = [];
       return;
     case 'run.end':
       draft.ended = true;

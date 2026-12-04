@@ -32,7 +32,8 @@ export function register(program: Command): void {
     { action: 'resume', description: 'Resume a paused run', reason: false },
     {
       action: 'stop',
-      description: 'Stop the run; no paid call can start after it',
+      description:
+        'Stop the run for good: it cannot be resumed, and no paid call or gate can start after it. Only the user stops a run (--by user)',
       reason: true,
     },
     {

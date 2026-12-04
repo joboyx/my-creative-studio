@@ -8,6 +8,7 @@ import {
   loadSettings,
   readEvents,
   resolveGate,
+  writeEvent,
 } from '../../src/core/index.js';
 import { makeTempDir, removeTempDir } from '../temp-dir.js';
 
@@ -183,6 +184,55 @@ describe('controlRun', () => {
     expect(agent).toMatchObject({ refused: true, code: 'needs_user' });
     expect(user).toMatchObject({ ok: true, event: { type: 'run.resume', by: 'user' } });
     expect(fold(readEvents(context.projectDir)).paused).toBe(false);
+  });
+
+  it('refuses the agent a stop, since a stop cannot be undone, and writes nothing', () => {
+    given(userStart);
+
+    const result = controlRun(context, { run: 'r1', action: 'stop', by: 'agent', reason: 'Stuck' });
+
+    expect(result).toEqual({
+      refused: true,
+      code: 'needs_user',
+      message:
+        'A stop is final: a stopped run cannot be resumed and delivers nothing more, so only the user stops a run. To hold the work, pause it (mycs pause --reason "<why>") and ask the user; to stop, ask the user, then run it again with --by user and the user\'s own answer: mycs stop --by user --reason "<their reason>".',
+    });
+    expect(eventCount()).toBe(1);
+  });
+
+  it('refuses a resume of a stopped run, also for the user, and names a new run as the next step', () => {
+    given(userStart);
+    controlRun(context, { run: 'r1', action: 'stop', by: 'user', reason: 'Wrong talk' });
+
+    const result = controlRun(context, { run: 'r1', action: 'resume', by: 'user' });
+
+    expect(result).toEqual({
+      refused: true,
+      code: 'run_stopped',
+      message:
+        'The run r1 is stopped, and a stop is final: it cannot be resumed. To go on with the job, start a new run: mycs run start --title "<title>" --size <size>.',
+    });
+    expect(eventCount()).toBe(2);
+  });
+
+  it('closes the open gates when the run stops, and opens none after', () => {
+    given(userStart, {
+      run: 'r1',
+      by: 'agent',
+      type: 'gate.open',
+      data: { gate: 'final', title: 'Ship it?', options: ['approve'] },
+    });
+
+    controlRun(context, { run: 'r1', action: 'stop', by: 'user' });
+    const reopen = writeEvent(context, {
+      run: 'r1',
+      by: 'agent',
+      type: 'gate.open',
+      data: { gate: 'final', title: 'Ship it now?', options: ['approve'] },
+    });
+
+    expect(fold(readEvents(context.projectDir))).toMatchObject({ stopped: true, openGates: [] });
+    expect(reopen).toMatchObject({ refused: true, code: 'run_stopped' });
   });
 
   it('writes the reason of a stop', () => {

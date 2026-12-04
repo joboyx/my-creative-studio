@@ -91,6 +91,13 @@ const test = base.extend<{ motion: MotionRun; problems: string[] }>({
   },
 });
 
+/*
+ * The motion fixture runs mycs motion init and bundles the preview with esbuild: up to 5.4 s per
+ * test on a laptop. The macOS CI runner ran the page tests about 6 times slower (6.8 min against
+ * 1.2 min), and one setup there passed the 30 s default, so these tests get three times as long.
+ */
+test.slow();
+
 test('a motion preview plays live in the review room and takes a note pinned on it', async ({
   page,
   motion,

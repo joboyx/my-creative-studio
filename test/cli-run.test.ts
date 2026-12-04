@@ -587,6 +587,11 @@ describe('read-only commands through the bundle', SLOW, () => {
     expect(result.stdout).toContain('Run r1 · Launch cut');
   });
 
+  /*
+   * setup and doctor in a new studio home test the hardware encoders and the GPU of the machine:
+   * 1.3 s on the Ubuntu CI runner, 8 s on Windows, and 42 s on the macOS runner (a virtual
+   * machine with VideoToolbox) while the other test files run; 4 s on a laptop. So 90 s.
+   */
   it('writes the starter settings of the studio home with setup --yes --json', () => {
     const result = mycs('setup', '--yes', '--json');
 
@@ -599,7 +604,7 @@ describe('read-only commands through the bundle', SLOW, () => {
     expect(existsSync(join(home, settings.$schema))).toBe(true);
     const checks = mycs('doctor', '--json').json as unknown as { id: string; status: string }[];
     expect(checks.find((check) => check.id === 'settings')?.status).toBe('ok');
-  });
+  }, 90_000);
 
   it('writes no budget with setup --yes, so a standard run asks the user for one', () => {
     mycs('setup', '--yes', '--json');

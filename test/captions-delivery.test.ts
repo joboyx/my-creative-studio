@@ -853,6 +853,7 @@ describe('mycs run deliver.platform', MEDIA, () => {
     expect(cli.json('end')).toMatchObject({ status: 0, json: { type: 'run.end' } });
   });
 
+  // Two full deliveries: 32 s on the Ubuntu and macOS CI runners and 63 s on Windows, so 120 s.
   it('keeps a file that fails its spec checks out of the platform folder, and delivers a retry', () => {
     /*
      * A target the ceiling makes unreachable: a sine with its true peak under -8.5 dBTP is at most
@@ -909,7 +910,7 @@ describe('mycs run deliver.platform', MEDIA, () => {
     expect(retry).toMatchObject({ status: 0, json: { delivered: 'deliver/reels/clip-1.mp4' } });
     expect(existsSync(join(project, 'deliver', 'reels', 'clip-1.mp4'))).toBe(true);
     expect(cli.json('end')).toMatchObject({ status: 0, json: { type: 'run.end' } });
-  });
+  }, 120_000);
 
   it('reaches the loudness target of spiky, quiet audio under the true-peak ceiling', () => {
     cli.ok('init');
@@ -990,9 +991,18 @@ describe('mycs run deliver.platform', MEDIA, () => {
     );
 
     expect(verdicts(delivered)).toMatchObject({ loudness: 'pass', true_peak: 'pass' });
-    expect(settingsOf(delivered['asset_id'] as string)?.['true_peak_relimited']).toMatch(
-      /^the AAC encode raised the true peak to -?[\d.]+ dBTP, over -1; limited again at -[\d.]+ dBTP \(\d passe?s?\), now -[\d.]+ dBTP$/,
-    );
+    /*
+     * Only some FFmpeg versions lift the peak here. FFmpeg 8.1's AAC encode took the limited
+     * bursts from -1.35 to -0.25 dBTP, so the audio is limited again; FFmpeg 9.1's keeps them at
+     * -1.34 dBTP, so there is nothing to limit again. With 8.1, a missed second pass leaves the
+     * peak over the ceiling, which the meter below catches.
+     */
+    const relimited = settingsOf(delivered['asset_id'] as string)?.['true_peak_relimited'];
+    if (relimited !== undefined) {
+      expect(relimited).toMatch(
+        /^the AAC encode raised the true peak to -?[\d.]+ dBTP, over -1; limited again at -[\d.]+ dBTP \(\d passe?s?\), now -[\d.]+ dBTP$/,
+      );
+    }
     const { lufs, peak } = meter('deliver/reels/square.mp4');
     expect(Math.abs(lufs + 14)).toBeLessThanOrEqual(1);
     expect(peak).toBeLessThanOrEqual(-1);

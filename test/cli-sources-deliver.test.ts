@@ -209,6 +209,17 @@ function add(path: string, type?: string): string {
   return cli.ok(...args, ...(type === undefined ? [] : ['--type', type]))['asset_id'] as string;
 }
 
+/**
+ * Makes subtitles from a transcript with `subtitles.make` as a version of `cut-subtitles`;
+ * returns their asset id.
+ */
+function makeSubtitles(transcript: string, ...extra: string[]): string {
+  return cli.ok(
+    ...['run', 'subtitles.make', '--source', transcript, ...extra],
+    ...['--deliverable', 'cut-subtitles'],
+  )['asset_id'] as string;
+}
+
 const TRANSCRIPT = {
   language: 'en',
   duration_s: 3,
@@ -425,23 +436,41 @@ describe('mycs run deliver.file', SLOW, () => {
     expect(existsSync(join(project, 'deliver', 'master'))).toBe(false);
   });
 
-  it('refuses with final_stale subtitles made from a transcript added after the pass, with or without --video', () => {
+  it('refuses with final_stale subtitles from a text the user never saw: in the run at the pass, but not a version, take or pick', () => {
     startRun();
     const video = add(pattern());
-    approveFinal(cli, video);
     writeFileSync(join(project, 'sources', 'transcript.json'), JSON.stringify(TRANSCRIPT));
     const transcript = add('sources/transcript.json', 'text');
-    const subtitles = (...extra: string[]) =>
+    approveFinal(cli, video);
+
+    const result = cli.json(
+      ...['run', 'deliver.file', '--kind', 'subtitles', '--source', transcript],
+      ...['--video', video, '--deliverable', 'cut'],
+    );
+
+    expect(result).toMatchObject({ status: 3, json: { refused: true, code: 'final_stale' } });
+    expect(result.json?.['message']).toContain(
+      `${transcript}, the file to deliver, was not a version, take or pick when the user passed the final gate`,
+    );
+    expect(existsSync(join(project, 'deliver', 'subtitles'))).toBe(false);
+  });
+
+  it('refuses with final_stale subtitles made after the pass, with or without --video', () => {
+    startRun();
+    const video = add(pattern());
+    writeFileSync(join(project, 'sources', 'transcript.json'), JSON.stringify(TRANSCRIPT));
+    const transcript = add('sources/transcript.json', 'text');
+    approveFinal(cli, video);
+    const subtitles = makeSubtitles(transcript, '--video', video);
+    const deliver = (...extra: string[]) =>
       cli.json(
-        ...['run', 'deliver.file', '--kind', 'subtitles', '--source', transcript],
+        ...['run', 'deliver.file', '--kind', 'subtitles', '--source', subtitles],
         ...[...extra, '--deliverable', 'cut'],
       );
 
-    for (const result of [subtitles('--video', video), subtitles()]) {
+    for (const result of [deliver('--video', video), deliver()]) {
       expect(result).toMatchObject({ status: 3, json: { refused: true, code: 'final_stale' } });
-      expect(result.json?.['message']).toContain(
-        `${transcript}, an input of the delivery, was added`,
-      );
+      expect(result.json?.['message']).toContain(`cut-subtitles v1 (${subtitles}) was added`);
     }
     expect(existsSync(join(project, 'deliver', 'subtitles'))).toBe(false);
   });
@@ -605,27 +634,50 @@ describe('mycs run deliver.file', SLOW, () => {
     });
   });
 
-  it('writes SRT and VTT subtitles that a player reads back, timed to the video', () => {
+  it('makes SRT and VTT subtitles as versions the user sees, and delivers those same files, timed to the video', () => {
     startRun();
     const video = add(pattern());
     writeFileSync(join(project, 'sources', 'transcript.json'), JSON.stringify(TRANSCRIPT));
     const transcript = add('sources/transcript.json', 'text');
+    // A transcript of a talk with little speech fails its coverage check; it blocks nothing.
+    cli.ok(
+      ...['check', 'record', '--asset', transcript, '--kind', 'measured'],
+      ...['--name', 'covers-source', '--verdict', 'fail'],
+    );
+    const madeSrt = cli.ok(
+      ...['run', 'subtitles.make', '--source', transcript, '--video', video],
+      ...['--deliverable', 'cut-subtitles'],
+    );
+    const madeVtt = cli.ok(
+      ...['run', 'subtitles.make', '--source', transcript, '--video', video],
+      ...['--format', 'vtt', '--deliverable', 'cut-subtitles-vtt'],
+    );
     approveFinal(cli, video);
 
     const srt = cli.ok(
-      ...['run', 'deliver.file', '--kind', 'subtitles', '--source', transcript],
+      ...['run', 'deliver.file', '--kind', 'subtitles', '--source', String(madeSrt['asset_id'])],
       ...['--video', video, '--deliverable', 'cut'],
     );
     const vtt = cli.ok(
-      ...['run', 'deliver.file', '--kind', 'subtitles', '--source', transcript],
-      ...['--video', video, '--format', 'vtt', '--deliverable', 'cut'],
+      ...['run', 'deliver.file', '--kind', 'subtitles', '--source', String(madeVtt['asset_id'])],
+      ...['--video', video, '--deliverable', 'cut'],
     );
 
+    expect(madeSrt).toMatchObject({
+      type: 'text',
+      parents: [transcript, video],
+      version: { deliverable: 'cut-subtitles', version: 1 },
+    });
+    expect(verdicts(madeSrt)).toEqual({ decodes: 'pass', spec: 'pass' });
     expect(srt).toMatchObject({
       delivered: 'deliver/subtitles/cut.srt',
-      parents: [transcript, video],
+      parents: [madeSrt['asset_id'], video],
     });
     expect(verdicts(srt)).toEqual({ decodes: 'pass', spec: 'pass' });
+    // What ships is byte for byte the file the user saw at the final gate.
+    expect(readFileSync(join(project, 'deliver/subtitles/cut.srt'), 'utf8')).toBe(
+      readFileSync(join(project, String(madeSrt['path'])), 'utf8'),
+    );
     expect(readFileSync(join(project, 'deliver/subtitles/cut.srt'), 'utf8')).toBe(
       [
         '1',
@@ -658,13 +710,18 @@ describe('mycs run deliver.file', SLOW, () => {
     const video = add(pattern(1));
     writeFileSync(join(project, 'sources', 'transcript.json'), JSON.stringify(TRANSCRIPT));
     const transcript = add('sources/transcript.json', 'text');
+    const made = cli.ok(
+      ...['run', 'subtitles.make', '--source', transcript, '--video', video],
+      ...['--deliverable', 'cut-subtitles'],
+    );
     approveFinal(cli, video);
 
     const result = cli.json(
-      ...['run', 'deliver.file', '--kind', 'subtitles', '--source', transcript],
+      ...['run', 'deliver.file', '--kind', 'subtitles', '--source', String(made['asset_id'])],
       ...['--video', video, '--deliverable', 'cut'],
     );
 
+    expect(verdicts(made)).toEqual({ decodes: 'pass', spec: 'fail' });
     expect(result).toMatchObject({ status: 3, json: { code: 'delivery_blocked' } });
     expect(existsSync(join(project, 'deliver/subtitles/cut.srt'))).toBe(false);
   });

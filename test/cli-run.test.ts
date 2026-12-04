@@ -695,7 +695,7 @@ describe('errors', SLOW, () => {
     [
       ['run'],
       'mycs run needs a command',
-      'mycs run <start|audio.beats|audio.clean|audio.mix|audio.separate|avatar.generate|captions.burn|captions.make|deliver.file|deliver.platform|design.render|frames.contact|image.crop|image.cutout|image.edit|image.format|image.generate|image.upscale|motion.preview|motion.render|music.generate|scene.detect|scene3d.build|scene3d.render|scene3d.still|sfx.generate|source.get|source.search|speech.design|speech.dub|speech.generate|speech.transcribe|video.assemble|video.cut|video.generate|video.lipsync|video.probe|video.reframe|video.search|video.zoom>',
+      'mycs run <start|audio.beats|audio.clean|audio.mix|audio.separate|avatar.generate|captions.burn|captions.make|deliver.file|deliver.platform|design.render|frames.contact|image.crop|image.cutout|image.edit|image.format|image.generate|image.upscale|motion.preview|motion.render|music.generate|scene.detect|scene3d.build|scene3d.render|scene3d.still|sfx.generate|source.get|source.search|speech.design|speech.dub|speech.generate|speech.transcribe|subtitles.make|video.assemble|video.cut|video.generate|video.lipsync|video.probe|video.reframe|video.search|video.zoom>',
     ],
     [['spend'], 'mycs spend needs a command', 'mycs spend <reserve|settle|release>'],
     [['gate'], 'mycs gate needs a command', 'mycs gate <open|resolve>'],

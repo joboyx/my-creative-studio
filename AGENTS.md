@@ -108,8 +108,10 @@ A pass of the final gate binds what the user saw. On each passing `final` answer
 
 - A later version, take or pick.
 - A check verdict that changed, or a new check on what ships.
-- A delivery of a file that was not a version, take or pick at the pass (the source, or the video of subtitles). A file that was only in the run, such as a raw source, is not covered.
-- A delivery that reads another input (the transcript of subtitles) that was not in the run at the pass.
+- A delivery of a file that was not a version, take or pick at the pass (its source). A file that was only in the run, such as a raw source or a transcript, is not covered.
+- A delivery that reads another input (the video of subtitles) that was not in the run at the pass.
+
+Subtitles ship as the user read them: `subtitles.make` writes the SRT or VTT file from a transcript or caption plan as a version of its own deliverable before the final gate, the gate shows its text (`TextFile` in `viewer/src/centre/GateDecision.tsx`), and `deliver.file --kind subtitles` copies that version as it is. The subtitles are bound like any version, and only their own checks (`decodes`, `spec`) count: the transcript is not picked, so its coverage check stays information only.
 
 Then deliveries, `mycs upload` and `mycs end` are refused with code `final_stale` until the user passes the final gate again. The message lists the changes, and the page shows the final gate waiting (`finalPassChanges`). On a pass that still covers the run, the page names the files added since, which no delivery may read (`finalPassNote` in `viewer/src/model/run-view.ts`, from `addedSincePass`).
 

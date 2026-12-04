@@ -1,6 +1,6 @@
 import { act } from 'react';
 import { createRoot } from 'react-dom/client';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { type AssetRecord, type Stage, fold } from '../../../src/core/pure.js';
 import { defaultMode } from '../model/run-view.js';
 import { LogBuilder } from '../model/run-fixture.js';
@@ -415,8 +415,8 @@ const PLAN_ROWS = [
  * changed at W3 (c2 starts later), one take in c1 made at W3, its version, and a reviewer check
  * that did not run. `upTo` cuts the log after that many events.
  */
-function finalRun(upTo?: number) {
-  const events = new LogBuilder()
+function finalRun(upTo?: number, subtitles = false) {
+  const log = new LogBuilder()
     .add('run.start', 'user', {
       title: 'Talk clips',
       size: 'standard',
@@ -448,7 +448,14 @@ function finalRun(upTo?: number) {
       title: 'Clips plan',
       body: { rows: [PLAN_ROWS[0], { ...PLAN_ROWS[1], in_s: 80 }] },
     })
-    .add('version.add', 'studio', { deliverable: 'clip-1', version: 1, asset: 'as_a' })
+    .add('version.add', 'studio', { deliverable: 'clip-1', version: 1, asset: 'as_a' });
+  // The subtitles of the clip, made before the gate as a version of their own.
+  if (subtitles) {
+    log
+      .add('asset.add', 'studio', { asset: 'as_s' })
+      .add('version.add', 'studio', { deliverable: 'clip-1-subtitles', version: 1, asset: 'as_s' });
+  }
+  const events = log
     .add('stage.enter', 'agent', { stage: 'W5' })
     .add('check', 'agent', {
       id: 'ck_rev',
@@ -486,6 +493,33 @@ describe('a gate that waits in the centre', () => {
     );
     // The takes production made still show under the gate.
     expect([...page.querySelectorAll('.col > .lbl')].map((n) => n.textContent)).toEqual(['c1']);
+  });
+
+  it('shows the text of a subtitles version at the final gate, the file that ships', async () => {
+    const srt = '1\n00:00:00,200 --> 00:00:01,400\nHere is the test card.\n';
+    const asked: string[] = [];
+    vi.stubGlobal('fetch', async (url: string) => {
+      asked.push(url);
+      return new Response(srt, { headers: { 'Content-Type': 'text/plain; charset=utf-8' } });
+    });
+    try {
+      const events = finalRun(undefined, true);
+      const subtitles = asset('as_s', 'assets/subtitles.make/as_s.srt', {
+        type: 'text',
+        made: { tool: 'subtitles.make', deterministic: true },
+      });
+
+      const page = centre('W5', { events, assets: [...ASSETS, subtitles] });
+      await act(async () => {
+        await Promise.resolve();
+      });
+
+      const card = page.querySelector('[data-testid="deliverable-clip-1-subtitles"]')!;
+      expect(asked).toEqual(['/media/assets/subtitles.make/as_s.srt']);
+      expect(card.querySelector('pre')?.textContent).toBe(srt);
+    } finally {
+      vi.unstubAllGlobals();
+    }
   });
 
   // The reviewer did not run, so approve alone keeps delivery blocked: accepting it comes first.

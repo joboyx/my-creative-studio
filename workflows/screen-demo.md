@@ -88,7 +88,7 @@ The sub-workflow **review-rounds**. The reviewer checks at the final size: every
 
 ## Delivery (W6)
 
-Deliver the approved version with `mycs run deliver.file --kind video --source <version id> --deliverable <name>`, and the narration's subtitles with `--kind subtitles` when asked (`mycs craft show techniques/delivery-files`). Check: 1920×1080 or the recording's own size (never upscaled), length, loudness −16 LUFS, no frame with private data.
+Deliver the approved version with `mycs run deliver.file --kind video --source <version id> --deliverable <name>`, and the narration's subtitles with `--kind subtitles` when asked, made with `subtitles.make` before the final gate (`mycs craft show techniques/delivery-files`). Check: 1920×1080 or the recording's own size (never upscaled), length, loudness −16 LUFS, no frame with private data.
 
 ## Wrap (W7)
 

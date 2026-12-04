@@ -67,7 +67,8 @@ interface Fixture {
  * stand-in ffmpeg and ffprobe.
  */
 function fixture({ ffmpeg = true } = {}): Fixture {
-  const top = makeTempDir('mycs-install-ps1-');
+  // The long form of the path (no 8.3 short names such as RUNNER~1), as PowerShell prints it.
+  const top = realpathSync.native(makeTempDir('mycs-install-ps1-'));
   dirs.push(top);
   const root = join(top, 'repo');
   const files: Record<string, string> = {

@@ -4,7 +4,7 @@ import { fileURLToPath } from 'node:url';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { readAssets, readEvents } from '../src/core/index.js';
 import { REMOTION_VERSION, motionStatus } from '../src/tools/motion/cache.js';
-import { cliRunner } from './cli/bundle.js';
+import { approveFinal, cliRunner } from './cli/bundle.js';
 import { seedMachineEncoder } from './cli/media.js';
 import { SLOW } from './slow.js';
 import { makeTempDir, removeTempDir } from './temp-dir.js';
@@ -73,6 +73,15 @@ function start(): void {
 
 function error(stderr: string): { error: string; hint: string } {
   return JSON.parse(stderr.trim().split('\n').at(-1)!) as { error: string; hint: string };
+}
+
+/**
+ * Brings in a still under `licence` (the bytes are not a real image; the fake renderer reads
+ * none) and returns its contract, with `asset_id` and `path`.
+ */
+function addStill(name: string, licence: string): Record<string, unknown> {
+  writeFileSync(join(project, 'sources', name), `not really ${name}`);
+  return cli.ok('asset', 'add', `sources/${name}`, '--licence', licence, '--source', 'test');
 }
 
 /**
@@ -242,6 +251,24 @@ describe('mycs run motion.preview', SLOW, () => {
     expect(a!['props']).toBeNull();
     expect(a!['source_hash']).not.toBe(b!['source_hash']);
     expect((second['version'] as { version: number }).version).toBe(2);
+  });
+
+  it('records the assets the props name as parents, and fails on an id that names none', () => {
+    start();
+    const still = addStill('still.png', 'public-domain');
+    const props = join(project, 'work', 'props.json');
+    writeFileSync(props, JSON.stringify({ title: 'Maps that lied', background: still['path'] }));
+
+    expect(cli.ok(...PREVIEW, '--props', 'work/props.json')['parents']).toEqual([
+      still['asset_id'],
+    ]);
+
+    writeFileSync(props, JSON.stringify({ background: 'as_01M90NOSUCHASSET0000000000' }));
+    const result = cli.text(...PREVIEW, '--props', 'work/props.json');
+    expect(result.status).toBe(1);
+    expect(error(result.stderr).error).toBe(
+      '--props work/props.json names as_01M90NOSUCHASSET0000000000, which is not an asset of this project',
+    );
   });
 
   it('names the ids when the composition does not exist', () => {
@@ -428,6 +455,82 @@ describe('mycs run motion.render (fake renderer)', SLOW, () => {
     expect(error(outside.stderr).error).toBe(
       'the render of "TitleCard" failed: could not load .my-creative-studio/events.jsonl: 404',
     );
+  });
+
+  it('records every asset the props name, at any depth, as a parent with its licence', () => {
+    start();
+    cache = fakeCache();
+    const still = addStill('still.png', 'public-domain');
+    const logo = addStill('logo.png', 'CC0-1.0');
+    cli.ok('version', 'add', 'cover', '--asset', logo['asset_id'] as string);
+    writeFileSync(
+      join(project, 'work', 'props.json'),
+      JSON.stringify({
+        title: 'Maps that lied',
+        shots: [{ src: still['path'], at: 0.3 }, { image: { id: still['asset_id'] } }],
+        cover: 'renders/cover/v1.png',
+      }),
+    );
+
+    const contract = render(cli, '--props', 'work/props.json');
+
+    expect(contract['parents']).toEqual([still['asset_id'], logo['asset_id']]);
+    const record = readAssets(project).find((asset) => asset.id === contract['asset_id'])!;
+    expect(record.parents).toEqual([still['asset_id'], logo['asset_id']]);
+    expect(record.rights.licence).toBe('public-domain AND CC0-1.0');
+  });
+
+  it('lists the sources the props name in the rights log of a delivered render', () => {
+    start();
+    cache = fakeCache();
+    const still = addStill('still.png', 'public-domain');
+    const logo = addStill('logo.png', 'CC0-1.0');
+    writeFileSync(
+      join(project, 'work', 'props.json'),
+      JSON.stringify({ background: still['path'], logo: logo['asset_id'] }),
+    );
+    const made = render(cli, '--props', 'work/props.json')['asset_id'] as string;
+    approveFinal(cli, made);
+    cli.ok(
+      ...['run', 'deliver.file', '--kind', 'video', '--source', made],
+      ...['--deliverable', 'title-card'],
+    );
+
+    const rights = cli.ok(
+      ...['run', 'deliver.file', '--kind', 'rights', '--deliverable', 'rights-log'],
+    );
+
+    const checks = rights['checks'] as { name: string; verdict: string; evidence?: string }[];
+    expect(checks.find((check) => check.name === 'spec')).toMatchObject({ verdict: 'pass' });
+    const log = readFileSync(join(project, 'deliver/rights/rights-log.md'), 'utf8');
+    expect(log).toContain('1 delivered file, made from 2 media sources.');
+    for (const [source, licence] of [
+      [still['asset_id'], 'public-domain'],
+      [logo['asset_id'], 'CC0-1.0'],
+    ]) {
+      expect(log).toContain(
+        `| \`${String(source)}\` | image | ${String(licence)} | – | test | – | \`deliver/master/title-card.mp4\` |`,
+      );
+    }
+  });
+
+  it('fails on a props path that names no asset, with the fix, and records nothing', () => {
+    start();
+    cache = fakeCache();
+    writeFileSync(
+      join(project, 'work', 'props.json'),
+      JSON.stringify({ shots: [{ src: 'assets/source/as_01M90NOSUCHASSET0000000000.mp4' }] }),
+    );
+
+    const result = cli.text(...RENDER, '--props', 'work/props.json');
+
+    expect(result.status).toBe(1);
+    expect(error(result.stderr)).toEqual({
+      error:
+        '--props work/props.json names assets/source/as_01M90NOSUCHASSET0000000000.mp4, which is not an asset of this project',
+      hint: 'name each media file by the path or asset_id of an asset record (mycs asset add <file> brings a file in, mycs run <tool> prints the path of what it made, a version is renders/<deliverable>/v<N>.<ext>)',
+    });
+    expect(readAssets(project)).toEqual([]);
   });
 
   it('names the composition the renderer did not find and records nothing', () => {

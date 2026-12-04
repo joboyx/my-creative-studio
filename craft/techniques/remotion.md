@@ -37,6 +37,7 @@ Never run `npx remotion render` yourself: the render steps (bundle, browser, enc
 - **`useVideoConfig().durationInFrames` is the length of the composition, not of the `<Sequence>` you are in.** Pass a scene's length as a prop when its timing depends on it.
 - **No randomness that changes per call.** Use `random('seed')` from `remotion`, so the preview and the render show the same frames.
 - **Media through `projectFile()`.** Bring a file in with `mycs asset add`, then use its asset path: `<OffthreadVideo src={projectFile('assets/source/as_….mp4')} />`. `src/media.ts` resolves it for the preview and for the render. Fonts and small images may be imported (`import logo from '../logo.png'`); they go into the bundle.
+- **Name every media file in the props.** Give each video, image and sound in `props.json` by its asset path (`assets/<tool>/<asset id>.<ext>`, or a version as `renders/<deliverable>/v<N>.<ext>`) or by its asset id (`as_…`), never hard-coded in the code. `motion.preview` and `motion.render` record each asset the props name as a parent, so the render takes its licences and the rights log (`deliver.file --kind rights`) can trace it to its sources. A path or id in the props that names no asset of the project fails the step.
 - **Never start or end on black.** A black stretch of 0.1 s or more fails the `black_frames` check. Start on the background colour.
 - **Length:** `durationInFrames` = seconds × fps. `motion.render` checks that the file is as long, within one frame.
 

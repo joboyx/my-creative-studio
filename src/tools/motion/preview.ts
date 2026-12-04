@@ -9,6 +9,7 @@ import {
   buildFailure,
   bundleOptions,
   motionCode,
+  propsAssets,
   readComposition,
   readProps,
   sourceHash,
@@ -111,7 +112,8 @@ function value(input: ToolRunInput, name: string): string | undefined {
  * Remotion Player for the studio page, in about a second, and records the bundle as the next
  * version of `deliverable`. The review room plays it at once in a sandboxed frame, before any
  * render; notes pin on it as on a video. The record keeps the code path, the composition, its
- * size, frame rate and length, the props and the source hash. It renders no frame and records no
+ * size, frame rate and length, the props and the source hash; every asset the props name is a
+ * parent of the record (`propsAssets`). It renders no frame and records no
  * check: `motion.render` makes the video and checks it.
  */
 export const motionPreview: ToolRun = async (input) => {
@@ -126,6 +128,7 @@ export const motionPreview: ToolRun = async (input) => {
   requireMotion(cacheDir, 'preview');
   const code = motionCode(input.projectDir, String(input.values['code']));
   const props = readProps(input.projectDir, value(input, 'props'));
+  const parents = propsAssets(input.projectDir, props, value(input, 'props'));
   const composition = String(input.values['composition']);
   const meta = await readComposition(cacheDir, code, composition, input.outDir);
 
@@ -167,6 +170,7 @@ export const motionPreview: ToolRun = async (input) => {
       bytes: statSync(out).size,
     },
     checks: [],
+    parents,
     version: deliverable,
   };
 };

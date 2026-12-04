@@ -15,7 +15,7 @@ import { analyzeMedia, probeMedia } from '../ffmpeg.js';
 import { notRun, round3, stretchCheck } from '../measure.js';
 import { socialThresholds } from '../profile.js';
 import { inMotionDir, loadMotionPackage, motionDir, requireMotion } from './cache.js';
-import { RENDER_ENTRY, motionCode, readProps, sourceHash } from './code.js';
+import { RENDER_ENTRY, motionCode, propsAssets, readProps, sourceHash } from './code.js';
 import { MEDIA_BASE_ENV, serveProjectMedia } from './media.js';
 
 /**
@@ -131,7 +131,8 @@ export function durationCheck(measured: number, composition: SelectedComposition
  * libx264 CRF 18; recorded as `encoder`) with an AAC track (silent when the composition has no audio, since
  * feeds expect one). Checks the file: duration within one frame of the composition, frame size
  * equal to the composition's, no black stretch (the `social-9x16` black thresholds), audio
- * present.
+ * present. Every asset the props name is a parent of the render (`propsAssets`), so the rights
+ * log traces a delivered render to its sources.
  */
 export const motionRender: ToolRun = async (input) => {
   const deliverable = String(input.values['deliverable']);
@@ -145,6 +146,7 @@ export const motionRender: ToolRun = async (input) => {
   requireMotion(cacheDir, 'render');
   const code = motionCode(input.projectDir, String(input.values['code']));
   const props = readProps(input.projectDir, value(input, 'props'));
+  const parents = propsAssets(input.projectDir, props, value(input, 'props'));
   const id = String(input.values['composition']);
   const limits = socialThresholds(input.settings);
   const bundler = await loadMotionPackage<Bundler>(cacheDir, '@remotion/bundler');
@@ -285,6 +287,7 @@ export const motionRender: ToolRun = async (input) => {
       ...encoderSettings(encoder),
     },
     checks,
+    parents,
     version: deliverable,
   };
 };

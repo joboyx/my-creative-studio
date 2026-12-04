@@ -135,16 +135,26 @@ export interface DoctorOptions {
    * The tool registry entries, which name the requirements each tool uses.
    */
   tools: readonly Pick<ToolEntry, 'id' | 'requires' | 'optional'>[];
+  /**
+   * True to write the result of a new encoder test to the studio home cache, as the first encode
+   * would (`mycs setup`); `mycs doctor` leaves it false and changes nothing.
+   */
+  cacheEncoders?: boolean;
 }
 
 /**
  * Runs every doctor check and returns them in a fixed order: each requirement (required, then
  * optional, then the models), the facts of this machine, then the studio home and settings. It
- * reads files and runs `--version` style commands only (and a one-frame test encode per hardware
- * encoder, to nothing, when the studio home has no valid encoder cache); it changes nothing and
- * never runs a command from the settings.
+ * reads files and runs `--version` style commands only (and the encoder and decoder tests, on
+ * test patterns to nothing, when the studio home has no valid encoder cache); it changes nothing
+ * but that cache with `cacheEncoders`, and never runs a command from the settings.
  */
-export function runDoctor({ probe, projectDir, tools }: DoctorOptions): DoctorCheck[] {
+export function runDoctor({
+  probe,
+  projectDir,
+  tools,
+  cacheEncoders = false,
+}: DoctorOptions): DoctorCheck[] {
   const target = installTarget(probe.platform, probe.osRelease());
   const home = studioHome({ platform: probe.platform, env: probe.env, homedir: probe.homedir });
   const requirements = REQUIREMENTS.map((item) =>
@@ -160,7 +170,7 @@ export function runDoctor({ probe, projectDir, tools }: DoctorOptions): DoctorCh
   return [
     ...requirements,
     encodersCheck(probe, hasFfmpeg),
-    videoEncoderCheck(probe, hasFfmpeg, home, loaded?.video_encoder),
+    videoEncoderCheck(probe, hasFfmpeg, home, loaded?.video_encoder, cacheEncoders),
     deviceCheck(probe),
     homeCheck(home),
     settings.check,
@@ -377,7 +387,7 @@ function deviceCheck(probe: SystemProbe): DoctorCheck {
 
 /*
  * The encoder every video encode uses: the hardware encoder that passed its one-frame test
- * encode (read from the cache in the studio home, or tested now; the doctor writes no cache),
+ * encode (read from the cache in the studio home, or tested now and cached only with `cache`),
  * else libx264 with the reason.
  */
 function videoEncoderCheck(
@@ -385,6 +395,7 @@ function videoEncoderCheck(
   hasFfmpeg: boolean,
   home: string,
   setting: 'auto' | 'software' | undefined,
+  cache: boolean,
 ): DoctorCheck {
   const base = {
     id: 'video-encoder',
@@ -403,7 +414,7 @@ function videoEncoderCheck(
     platform: probe.platform,
     arch: probe.arch,
     run: (command, args) => probe.run(command, args),
-    readOnly: true,
+    readOnly: !cache,
   });
   if (chosen.reason === undefined) {
     return { ...base, status: 'ok', found: `${chosen.name} (its test encode works)`, fix: null };

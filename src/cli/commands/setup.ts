@@ -20,7 +20,9 @@ const SETUP_FIX = 'mycs setup';
 /**
  * Adds `mycs setup [--yes] [--json]`: runs the doctor checks, prints the install commands for
  * what is missing (it installs nothing), and writes a starter home `settings.json` when there is
- * none (with no budget: a budget is the user's call), next to a fresh copy of the settings schema. `--json` prints one object for agents
+ * none (with no budget: a budget is the user's call), next to a fresh copy of the settings schema.
+ * The video encoder test it runs is kept in the studio home cache, as the first encode keeps it,
+ * so later encodes and doctor runs do not test again. `--json` prints one object for agents
  * instead of the text and writes the settings only with `--yes`. An existing settings file is
  * never changed. Exits 1 when a required check is still missing.
  */
@@ -49,7 +51,13 @@ export function registerSetup(program: Command, deps: MachineDeps): void {
           (options.json !== true && (!process.stdin.isTTY || (await confirm(file)))));
       if (write) writeStarterSettings(home);
 
-      const checks = runDoctor({ probe, projectDir: projectDirOf(command), tools: deps.tools });
+      // Setup keeps the encoder test it runs, so the first encode and the doctor read it.
+      const checks = runDoctor({
+        probe,
+        projectDir: projectDirOf(command),
+        tools: deps.tools,
+        cacheEncoders: true,
+      });
       process.exitCode = reportMissing(checks);
       if (options.json) {
         const missing = checks

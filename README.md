@@ -17,7 +17,7 @@
   <a href="docs/media/reel.mp4?raw=true"><img src="docs/media/hero.webp" width="960" alt="Animated loop from the showcase reel. The title reads: Your agent runs the studio. You make the calls. Then the studio page asks the user to pick a concept for the reel ($0, all local), with the caption: It asks. You decide. A rejected take shows a failed text_fits check, with the caption: Checks that block. A title card plays in the review room, with the caption: Motion from code. A 3D mycs mark turns, with the caption: 3D from a script."></a>
 </p>
 
-<p align="center"><a href="docs/media/reel.mp4?raw=true">Watch the 84 s reel</a> (MP4, 12 MB, with music). mycs made the reel itself, at $0, through its own gates.</p>
+<p align="center"><a href="docs/media/reel.mp4?raw=true">Download the 84 s reel</a> (MP4, 12 MB, with music). mycs made the reel itself, at $0, through its own gates.</p>
 
 **Pre-release:** under active development; expect breaking changes until v1.
 

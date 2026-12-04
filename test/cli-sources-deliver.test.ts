@@ -935,6 +935,35 @@ describe('redelivery of a later approved version', SLOW, () => {
     );
   });
 
+  it('checks only the current deliveries in the rights log, and lists the superseded ones apart', () => {
+    startRun();
+    // v1 has no licence on record, as a render made before its parents were recorded.
+    const v1 = version('cut', 2, 'unknown');
+    approveFinal(cli);
+    const first = master(v1).json ?? {};
+
+    // A current delivery with no licence fails the rights log, as before.
+    const failed = rightsLog();
+    expect(failed).toMatchObject({ status: 3, json: { code: 'delivery_blocked' } });
+    expect(existsSync(join(project, 'deliver/rights/rights-log.md'))).toBe(false);
+
+    const v2 = version('cut', 3);
+    approveFinal(cli);
+    expect(master(v2).status).toBe(0);
+    const passed = rightsLog();
+
+    expect(passed.status).toBe(0);
+    expect(verdicts(passed.json ?? {})).toEqual({ decodes: 'pass', spec: 'pass' });
+    const log = readFileSync(join(project, 'deliver/rights/rights-log.md'), 'utf8');
+    expect(log).toContain('1 delivered file, made from 1 media source.');
+    expect(log).toContain(`| \`${v2}\` | video | public-domain |`);
+    const superseded = log.split('## Superseded, not part of the delivered set')[1] ?? '';
+    expect(superseded).toContain(
+      `- \`deliver/superseded/cut.${String(first['asset_id'])}.mp4\`: cut for master, replaced by`,
+    );
+    expect(superseded).toContain(`\`${v1}\` (video, licence unknown)`);
+  });
+
   it('replaces the rights log only after the delivered set changed', () => {
     startRun();
     const v1 = version('cut', 2);

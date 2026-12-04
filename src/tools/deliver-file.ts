@@ -320,7 +320,8 @@ function deliverRights(
     ({ asset }) => needsCredit(asset.rights.licence) && asset.rights.attribution === undefined,
   );
   const records = new Map(readAssets(input.projectDir).map((record) => [record.id, record]));
-  const parents = state.deliveries.flatMap((delivery) => {
+  // The log lists the delivered set: a later rights log may replace it once that set changes.
+  const parents = log.current.flatMap((delivery) => {
     const record = records.get(delivery.asset);
     return record === undefined ? [] : [record];
   });

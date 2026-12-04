@@ -42,7 +42,7 @@ When the user gives a note after a file was delivered, make the next version, ta
 
 Only a later version of the same deliverable that the user passed at the final gate replaces a delivered file. The same version again, an older version, a version of another deliverable, a file that is no version, a version the user did not pass (also when the final gate is `auto`), or a file in `deliver/` that no delivery of the run made is refused with `already_delivered`; the message names the step that unblocks it.
 
-Deliver the rights log again after a supersede: a rights log may replace the earlier one once the delivered set changed. The studio page and the wrap report show a superseded file as superseded, at its path under `deliver/superseded/`.
+Deliver the rights log again after a supersede: a rights log may replace the earlier one once the delivered set changed. It checks only the current deliveries; the superseded files are listed in their own section ("Superseded, not part of the delivered set") with what the run records about their sources, and do not fail the check. The studio page and the wrap report show a superseded file as superseded, at its path under `deliver/superseded/`.
 
 ## C2PA
 

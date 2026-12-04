@@ -3,7 +3,9 @@ import { type CheckVerdict, fold } from '../../../src/core/index.js';
 import {
   assetBlockers,
   checkDelivery,
+  checkFinalGate,
   checkSourceDelivery,
+  finalPassChanges,
   checkIdFor,
   deliveryBlockers,
   gateOptions,
@@ -124,7 +126,7 @@ describe('checkDelivery', () => {
       ok: false,
       code: 'delivery_blocked',
       message:
-        'Checks block delivery, so the run cannot end: loud ck_loud (not_run), peak ck_peak (fail). To unblock: fix what a check found, run it again and record the new result under its id: mycs check record --id ck_loud --asset <id> --kind measured --name loud --verdict pass|fail|not_run; mycs check record --id ck_peak --asset as_take --kind measured --name peak --verdict pass|fail|not_run. Checks on a rejected asset do not block (mycs asset status <asset_id> reject); only checks on a picked asset, a take (--slot), a version or the run do. To deliver without the checks that did not run, open the final gate (mycs gate open final --title <question>) and the user answers accept-not-run (mycs gate resolve final accept-not-run --by user). To quit without delivery, use mycs stop.',
+        'Checks block delivery, so the run cannot end: loud ck_loud (not_run), peak ck_peak (fail). To unblock: fix what a check found, run it again and record the new result under its id: mycs check record --id ck_loud --asset <id> --kind measured --name loud --verdict pass|fail|not_run; mycs check record --id ck_peak --asset as_take --kind measured --name peak --verdict pass|fail|not_run. Checks on a rejected asset do not block (mycs asset status <asset_id> reject); only checks on a picked asset, a take (--slot), a version or the run do. To deliver without the checks that did not run, open the final gate (mycs gate open final --title <question>) and the user answers accept-not-run (mycs gate resolve final accept-not-run --by user). To quit without delivery, ask the user: only the user stops a run (mycs stop --by user).',
     });
   });
 
@@ -224,5 +226,199 @@ describe('assetBlockers and checkSourceDelivery', () => {
     });
     expect(assetBlockers(fold([...notRun, acceptNotRun]), 'as_cut')).toEqual([]);
     expect(checkSourceDelivery(fold([...notRun, acceptNotRun]), 'as_cut')).toEqual({ ok: true });
+  });
+});
+
+describe('checkFinalGate binds the pass to what the user saw', () => {
+  const start = ev(
+    'run.start',
+    { title: 'T', size: 'quick', budget_usd: 0, gates: 'checkpoints' },
+    { by: 'user' },
+  );
+  const seen = [
+    start,
+    ev('asset.add', { asset: 'as_source' }, { by: 'studio' }),
+    ev('asset.add', { asset: 'as_take', slot: 'clip-1' }, { by: 'studio' }),
+    ev('asset.add', { asset: 'as_v1' }, { by: 'studio' }),
+    ev('version.add', { deliverable: 'clip-1', version: 1, asset: 'as_v1' }),
+  ];
+  const openFinal = ev('gate.open', { gate: 'final', title: 'Deliver clip-1?', options: [] });
+  const approve = ev('gate.resolve', { gate: 'final', answer: 'approve' }, { by: 'user' });
+  const pickSource = ev('asset.status', { asset: 'as_source', status: 'picked' });
+  const passed = [...seen, openFinal, approve];
+  const STALE_UNBLOCK =
+    'To unblock: open the final gate again so the user sees the run as it is now (mycs gate open final --title <question>), wait for the user (mycs wait, or relay their answer: mycs gate resolve final approve --by user), then run the delivery (deliver.platform or deliver.file) again.';
+
+  it('lets the delivery go when nothing the user saw changed', () => {
+    const state = fold([
+      ...passed,
+      // A delivered file and its own checks are the delivery itself, not a change.
+      ev(
+        'asset.add',
+        { asset: 'as_reels', deliver: { platform: 'reels', deliverable: 'clip-1' } },
+        { by: 'studio' },
+      ),
+      check('ck_reels', 'pass', 'as_reels'),
+    ]);
+
+    expect(checkFinalGate(state, 'deliver', { ships: 'as_v1' })).toEqual({ ok: true });
+    expect(checkFinalGate(state, 'end')).toEqual({ ok: true });
+  });
+
+  it('refuses with final_stale after a new version the user never saw', () => {
+    const state = fold([
+      ...passed,
+      ev('asset.add', { asset: 'as_v2' }, { by: 'studio' }),
+      ev('version.add', { deliverable: 'clip-1', version: 2, asset: 'as_v2' }),
+      // The checks of the new version are part of that change, so the message names it once.
+      check('ck_v2size', 'pass', 'as_v2'),
+    ]);
+
+    expect(checkFinalGate(state, 'deliver', { ships: 'as_v2' })).toEqual({
+      ok: false,
+      code: 'final_stale',
+      message: `The user passed the final gate, but the run changed after that answer: clip-1 v2 (as_v2) was added. The user has not seen it, so no file can be delivered. ${STALE_UNBLOCK}`,
+    });
+    expect(checkFinalGate(state, 'end')).toMatchObject({
+      ok: false,
+      code: 'final_stale',
+      message: expect.stringContaining('so the run cannot end.'),
+    });
+  });
+
+  it('refuses with final_stale after a new take in a slot or a newly picked asset', () => {
+    const take = fold([
+      ...passed,
+      ev('asset.add', { asset: 'as_take2', slot: 'clip-1' }, { by: 'studio' }),
+    ]);
+    const pick = fold([...passed, ev('asset.status', { asset: 'as_source', status: 'picked' })]);
+
+    expect(checkFinalGate(take, 'end')).toMatchObject({
+      code: 'final_stale',
+      message: expect.stringContaining('a new take in clip-1 (as_take2) was added'),
+    });
+    expect(checkFinalGate(pick, 'end')).toMatchObject({
+      code: 'final_stale',
+      message: expect.stringContaining('as_source was picked'),
+    });
+  });
+
+  it('refuses with final_stale a file to deliver that was not in the run at the pass', () => {
+    const state = fold([...passed, ev('asset.add', { asset: 'as_new' }, { by: 'studio' })]);
+
+    expect(checkFinalGate(state, 'deliver', { ships: 'as_new' })).toMatchObject({
+      ok: false,
+      code: 'final_stale',
+      message: expect.stringContaining(
+        'the run changed after that answer: as_new, the file to deliver, was added. The user has not seen it',
+      ),
+    });
+  });
+
+  it('refuses with final_stale a file that was only in the run at the pass, not a version, take or pick', () => {
+    const state = fold(passed);
+
+    expect(checkFinalGate(state, 'deliver', { ships: 'as_source' })).toMatchObject({
+      ok: false,
+      code: 'final_stale',
+      message: expect.stringContaining(
+        'as_source, the file to deliver, was not a version, take or pick when the user passed the final gate',
+      ),
+    });
+    expect(checkFinalGate(state, 'deliver', { ships: 'as_take' })).toEqual({ ok: true });
+    expect(
+      checkFinalGate(fold([...seen, pickSource, openFinal, approve]), 'deliver', {
+        ships: 'as_source',
+      }),
+    ).toEqual({ ok: true });
+  });
+
+  it('refuses with final_stale a delivery that reads an input added after the pass', () => {
+    const state = fold([...passed, ev('asset.add', { asset: 'as_text' }, { by: 'studio' })]);
+
+    expect(checkFinalGate(state, 'deliver', { ships: 'as_v1', inputs: ['as_text'] })).toMatchObject(
+      {
+        ok: false,
+        code: 'final_stale',
+        message: expect.stringContaining(
+          'the run changed after that answer: as_text, an input of the delivery, was added.',
+        ),
+      },
+    );
+    // Subtitles with no video: the transcript is the only input.
+    expect(checkFinalGate(state, 'deliver', { inputs: ['as_text'] })).toMatchObject({
+      code: 'final_stale',
+    });
+    expect(
+      checkFinalGate(fold(passed), 'deliver', { ships: 'as_v1', inputs: ['as_source'] }),
+    ).toEqual({ ok: true });
+  });
+
+  it('lets the delivery go again once the user passes the final gate on the changed run', () => {
+    const state = fold([
+      ...passed,
+      ev('asset.add', { asset: 'as_v2' }, { by: 'studio' }),
+      ev('version.add', { deliverable: 'clip-1', version: 2, asset: 'as_v2' }),
+      ev('gate.open', { gate: 'final', title: 'Deliver clip-1 v2?', options: [] }),
+      ev('gate.resolve', { gate: 'final', answer: 'approve' }, { by: 'user' }),
+    ]);
+
+    expect(checkFinalGate(state, 'deliver', { ships: 'as_v2' })).toEqual({ ok: true });
+  });
+
+  it('binds nothing when the final gate is auto: the user approved nothing', () => {
+    const state = fold([
+      { ...start, data: { ...start.data, gates: 'autopilot' as const } },
+      ev('asset.add', { asset: 'as_v2' }, { by: 'studio' }),
+      ev('version.add', { deliverable: 'clip-1', version: 1, asset: 'as_v2' }),
+    ]);
+
+    expect(checkFinalGate(state, 'deliver', { ships: 'as_v2' })).toEqual({ ok: true });
+  });
+
+  it('refuses with final_stale when a check verdict on what ships changes after the pass', () => {
+    const notRun = check('ck_review', 'not_run', 'as_v1');
+    const state = fold([
+      ...seen,
+      notRun,
+      openFinal,
+      approve,
+      // The agent records the review again, now as a pass, after the user's answer.
+      { ...check('ck_review', 'pass', 'as_v1') },
+    ]);
+
+    expect(checkFinalGate(state, 'deliver', { ships: 'as_v1' })).toMatchObject({
+      ok: false,
+      code: 'final_stale',
+      message: expect.stringContaining(
+        'the run changed after that answer: check review ck_review on as_v1 went from not_run to pass.',
+      ),
+    });
+  });
+
+  it('refuses with final_stale a new check on what ships, and keeps a check run again with the same verdict', () => {
+    const before = [...seen, check('ck_size', 'pass', 'as_v1'), openFinal, approve];
+    const same = fold([...before, check('ck_size', 'pass', 'as_v1')]);
+    const added = fold([...before, check('ck_loud', 'pass', 'as_v1')]);
+    const onSource = fold([...before, check('ck_probe', 'fail', 'as_source')]);
+
+    expect(checkFinalGate(same, 'end')).toEqual({ ok: true });
+    expect(checkFinalGate(added, 'end')).toMatchObject({
+      code: 'final_stale',
+      message: expect.stringContaining('check loud ck_loud on as_v1 was recorded (pass)'),
+    });
+    // A check on an asset that does not ship is information only (see liveChecks).
+    expect(checkFinalGate(onSource, 'end')).toEqual({ ok: true });
+  });
+
+  it('lists what changed since the pass, and nothing before a change', () => {
+    const state = fold([
+      ...passed,
+      ev('asset.add', { asset: 'as_v2' }, { by: 'studio' }),
+      ev('version.add', { deliverable: 'clip-1', version: 2, asset: 'as_v2' }),
+    ]);
+
+    expect(finalPassChanges(fold(passed))).toEqual([]);
+    expect(finalPassChanges(state)).toEqual(['clip-1 v2 (as_v2) was added']);
   });
 });

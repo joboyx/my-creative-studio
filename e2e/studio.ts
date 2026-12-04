@@ -1,4 +1,5 @@
 import { type ChildProcess, spawn, spawnSync } from 'node:child_process';
+import { createHash } from 'node:crypto';
 import { once } from 'node:events';
 import {
   copyFileSync,
@@ -8,6 +9,7 @@ import {
   mkdtempSync,
   readFileSync,
   rmSync,
+  writeFileSync,
 } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
@@ -134,6 +136,24 @@ function makeMedia(dir: string): void {
   }
 }
 
+/*
+ * Records the stand-ins as the files of the run: the copied asset records get the hash of the
+ * stand-in at their path. The studio shows and ships only the bytes a run recorded, and the
+ * recorded run's events carry no hash of their own (it was recorded before `asset.add` held one),
+ * so the record's hash is the one the studio checks.
+ */
+function recordStandIns(project: string): void {
+  const records = join(project, '.my-creative-studio', 'assets.jsonl');
+  const lines = readLines<RecordedAsset & { hash: string }>(records).map((record) => {
+    const bytes = readFileSync(join(project, record.path));
+    return JSON.stringify({
+      ...record,
+      hash: `sha256:${createHash('sha256').update(bytes).digest('hex')}`,
+    });
+  });
+  writeFileSync(records, `${lines.join('\n')}\n`);
+}
+
 /**
  * Makes a fresh studio home at `home` that holds the encoder cache global setup made with the
  * real encoder tests of this machine, so the `mycs setup` and the encodes of a fixture read it
@@ -226,6 +246,7 @@ export const test = base.extend<{ studio: Studio }, { media: string }>({
       copyFileSync(join(recorded, file), join(project, '.my-creative-studio', file));
     }
     cpSync(media, project, { recursive: true });
+    recordStandIns(project);
     const server = await serve(project, home);
     await use({
       url: server.url,

@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto';
 import { DEFAULT_EXPIRE_DAYS, type ShareSettings } from './settings.js';
 import { type ShareRecord, newShareId, readShares, updateShare, updateShares } from './shares.js';
-import { type PreparedSnapshot, checkSnapshot } from './snapshot.js';
+import { type PreparedSnapshot, SnapshotRefused, checkSnapshot } from './snapshot.js';
 import type { Publisher } from './targets.js';
 import { privateTermMessage } from './terms.js';
 
@@ -146,7 +146,14 @@ export async function pushShare(options: PushOptions): Promise<PushOutcome> {
     const fresh = share;
     updateShares(projectDir, (shares) => [...shares, fresh]);
   }
-  const result = await publisher.push(snapshot, share.id, new Set(share.files));
+  let result: Awaited<ReturnType<Publisher['push']>>;
+  try {
+    result = await publisher.push(snapshot, share.id, new Set(share.files));
+  } catch (error) {
+    // A media file changed on disk: run.json was not written, so the target keeps its last copy.
+    if (!(error instanceof SnapshotRefused)) throw error;
+    return { kind: 'refused', share, refusal: { code: error.code, message: error.message } };
+  }
   const pushed =
     updateShare(projectDir, share.id, (entry) => ({
       ...entry,

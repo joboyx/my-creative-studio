@@ -809,6 +809,14 @@ describe('mycs run deliver.platform', MEDIA, () => {
       '--verdict',
       'pass',
     );
+    // The user approved the version with a failed check: the new verdict needs the user's pass.
+    expect(
+      cli.json(
+        ...['run', 'deliver.platform', '--source', version, '--platform', 'reels'],
+        ...['--deliverable', 'clip-1'],
+      ),
+    ).toMatchObject({ status: 3, json: { code: 'final_stale' } });
+    approveFinal(cli);
     const delivered = cli.ok(
       'run',
       'deliver.platform',
@@ -889,7 +897,8 @@ describe('mycs run deliver.platform', MEDIA, () => {
       .at(-1)?.data as { asset: string };
     const loudness = checkData(added.asset)['loudness'];
     expect(loudness).toMatchObject({ threshold: '-5 ±1', verdict: 'fail' });
-    expect(added).toEqual({ asset: added.asset });
+    // No deliver: it ships nowhere. The hash is the recorded file's.
+    expect(added).toEqual({ asset: added.asset, hash: expect.stringMatching(/^sha256:/) });
     expect(blocked).toMatchObject({
       status: 3,
       json: {
@@ -933,7 +942,7 @@ describe('mycs run deliver.platform', MEDIA, () => {
     const source = cli.ok('asset', 'add', spiky, '--licence', 'public-domain', '--source', 'lavfi')[
       'asset_id'
     ] as string;
-    approveFinal(cli);
+    approveFinal(cli, source);
 
     const delivered = cli.ok(
       'run',
@@ -977,7 +986,7 @@ describe('mycs run deliver.platform', MEDIA, () => {
       '--source',
       'lavfi',
     )['asset_id'] as string;
-    approveFinal(cli);
+    approveFinal(cli, source);
 
     const delivered = cli.ok(
       'run',
@@ -1024,7 +1033,7 @@ describe('mycs run deliver.platform', MEDIA, () => {
     const source = cli.ok('asset', 'add', tone, '--licence', 'own', '--source', 'lavfi')[
       'asset_id'
     ] as string;
-    approveFinal(cli);
+    approveFinal(cli, source);
 
     const delivered = cli.ok(
       ...['run', 'deliver.platform', '--source', source, '--platform', 'reels'],

@@ -20,6 +20,7 @@ import { sceneDetect } from './scene-detect.js';
 import { scene3dBuild } from './scene3d/build.js';
 import { scene3dRender, scene3dStill } from './scene3d/render.js';
 import { sourceGet, sourceSearch } from './sources/source-tools.js';
+import { subtitlesMake } from './subtitles-make.js';
 import { transcribeTool } from './transcribe.js';
 import { videoAssemble } from './video-assemble.js';
 import { videoCut } from './video-cut.js';
@@ -53,6 +54,7 @@ export const TOOL_RUNS: Record<string, ToolRun> = {
   'source.get': sourceGet,
   'source.search': sourceSearch,
   'speech.transcribe': transcribeTool,
+  'subtitles.make': subtitlesMake,
   'video.assemble': videoAssemble,
   'video.cut': videoCut,
   'video.probe': videoProbe,

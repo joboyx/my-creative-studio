@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import type { CheckResult, OpenGate } from '../../../src/core/pure.js';
 import { STAGES, clockText, detailLines, gateAdvice, gateAnswers } from '../model/run-view.js';
 import type { CentreProps } from '../shell/centre-slot.js';
@@ -18,8 +18,60 @@ import {
 import { mediaUrl, videoUrl } from './model.js';
 
 /*
+ * The text of a text file, such as subtitles: at the final gate the user reads the exact text
+ * that ships. It shows nothing until the file loads, and says so when it cannot load.
+ */
+function TextFile(props: { url: string }) {
+  // The text with the url it was read from, so a new url shows loading until its text comes.
+  const [loaded, setLoaded] = useState<{ url: string; text: string } | null>(null);
+  useEffect(() => {
+    let live = true;
+    fetch(props.url)
+      .then(async (response) =>
+        response.ok ? response.text() : `The file did not load (HTTP ${response.status}).`,
+      )
+      .catch((error: unknown) => `The file did not load (${String(error)}).`)
+      .then((text) => {
+        if (live) setLoaded({ url: props.url, text });
+      });
+    return () => {
+      live = false;
+    };
+  }, [props.url]);
+  return loaded?.url !== props.url ? (
+    <span className="meta">loading</span>
+  ) : (
+    <pre className="vtext">{loaded.text}</pre>
+  );
+}
+
+/*
+ * Whether the server refuses the file at `url` because it changed on disk after the run
+ * recorded it (409 `asset_changed`): the page then never shows other bytes under its name. It
+ * asks for one byte only. A request that fails another way leaves the media element to show it.
+ */
+function useChangedOnDisk(url: string | null): boolean {
+  const [known, setKnown] = useState<{ url: string; changed: boolean } | null>(null);
+  useEffect(() => {
+    if (url === null) return;
+    let live = true;
+    fetch(url, { headers: { Range: 'bytes=0-0' } })
+      .then((response) => response.status === 409)
+      .catch(() => false)
+      .then((changed) => {
+        if (live) setKnown({ url, changed });
+      });
+    return () => {
+      live = false;
+    };
+  }, [url]);
+  return known?.url === url && known.changed;
+}
+
+/*
  * One file the gate decides on: the video playing in place (it opens on a frame from the middle
- * of the clip), its length, its checks as chips and what blocks it in plain words.
+ * of the clip), or the text of a text file, its length, its checks as chips and what blocks it
+ * in plain words. A file that changed on disk is not shown: the card says so instead.
  */
 function MediaCard(props: {
   testId: string;
@@ -41,6 +93,16 @@ function MediaCard(props: {
     media = <img src={mediaUrl(record)} alt={props.title} />;
   } else if (record?.type === 'model3d') {
     media = <Model3D src={mediaUrl(record)} alt={props.title} interactive />;
+  } else if (record?.type === 'text') {
+    media = <TextFile url={mediaUrl(record)} />;
+  }
+  if (useChangedOnDisk(record === undefined ? null : mediaUrl(record))) {
+    media = (
+      <p className="vtext" data-testid="file-changed" data-tone="risk">
+        This file changed on disk after the run recorded it, so the page cannot show it and it is
+        not what would ship. Do not approve: ask the agent to put the recorded file back.
+      </p>
+    );
   }
   return (
     <article className="vcard" data-testid={props.testId} aria-label={props.title}>

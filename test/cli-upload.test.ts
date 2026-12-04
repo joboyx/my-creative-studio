@@ -1,9 +1,9 @@
-import { readFileSync, statSync, writeFileSync } from 'node:fs';
+import { appendFileSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import { type IncomingMessage, type Server, type ServerResponse, createServer } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { join } from 'node:path';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
-import { readEvents } from '../src/core/index.js';
+import { readAssets, readEvents } from '../src/core/index.js';
 import { FAKE_TOOL_BUNDLE, approveFinal, cliRunner } from './cli/bundle.js';
 import { makeSource } from './cli/media.js';
 import { SLOW } from './slow.js';
@@ -137,7 +137,7 @@ function delivered(): { source: string; master: string } {
   const source = cli.ok(
     ...['asset', 'add', media, '--licence', 'public-domain', '--source', 'lavfi'],
   )['asset_id'] as string;
-  approveFinal(cli);
+  approveFinal(cli, source);
   const master = cli.ok(
     ...['run', 'deliver.file', '--kind', 'video', '--source', source, '--deliverable', 'launch'],
   )['asset_id'] as string;
@@ -239,6 +239,60 @@ describe('mycs upload', SLOW, () => {
     expect(result.json?.['message']).toContain(`Delivered files: ${master} (master/launch).`);
     expect(seen).toEqual([]);
   });
+
+  it('refuses with run_stopped after the user stops the run, and posts nothing', async () => {
+    enable();
+    const { master } = delivered();
+    cli.ok('stop', '--by', 'user', '--reason', 'Not this one');
+
+    const result = await upload(master, '--by', 'user');
+
+    expect(result).toMatchObject({ status: 3, json: { refused: true, code: 'run_stopped' } });
+    expect(seen).toEqual([]);
+    expect(types()).toEqual([]);
+  });
+
+  it('refuses with asset_changed when the delivered file changed on disk, and posts nothing', async () => {
+    enable();
+    const { master } = delivered();
+    // The upload sends the recorded file of the delivered asset.
+    const record = readAssets(project).find((item) => item.id === master)!;
+    appendFileSync(join(project, record.path), 'not the delivered file');
+
+    const result = await upload(master, '--by', 'user');
+
+    expect(result).toMatchObject({ status: 3, json: { refused: true, code: 'asset_changed' } });
+    expect(result.json?.['message']).toContain(`The file of ${master} (${record.path}) changed`);
+    expect(seen).toEqual([]);
+    expect(types()).toEqual([]);
+  });
+
+  it.skipIf(process.platform === 'win32')(
+    'sends the bytes it checked when the delivered file is swapped after the check',
+    async () => {
+      const { master } = delivered();
+      const record = readAssets(project).find((item) => item.id === master)!;
+      const recorded = join(project, record.path);
+      const size = statSync(recorded).size;
+      const other = join(project, 'other.mp4');
+      writeFileSync(other, Buffer.concat([readFileSync(recorded), Buffer.alloc(4096, 1)]));
+      // keys_command runs after the hash check and before the send: it swaps the file there.
+      token = undefined;
+      writeFileSync(
+        join(home, 'settings.json'),
+        JSON.stringify({
+          upload: { platforms: ['youtube'] },
+          keys_command: `mv '${other}' '${recorded}' && echo YOUTUBE_ACCESS_TOKEN=${TOKEN}`,
+        }),
+      );
+
+      const result = await upload(master, '--by', 'user');
+
+      expect(result).toMatchObject({ status: 0, json: { type: 'upload.done' } });
+      expect(statSync(recorded).size).toBe(size + 4096);
+      expect(seen[1]!.bytes).toBe(size);
+    },
+  );
 
   it('refuses with upload_not_authorised when there is no token, and asks nothing in chat', async () => {
     enable();

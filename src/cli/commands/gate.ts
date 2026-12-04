@@ -3,6 +3,7 @@ import { resolveGate } from '../../core/actions/gate.js';
 import { checkReview, gateOptions } from '../../core/rules/delivery.js';
 import { AUTO, type Gate, GATES, effectiveGateMode } from '../../core/rules/gates.js';
 import type { Author } from '../../core/schema/event.js';
+import { checkFinalFiles } from '../../core/tools/assets.js';
 import { append, runContext, runState, unwrap } from '../context.js';
 import { byOption, example } from '../help.js';
 import { Refusal, printEvent } from '../output.js';
@@ -52,6 +53,9 @@ export function register(program: Command): void {
       if (gate === 'final') {
         const review = checkReview(state, 'final-gate');
         if (!review.ok) throw new Refusal(review.code, review.message);
+        // The user is asked about the files the run recorded, never other bytes under their names.
+        const files = checkFinalFiles(context.projectDir, state);
+        if (files !== null) throw new Refusal(files.code, files.message);
       }
       const mode = effectiveGateMode(state, gate);
       if (mode === 'auto') {

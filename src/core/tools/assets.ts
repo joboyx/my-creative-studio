@@ -1,12 +1,23 @@
 import { createHash } from 'node:crypto';
-import { closeSync, constants, copyFileSync, mkdirSync, openSync, readSync } from 'node:fs';
+import {
+  closeSync,
+  constants,
+  copyFileSync,
+  mkdirSync,
+  openSync,
+  readSync,
+  statSync,
+} from 'node:fs';
 import { extname, join } from 'node:path';
 import { z } from 'zod';
 import { RunFormatError, appendAsset, readAssets } from '../log.js';
-import { previewPath } from '../playable.js';
+import { playablePath, previewPath } from '../playable.js';
+import { shippingHash } from '../rules/delivery.js';
+import type { RunState } from '../run-state.js';
 import { type AssetRecord, type AssetType, assetRecord } from '../schema/asset.js';
-import { FORMAT_VERSION, eventData } from '../schema/event.js';
+import { type EventOf, FORMAT_VERSION, type StudioEvent, eventData } from '../schema/event.js';
 import { newAssetId } from '../schema/ids.js';
+import { ToolFailure } from './contract.js';
 import { type WriteResult, type WriterContext, checkWrite, writeEvent } from '../writer.js';
 
 /**
@@ -69,18 +80,185 @@ export interface NewAsset {
  * does not have to fit in memory.
  */
 export function hashFile(path: string): string {
-  const hash = createHash('sha256');
-  const buffer = Buffer.alloc(1 << 20);
   const fd = openSync(path, 'r');
   try {
-    let read: number;
-    while ((read = readSync(fd, buffer, 0, buffer.length, null)) > 0) {
-      hash.update(buffer.subarray(0, read));
-    }
+    return hashFd(fd);
   } finally {
     closeSync(fd);
   }
+}
+
+/**
+ * The SHA-256 of an open file as `sha256:<hex>`, read from its start without moving its
+ * position, so the same handle can then serve the bytes that were hashed.
+ */
+export function hashFd(fd: number): string {
+  const hash = createHash('sha256');
+  const buffer = Buffer.alloc(1 << 20);
+  let at = 0;
+  let read: number;
+  while ((read = readSync(fd, buffer, 0, buffer.length, at)) > 0) {
+    hash.update(buffer.subarray(0, read));
+    at += read;
+  }
   return `sha256:${hash.digest('hex')}`;
+}
+
+/**
+ * Decides whether every file of a run is still the file the run recorded, before the user is
+ * asked at the final gate and when the user answers it: what the page shows the user must be
+ * what may ship. For each asset of the run with a record, the file (and the preview the page
+ * plays in its place, when the run recorded one) must have the hash from the event log
+ * (`expected`, see `shippingHash`; `previews` holds the logged preview hashes). A file changed on
+ * disk, or gone, is refused with `asset_changed`.
+ */
+export function checkRunFiles(
+  projectDir: string,
+  assets: readonly string[],
+  expected: (record: AssetRecord) => string,
+  previews: Readonly<Record<string, string>>,
+): Extract<AssetFileDecision, { ok: false }> | null {
+  const records = new Map(readAssets(projectDir).map((record) => [record.id, record]));
+  for (const id of assets) {
+    const record = records.get(id);
+    if (record === undefined) continue;
+    const want = expected(record);
+    const now = hashOrGone(join(projectDir, record.path));
+    if (now !== want || record.hash !== want) return assetChanged(record, now, want);
+    const preview = previews[id];
+    const playable = playablePath(record);
+    if (preview !== undefined && playable !== record.path) {
+      const shown = hashOrGone(join(projectDir, playable));
+      if (shown !== preview) return assetChanged({ ...record, path: playable }, shown, preview);
+    }
+  }
+  return null;
+}
+
+/**
+ * `checkRunFiles` for every asset of a run state, against the hashes of its event log: the
+ * check of `gate open final` and of a passing final answer.
+ */
+export function checkFinalFiles(
+  projectDir: string,
+  state: RunState,
+): Extract<AssetFileDecision, { ok: false }> | null {
+  return checkRunFiles(
+    projectDir,
+    Object.keys(state.assets),
+    (record) => shippingHash(state, record.id, record.hash),
+    state.previewHashes,
+  );
+}
+
+// A recorded file that is gone does not match its hash: the step asks for it back.
+function hashOrGone(path: string): string {
+  try {
+    return hashFile(path);
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === 'ENOENT') return 'none (the file is gone)';
+    throw error;
+  }
+}
+
+/**
+ * The answer to a step that ships a recorded file: the private copy to read, or an
+ * `asset_changed` refusal.
+ */
+export type AssetFileDecision =
+  { ok: true; file: string } | { ok: false; code: 'asset_changed'; message: string };
+
+/**
+ * Copies the file of an asset once into `dir`, a temp folder outside the project, and decides
+ * whether the copy is the file the run recorded: its SHA-256 and the record's own hash both equal
+ * `expected`, the hash from the event log (see `shippingHash`). A delivery and an upload then
+ * read only the copy, so a file swapped or edited in the project after this check never ships; a
+ * file changed before it, or a record rewritten to match one, is refused with `asset_changed`. A
+ * symlink is followed and its bytes are copied, so the hash covers what is read.
+ * A disk too full for the copy throws a ToolFailure that names the space it needs and how to move
+ * the temp folder.
+ *
+ * What this protects against: an agent that acts through the CLI and the project folder. It does
+ * not protect against an agent that edits the tool's own files, its temp folders (this copy among
+ * them) or the CLI itself: a process of the same OS user that writes there can change the tool,
+ * as it can rewrite `dist/` or the event log by hand. The copy stays outside the project folder so
+ * that a swap of it is in that second class, never something a step of a run does.
+ */
+export function copyAssetFile(
+  projectDir: string,
+  record: AssetRecord,
+  expected: string,
+  dir: string,
+): AssetFileDecision {
+  const copy = privateCopy(join(projectDir, record.path), dir, record.id);
+  if (copy.hash === expected && record.hash === expected) return { ok: true, file: copy.file };
+  return assetChanged(record, copy.hash, expected);
+}
+
+/**
+ * Copies a file once into `dir`, a temp folder outside the project, as `<what><ext>`, and hashes
+ * the copy: the step then reads or sends only the copy, whose hash it has checked (see
+ * `copyAssetFile`). A disk too full for the copy throws a ToolFailure that names the space it
+ * needs and how to move the temp folder.
+ */
+export function privateCopy(
+  from: string,
+  dir: string,
+  what: string,
+): { file: string; hash: string } {
+  mkdirSync(dir, { recursive: true });
+  const file = join(dir, `${what}${extname(from).toLowerCase()}`);
+  try {
+    // EXCL: the copy is new. FICLONE: a copy-on-write clone where the file system has one (APFS,
+    // btrfs), which costs no space or time; else a full copy.
+    copyFileSync(from, file, constants.COPYFILE_EXCL | constants.COPYFILE_FICLONE);
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code !== 'ENOSPC') throw error;
+    throw new ToolFailure(
+      `No space left to copy ${what} (${statSync(from).size} bytes) to ${dir}, the temp folder where the studio checks a file before it ships or is shared`,
+      `free at least ${statSync(from).size} bytes there, or point TMPDIR (TEMP on Windows) at a disk with room, then run the step again`,
+    );
+  }
+  return { file, hash: hashFile(file) };
+}
+
+/**
+ * The hash the run recorded for the file the page plays of an asset (`playablePath`): the hash of
+ * its first `asset.add` (the record's, for a log from before the event held one), or of its
+ * preview (`preview_hash`). Undefined for a preview logged before `asset.add` held its hash: that
+ * legacy file is shown and shared unchecked. The page server (`/media/`) and the snapshots check
+ * a file against it.
+ */
+export function playedFileHash(
+  events: readonly StudioEvent[],
+  record: AssetRecord,
+): string | undefined {
+  let hash: string | undefined;
+  let preview: string | undefined;
+  for (const event of events) {
+    if (event.type !== 'asset.add') continue;
+    const { data } = event as EventOf<'asset.add'>;
+    if (data.asset !== record.id) continue;
+    hash ??= data.hash;
+    preview ??= data.preview_hash;
+  }
+  return playablePath(record) === record.path ? (hash ?? record.hash) : preview;
+}
+
+/**
+ * The `asset_changed` refusal of a file whose bytes are not the ones the run recorded: `now` is
+ * their hash, `expected` the recorded one.
+ */
+export function assetChanged(
+  record: Pick<AssetRecord, 'id' | 'path'>,
+  now: string,
+  expected: string,
+): Extract<AssetFileDecision, { ok: false }> {
+  return {
+    ok: false,
+    code: 'asset_changed',
+    message: `The file of ${record.id} (${record.path}) changed after it was recorded: its hash is now ${now}, and the run recorded ${expected}. Only the file the run recorded, which the user saw, may ship. To unblock: put the recorded file back; or add the new file as a new asset (mycs asset add <file>), take it through review, and let the user pass the final gate again.`,
+  };
 }
 
 /**
@@ -115,6 +293,9 @@ export function addAsset(
     asset: id,
     ...(asset.slot === undefined ? {} : { slot: asset.slot }),
     ...(asset.deliver === undefined ? {} : { deliver: asset.deliver }),
+    hash: record.hash,
+    // The page plays the preview in place of the file, so what it shows is recorded too.
+    ...(asset.preview === undefined ? {} : { preview_hash: hashFile(asset.preview) }),
   });
   const event = { run: asset.run, by: 'studio', type: 'asset.add', data } as const;
   // A refused take (a gate waits for the user) must leave no file or record behind.

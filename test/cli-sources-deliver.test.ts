@@ -1,10 +1,18 @@
 import { execFileSync } from 'node:child_process';
-import { existsSync, readFileSync, writeFileSync } from 'node:fs';
+import { createHash } from 'node:crypto';
+import {
+  chmodSync,
+  copyFileSync,
+  existsSync,
+  mkdirSync,
+  readFileSync,
+  writeFileSync,
+} from 'node:fs';
 import { type IncomingMessage, type Server, type ServerResponse, createServer } from 'node:http';
 import type { AddressInfo } from 'node:net';
-import { join } from 'node:path';
+import { delimiter, join } from 'node:path';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
-import { readAssets } from '../src/core/index.js';
+import { readAssets, readEvents } from '../src/core/index.js';
 import { writeZip } from '../src/core/share/zip.js';
 import { FAKE_TOOL_BUNDLE, approveFinal, cliRunner } from './cli/bundle.js';
 import { ffprobe, makeSource } from './cli/media.js';
@@ -201,6 +209,17 @@ function add(path: string, type?: string): string {
   return cli.ok(...args, ...(type === undefined ? [] : ['--type', type]))['asset_id'] as string;
 }
 
+/**
+ * Makes subtitles from a transcript with `subtitles.make` as a version of `cut-subtitles`;
+ * returns their asset id.
+ */
+function makeSubtitles(transcript: string, ...extra: string[]): string {
+  return cli.ok(
+    ...['run', 'subtitles.make', '--source', transcript, ...extra],
+    ...['--deliverable', 'cut-subtitles'],
+  )['asset_id'] as string;
+}
+
 const TRANSCRIPT = {
   language: 'en',
   duration_s: 3,
@@ -325,7 +344,7 @@ describe('source.get, the master and the rights log', SLOW, () => {
       attribution: '"Test launch", NASA/KSC/Test Photographer, NASA Image and Video Library',
     });
 
-    approveFinal(cli);
+    approveFinal(cli, source);
     const master = cli.ok(
       ...['run', 'deliver.file', '--kind', 'video', '--source', source],
       ...['--deliverable', 'launch-master'],
@@ -401,27 +420,293 @@ describe('mycs run deliver.file', SLOW, () => {
     expect(result).toMatchObject({ status: 3, json: { refused: true, code: 'delivery_blocked' } });
   });
 
-  it('writes SRT and VTT subtitles that a player reads back, timed to the video', () => {
+  it('refuses with final_stale a source that was only in the run at the pass, not a version, take or pick', () => {
+    startRun();
+    const source = add(pattern());
+    approveFinal(cli);
+
+    const result = cli.json(
+      ...['run', 'deliver.file', '--kind', 'video', '--source', source, '--deliverable', 'cut'],
+    );
+
+    expect(result).toMatchObject({ status: 3, json: { refused: true, code: 'final_stale' } });
+    expect(result.json?.['message']).toContain(
+      `${source}, the file to deliver, was not a version, take or pick when the user passed the final gate`,
+    );
+    expect(existsSync(join(project, 'deliver', 'master'))).toBe(false);
+  });
+
+  it('refuses with final_stale subtitles from a text the user never saw: in the run at the pass, but not a version, take or pick', () => {
     startRun();
     const video = add(pattern());
     writeFileSync(join(project, 'sources', 'transcript.json'), JSON.stringify(TRANSCRIPT));
     const transcript = add('sources/transcript.json', 'text');
-    approveFinal(cli);
+    approveFinal(cli, video);
 
-    const srt = cli.ok(
+    const result = cli.json(
       ...['run', 'deliver.file', '--kind', 'subtitles', '--source', transcript],
       ...['--video', video, '--deliverable', 'cut'],
     );
-    const vtt = cli.ok(
-      ...['run', 'deliver.file', '--kind', 'subtitles', '--source', transcript],
-      ...['--video', video, '--format', 'vtt', '--deliverable', 'cut'],
+
+    expect(result).toMatchObject({ status: 3, json: { refused: true, code: 'final_stale' } });
+    expect(result.json?.['message']).toContain(
+      `${transcript}, the file to deliver, was not a version, take or pick when the user passed the final gate`,
+    );
+    expect(existsSync(join(project, 'deliver', 'subtitles'))).toBe(false);
+  });
+
+  it('refuses with final_stale subtitles made after the pass, with or without --video', () => {
+    startRun();
+    const video = add(pattern());
+    writeFileSync(join(project, 'sources', 'transcript.json'), JSON.stringify(TRANSCRIPT));
+    const transcript = add('sources/transcript.json', 'text');
+    approveFinal(cli, video);
+    const subtitles = makeSubtitles(transcript, '--video', video);
+    const deliver = (...extra: string[]) =>
+      cli.json(
+        ...['run', 'deliver.file', '--kind', 'subtitles', '--source', subtitles],
+        ...[...extra, '--deliverable', 'cut'],
+      );
+
+    for (const result of [deliver('--video', video), deliver()]) {
+      expect(result).toMatchObject({ status: 3, json: { refused: true, code: 'final_stale' } });
+      expect(result.json?.['message']).toContain(`cut-subtitles v1 (${subtitles}) was added`);
+    }
+    expect(existsSync(join(project, 'deliver', 'subtitles'))).toBe(false);
+  });
+
+  it('refuses a delivery and the end with run_stopped after the user stops the run', () => {
+    startRun();
+    const source = add(pattern());
+    approveFinal(cli, source);
+    cli.ok('stop', '--by', 'user', '--reason', 'Wrong talk');
+
+    const delivery = cli.json(
+      ...['run', 'deliver.file', '--kind', 'video', '--source', source, '--deliverable', 'cut'],
+    );
+    const end = cli.json('end');
+
+    expect(delivery).toMatchObject({ status: 3, json: { refused: true, code: 'run_stopped' } });
+    expect(end).toMatchObject({ status: 3, json: { refused: true, code: 'run_stopped' } });
+    expect(existsSync(join(project, 'deliver', 'master'))).toBe(false);
+  });
+
+  it('refuses with asset_changed when the recorded file was replaced on disk after the pass', () => {
+    startRun();
+    const source = add(pattern());
+    approveFinal(cli, source);
+    const record = readAssets(project).find((item) => item.id === source)!;
+    const other = makeSource(
+      project,
+      'other.mp4',
+      2,
+      ['testsrc=duration=2:size=320x240:rate=25'],
+      '[0:v]null[v]',
+    );
+    copyFileSync(join(project, other), join(project, record.path));
+
+    const result = cli.json(
+      ...['run', 'deliver.file', '--kind', 'video', '--source', source, '--deliverable', 'cut'],
     );
 
+    expect(result).toMatchObject({ status: 3, json: { refused: true, code: 'asset_changed' } });
+    expect(result.json?.['message']).toContain(`The file of ${source} (${record.path}) changed`);
+    expect(existsSync(join(project, 'deliver', 'master'))).toBe(false);
+  });
+
+  it('refuses to open or pass the final gate with asset_changed while a file of the run is not the recorded one', () => {
+    startRun();
+    const source = add(pattern());
+    cli.ok('asset', 'status', source, 'pick');
+    const record = readAssets(project).find((item) => item.id === source)!;
+    const recorded = readFileSync(join(project, record.path));
+    const harmless = makeSource(
+      project,
+      'harmless.mp4',
+      2,
+      ['testsrc=duration=2:size=320x240:rate=25'],
+      '[0:v]null[v]',
+    );
+    // Other bytes under the recorded name while the user looks; the recorded ones go back after.
+    copyFileSync(join(project, harmless), join(project, record.path));
+
+    const open = cli.json('gate', 'open', 'final', '--title', 'Ship it?');
+    writeFileSync(join(project, record.path), recorded);
+    cli.ok('gate', 'open', 'final', '--title', 'Ship it?');
+    copyFileSync(join(project, harmless), join(project, record.path));
+    const pass = cli.json('gate', 'resolve', 'final', 'approve', '--by', 'user');
+
+    for (const result of [open, pass]) {
+      expect(result).toMatchObject({ status: 3, json: { refused: true, code: 'asset_changed' } });
+      expect(result.json?.['message']).toContain(`The file of ${source} (${record.path}) changed`);
+    }
+    expect(readEvents(project).filter((event) => event.type === 'gate.resolve')).toEqual([]);
+  });
+
+  it('refuses with asset_changed when the asset record was rewritten to match a replaced file', () => {
+    startRun();
+    const source = add(pattern());
+    approveFinal(cli, source);
+    const record = readAssets(project).find((item) => item.id === source)!;
+    const other = makeSource(
+      project,
+      'other.mp4',
+      2,
+      ['testsrc=duration=2:size=320x240:rate=25'],
+      '[0:v]null[v]',
+    );
+    copyFileSync(join(project, other), join(project, record.path));
+    // The record file is outside the event log: rewrite its hash to the new file's.
+    const records = join(project, '.my-creative-studio', 'assets.jsonl');
+    const otherHash = `sha256:${createHash('sha256')
+      .update(readFileSync(join(project, other)))
+      .digest('hex')}`;
+    writeFileSync(records, readFileSync(records, 'utf8').replace(record.hash, otherHash));
+
+    const result = cli.json(
+      ...['run', 'deliver.file', '--kind', 'video', '--source', source, '--deliverable', 'cut'],
+    );
+
+    expect(result).toMatchObject({ status: 3, json: { refused: true, code: 'asset_changed' } });
+    expect(result.json?.['message']).toContain(`the run recorded ${record.hash}`);
+    expect(existsSync(join(project, 'deliver', 'master'))).toBe(false);
+  });
+
+  describe.skipIf(process.platform === 'win32')('a file swapped while the tool runs', () => {
+    /*
+     * An ffprobe first on PATH that, on its first start, moves another file over the asset's
+     * recorded file (an atomic rename, as `mv` does), then runs the real ffprobe. The swap lands
+     * after the delivery checked the hash and before its passes read the file.
+     */
+    function swapOnFirstProbe(recorded: string, other: string): void {
+      const real = execFileSync('sh', ['-c', 'command -v ffprobe'], { encoding: 'utf8' }).trim();
+      const bin = join(home, 'swap-bin');
+      mkdirSync(bin);
+      writeFileSync(
+        join(bin, 'ffprobe'),
+        [
+          '#!/bin/sh',
+          'if [ ! -e "$SWAP_DONE" ]; then',
+          '  : > "$SWAP_DONE"',
+          '  mv "$SWAP_FROM" "$SWAP_TO"',
+          'fi',
+          'exec "$SWAP_REAL" "$@"',
+          '',
+        ].join('\n'),
+      );
+      chmodSync(join(bin, 'ffprobe'), 0o755);
+      extraEnv = {
+        PATH: `${bin}${delimiter}${process.env['PATH'] ?? ''}`,
+        SWAP_DONE: join(bin, 'done'),
+        SWAP_FROM: join(project, other),
+        SWAP_TO: join(project, recorded),
+        SWAP_REAL: real,
+      };
+    }
+
+    function swapped(): { source: string; good: string } {
+      startRun();
+      const source = add(pattern(3));
+      approveFinal(cli, source);
+      const record = readAssets(project).find((item) => item.id === source)!;
+      const good = packets(join(project, record.path));
+      const other = makeSource(
+        project,
+        'other.mp4',
+        2,
+        ['testsrc=duration=2:size=320x240:rate=25'],
+        '[0:v]null[v]',
+      );
+      swapOnFirstProbe(record.path, other);
+      return { source, good };
+    }
+
+    it('delivers the bytes it checked when the source is swapped during a master copy', () => {
+      const { source, good } = swapped();
+
+      cli.ok(
+        ...['run', 'deliver.file', '--kind', 'video', '--source', source, '--deliverable', 'cut'],
+      );
+
+      expect(existsSync(extraEnv['SWAP_DONE']!)).toBe(true);
+      expect(packets(join(project, 'deliver/master/cut.mp4'))).toBe(good);
+    });
+
+    it('delivers the bytes it checked when the source is swapped during an H.264 master', () => {
+      const { source } = swapped();
+
+      cli.ok(
+        ...['run', 'deliver.file', '--kind', 'video', '--source', source, '--encode', 'h264'],
+        ...['--deliverable', 'cut'],
+      );
+
+      expect(existsSync(extraEnv['SWAP_DONE']!)).toBe(true);
+      const probe = ffprobe(project, 'deliver/master/cut.mp4');
+      expect(Number(probe.format.duration)).toBeCloseTo(3, 0);
+      expect(probe.streams.find((stream) => stream.codec_type === 'video')).toMatchObject({
+        width: 640,
+        height: 360,
+      });
+    });
+
+    it('delivers the bytes it checked when the source is swapped during a platform encode', () => {
+      const { source } = swapped();
+
+      cli.ok(
+        ...['run', 'deliver.platform', '--source', source, '--platform', 'reels'],
+        ...['--deliverable', 'clip-1'],
+      );
+
+      expect(existsSync(extraEnv['SWAP_DONE']!)).toBe(true);
+      const probe = ffprobe(project, 'deliver/reels/clip-1.mp4');
+      expect(Number(probe.format.duration)).toBeCloseTo(3, 0);
+    });
+  });
+
+  it('makes SRT and VTT subtitles as versions the user sees, and delivers those same files, timed to the video', () => {
+    startRun();
+    const video = add(pattern());
+    writeFileSync(join(project, 'sources', 'transcript.json'), JSON.stringify(TRANSCRIPT));
+    const transcript = add('sources/transcript.json', 'text');
+    // A transcript of a talk with little speech fails its coverage check; it blocks nothing.
+    cli.ok(
+      ...['check', 'record', '--asset', transcript, '--kind', 'measured'],
+      ...['--name', 'covers-source', '--verdict', 'fail'],
+    );
+    const madeSrt = cli.ok(
+      ...['run', 'subtitles.make', '--source', transcript, '--video', video],
+      ...['--deliverable', 'cut-subtitles'],
+    );
+    const madeVtt = cli.ok(
+      ...['run', 'subtitles.make', '--source', transcript, '--video', video],
+      ...['--format', 'vtt', '--deliverable', 'cut-subtitles-vtt'],
+    );
+    approveFinal(cli, video);
+
+    const srt = cli.ok(
+      ...['run', 'deliver.file', '--kind', 'subtitles', '--source', String(madeSrt['asset_id'])],
+      ...['--video', video, '--deliverable', 'cut'],
+    );
+    const vtt = cli.ok(
+      ...['run', 'deliver.file', '--kind', 'subtitles', '--source', String(madeVtt['asset_id'])],
+      ...['--video', video, '--deliverable', 'cut'],
+    );
+
+    expect(madeSrt).toMatchObject({
+      type: 'text',
+      parents: [transcript, video],
+      version: { deliverable: 'cut-subtitles', version: 1 },
+    });
+    expect(verdicts(madeSrt)).toEqual({ decodes: 'pass', spec: 'pass' });
     expect(srt).toMatchObject({
       delivered: 'deliver/subtitles/cut.srt',
-      parents: [transcript, video],
+      parents: [madeSrt['asset_id'], video],
     });
     expect(verdicts(srt)).toEqual({ decodes: 'pass', spec: 'pass' });
+    // What ships is byte for byte the file the user saw at the final gate.
+    expect(readFileSync(join(project, 'deliver/subtitles/cut.srt'), 'utf8')).toBe(
+      readFileSync(join(project, String(madeSrt['path'])), 'utf8'),
+    );
     expect(readFileSync(join(project, 'deliver/subtitles/cut.srt'), 'utf8')).toBe(
       [
         '1',
@@ -454,13 +739,18 @@ describe('mycs run deliver.file', SLOW, () => {
     const video = add(pattern(1));
     writeFileSync(join(project, 'sources', 'transcript.json'), JSON.stringify(TRANSCRIPT));
     const transcript = add('sources/transcript.json', 'text');
-    approveFinal(cli);
+    const made = cli.ok(
+      ...['run', 'subtitles.make', '--source', transcript, '--video', video],
+      ...['--deliverable', 'cut-subtitles'],
+    );
+    approveFinal(cli, video);
 
     const result = cli.json(
-      ...['run', 'deliver.file', '--kind', 'subtitles', '--source', transcript],
+      ...['run', 'deliver.file', '--kind', 'subtitles', '--source', String(made['asset_id'])],
       ...['--video', video, '--deliverable', 'cut'],
     );
 
+    expect(verdicts(made)).toEqual({ decodes: 'pass', spec: 'fail' });
     expect(result).toMatchObject({ status: 3, json: { code: 'delivery_blocked' } });
     expect(existsSync(join(project, 'deliver/subtitles/cut.srt'))).toBe(false);
   });
@@ -468,7 +758,7 @@ describe('mycs run deliver.file', SLOW, () => {
   it('encodes a master in H.264 on request and records the encoder', () => {
     startRun();
     const source = add(pattern());
-    approveFinal(cli);
+    approveFinal(cli, source);
 
     const master = cli.ok(
       ...['run', 'deliver.file', '--kind', 'video', '--source', source, '--encode', 'h264'],
@@ -494,7 +784,7 @@ describe('mycs run deliver.file', SLOW, () => {
   it('never replaces a delivered file', () => {
     startRun();
     const source = add(pattern());
-    approveFinal(cli);
+    approveFinal(cli, source);
     const deliver = () =>
       cli.json(
         ...['run', 'deliver.file', '--kind', 'video', '--source', source, '--deliverable', 'cut'],
@@ -515,7 +805,7 @@ describe('mycs run deliver.file', SLOW, () => {
     // The studio's own zip writer: no zip program on every machine (Windows has none).
     writeZip(join(project, 'work'), ['notes.txt'], join(project, 'sources', 'project.zip'));
     const archive = add('sources/project.zip', 'other');
-    approveFinal(cli);
+    approveFinal(cli, archive);
 
     const zip = cli.ok(
       ...['run', 'deliver.file', '--kind', 'archive', '--source', archive],

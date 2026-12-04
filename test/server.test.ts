@@ -198,6 +198,14 @@ function lastEvent(dir: string) {
   return readEvents(dir).at(-1);
 }
 
+/**
+ * The `asset.add` of `asset` in run r1, with the hash of `bytes` as the run recorded it.
+ */
+function added(asset: string, bytes: string): EventInput {
+  const hash = `sha256:${createHash('sha256').update(bytes).digest('hex')}`;
+  return { run: 'r1', by: 'studio', type: 'asset.add', data: { asset, hash } };
+}
+
 function addAsset(dir: string, path: string, id: string): void {
   const bytes = existsSync(join(dir, path)) ? readFileSync(join(dir, path)) : Buffer.alloc(0);
   appendAsset(dir, {
@@ -334,6 +342,76 @@ describe('page actions', SLOW, () => {
     expect(result.status).toBe(409);
     expect(JSON.parse(result.body)).toMatchObject({ refused: true, code: 'gate_not_open' });
     expect(readEvents(studio.dir)).toHaveLength(1);
+  });
+
+  it('refuses a page pass of the final gate with gate_changed when a pick came after the event the page showed', async () => {
+    const studio = await serve(userStart, {
+      run: 'r1',
+      by: 'agent',
+      type: 'gate.open',
+      data: { gate: 'final', title: 'Ship it?', options: ['approve'] },
+    });
+    const shown = readEvents(studio.dir).at(-1)!.id;
+    appendEvent(studio.dir, {
+      run: 'r1',
+      by: 'studio',
+      type: 'asset.add',
+      data: { asset: 'as_x' },
+    });
+    appendEvent(studio.dir, {
+      run: 'r1',
+      by: 'agent',
+      type: 'asset.status',
+      data: { asset: 'as_x', status: 'picked' },
+    });
+
+    const result = await post(studio.url, '/api/runs/r1/gates/final', {
+      answer: 'approve',
+      seen: shown,
+    });
+
+    expect(result.status).toBe(409);
+    expect(JSON.parse(result.body)).toMatchObject({ refused: true, code: 'gate_changed' });
+    expect(readEvents(studio.dir)).toHaveLength(4);
+  });
+
+  it('refuses a page pass of the final gate with no seen event with gate_changed', async () => {
+    const studio = await serve(userStart, {
+      run: 'r1',
+      by: 'agent',
+      type: 'gate.open',
+      data: { gate: 'final', title: 'Ship it?', options: ['approve'] },
+    });
+
+    const result = await post(studio.url, '/api/runs/r1/gates/final', { answer: 'approve' });
+
+    expect(result.status).toBe(409);
+    expect(JSON.parse(result.body)).toMatchObject({ refused: true, code: 'gate_changed' });
+    expect(readEvents(studio.dir)).toHaveLength(2);
+  });
+
+  it('refuses a page pass of the final gate with asset_changed when a file of the run changed on disk', async () => {
+    const studio = await serve(userStart);
+    const file = join(studio.dir, 'assets', 'video', 'as_take1.mp4');
+    mkdirSync(join(studio.dir, 'assets', 'video'), { recursive: true });
+    writeFileSync(file, 'recorded!!');
+    addAsset(studio.dir, 'assets/video/as_take1.mp4', 'as_take1');
+    appendEvent(studio.dir, added('as_take1', 'recorded!!'));
+    appendEvent(studio.dir, {
+      run: 'r1',
+      by: 'agent',
+      type: 'gate.open',
+      data: { gate: 'final', title: 'Ship it?', options: ['approve'] },
+    });
+    // The agent shows the user other bytes under the recorded name.
+    writeFileSync(file, 'harmless!!');
+    const seen = lastEvent(studio.dir)!.id;
+
+    const result = await post(studio.url, '/api/runs/r1/gates/final', { answer: 'approve', seen });
+
+    expect(result.status).toBe(409);
+    expect(JSON.parse(result.body)).toMatchObject({ refused: true, code: 'asset_changed' });
+    expect(lastEvent(studio.dir)?.type).toBe('gate.open');
   });
 
   it('pins a review note as the user while the final gate waits', async () => {
@@ -739,6 +817,46 @@ describe('media', SLOW, () => {
     expect(result.body).toBe('2345');
     expect(result.headers['content-range']).toBe('bytes 2-5/10');
     expect(result.headers['content-type']).toBe('video/mp4');
+  });
+
+  it('answers 409 asset_changed for a recorded file whose bytes changed on disk, and serves it again once they are back', async () => {
+    const studio = await serve(userStart);
+    const file = join(studio.dir, 'assets', 'video', 'as_take1.mp4');
+    mkdirSync(join(studio.dir, 'assets', 'video'), { recursive: true });
+    writeFileSync(file, 'recorded!!');
+    addAsset(studio.dir, 'assets/video/as_take1.mp4', 'as_take1');
+    appendEvent(studio.dir, added('as_take1', 'recorded!!'));
+    const get = () =>
+      http(studio.url, '/media/assets/video/as_take1.mp4', { headers: { Range: 'bytes=0-' } });
+
+    const before = await get();
+    writeFileSync(file, 'harmless!!');
+    const changed = await get();
+    writeFileSync(file, 'recorded!!');
+    const back = await get();
+
+    expect(before).toMatchObject({ status: 206, body: 'recorded!!' });
+    expect(changed.status).toBe(409);
+    expect(JSON.parse(changed.body)).toMatchObject({
+      code: 'asset_changed',
+      error: expect.stringContaining('as_take1 changed on disk after the run recorded it'),
+    });
+    expect(changed.body).not.toContain('harmless');
+    expect(back).toMatchObject({ status: 206, body: 'recorded!!' });
+  });
+
+  it('checks a media file against the hash in the event log, not a record rewritten to match', async () => {
+    const studio = await serve(userStart);
+    mkdirSync(join(studio.dir, 'assets', 'video'), { recursive: true });
+    writeFileSync(join(studio.dir, 'assets', 'video', 'as_take1.mp4'), 'harmless!!');
+    // The record names the harmless bytes; the log recorded others.
+    addAsset(studio.dir, 'assets/video/as_take1.mp4', 'as_take1');
+    appendEvent(studio.dir, added('as_take1', 'recorded!!'));
+
+    const result = await http(studio.url, '/media/assets/video/as_take1.mp4');
+
+    expect(result.status).toBe(409);
+    expect(result.body).not.toContain('harmless');
   });
 
   it('refuses a recorded path with .. that leaves the project', async () => {

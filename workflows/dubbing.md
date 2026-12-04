@@ -97,7 +97,7 @@ Run the sub-workflow **review-rounds**, one reviewer pass per language. The revi
 
 ## Delivery (W6)
 
-Per language: the sub-workflow **platform-delivery** for 9:16 platform files; any other aspect through `deliver.file --kind video`, and the subtitles of each language as a file with `--kind subtitles` (`mycs craft show techniques/delivery-files`). Check per file: the language code in the name, captions or voice in the right language, loudness within 1 LU of the source's, the length of the source.
+Per language: the sub-workflow **platform-delivery** for 9:16 platform files; any other aspect through `deliver.file --kind video`, and the subtitles of each language as a file with `--kind subtitles`, made with `subtitles.make` before the final gate (`mycs craft show techniques/delivery-files`). Check per file: the language code in the name, captions or voice in the right language, loudness within 1 LU of the source's, the length of the source.
 
 ## Wrap (W7)
 

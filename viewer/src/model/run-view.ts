@@ -12,11 +12,13 @@ import {
   type RunState,
   type Stage,
   type StudioEvent,
+  addedSincePass,
   allowedAnswers,
   answerChannelText,
   countsAsAnswer,
   deliveryBlockers,
   effectiveGateMode,
+  finalPassChanges,
   fold,
   isGatePassed,
   isPassingAnswer,
@@ -307,6 +309,10 @@ export function stageMarks(state: RunState): StageMark[] {
     if (state.openGates.some((open) => stageOfGate(open) === stage)) {
       return { ...mark, status: 'waiting' };
     }
+    // The run changed after the user passed the final gate: the pass covers it no more.
+    if (gate === 'final' && finalPassChanges(state).length > 0) {
+      return { ...mark, status: 'waiting' };
+    }
     if (gate !== null && isGatePassed(state, gate)) {
       const mode = effectiveGateMode(state, gate);
       const answer = state.resolvedGates.findLast(
@@ -327,6 +333,23 @@ export function stageMarks(state: RunState): StageMark[] {
     // Entered before: a stage the run went back from shows as done too.
     return { ...mark, status: 'done' };
   });
+}
+
+/**
+ * What the user's pass of the final gate no longer covers, by the CLI's rules, or null when it
+ * covers the run (or there is no pass that binds): the changes that make it stale (the final gate
+ * waits again; `finalPassChanges`), else the files added since, which no delivery may read
+ * until the user passes it again (`addedSincePass`).
+ */
+export function finalPassNote(state: RunState): string | null {
+  const changes = finalPassChanges(state);
+  if (changes.length > 0) {
+    return `The run changed after your pass: ${changes.join('; ')}. Nothing ships until you pass the final gate again.`;
+  }
+  const added = addedSincePass(state);
+  if (added.length === 0) return null;
+  const them = added.length === 1 ? 'it' : 'them';
+  return `Added after your pass: ${added.join(', ')}. No delivery can use ${them} until you pass the final gate again.`;
 }
 
 /**

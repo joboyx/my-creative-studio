@@ -1,0 +1,33 @@
+{
+  "$schema": "../../schemas/registry.schema.json",
+  "id": "subtitles.make",
+  "capability": "subtitles.make",
+  "description": "Make subtitles as an SRT or VTT file from a transcript or a caption plan, and record them as the next version of a deliverable, so the user reads the exact text at the final gate. deliver.file --kind subtitles ships that file.",
+  "inputs": {
+    "source": {
+      "type": "asset",
+      "required": true,
+      "help": "the transcript (speech.transcribe) or caption plan (captions.make) of the cut"
+    },
+    "deliverable": {
+      "type": "string",
+      "required": true,
+      "help": "the deliverable these subtitles are a version of: lowercase letters, digits and -, such as cut-9x16-subtitles (not the video's own, which they would replace as its latest version)"
+    },
+    "format": { "type": "string", "default": "srt", "help": "srt or vtt" },
+    "video": {
+      "type": "asset",
+      "help": "the video they go with, so no cue ends after it"
+    }
+  },
+  "output": "text",
+  "deterministic": true,
+  "checks": [
+    { "name": "decodes", "kind": "measured" },
+    { "name": "spec", "kind": "measured" }
+  ],
+  "cost_usd": 0,
+  "requires": ["ffprobe"],
+  "example": "mycs run subtitles.make --source as_01JD0000000000000000000009 --video as_01JD0000000000000000000004 --deliverable cut-9x16-subtitles",
+  "craft": ["techniques/delivery-files", "stages/w6-delivery"]
+}

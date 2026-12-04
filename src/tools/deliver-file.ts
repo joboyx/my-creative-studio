@@ -14,7 +14,7 @@ import { type EncoderUsed, encodeVideo, encoderChoice, encoderSettings } from '.
 import { type MediaInfo, probeMedia, runMedia } from './ffmpeg.js';
 import { round3 } from './measure.js';
 import { needsCredit, rightsLog, rightsMarkdown } from './rights-log.js';
-import { cueProblems, cuesFrom, parseSubtitles, toSrt, toVtt } from './subtitles.js';
+import { subtitleChecks } from './subtitles-make.js';
 
 /**
  * The kinds of file `deliver.file` delivers, with the `deliver/` folder each goes to.
@@ -218,50 +218,28 @@ async function deliverImage(input: ToolRunInput, out: string): Promise<Made> {
   };
 }
 
+/*
+ * Subtitles ship as the user read them: the SRT or VTT file of `subtitles.make`, copied as it
+ * is. A transcript or caption plan is not text the user saw, so it is not delivered.
+ */
 async function deliverSubtitles(input: ToolRunInput, out: string): Promise<Made> {
   const source = needSource(input, 'subtitles');
   needType(source.record, ['text'], 'subtitles');
-  const format = String(input.values['format']);
+  const format = extname(source.record.path).slice(1).toLowerCase();
   if (format !== 'srt' && format !== 'vtt') {
-    throw new ToolFailure(`--format ${format} is not srt or vtt`, 'use --format srt|vtt');
+    throw new ToolFailure(
+      `--kind subtitles ships an SRT or VTT file; ${source.record.id} is ${source.record.path}`,
+      'make the subtitles first: mycs run subtitles.make --source <transcript or caption plan> --video <cut> --deliverable <cut>-subtitles; let the user read them at the final gate, then deliver that asset',
+    );
   }
-  const cues = cuesFrom(JSON.parse(readFileSync(source.file, 'utf8')));
   const file = `${out}.${format}`;
-  writeFileSync(file, format === 'srt' ? toSrt(cues) : toVtt(cues));
-  const video = input.assets['video'];
-  const duration = video === undefined ? undefined : (await probeMedia(video.file)).duration_s;
-  let read: ReturnType<typeof parseSubtitles> | undefined;
-  let error = '';
-  try {
-    read = parseSubtitles(readFileSync(file, 'utf8'));
-  } catch (caught) {
-    error = caught instanceof Error ? caught.message : String(caught);
-  }
-  const problems = read === undefined ? [] : cueProblems(read, duration);
+  copyFileSync(source.file, file);
+  const checks = await subtitleChecks(file, format, input.assets['video']);
   return {
     file,
-    decodes:
-      read === undefined
-        ? { name: 'decodes', verdict: 'fail', evidence: error }
-        : {
-            name: 'decodes',
-            verdict: 'pass',
-            value: read.length,
-            evidence: `${read.length} cues read back from the ${format} file`,
-          },
-    spec: {
-      name: 'spec',
-      metric: 'problems',
-      value: problems.length,
-      threshold: 0,
-      verdict: read !== undefined && problems.length === 0 ? 'pass' : 'fail',
-      evidence:
-        problems.length === 0
-          ? `cues in order, none overlapping, each with text${duration === undefined ? '' : `, all within the ${round3(duration)} s video`}`
-          : problems.join('; '),
-    },
-    ...(video === undefined ? {} : { parents: [video.record] }),
-    settings: { format, cues: cues.length },
+    decodes: checks.decodes,
+    spec: checks.spec,
+    settings: { format, cues: checks.cues },
   };
 }
 
@@ -382,14 +360,14 @@ function deliverRights(
  * under the same rules as `deliver.platform` (refused with `delivery_blocked` or `final_missing`
  * before any work; a delivered file is never replaced; the file goes to `deliver/` only when its
  * checks pass). Kinds: `video` (a master: a copy, or H.264 with `--encode h264`, in hardware when
- * present), `audio` (a master, copied), `image`, `subtitles` (SRT or VTT from a caption plan or a
- * transcript), `archive` (a zip), and `rights` (the rights log of the run's delivered files, as
+ * present), `audio` (a master, copied), `image`, `subtitles` (the SRT or VTT file of
+ * `subtitles.make`, copied: the text the user read at the final gate), `archive` (a zip), and `rights` (the rights log of the run's delivered files, as
  * Markdown). Video, audio and image files get a C2PA label when `c2patool` is installed; the
  * outcome or the reason it was skipped is recorded as `c2pa`. Checks: `decodes` (the file opens
  * as its kind, read back as a player would) and `spec` (the kind's spec, in its evidence).
  */
-export const deliverFile: ToolRun = async (input) => {
-  const kind = String(input.values['kind']) as FileKind;
+export const deliverFile: ToolRun = async (given) => {
+  const kind = String(given.values['kind']) as FileKind;
   const folder = FILE_KINDS[kind];
   if (folder === undefined) {
     throw new ToolFailure(
@@ -397,15 +375,16 @@ export const deliverFile: ToolRun = async (input) => {
       `use --kind ${Object.keys(FILE_KINDS).join('|')}`,
     );
   }
-  const source = input.assets['source'];
   /*
-   * The asset whose own checks must not block: the file that ships as it is, or for subtitles the
-   * video they go with. A transcript's checks (how much of its source has speech) say nothing
-   * about the subtitles; their own checks below do.
+   * The source is the file that ships, for subtitles too (the subtitles.make version the user
+   * read), so it must be a version, take or pick at the pass; other inputs, such as the video
+   * of subtitles, need only to have been in the run then.
    */
-  const ships = kind === 'subtitles' ? input.assets['video'] : source;
-  const preflight = deliveryPreflight(input, ships?.record.id);
+  const source = given.assets['source'];
+  const preflight = deliveryPreflight(given, source?.record.id);
   if ('refused' in preflight) return preflight;
+  // From here on, every input file is the checked private copy, never the project file.
+  const input = preflight.input;
   const deliverable = String(input.values['deliverable']);
   const out = join(input.outDir, deliverable);
   freeTarget(input.projectDir, folder, deliverable, '');

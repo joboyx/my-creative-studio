@@ -1,8 +1,10 @@
-import { existsSync, readFileSync, readdirSync } from 'node:fs';
+import { existsSync, mkdtempSync, readFileSync, readdirSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import { basename, join, relative, sep } from 'node:path';
 import { readAssets, readEvents } from '../log.js';
 import { CSP, FRAME_CSP_BODY, metaCsp } from '../page-csp.js';
 import type { StudioEvent } from '../schema/event.js';
+import { assetChanged, playedFileHash, privateCopy } from '../tools/assets.js';
 import { framePath } from './frame-path.js';
 import { type RunJson, type SnapshotMedia, buildRunJson } from './run-json.js';
 import type { Sink, SinkBody } from './sink.js';
@@ -81,9 +83,10 @@ export interface PreparedSnapshot {
    */
   frames: { path: string; text: string }[];
   /**
-   * The media files whose source file exists, with its absolute path.
+   * The media files whose source file exists, with its absolute path and the hash the run
+   * recorded for it (`playedFileHash`; undefined for a legacy preview logged with no hash).
    */
-  media: (SnapshotMedia & { file: string })[];
+  media: (SnapshotMedia & { file: string; expected: string | undefined })[];
   /**
    * The asset ids whose file is missing in the project: the page shows them without media.
    */
@@ -151,9 +154,12 @@ function htmlFrames(events: readonly StudioEvent[], run: string): { path: string
  * frames, the media list and the page files. Nothing is written.
  */
 export function prepareSnapshot(options: SnapshotOptions): PreparedSnapshot {
+  const events = readEvents(options.projectDir);
+  const assets = readAssets(options.projectDir);
+  const records = new Map(assets.map((record) => [record.id, record]));
   const { json, media } = buildRunJson({
-    events: readEvents(options.projectDir),
-    assets: readAssets(options.projectDir),
+    events,
+    assets,
     run: options.run,
     projectName: basename(options.projectDir),
     internals: options.internals,
@@ -164,7 +170,11 @@ export function prepareSnapshot(options: SnapshotOptions): PreparedSnapshot {
     at: options.at ?? new Date().toISOString(),
   });
   const present = media
-    .map((entry) => ({ ...entry, file: join(options.projectDir, entry.source) }))
+    .map((entry) => ({
+      ...entry,
+      file: join(options.projectDir, entry.source),
+      expected: playedFileHash(events, records.get(entry.asset)!),
+    }))
     .filter((entry) => existsSync(entry.file));
   const missing = media
     .filter((entry) => !present.some((item) => item.asset === entry.asset))
@@ -224,10 +234,32 @@ export interface PublishResult {
 }
 
 /**
+ * A snapshot the studio refused while it wrote it, with the rule code (`asset_changed`) and the
+ * message that names the unblock step. Nothing that names the refused file was written.
+ */
+export class SnapshotRefused extends Error {
+  /**
+   * Makes the refusal.
+   */
+  constructor(
+    readonly code: string,
+    message: string,
+  ) {
+    super(message);
+    this.name = 'SnapshotRefused';
+  }
+}
+
+/**
  * Writes a prepared snapshot to a sink in an order that keeps the copy whole for a reader at any
  * moment: the files with content-named paths first (page assets, media), skipped when the sink has
  * them (`known` or `has`); then the frames, `index.html`, and `run.json` last, so a page never
  * reads a run.json that names a file not there yet.
+ *
+ * A snapshot shows only the bytes the run recorded, as the page server does: each media file is
+ * copied once into a private temp folder, the copy must have the recorded hash, and the sink gets
+ * the copy. A file changed on disk throws a SnapshotRefused (`asset_changed`) before `run.json` is
+ * written, so the last good copy stays.
  */
 export async function publishSnapshot(
   snapshot: PreparedSnapshot,
@@ -235,21 +267,43 @@ export async function publishSnapshot(
   known: ReadonlySet<string> = new Set(),
 ): Promise<PublishResult> {
   const written: string[] = [];
-  const fixed = [
+  const fixed: { path: string; body: SinkBody; media?: PreparedSnapshot['media'][number] }[] = [
     ...snapshot.viewer.filter((file) => file.path !== 'index.html'),
     ...snapshot.media.map((entry) => ({
       path: entry.path,
       body: { file: entry.file } as SinkBody,
+      media: entry,
     })),
   ];
   const seen = new Set<string>();
-  for (const { path, body } of fixed) {
-    if (seen.has(path)) continue;
-    seen.add(path);
-    // A stylesheet is rewritten for the snapshot, but its name still names its content.
-    if (known.has(path) || (await sink.has(path))) continue;
-    await sink.put(path, body, 'immutable');
-    written.push(path);
+  let scratch: string | undefined;
+  try {
+    for (const { path, body, media } of fixed) {
+      if (seen.has(path)) continue;
+      seen.add(path);
+      // A stylesheet is rewritten for the snapshot, but its name still names its content.
+      if (known.has(path) || (await sink.has(path))) continue;
+      // A legacy preview logged with no hash is shared unchecked, as the page server shows it.
+      if (media?.expected === undefined) {
+        await sink.put(path, body, 'immutable');
+      } else {
+        scratch ??= mkdtempSync(join(tmpdir(), 'mycs-share-'));
+        const copy = privateCopy(media.file, scratch, media.asset);
+        if (copy.hash !== media.expected) {
+          const refusal = assetChanged(
+            { id: media.asset, path: media.source },
+            copy.hash,
+            media.expected,
+          );
+          throw new SnapshotRefused(refusal.code, refusal.message);
+        }
+        await sink.put(path, { file: copy.file }, 'immutable');
+        rmSync(copy.file, { force: true });
+      }
+      written.push(path);
+    }
+  } finally {
+    if (scratch !== undefined) rmSync(scratch, { recursive: true, force: true });
   }
   const index = snapshot.viewer.find((file) => file.path === 'index.html');
   const last = [

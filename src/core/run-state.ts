@@ -68,6 +68,44 @@ export interface ResolvedGate {
    * `stage.enter`.
    */
   stage: Stage | null;
+  /**
+   * What the run held when the user passed the final gate with this answer; set on every passing
+   * `final` answer (see `finalBinding` in `rules/delivery.ts`).
+   */
+  binding?: FinalBinding;
+}
+
+/**
+ * What the user saw when they passed the final gate: the assets, takes, versions, picks and check
+ * verdicts of the run at that answer. A later change to any of them makes the pass stale (see `finalPassChanges`
+ * in `rules/delivery.ts`).
+ */
+export interface FinalBinding {
+  /**
+   * Every asset of the run at the answer.
+   */
+  assets: string[];
+  /**
+   * The asset of every version of every deliverable.
+   */
+  versions: string[];
+  /**
+   * The asset of every take of every slot.
+   */
+  takes: string[];
+  /**
+   * The picked assets.
+   */
+  picked: string[];
+  /**
+   * The verdict of each check that counted at the answer, by check id; the checks of delivered
+   * files are left out.
+   */
+  checks: Record<string, CheckVerdict>;
+  /**
+   * The file hash of each asset at the answer whose `asset.add` carried one (see `assetHashes`).
+   */
+  hashes: Record<string, string>;
 }
 
 /**
@@ -464,6 +502,16 @@ export interface RunState {
    */
   assets: Record<string, AssetStatus>;
   /**
+   * The file hash (`sha256:<hex>`) of each asset, from its first `asset.add`. An asset added
+   * before the event carried a hash has none here; its record's hash stands in.
+   */
+  assetHashes: Record<string, string>;
+  /**
+   * The hash of the preview the page plays in place of an asset's file, from its first
+   * `asset.add`, for the assets that have one.
+   */
+  previewHashes: Record<string, string>;
+  /**
    * The takes of each slot (a shot or an output): asset ids in the order they were added.
    */
   slots: Record<string, string[]>;
@@ -572,6 +620,8 @@ export function emptyRunState(): RunState {
     promiseSwaps: 0,
     lastSwapIndex: null,
     assets: {},
+    assetHashes: {},
+    previewHashes: {},
     slots: {},
     picked: [],
     rejected: [],

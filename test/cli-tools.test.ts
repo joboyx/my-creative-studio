@@ -117,7 +117,8 @@ describe('mycs run <tool> through the bundle', SLOW, () => {
     ]);
     const written = readEvents(project).slice(eventsBefore);
     expect(written.map((event) => [event.by, event.type, event.data])).toEqual([
-      ['studio', 'asset.add', { asset: assetId, slot: 'clip-1' }],
+      // The event log carries the file hash too, so a rewritten record does not match it.
+      ['studio', 'asset.add', { asset: assetId, slot: 'clip-1', hash: sha256(output) }],
       [
         'studio',
         'check',
@@ -307,6 +308,11 @@ describe('mycs tools', SLOW, () => {
         capability: 'speech.transcribe',
         output: 'text',
       }),
+      expect.objectContaining({
+        id: 'subtitles.make',
+        capability: 'subtitles.make',
+        output: 'text',
+      }),
       expect.objectContaining({ id: 'video.assemble', capability: 'video.assemble' }),
       expect.objectContaining({ id: 'video.cut', capability: 'video.edit', output: 'video' }),
       expect.objectContaining({ id: 'video.probe', capability: 'video.measure', output: 'text' }),
@@ -348,6 +354,7 @@ describe('mycs tools', SLOW, () => {
       'source.get',
       'source.search',
       'speech.transcribe',
+      'subtitles.make',
       'video.assemble',
       'video.cut',
       'video.probe',

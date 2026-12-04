@@ -48,6 +48,10 @@ A change is done when `npm run check` passes locally (`npm run check:all` for a 
 
 ## CLI contract
 
+### Threat model
+
+The rules below hold for an agent that acts through the CLI and the project folder: what it runs, the files it adds, edits or replaces in the project, and the records it writes there. They do not hold for an agent that edits the tool's own files (`dist/`, the source), its temp folders (the private copies a delivery or an upload checks) or the event log by hand: a process of the same OS user that writes there can change the tool itself. The studio keeps its checks out of the project folder for that reason, and does not try to defend them further.
+
 ### Output and exit codes
 
 A command that writes, and every `--json` read, prints one JSON line on stdout.
@@ -62,6 +66,7 @@ A command that writes, and every `--json` read, prints one JSON line on stdout.
 
 - A change of who decides or how much may be spent: run preset and budget, `gates set`, `budget set`, resuming the user's pause, an answer at an `ask` gate.
 - A review note the agent writes (`note add`). The agent answers notes with `note reply`.
+- A stop (`mycs stop`). A stop is final, so the agent pauses the run and asks the user. The projection drops the other agent-authored events of this list that reach the log another way, but it always applies a `run.stop`: an agent stop in an older log keeps the run stopped.
 
 The rule is in one place: `src/core/rules/authority.ts`, called from `writeEvent` in `src/core/writer.ts`.
 
@@ -72,6 +77,8 @@ The rule is in one place: `src/core/rules/authority.ts`, called from `writeEvent
 - Only these checks block: checks on the run (no asset), on a picked asset, on a take of a slot, on a version or on a delivered file (`deliver.platform`). They do not block when that asset is rejected. Checks on other assets (sources, probe reports, transcripts that are not picked) are information only.
 - `deliver.platform` also refuses a source that is rejected or has a blocking check of its own. It puts a file in `deliver/` only when all its checks pass; else it exits 3 with `delivery_blocked`, and the file is recorded as an asset that ships nowhere.
 - `deliver.file` (masters, subtitles, archives, the rights log) shares these rules and the final gate with it (`src/tools/delivery-rules.ts`).
+- A delivery copies the file of every input asset once into the tool's own work folder, and `mycs upload` the file it sends into a private temp folder; each copy must have the hash the run recorded (`copyAssetFile` in `src/core/tools/assets.ts`). Both folders are in the system temp folder, outside the project. The copy is a copy-on-write clone where the file system has one (APFS, btrfs), else a full copy; a disk too full for it fails with exit 1, naming the space it needs and the `TMPDIR` fix. Every pass of the delivery reads only those copies (`deliveryPreflight` returns the tool input with them), and the upload sends its copy, so a file swapped or edited in the project after the check never ships. A symlink is followed and its bytes copied, so the hash covers what is read. That hash comes from the event log, not from `assets.jsonl`, which the agent can write: the first `asset.add` of an asset carries it, and the final binding keeps it (`shippingHash` in `src/core/rules/delivery.ts`; a log from before the event held a hash falls back to the record). A file replaced or edited on disk after it was recorded, or a record rewritten to match it, is refused with code `asset_changed`.
+- What the user sees is what the run recorded. The page server sends a file under `/media/` only when its bytes have the hash in the event log (`recordedFileResponse` in `src/server/files.ts`: one open handle is hashed, then streamed; the preview of a ProRes file has its own `preview_hash` in `asset.add`); else it answers 409 `asset_changed`, and the final gate card says the file changed on disk. `gate open final` and a passing final answer (page or CLI) hash every file of the run and refuse with `asset_changed` on a mismatch (`checkFinalFiles` in `src/core/tools/assets.ts`), so the agent cannot show other bytes under a recorded name and put the recorded ones back after the pass. A snapshot (`mycs snapshot`, `mycs share push`, `mycs share quick`) holds the same promise for a user who reviews on a share link: `publishSnapshot` copies each media file into a private temp folder, checks the copy against the same hash (`playedFileHash`) and sends only the copy; a mismatch is refused with `asset_changed` before `run.json` is written, so the last good copy stays. `/library/media/` is a browse view and is not checked: a file reused from the library is a new asset of the run and passes the final gate again.
 
 ### Encodes and batches
 
@@ -80,7 +87,7 @@ The rule is in one place: `src/core/rules/authority.ts`, called from `writeEvent
 - `mycs batch` runs jobs side by side as child `mycs` processes, so every rule holds per step.
 - `mycs bench` writes the machine profile (`src/core/machine-profile.ts`) that sets the job limit and the analysis decode.
 
-### Review and gates (`review_missing`, `gate_open`, `final_missing`)
+### Review and gates (`review_missing`, `gate_open`, `final_missing`, `final_stale`, `gate_changed`, `run_stopped`)
 
 On a `standard` or `full` run, `gate open final` and `mycs end` are refused with code `review_missing` until a `reviewed` check exists on a picked asset, take or version that is not rejected.
 
@@ -102,7 +109,30 @@ A gate in `auto` mode holds nothing. Notes and their answers are never held.
 
 When the `final` gate asks (Steer, Checkpoints), `deliver.platform`, `deliver.file` and `mycs end` are refused with code `final_missing` until the user passes it (`checkFinalGate` in `src/core/rules/delivery.ts`).
 
-`mycs end` checks `gate_open`, `review_missing`, `delivery_blocked`, then `final_missing`.
+A pass of the final gate binds what the user saw. On each passing `final` answer, the projection stores the run's assets, the assets of its versions and takes, its picks, and the verdict of each check that counts (`finalBinding`; the checks of delivered files are left out). These make the pass stale:
+
+- A later version, take or pick.
+- A check verdict that changed, or a new check on what ships.
+- A delivery of a file that was not a version, take or pick at the pass (its source). A file that was only in the run, such as a raw source or a transcript, is not covered.
+- A delivery that reads another input (the video of subtitles) that was not in the run at the pass.
+
+Subtitles ship as the user read them: `subtitles.make` writes the SRT or VTT file from a transcript or caption plan as a version of its own deliverable before the final gate, the gate shows its text (`TextFile` in `viewer/src/centre/GateDecision.tsx`), and `deliver.file --kind subtitles` copies that version as it is. The subtitles are bound like any version, and only their own checks (`decodes`, `spec`) count: the transcript is not picked, so its coverage check stays information only.
+
+Then deliveries, `mycs upload` and `mycs end` are refused with code `final_stale` until the user passes the final gate again. The message lists the changes, and the page shows the final gate waiting (`finalPassChanges`). On a pass that still covers the run, the page names the files added since, which no delivery may read (`finalPassNote` in `viewer/src/model/run-view.ts`, from `addedSincePass`).
+
+A page answer sends `seen`, the id of the last event the page showed. `resolveGate` (`src/core/actions/gate.ts`) refuses a pass of the final gate with code `gate_changed` when a version, take, pick or check verdict changed after that event (`changesAfter`), so the user answers again on the run as it is. A page pass of the final gate with no `seen` is refused with `gate_changed` too. The CLI relay (`gate resolve --by user`) sends no `seen`, by design: it has no view to name.
+
+The agent may record any check verdict, also `pass` on a `reviewed` check or on an accepted `not_run` one: the CLI cannot tell a real run from a made-up result, so the stale pass makes the user see it.
+
+`mycs end` checks `gate_open`, `review_missing`, `delivery_blocked`, then `final_missing` and `final_stale`.
+
+A stop is final, and a stopped run makes no more output. These are refused with code `run_stopped`, also for the user (`checkStoppedRun` in `src/core/rules/stops.ts`, called from `writeEvent`; `checkStoppedTool`, called from the tool runtime):
+
+- `mycs resume` and `gate open`.
+- A take (`asset add --slot`), a version, a delivered file, `mycs upload`, and every tool run but the informing tools without `--slot` (as while a gate waits).
+- `mycs end`. An end means the work is done and delivered, and an ended run reads as ended in the wrap and the library, which would hide the user's stop. The stop already closes the run, so `mycs stop` writes the wrap report itself; the ProRes intermediates stay.
+
+The projection closes the open gates at `run.stop`.
 
 ### Paid calls and budget
 

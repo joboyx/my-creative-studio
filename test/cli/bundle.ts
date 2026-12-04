@@ -118,9 +118,12 @@ export function cliRunner(options: {
 
 /**
  * Passes the final gate as a user does: the agent opens it and relays the user's `approve`.
- * Delivery and the end of a run need it while the final gate asks (Steer and Checkpoints).
+ * Delivery and the end of a run need it while the final gate asks (Steer and Checkpoints). The
+ * pass covers only the versions, takes and picks of the run, so `ship` names the other assets a
+ * test delivers (a plain source): they are picked first.
  */
-export function approveFinal(cli: Pick<CliRunner, 'ok'>): void {
+export function approveFinal(cli: Pick<CliRunner, 'ok'>, ...ship: string[]): void {
+  for (const asset of ship) cli.ok('asset', 'status', asset, 'pick');
   cli.ok('gate', 'open', 'final', '--title', 'Deliver these files?');
   cli.ok('gate', 'resolve', 'final', 'approve', '--by', 'user');
 }

@@ -23,17 +23,18 @@ sources:
 | `video`     | `deliver/master/`    | a version; `--encode copy` (as made) or `h264` (a new encode on this machine's encoder) | decodes; same size and length                                         |
 | `audio`     | `deliver/audio/`     | an audio master                                                                         | decodes; codec, rate, length                                          |
 | `image`     | `deliver/images/`    | an image                                                                                | a PNG, JPEG, WebP, AVIF or GIF picture                                |
-| `subtitles` | `deliver/subtitles/` | a caption plan or a transcript; `--format srt` or `vtt`; `--video` the cut they go with | read back as a player does; in order, no overlap, none past the video |
+| `subtitles` | `deliver/subtitles/` | the SRT or VTT version of `subtitles.make`; `--video` the cut they go with              | read back as a player does; in order, no overlap, none past the video |
 | `archive`   | `deliver/archive/`   | a zip you made of the project files                                                     | entries readable, none outside the folder                             |
 | `rights`    | `deliver/rights/`    | none: the run's delivered files                                                         | every source has a licence, every CC BY source a credit line          |
 
 ## Order
 
-1. The final gate passes.
-2. The master: `mycs run deliver.file --kind video --source <version> --deliverable cut-16x9`.
-3. The platform files: `mycs run deliver.platform`.
-4. The subtitles of each cut: `mycs run deliver.file --kind subtitles --source <transcript> --video <cut> --deliverable cut-9x16`. Subtitles must match the cut's timeline: transcribe the cut itself, not its sources.
-5. Last, the rights log: `mycs run deliver.file --kind rights --deliverable rights-log`. It lists only what was delivered before it.
+1. Before the final gate, make the subtitles of each cut: `mycs run subtitles.make --source <transcript> --video <cut> --format srt --deliverable cut-9x16-subtitles`. Subtitles must match the cut's timeline: transcribe the cut itself, not its sources. The file is a version of its own deliverable (not the cut's, where it would become the cut's latest version), so the user reads its exact text at the final gate; that file is what ships. The transcript's own checks (how much of its source has speech) stay information only.
+2. The final gate passes. The pass covers only the versions, takes and picks of the run, so the source of each delivery must be one of them at that answer: pick a file that is none of them, such as a zip or a still you added, before you open the gate (`mycs asset status <asset_id> pick`). Every other input, such as the `--video` of subtitles, must be in the run at that answer too.
+3. The master: `mycs run deliver.file --kind video --source <version> --deliverable cut-16x9`.
+4. The platform files: `mycs run deliver.platform`.
+5. The subtitles: `mycs run deliver.file --kind subtitles --source <subtitles version> --video <cut> --deliverable cut-9x16`. It copies the SRT or VTT file as the user read it.
+6. Last, the rights log: `mycs run deliver.file --kind rights --deliverable rights-log`. It lists only what was delivered before it.
 
 ## C2PA
 

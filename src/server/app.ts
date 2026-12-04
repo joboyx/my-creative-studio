@@ -17,9 +17,10 @@ import { playablePath } from '../core/playable.js';
 import { fold } from '../core/projection.js';
 import { GATES } from '../core/rules/gates.js';
 import type { EventOf, EventType, StudioEvent } from '../core/schema/event.js';
+import { playedFileHash } from '../core/tools/assets.js';
 import { workflowLayouts } from '../core/workflows.js';
 import type { WriteResult, WriterContext } from '../core/writer.js';
-import { fileResponse } from './files.js';
+import { FileHashes, fileResponse, recordedFileResponse } from './files.js';
 import { isMotionPreview, motionFrameCsp, motionFrameDocument } from './motion-frame.js';
 import type { LogLine, LogTail } from './tail.js';
 
@@ -95,7 +96,12 @@ export interface AppOptions extends WriterContext {
   tail: LogTail;
 }
 
-const gateBody = z.object({ answer: z.string().min(1), note: z.string().optional() });
+// `seen` is the id of the last event the page showed (see resolveGate).
+const gateBody = z.object({
+  answer: z.string().min(1),
+  note: z.string().optional(),
+  seen: z.string().min(1).optional(),
+});
 const fraction = z.number().min(0).max(1);
 const noteBody = z.object({
   asset: z.string().min(1),
@@ -257,13 +263,17 @@ export function createApp(options: AppOptions): Hono {
         400,
       );
     }
-    const body = await readBody(c, gateBody, 'send {"answer": "<option>", "note": "<optional>"}');
+    const body = await readBody(
+      c,
+      gateBody,
+      'send {"answer": "<option>", "note": "<optional>", "seen": "<id of the last event shown>"}',
+    );
     if ('problem' in body) return c.json(body.problem, 400);
     const missing = unknownRun(run);
     if (missing !== undefined) return c.json(missing, 400);
-    const { answer, note } = body.value;
+    const { answer, note, seen } = body.value;
     return reply(c, () =>
-      resolveGate(options, { run, gate: gate.data, answer, note, by: 'user', via: 'page' }),
+      resolveGate(options, { run, gate: gate.data, answer, note, seen, by: 'user', via: 'page' }),
     );
   });
 
@@ -393,20 +403,38 @@ export function createApp(options: AppOptions): Hono {
   /*
    * Media: only a file that an asset record names, and only inside the project. The record path
    * is written by the agent, so a path that leaves the project (`..` or a symlink) is refused:
-   * the real path of the file must be inside the real project folder.
+   * the real path of the file must be inside the real project folder. The page shows the user
+   * only the bytes the run recorded: a file whose hash is not the one in the event log gets 409
+   * `asset_changed`, and the page says the file changed on disk.
    */
+  const hashes = new FileHashes();
   app.get('/media/*', (c) => {
     const path = decodeURIComponent(new URL(c.req.url).pathname.slice('/media/'.length));
     const notFound = problem(`no asset file "${path}"`, 'use the path of an asset record');
     const record = readAssets(projectDir).find((asset) => asset.path === path);
     if (record === undefined) return c.json(notFound, 404);
     // A ProRes intermediate plays as its H.264 preview: browsers other than Safari cannot play it.
-    const file = join(projectDir, playablePath(record));
+    const playable = playablePath(record);
+    const file = join(projectDir, playable);
     if (!existsSync(file)) return c.json(notFound, 404);
     if (!realpathSync(file).startsWith(realpathSync(projectDir) + sep)) {
       return c.json(notFound, 404);
     }
-    return fileResponse(file, c.req.header('range'));
+    const expected = playedFileHash(readEvents(projectDir), record);
+    // Legacy logs from before `asset.add` carried a preview hash: their previews play unchecked.
+    if (expected === undefined) return fileResponse(file, c.req.header('range'));
+    const sent = recordedFileResponse(file, expected, c.req.header('range'), hashes);
+    if (sent instanceof Response) return sent;
+    return c.json(
+      {
+        ...problem(
+          `the file of ${record.id} changed on disk after the run recorded it (its hash is now ${sent.now}, the run recorded ${expected}), so the page does not show it`,
+          'the agent puts the recorded file back, or adds the new file as a new asset; do not approve what you cannot see',
+        ),
+        code: 'asset_changed',
+      },
+      409,
+    );
   });
 
   // The built page; a path with no file extension is a page route, so it gets index.html.

@@ -37,6 +37,7 @@ export const AUTHORITY_TYPES: ReadonlySet<EventInput['type']> = new Set([
   'gates.set',
   'budget.set',
   'run.resume',
+  'run.stop',
   'gate.resolve',
   'note.add',
   'lesson.add',
@@ -53,6 +54,11 @@ export const AUTHORITY_TYPES: ReadonlySet<EventInput['type']> = new Set([
  * - `budget.set`: a new budget.
  * - `run.resume` of a pause that the user or the studio (a production stop) made. A pause the
  *   agent made, the agent may resume.
+ * - `run.stop`: a stop is final (no resume, no delivery after it), so it ends the user's job, and
+ *   that is the user's call. The agent that cannot go on pauses the run (a pause can be undone)
+ *   and asks. A rule in the CLI holds where a line in the skill can be missed. Unlike the other
+ *   types, the projection still applies an agent stop that is already in a log: dropping it
+ *   would reopen a stopped run.
  * - `gate.resolve` at a gate whose mode is `ask`. This also covers the approval again of the
  *   concept and budget after a promise swap, which is a `concept-and-budget` answer.
  * - `note.add`: a review note is the user's judgement of the work; the agent answers notes
@@ -67,6 +73,7 @@ export function needsUser(state: RunState, event: EventInput): boolean {
     case 'run.start':
     case 'gates.set':
     case 'budget.set':
+    case 'run.stop':
     case 'note.add':
     case 'lesson.promote':
     case 'upload.start':
@@ -123,6 +130,8 @@ function refusalMessage(state: RunState, event: EventInput): string {
           : 'The user paused the run';
       return `${who}, so only the user can resume it: ${RELAY}: mycs resume --by user.`;
     }
+    case 'run.stop':
+      return `A stop is final: a stopped run cannot be resumed and delivers nothing more, so only the user stops a run. To hold the work, pause it (mycs pause --reason "<why>") and ask the user; to stop, ${RELAY}: mycs stop --by user --reason "<their reason>".`;
     case 'gate.resolve':
       return `The ${event.data.gate} gate asks the user and stays open; never answer for the user: ${RELAY}: mycs gate resolve ${event.data.gate} <answer> --by user.`;
     case 'note.add':

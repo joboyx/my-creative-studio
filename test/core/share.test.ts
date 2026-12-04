@@ -1,4 +1,5 @@
 import { spawnSync } from 'node:child_process';
+import { createHash } from 'node:crypto';
 import { mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
@@ -50,7 +51,9 @@ function viewerBuild(root: string): string {
   return dir;
 }
 
-const HASH_A = `sha256:${'a1'.repeat(32)}`;
+// The hash of the take's bytes: a snapshot sends a media file only when it has its recorded hash.
+const HEX_A = createHash('sha256').update('take bytes').digest('hex');
+const HASH_A = `sha256:${HEX_A}`;
 
 /*
  * A project with one run (r1) that has a prompt, a cost, spend events, a local path in a feed
@@ -275,7 +278,7 @@ describe('snapshot run.json', () => {
 
     const snapshot = snapshotOf(p);
 
-    const path = `media/${'a1'.repeat(32)}.mp4`;
+    const path = `media/${HEX_A}.mp4`;
     expect(snapshot.json.assets.map((asset) => asset.path)).toEqual([path, path]);
     expect(snapshot.media.map((entry) => entry.path)).toEqual([path, path]);
   });
@@ -380,12 +383,10 @@ describe('publishSnapshot', () => {
     sink.puts.length = 0;
     await publishSnapshot(snapshotOf(p), sink);
 
-    expect(first.filter((path) => path.startsWith('media/'))).toEqual([
-      `media/${'a1'.repeat(32)}.mp4`,
-    ]);
+    expect(first.filter((path) => path.startsWith('media/'))).toEqual([`media/${HEX_A}.mp4`]);
     expect(first.at(-1)).toBe('run.json');
     expect(sink.puts).toEqual(['index.html', 'run.json']);
-    expect(readFileSync(join(out, 'media', `${'a1'.repeat(32)}.mp4`), 'utf8')).toBe('take bytes');
+    expect(readFileSync(join(out, 'media', `${HEX_A}.mp4`), 'utf8')).toBe('take bytes');
   });
 });
 

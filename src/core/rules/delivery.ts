@@ -1,4 +1,4 @@
-import type { CheckResult, RunState } from '../run-state.js';
+import type { CheckResult, FinalBinding, ResolvedGate, RunState } from '../run-state.js';
 import { APPROVE, type Gate, countsAsAnswer, effectiveGateMode, isGatePassed } from './gates.js';
 
 /**
@@ -66,7 +66,8 @@ function unaccepted(state: RunState, checks: readonly CheckResult[]): CheckResul
  */
 export function liveChecks(state: RunState): CheckResult[] {
   const shipping = new Set([
-    ...state.picked,
+    // From the statuses, not the derived `picked`, so the rule holds in the middle of a fold.
+    ...Object.keys(state.assets).filter((id) => state.assets[id] === 'picked'),
     ...Object.values(state.slots).flat(),
     ...Object.values(state.versions)
       .flat()
@@ -199,14 +200,162 @@ export function checkDelivery(
       `To deliver without the checks that did not run, ${askFirst}open the final gate (mycs gate open final --title <question>) and the user answers ${ACCEPT_NOT_RUN} (mycs gate resolve final ${ACCEPT_NOT_RUN} --by user).`,
     );
   }
-  sentences.push('To quit without delivery, use mycs stop.');
+  sentences.push(
+    'To quit without delivery, ask the user: only the user stops a run (mycs stop --by user).',
+  );
   return { ok: false, code: 'delivery_blocked', message: sentences.join(' ') };
 }
 
 /**
- * The answer to a request to deliver a file or end the run: go on, or a `final_missing` refusal.
+ * The answer to a request to deliver a file or end the run: go on, or a `final_missing` or
+ * `final_stale` refusal.
  */
-export type FinalDecision = { ok: true } | { ok: false; code: 'final_missing'; message: string };
+export type FinalDecision =
+  { ok: true } | { ok: false; code: 'final_missing' | 'final_stale'; message: string };
+
+/**
+ * Returns what the run holds now, as a pass of the final gate binds it: every asset, the asset of
+ * every version and every take, and the picked assets. The projection stores it on each passing
+ * `final` answer. It reads only fields the projection writes event by event (`assets`, not the
+ * derived `picked`), so it is right in the middle of a fold.
+ */
+export function finalBinding(state: RunState): FinalBinding {
+  const ids = Object.keys(state.assets);
+  return {
+    assets: ids,
+    versions: Object.values(state.versions)
+      .flat()
+      .map((entry) => entry.asset),
+    takes: Object.values(state.slots).flat(),
+    picked: ids.filter((id) => state.assets[id] === 'picked'),
+    checks: Object.fromEntries(
+      boundChecks(state).map((check) => [check.id, check.verdict] as const),
+    ),
+    hashes: { ...state.assetHashes },
+  };
+}
+
+/**
+ * The file hash an asset must have to ship: the hash in the final pass's binding when the final
+ * gate binds one, else the hash of its `asset.add` event, else (a log from before the event held
+ * a hash) `recorded`, the hash in its asset record. Both of the first two come from the event
+ * log, so a rewritten `assets.jsonl` does not change them.
+ */
+export function shippingHash(state: RunState, asset: string, recorded: string): string {
+  return finalPass(state)?.binding?.hashes[asset] ?? state.assetHashes[asset] ?? recorded;
+}
+
+/*
+ * The checks a pass of the final gate binds: the checks that count (`liveChecks`), without the
+ * checks of the delivered files. A delivered file is made after the pass, by the delivery itself,
+ * and ships only when its own checks pass (see `deliver.platform`), so its checks are no change
+ * the user must see.
+ */
+function boundChecks(state: RunState): CheckResult[] {
+  const delivered = new Set(state.deliveries.map((entry) => entry.asset));
+  return liveChecks(state).filter(
+    (check) => check.asset === undefined || !delivered.has(check.asset),
+  );
+}
+
+// The user's answer that passes the final gate now, when the gate asks; else undefined.
+function finalPass(state: RunState): ResolvedGate | undefined {
+  const mode = effectiveGateMode(state, 'final');
+  if (mode !== 'ask' || !isGatePassed(state, 'final')) return undefined;
+  return state.resolvedGates.findLast(
+    (resolved) => resolved.gate === 'final' && countsAsAnswer(resolved, mode),
+  );
+}
+
+// One change since the final pass: the asset it is about, and the words for it.
+interface FinalChange {
+  asset: string;
+  text: string;
+}
+
+/*
+ * The changes since the user's pass of the final gate, with the asset each one is about. The pass
+ * binds what the user saw (`finalBinding` at the answer): a new version, a new take in a slot or
+ * a newly picked asset is something the user never saw, so the pass no longer covers what ships.
+ */
+function changesSincePass(state: RunState, seen: FinalBinding): FinalChange[] {
+  const changes: FinalChange[] = [];
+  for (const [deliverable, entries] of Object.entries(state.versions)) {
+    for (const { asset, version } of entries) {
+      if (!seen.versions.includes(asset)) {
+        changes.push({ asset, text: `${deliverable} v${version} (${asset}) was added` });
+      }
+    }
+  }
+  for (const [slot, takes] of Object.entries(state.slots)) {
+    for (const asset of takes) {
+      if (!seen.takes.includes(asset)) {
+        changes.push({ asset, text: `a new take in ${slot} (${asset}) was added` });
+      }
+    }
+  }
+  for (const asset of finalBinding(state).picked) {
+    if (!seen.picked.includes(asset)) changes.push({ asset, text: `${asset} was picked` });
+  }
+  /*
+   * A check verdict the user did not see. The agent may record any verdict, also `pass` on a
+   * `reviewed` check or on a check the user accepted as not run: the CLI cannot tell a real run
+   * of a check from a made-up result, and refusing it would block the honest path (fix, run the
+   * check again, record the pass). So the rule does not judge who records a verdict; it makes the
+   * user see every new verdict on what ships before it ships: the changed verdict makes the pass
+   * stale, and the user answers the final gate again on the new result.
+   */
+  // The checks of a new version, take or pick are part of that change: name the asset once.
+  const named = new Set(changes.map((change) => change.asset));
+  for (const check of boundChecks(state)) {
+    const before = seen.checks[check.id];
+    if (before === check.verdict || (check.asset !== undefined && named.has(check.asset))) {
+      continue;
+    }
+    const subject = `check ${check.name} ${check.id} on ${check.asset ?? 'the run'}`;
+    changes.push({
+      asset: check.asset ?? check.id,
+      text:
+        before === undefined
+          ? `${subject} was recorded (${check.verdict})`
+          : `${subject} went from ${before} to ${check.verdict}`,
+    });
+  }
+  return changes;
+}
+
+/**
+ * Lists what changed in the run since the user passed the final gate, in words; empty when the
+ * final gate does not ask, has not passed, or nothing changed. A change makes the pass stale:
+ * `checkFinalGate` then refuses with `final_stale`, and the page shows the final gate waiting.
+ */
+export function finalPassChanges(state: RunState): string[] {
+  const seen = finalPass(state)?.binding;
+  return seen === undefined ? [] : changesSincePass(state, seen).map((change) => change.text);
+}
+
+/**
+ * Lists, in words, what changed in what ships (versions, takes, picks, check verdicts) between
+ * an earlier state of the run (`shown`, such as the state the page showed) and `state`; empty
+ * when nothing did. The same comparison as a stale final pass (`finalPassChanges`).
+ */
+export function changesAfter(state: RunState, shown: RunState): string[] {
+  return changesSincePass(state, finalBinding(shown)).map((change) => change.text);
+}
+
+/**
+ * Lists the assets added to the run after the user passed the final gate that a delivery may not
+ * read until the user passes it again (see `checkFinalGate`): every asset that was not in the run
+ * at the pass, except the delivered files. Empty when there is no pass that binds.
+ */
+export function addedSincePass(state: RunState): string[] {
+  const seen = finalPass(state)?.binding;
+  if (seen === undefined) return [];
+  const delivered = new Set(state.deliveries.map((entry) => entry.asset));
+  return Object.keys(state.assets).filter(
+    (asset) => !seen.assets.includes(asset) && !delivered.has(asset),
+  );
+}
 
 /**
  * The steps that need the user's answer at the final gate, with the words the refusal uses.
@@ -221,15 +370,80 @@ const FINAL_STEPS = {
 } as const;
 
 /**
+ * The assets a delivery reads, for the final gate's binding.
+ */
+export interface FinalDelivery {
+  /**
+   * The asset that ships: the source of a delivery, or the video of subtitles. The user passed
+   * the versions, takes and picks of the run, so it must be one of them at the pass.
+   */
+  ships?: string;
+  /**
+   * Every other asset the delivery reads, such as the transcript of subtitles: what it ships is
+   * made from them, so each must have been in the run at the pass (its file unchanged since is
+   * the `asset_changed` rule's). They need not be picked: a transcript's own checks (how much of
+   * its source has speech) say nothing about the subtitles, whose own checks do.
+   */
+  inputs?: readonly string[];
+}
+
+// What a delivery reads that the user's pass does not cover, as changes of the pass.
+function deliveryChanges(
+  seen: FinalBinding,
+  delivery: FinalDelivery,
+  changes: readonly FinalChange[],
+): FinalChange[] {
+  const named = (asset: string) => changes.some((change) => change.asset === asset);
+  const added = (delivery.inputs ?? [])
+    .filter((asset) => asset !== delivery.ships && !named(asset) && !seen.assets.includes(asset))
+    .map((asset) => ({ asset, text: `${asset}, an input of the delivery, was added` }));
+  const { ships } = delivery;
+  if (ships === undefined || named(ships)) return added;
+  if (!seen.assets.includes(ships)) {
+    return [{ asset: ships, text: `${ships}, the file to deliver, was added` }, ...added];
+  }
+  const passed = [...seen.versions, ...seen.takes, ...seen.picked];
+  if (passed.includes(ships)) return added;
+  return [
+    ...added,
+    {
+      asset: ships,
+      text: `${ships}, the file to deliver, was not a version, take or pick when the user passed the final gate (it was only in the run: pick it with mycs asset status ${ships} pick, or record it as a version, before you open the gate)`,
+    },
+  ];
+}
+
+/**
  * Decides whether a file may be delivered or the run may end: when the `final` gate
  * asks the user (Steer and Checkpoints), the user must have passed it (`approve`, another option
- * or `accept-not-run`; see `isGatePassed`). With the final gate `auto`, the run needs no answer.
- * A final gate that is open and waits is the `gate_open` rule's (see `checkEventHold`).
+ * or `accept-not-run`; see `isGatePassed`), else `final_missing`. The pass covers only what the
+ * user saw: after a change since the answer (see `finalPassChanges`), or for a delivery whose
+ * file is not one the user passed (see `deliveryChanges`), the refusal is `final_stale`, and the
+ * user passes the gate again on the run as it is now. With the final gate `auto`, the run needs
+ * no answer. A final gate that is open and waits is the `gate_open` rule's (see
+ * `checkEventHold`).
  */
-export function checkFinalGate(state: RunState, step: keyof typeof FINAL_STEPS): FinalDecision {
+export function checkFinalGate(
+  state: RunState,
+  step: keyof typeof FINAL_STEPS,
+  delivery?: FinalDelivery,
+): FinalDecision {
   const mode = effectiveGateMode(state, 'final');
-  if (mode !== 'ask' || isGatePassed(state, 'final')) return { ok: true };
+  if (mode !== 'ask') return { ok: true };
   const { what, retry } = FINAL_STEPS[step];
+  const seen = finalPass(state)?.binding;
+  if (seen !== undefined) {
+    const changes = changesSincePass(state, seen);
+    if (delivery !== undefined) changes.push(...deliveryChanges(seen, delivery, changes));
+    if (changes.length === 0) return { ok: true };
+    const list = changes.map((change) => change.text).join('; ');
+    return {
+      ok: false,
+      code: 'final_stale',
+      message: `The user passed the final gate, but the run changed after that answer: ${list}. The user has not seen it, so ${what}. To unblock: open the final gate again so the user sees the run as it is now (mycs gate open final --title <question>), wait for the user (mycs wait, or relay their answer: mycs gate resolve final approve --by user), then ${retry}.`,
+    };
+  }
+  if (isGatePassed(state, 'final')) return { ok: true };
   const latest = state.resolvedGates.findLast(
     (resolved) => resolved.gate === 'final' && countsAsAnswer(resolved, mode),
   );

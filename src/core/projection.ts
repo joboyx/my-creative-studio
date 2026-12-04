@@ -1,6 +1,7 @@
 import { sumSpend, usdText } from './money.js';
 import { AGENT_RUN_TERMS, hasAuthority } from './rules/authority.js';
 import { versionOf } from './review.js';
+import { finalBinding } from './rules/delivery.js';
 import { AUTO, NOTES, isPassingAnswer } from './rules/gates.js';
 import {
   type DocState,
@@ -110,10 +111,12 @@ function step(draft: RunState, event: StudioEvent): void {
 /*
  * An agent-authored event that needs the user (see rules/authority.ts) does not count: it is
  * skipped, and a `run.start` gets the strict terms instead of its own preset and budget. The CLI
- * refuses such events; this catches one that reached the log another way.
+ * refuses such events; this catches one that reached the log another way. A `run.stop` always
+ * counts: a log from before a stop needed the user can hold an agent stop, and dropping it would
+ * reopen the stopped run and its spend. Only the write rule refuses a new agent stop.
  */
 function withAuthority(draft: RunState, event: KnownEvent): KnownEvent | null {
-  if (hasAuthority(draft, event)) return event;
+  if (event.type === 'run.stop' || hasAuthority(draft, event)) return event;
   if (event.type === 'run.start') return { ...event, data: { ...event.data, ...AGENT_RUN_TERMS } };
   return null;
 }
@@ -156,6 +159,8 @@ function applyKnown(draft: RunState, event: KnownEvent): void {
       return;
     case 'run.stop':
       draft.stopped = true;
+      // A stopped run waits for nobody, as an ended one: its open gates close unanswered.
+      draft.openGates = [];
       return;
     case 'run.end':
       draft.ended = true;
@@ -187,6 +192,8 @@ function applyKnown(draft: RunState, event: KnownEvent): void {
       };
       if (note !== undefined) resolved.note = note;
       if (via !== undefined) resolved.via = via;
+      // A pass of the final gate covers what the run holds now: the user saw that, and no more.
+      if (gate === 'final' && isPassingAnswer(answer)) resolved.binding = finalBinding(draft);
       draft.openGates = draft.openGates.filter((g) => g.gate !== gate);
       draft.resolvedGates.push(resolved);
       // `withAuthority` already dropped an agent answer at an ask gate, so every answer here counts.
@@ -225,8 +232,11 @@ function applyKnown(draft: RunState, event: KnownEvent): void {
       return;
     }
     case 'asset.add': {
-      const { asset, slot, deliver } = event.data;
+      const { asset, slot, deliver, hash, preview_hash } = event.data;
       draft.assets[asset] = 'draft';
+      // The first hash of an asset holds: a later asset.add cannot name another file.
+      if (hash !== undefined) draft.assetHashes[asset] ??= hash;
+      if (preview_hash !== undefined) draft.previewHashes[asset] ??= preview_hash;
       if (slot !== undefined) (draft.slots[slot] ??= []).push(asset);
       if (deliver !== undefined) draft.deliveries.push({ asset, ...deliver, at: event.at });
       return;

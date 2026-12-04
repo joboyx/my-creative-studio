@@ -78,7 +78,7 @@ function deliver() {
   const source = cli.ok('asset', 'add', path, '--licence', 'own', '--source', 'made for the test')[
     'asset_id'
   ] as string;
-  approveFinal(cli);
+  approveFinal(cli, source);
   return cli.json(
     ...['run', 'deliver.platform', '--source', source, '--platform', 'reels'],
     ...['--deliverable', 'clip-1'],

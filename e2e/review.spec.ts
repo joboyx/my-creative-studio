@@ -315,6 +315,44 @@ test('the final gate suggests accepting the check that did not run, says why, an
   });
 });
 
+test('the final gate screen shows one primary colour: Send with no pinned note looks like a plain button', async ({
+  page,
+  studio,
+}) => {
+  await openRoom(page, studio);
+  const send = page.getByTestId('review-round').getByRole('button', { name: /^Send 0 notes/ });
+  await expect(send).toBeDisabled();
+  const colours = (await page.evaluate(BUTTON_COLOURS)) as {
+    primaries: string[];
+    send: string;
+    approve: string;
+  };
+  // Every primary that can act has the same colour.
+  expect(colours.primaries).toHaveLength(1);
+  // A primary that cannot act has the colour of the gate bar's plain Approve.
+  expect(colours.send).toBe(colours.approve);
+});
+
+/*
+ * The background colours of the shown primary buttons that can act (each colour once), of the
+ * round's Send and of the gate bar's Approve. Browser code goes in as text, because the repo
+ * type-checks without the DOM library.
+ */
+const BUTTON_COLOURS = `(() => {
+  const colour = (button) => getComputedStyle(button).backgroundColor;
+  const shown = [...document.querySelectorAll('.btn.primary:not(:disabled)')].filter(
+    (button) => button.offsetParent !== null,
+  );
+  const approve = [...document.querySelectorAll('[data-testid="gate-banner"] .btn')].find(
+    (button) => button.textContent.trim() === 'Approve',
+  );
+  return {
+    primaries: [...new Set(shown.map(colour))],
+    send: colour(document.querySelector('[data-testid="review-round"] .btn')),
+    approve: colour(approve),
+  };
+})()`;
+
 test('the deliverable tabs keep the order of the plan, not the order the versions came in', async ({
   page,
   studio,

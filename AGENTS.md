@@ -20,14 +20,14 @@ This repo is the my-creative-studio agent skill and its Node CLI (`my-creative-s
 - `schemas/`: JSON Schema files generated from the zod schemas. Do not edit them by hand.
 - `bin/`: launchers (`mycs`, `my-creative-studio`, and `.cmd` versions for Windows). They check for Node 22.12 or later and run `dist/mycs.mjs`; unlike the skill launcher, they never install or build.
 - `install.sh`: the one-command install of a clone for a user on macOS or Linux: checks Node and ffmpeg before it changes anything, runs the skill launcher once (install and build when needed), links `mycs` into a user bin folder, links the skill only with `--skills-dir`, and ends with `mycs doctor`; a second run changes nothing (`test/install.test.ts`, with a fake npm as in the launcher tests).
-- `dist/`: build output: the CLI bundle `mycs-cli.mjs`, `mycs.mjs` (the file the launchers run: it turns on Node's compile cache, then loads the bundle), and the studio page in `viewer/`. Not committed.
+- `dist/`: build output: the CLI bundle `mycs-cli.mjs`, the status bundle `mycs-status.mjs` (`src/cli/status-fast.ts`: answers the plain `mycs status` forms without loading the full CLI, and leaves help, other options and every error to it), `mycs.mjs` (the file the launchers run: it turns on Node's compile cache, tries the status bundle when the call names `status`, else loads the CLI bundle), and the studio page in `viewer/`. Not committed.
 
 ## Commands
 
 - `npm run setup`: makes a fresh clone or worktree ready (`npm ci`, build, Playwright Chromium, the `.claude/skills` link); safe to run again. `npm run setup:check` only reports what is ready and the fix for the rest (exit 1 when a required item is missing).
 - `npm run check`: the fast gate (commit history rules, typecheck, lint, format check, build, tests), with no browser. Run it before each commit.
 - `npm run check:all`: `npm run check`, then `npm run test:e2e`. This is the gate CI runs (`.github/workflows/ci.yml`, Ubuntu); run it before you push a change to the studio page.
-- `npm test`: the tests. They build the bundle first and run it as a user would, then run `npm run test:perf`: the timed tests of `test/perf/` (the `mycs status` latency at 10k events), alone so the other tests do not slow them, against the current `dist/`.
+- `npm test`: the tests. They build the bundle first and run it as a user would, then run `npm run test:perf`: the timed tests of `test/perf/` (the time `mycs status --json` adds to a bare Node start at 10k events), alone so the other tests do not slow them, against the current `dist/`.
 - `npm run build`: bundles the CLI to `dist/mycs.mjs` and builds the studio page to `dist/viewer/`.
 - `npm run test:e2e`: the Playwright page tests, against the current `dist/` (run `npm run build` first, or use `npm run check:all`). Run `npx playwright install chromium` once first.
 - `npm run schemas`: writes `schemas/` from the zod schemas. Run it after any zod schema change.

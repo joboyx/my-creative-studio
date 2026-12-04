@@ -9,17 +9,22 @@ import { makeTempDir, removeTempDir } from '../temp-dir.js';
 
 const repoRoot = fileURLToPath(new URL('../..', import.meta.url));
 const EVENTS = 10_000;
-const RUNS = 20;
+const RUNS = 30;
 
 /*
- * The bar: `mycs status --json` answers in under 100 ms at the 95th percentile on a log of 10k
- * events, through the launcher a user or agent runs. The test allows 50% on top at the 95th
- * percentile (150 ms) for a shared CI runner, and keeps the 100 ms bar at the median: the read
- * before the fold cache took 115 to 145 ms at the median here, so the test fails on it. It runs
- * in its own vitest project after the other tests (`npm run test:perf`), so they do not slow it.
+ * The design bar: `mycs status --json` answers in under 100 ms at the 95th percentile on a log of
+ * 10k events, through the launcher a user or agent runs, on the user's machine. A wall-clock bar
+ * alone also measures the machine: on a 2-vCPU CI runner Node itself starts about twice as slowly
+ * as on a laptop. So the test times a bare Node start (the same Node running an empty script) in
+ * the same loop, and holds only what mycs adds on top of it (launcher, bundle load, read, fold,
+ * print) to the bar minus a bare Node start on a laptop (about 20 ms): 80 ms at the 95th
+ * percentile and 60 ms at the median. On a laptop (p50/p95), the read before the fold cache added
+ * about 85/110 ms, the fold cache without the status fast path about 50/60 ms, and the fast path
+ * about 20/25 ms. It runs in its own vitest project after the other tests (`npm run test:perf`),
+ * so they do not slow it.
  */
-const P95_LIMIT_MS = 150;
-const P50_LIMIT_MS = 100;
+const ADDED_P95_LIMIT_MS = 80;
+const ADDED_P50_LIMIT_MS = 60;
 
 let dir: string;
 
@@ -58,9 +63,11 @@ describe('status latency', { timeout: 60_000 }, () => {
       process.platform === 'win32'
         ? [process.execPath, [join(repoRoot, 'dist', 'mycs.mjs')]]
         : [join(repoRoot, 'bin', 'mycs'), []];
-    const status = () => {
+    const empty = join(dir, 'empty.mjs');
+    writeFileSync(empty, '');
+    const timed = (bin: string, args: string[]) => {
       const started = performance.now();
-      const result = spawnSync(command, [...prefix, 'status', '--json'], {
+      const result = spawnSync(bin, args, {
         cwd: join(dir, 'project'),
         encoding: 'utf8',
         env: { ...process.env, MY_CREATIVE_STUDIO_HOME: join(dir, 'home') },
@@ -68,16 +75,35 @@ describe('status latency', { timeout: 60_000 }, () => {
       expect(result, result.stderr).toMatchObject({ status: 0 });
       return performance.now() - started;
     };
+    const status = () => timed(command, [...prefix, 'status', '--json']);
+    const bare = () => timed(process.execPath, [empty]);
     // The first calls write the fold cache and Node's compile cache, as the first call after a
     // build does for a user.
-    for (let i = 0; i < 3; i += 1) status();
-    const times = Array.from({ length: RUNS }, status).sort((a, b) => a - b);
+    for (let i = 0; i < 3; i += 1) {
+      status();
+      bare();
+    }
+    // Taken in turns, so a busy moment of the machine slows both alike.
+    const statusTimes: number[] = [];
+    const bareTimes: number[] = [];
+    for (let i = 0; i < RUNS; i += 1) {
+      statusTimes.push(status());
+      bareTimes.push(bare());
+    }
+    statusTimes.sort((a, b) => a - b);
+    bareTimes.sort((a, b) => a - b);
 
-    const summary = {
-      p50: Math.round(percentile(times, 50)),
-      p95: Math.round(percentile(times, 95)),
-    };
-    expect(summary.p95, `p50 ${summary.p50} ms, p95 ${summary.p95} ms`).toBeLessThan(P95_LIMIT_MS);
-    expect(summary.p50, `p50 ${summary.p50} ms, p95 ${summary.p95} ms`).toBeLessThan(P50_LIMIT_MS);
+    const at = (p: number) => ({
+      status: Math.round(percentile(statusTimes, p)),
+      bare: Math.round(percentile(bareTimes, p)),
+      added: Math.round(percentile(statusTimes, p) - percentile(bareTimes, p)),
+    });
+    const [p50, p95] = [at(50), at(95)];
+    const report =
+      `status p50 ${p50.status} ms, p95 ${p95.status} ms; bare Node p50 ${p50.bare} ms, ` +
+      `p95 ${p95.bare} ms; added by mycs p50 ${p50.added} ms, p95 ${p95.added} ms`;
+    console.log(report);
+    expect(p95.added, report).toBeLessThan(ADDED_P95_LIMIT_MS);
+    expect(p50.added, report).toBeLessThan(ADDED_P50_LIMIT_MS);
   });
 });

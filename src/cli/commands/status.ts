@@ -1,8 +1,7 @@
 import type { Command } from 'commander';
 import { readRunState } from '../../core/fold-cache.js';
-import { statusLines, summarize } from '../../core/status-summary.js';
 import { existingProjectDir, selectStartedRun } from '../context.js';
-import { printJson } from '../output.js';
+import { printStatus } from '../status-fast.js';
 
 /**
  * The build of the CLI, set by the bundler: a hash of the build inputs, so the fold cache of an
@@ -23,7 +22,8 @@ interface StatusOptions {
 /**
  * Adds `mycs status [--json]`: what waits for the user, the spend, and what stops the run, for
  * the project and run of the global `--project` and `--run` options. Exits 0, also when there is
- * no run yet. It only reads, so it starts no hooks.
+ * no run yet. It only reads, so it starts no hooks. The plain forms of the call are answered
+ * before the full CLI loads (`status-fast.ts`), with the same output.
  */
 export function registerStatus(program: Command): void {
   program
@@ -35,13 +35,6 @@ export function registerStatus(program: Command): void {
       const { state } = readRunState(existingProjectDir(command), __MYCS_BUILD__, (starts) =>
         selectStartedRun(command, starts),
       );
-      const summary = summarize(state);
-      if (options.json) {
-        printJson(summary);
-      } else if (summary.run === null) {
-        process.stdout.write('No run yet: start one with mycs run start\n');
-      } else {
-        process.stdout.write(`${statusLines(summary).join('\n')}\n`);
-      }
+      printStatus(state, options.json === true);
     });
 }

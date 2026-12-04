@@ -4,7 +4,6 @@ import { InputError } from '../core/input-error.js';
 import { WorkflowError } from '../core/workflows.js';
 import { LogLockError } from '../core/log-lock.js';
 import { RunFormatError } from '../core/log.js';
-import { redactText } from '../core/secrets.js';
 import { SettingsError } from '../core/settings/load.js';
 import { S3Error } from '../core/share/s3.js';
 import { KeysError } from '../core/keys.js';
@@ -12,6 +11,7 @@ import { ShareError } from '../core/share/targets.js';
 import { ZipTooLargeError } from '../core/share/zip.js';
 import { ToolFailure } from '../core/tools/contract.js';
 import { TunnelError } from '../server/tunnel.js';
+import { printJson, printJsonError } from './json-output.js';
 
 /**
  * The exit code of a command that a studio rule refused (for example a paid call before the
@@ -58,13 +58,8 @@ export class Refusal extends Error {
   }
 }
 
-/**
- * Prints one JSON object as one line on stdout: the result an agent parses. A provider key this
- * process read is replaced (see `redactText`).
- */
-export function printJson(value: object): void {
-  process.stdout.write(`${redactText(JSON.stringify(value))}\n`);
-}
+// They live in their own module, so the fast status path (status-fast.ts) prints with them too.
+export { printJson, printJsonError };
 
 /**
  * Prints the result of a command that wrote one event: the run, the event type and id, and any
@@ -72,14 +67,6 @@ export function printJson(value: object): void {
  */
 export function printEvent(event: { run: string; type: string; id: string }, extra = {}): void {
   printJson({ run: event.run, type: event.type, id: event.id, ...extra });
-}
-
-/**
- * Prints one JSON object as one line on stderr, with every provider key this process read
- * replaced: an error from a provider can quote the request.
- */
-export function printJsonError(value: object): void {
-  process.stderr.write(`${redactText(JSON.stringify(value))}\n`);
 }
 
 /*

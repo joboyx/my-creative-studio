@@ -1,0 +1,29 @@
+version: 2
+updates:
+  - package-ecosystem: npm
+    directory: /
+    schedule:
+      interval: weekly
+    # The `chore` type with a scope passes the commit subject rule of npm run history.
+    commit-message:
+      prefix: chore
+      include: scope
+    groups:
+      minor-and-patch:
+        update-types: [minor, patch]
+    ignore:
+      # Remotion moves with REMOTION_VERSION in src/core/motion-cache.ts, which mycs motion
+      # install pins: every Remotion package must have exactly that version.
+      - dependency-name: remotion
+      - dependency-name: '@remotion/*'
+      # The Node.js types follow the major version in .nvmrc.
+      - dependency-name: '@types/node'
+        update-types: ['version-update:semver-major']
+
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+    commit-message:
+      prefix: chore
+      include: scope

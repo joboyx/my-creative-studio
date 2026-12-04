@@ -1,6 +1,7 @@
-import { execFileSync } from 'node:child_process';
+import { execFileSync, spawnSync } from 'node:child_process';
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { delimiter, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { type KnownEvent, readAssets, readEvents } from '../src/core/index.js';
 import { FAKE_TOOL_BUNDLE, cliRunner } from './cli/bundle.js';
@@ -585,6 +586,95 @@ describe('design.render', () => {
       expect(parse.stderr).toContain('box');
       expect(placed.status).toBe(1);
       expect(placed.stderr).toContain(`the design places ${clip}, which is video, not an image`);
+    },
+  );
+});
+
+/*
+ * The C2PA label of delivered media says how it was made: a file made by a trained model
+ * (image.upscale is generative) carries the IPTC source type `trainedAlgorithmicMedia`. The fake
+ * c2patool keeps the manifest it signs; the real one, when installed, signs with its built-in
+ * test certificate and reads the label back from the delivered file.
+ */
+describe('the C2PA label of a generated image', () => {
+  const FAKE_C2PATOOL_DIR = fileURLToPath(new URL('fixtures/fake-c2patool', import.meta.url));
+  const TRAINED = 'http://cv.iptc.org/newscodes/digitalsourcetype/trainedAlgorithmicMedia';
+  const hasC2patool = spawnSync('c2patool', ['--version']).status === 0;
+
+  // Delivers a generated image and the plain source it was made from; returns both deliveries.
+  function deliverBoth(): { generated: Record<string, unknown>; plain: Record<string, unknown> } {
+    cli.ok('init');
+    cli.ok(
+      ...['run', 'start', '--title', 'Launch post', '--size', 'quick'],
+      ...['--budget', '0', '--gates', 'autopilot', '--by', 'user'],
+    );
+    const source = add(image('product.png', 'testsrc2=size=200x150'));
+    const upscaled = cli.ok('run', 'image.upscale', '--source', source, '--scale', '2')[
+      'asset_id'
+    ] as string;
+    expect(readAssets(project).find((record) => record.id === upscaled)?.rights.ai_made).toBe(true);
+    const generated = cli.ok(
+      ...['run', 'deliver.file', '--kind', 'image', '--source', upscaled],
+      ...['--deliverable', 'still'],
+    );
+    const plain = cli.ok(
+      ...['run', 'deliver.file', '--kind', 'image', '--source', source],
+      ...['--deliverable', 'product'],
+    );
+    return { generated, plain };
+  }
+
+  // The c2pa.actions of a manifest.
+  function actionsOf(manifest: { assertions: { label: string; data: { actions: unknown[] } }[] }) {
+    return manifest.assertions.find((assertion) => assertion.label === 'c2pa.actions')?.data
+      .actions;
+  }
+
+  it.skipIf(process.platform === 'win32')(
+    'signs a generated image as made by a trained model, and a plain one as edited',
+    SLOW,
+    () => {
+      const log = join(home, 'c2pa.jsonl');
+      machine = {
+        PATH: `${FAKE_C2PATOOL_DIR}${delimiter}${process.env['PATH'] ?? ''}`,
+        MYCS_FAKE_C2PA_LOG: log,
+      };
+
+      const { generated, plain } = deliverBoth();
+
+      const [first, second] = readFileSync(log, 'utf8')
+        .trim()
+        .split('\n')
+        .map((line) => JSON.parse(line));
+      expect(actionsOf(first)).toEqual([
+        { action: 'c2pa.created', digitalSourceType: TRAINED, softwareAgent: 'my-creative-studio' },
+      ]);
+      expect(actionsOf(second)).toEqual([
+        { action: 'c2pa.edited', softwareAgent: 'my-creative-studio' },
+      ]);
+      expect(settingsOf(generated['asset_id'] as string)['c2pa']).toEqual({
+        status: 'applied',
+        tool: 'c2patool 0.0.0-fake',
+      });
+      expect(settingsOf(plain['asset_id'] as string)['c2pa']).toEqual({
+        status: 'applied',
+        tool: 'c2patool 0.0.0-fake',
+      });
+    },
+  );
+
+  it.runIf(hasC2patool)(
+    'reads the trained-model source type back from the delivered file with the real c2patool',
+    SLOW,
+    () => {
+      const { generated, plain } = deliverBoth();
+
+      const label = (delivered: Record<string, unknown>) =>
+        execFileSync('c2patool', [join(project, String(delivered['delivered']))], {
+          encoding: 'utf8',
+        });
+      expect(label(generated)).toContain(`"digitalSourceType": "${TRAINED}"`);
+      expect(label(plain)).not.toContain(TRAINED);
     },
   );
 });

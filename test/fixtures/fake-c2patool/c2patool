@@ -1,0 +1,32 @@
+#!/usr/bin/env node
+/*
+ * A stand-in for c2patool in tests: a test puts this folder first on PATH. It answers
+ * `--version`; `<file> --manifest <m> --output <out> --force` copies the file to `out` and keeps
+ * the manifest next to it (`<out>.manifest.json`), as a signer that embeds it; `<file>` prints
+ * that manifest back, as c2patool prints the label it reads. Each signed manifest is also
+ * appended as one JSON line to the file `MYCS_FAKE_C2PA_LOG` names, when set.
+ */
+import { appendFileSync, copyFileSync, existsSync, readFileSync, writeFileSync } from 'node:fs';
+
+const argv = process.argv.slice(2);
+if (argv[0] === '--version') {
+  process.stdout.write('c2patool 0.0.0-fake\n');
+  process.exit(0);
+}
+const manifestAt = argv.indexOf('--manifest');
+if (manifestAt !== -1) {
+  const manifest = readFileSync(argv[manifestAt + 1], 'utf8');
+  const out = argv[argv.indexOf('--output') + 1];
+  copyFileSync(argv[0], out);
+  writeFileSync(`${out}.manifest.json`, manifest);
+  if (process.env.MYCS_FAKE_C2PA_LOG) {
+    appendFileSync(process.env.MYCS_FAKE_C2PA_LOG, `${JSON.stringify(JSON.parse(manifest))}\n`);
+  }
+  process.exit(0);
+}
+const label = `${argv[0]}.manifest.json`;
+if (!existsSync(label)) {
+  process.stderr.write(`no C2PA label in ${argv[0]}\n`);
+  process.exit(1);
+}
+process.stdout.write(readFileSync(label, 'utf8'));

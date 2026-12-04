@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { type BeatsFile, beatsFile } from '../../../src/core/pure.js';
+import { play } from '../shell/media.js';
 
 /*
  * The audio views of the board: a canvas waveform with play, and a group of stems with play-all,
@@ -192,7 +193,7 @@ export function Waveform(props: {
     event.stopPropagation();
     const element = audio.current;
     if (element === null) return;
-    if (element.paused) void element.play();
+    if (element.paused) play(element);
     else element.pause();
   };
   const seek = (event: React.MouseEvent<HTMLCanvasElement>) => {
@@ -282,7 +283,7 @@ export function Stems(props: { stems: StemView[] }) {
     const at = all[0]?.currentTime ?? 0;
     for (const player of all) {
       player.currentTime = at;
-      void player.play();
+      play(player);
     }
     setPlaying(true);
   };

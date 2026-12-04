@@ -8,6 +8,7 @@ import {
   findModel,
   loadModels,
   modelEntryProblems,
+  modelFacts,
   promiseCapability,
   usdText,
 } from '../../src/core/index.js';
@@ -181,6 +182,17 @@ describe('model drop-ins', () => {
 
     expect(estimateCost(model('replicate-flux-schnell'), {})).toBe(0.004);
     expect(model('replicate-flux-dev').model).toBe('black-forest-labs/flux-dev');
+  });
+
+  it('gives the craft staleness the same ids and checked days as the full model list', () => {
+    dropIn('replicate-flux-schnell', { ...base, checked: '2027-01-15' });
+    dropIn('replicate-flux-dev', { ...base, id: 'replicate-flux-dev', checked: '2027-01-16' });
+
+    const facts = modelFacts(home);
+
+    expect(facts).toEqual(loadModels(home).map(({ id, checked }) => ({ id, checked })));
+    expect(facts).toContainEqual({ id: 'replicate-flux-schnell', checked: '2027-01-15' });
+    expect(facts).toContainEqual({ id: 'replicate-flux-dev', checked: '2027-01-16' });
   });
 
   it('refuses a drop-in whose id is not its file name, naming the file', () => {

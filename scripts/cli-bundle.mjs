@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto';
 import { readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import { builtinModules } from 'node:module';
-import { basename, join, relative, resolve } from 'node:path';
+import { basename, join, relative, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { build } from 'esbuild';
 
@@ -36,6 +36,35 @@ export function buildId(toolDirs) {
     hash.update(relative(root, file)).update('\0').update(readFileSync(file)).update('\0');
   }
   return hash.digest('hex').slice(0, 16);
+}
+
+/**
+ * The shipped craft notes of `craft/`, read and checked by the CLI's own reader
+ * (`readShippedCraft` of src/core/craft.ts, bundled for this call), with each part path relative to
+ * `craft/` with `/`. The bundle has them compiled in (`__MYCS_CRAFT__`), so `mycs craft list` does
+ * not read and parse every note on each call. A note that does not parse fails the build.
+ */
+async function shippedCraftIndex() {
+  const root = fileURLToPath(new URL('..', import.meta.url));
+  const dir = join(root, 'craft');
+  const { outputFiles } = await build({
+    entryPoints: [join(root, 'src', 'core', 'craft.ts')],
+    bundle: true,
+    write: false,
+    platform: 'node',
+    target: 'node22',
+    format: 'esm',
+    logLevel: 'warning',
+  });
+  const code = Buffer.from(outputFiles[0].text).toString('base64');
+  const { readShippedCraft } = await import(`data:text/javascript;base64,${code}`);
+  return readShippedCraft(dir).map((note) => ({
+    ...note,
+    parts: note.parts.map((part) => ({
+      ...part,
+      path: relative(dir, part.path).split(sep).join('/'),
+    })),
+  }));
 }
 
 /*
@@ -93,8 +122,8 @@ const builtinsAsRequire = {
  * and writes `outfile` as the file that starts them with the compile
  * cache on (`startFile`). Commander is CommonJS and calls
  * require() for Node built-ins; an ESM bundle has no require, so the banner creates one, and every
- * built-in loads through it (`builtinsAsRequire`). The version, the build id and the tool registry
- * entries of `toolDirs` are compiled in, so the bundle needs no package.json or data folder beside
+ * built-in loads through it (`builtinsAsRequire`). The version, the build id, the tool registry
+ * entries of `toolDirs` and the shipped craft notes (`shippedCraftIndex`) are compiled in, so the bundle needs no package.json or data folder beside
  * it. resvg-js loads a native binary for the platform, so it stays external and loads from
  * node_modules at run time.
  */
@@ -114,6 +143,7 @@ export async function bundleCli({ entry, outfile, toolDirs }) {
       __MYCS_VERSION__: JSON.stringify(version),
       __MYCS_BUILD__: JSON.stringify(buildId(toolDirs)),
       __MYCS_TOOLS__: JSON.stringify(readToolEntries(toolDirs)),
+      __MYCS_CRAFT__: JSON.stringify(await shippedCraftIndex()),
     },
     banner: {
       js: [

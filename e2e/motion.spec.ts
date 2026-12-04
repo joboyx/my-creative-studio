@@ -4,7 +4,14 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { test as base } from '@playwright/test';
-import { type LoggedEvent, expect, serve, test as clips, watchProblems } from './studio.js';
+import {
+  type LoggedEvent,
+  expect,
+  freshHome,
+  serve,
+  test as clips,
+  watchProblems,
+} from './studio.js';
 
 /*
  * The live motion preview in the review room: a motion run made with the built CLI, as an agent
@@ -33,7 +40,7 @@ const test = base.extend<{ motion: MotionRun; problems: string[] }>({
     const root = mkdtempSync(join(tmpdir(), 'mycs-e2e-motion-'));
     const home = join(root, 'home');
     const project = join(root, 'project');
-    mkdirSync(home);
+    freshHome(home);
     mkdirSync(project);
     const env = { ...process.env, MY_CREATIVE_STUDIO_HOME: home, MYCS_REMOTION_DIR: repo };
     const mycs = (...args: string[]) => {

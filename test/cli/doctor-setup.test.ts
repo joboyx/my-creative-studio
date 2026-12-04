@@ -193,6 +193,22 @@ describe('mycs setup', () => {
     expect(result.stdout).toContain(`Settings: ${file} exists; setup leaves it as it is.`);
   });
 
+  it('keeps its video encoder test in the studio home cache; the doctor keeps none', async () => {
+    const doctorHome = tempDir();
+    await runCommand(machine(READY_MAC, doctorHome).doctor, ['doctor', '--project', tempDir()]);
+    expect(existsSync(join(doctorHome, 'cache', 'video-encoders.json'))).toBe(false);
+
+    const home = tempDir();
+    await runCommand(machine(READY_MAC, home).setup, ['setup', '--yes']);
+
+    expect(
+      JSON.parse(readFileSync(join(home, 'cache', 'video-encoders.json'), 'utf8')),
+    ).toMatchObject({
+      ffmpeg: 'ffmpeg version 7.1',
+      platform: 'darwin',
+    });
+  });
+
   it('prints each install command once for a Windows machine without ffmpeg and exits 1', async () => {
     const home = tempDir();
     const { setup } = machine({ platform: 'win32' }, home);

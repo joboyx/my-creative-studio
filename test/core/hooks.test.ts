@@ -243,15 +243,16 @@ describe('startHooks', SLOW, () => {
   it('returns from the append before a slow hook ends', async () => {
     const dir = project();
     const marker = join(dir, 'work', 'slow-done');
-    const slow = `setTimeout(() => require('node:fs').writeFileSync(process.argv[2], ''), 1500);`;
+    const go = join(dir, 'work', 'slow-go');
+    // The hook ends only after the test lets it go, so an append that waited for it would never
+    // return, and the order is the same on any machine.
+    const slow = `const fs = require('node:fs'); const wait = setInterval(() => { if (fs.existsSync(${JSON.stringify(go)})) { clearInterval(wait); fs.writeFileSync(process.argv[2], ''); } }, 20);`;
     hooksOn(dir, { say: nodeCommand(dir, 'slow.cjs', slow, marker) });
 
-    const started = performance.now();
     appendEvent(dir, { run: 'r1', by: 'agent', type: 'say', data: { text: 'Hi' } });
-    const elapsed = performance.now() - started;
 
-    expect(elapsed).toBeLessThan(500);
     expect(existsSync(marker)).toBe(false);
+    writeFileSync(go, '');
     await waitFor(() => existsSync(marker));
     expect(warnings(dir)).toEqual([]);
   });

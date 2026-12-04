@@ -13,6 +13,7 @@ import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { type Page, test as base, expect } from '@playwright/test';
+import { ENCODER_CACHE_ENV } from './global-setup.js';
 
 /*
  * The page tests replay a recorded clips run (fixtures/clips-run/, made by fixtures/record.mjs)
@@ -131,6 +132,18 @@ function makeMedia(dir: string): void {
     });
     if (result.status !== 0) throw new Error(`ffmpeg failed for ${asset.path}: ${result.stderr}`);
   }
+}
+
+/**
+ * Makes a fresh studio home at `home` that holds the encoder cache global setup made with the
+ * real encoder tests of this machine, so the `mycs setup` and the encodes of a fixture read it
+ * instead of testing the encoders again.
+ */
+export function freshHome(home: string): void {
+  const cache = process.env[ENCODER_CACHE_ENV];
+  if (cache === undefined) throw new Error(`${ENCODER_CACHE_ENV} is not set: run playwright test`);
+  mkdirSync(join(home, 'cache'), { recursive: true });
+  copyFileSync(cache, join(home, 'cache', 'video-encoders.json'));
 }
 
 function cli(project: string, home: string, args: string[]): ChildProcess {

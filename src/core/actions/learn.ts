@@ -1,5 +1,5 @@
 import { basename } from 'node:path';
-import { loadCraft, shippedCraftDir } from '../craft.js';
+import { loadCraft, shippedCraftDir, shippedCraftNotes } from '../craft.js';
 import { InputError } from '../input-error.js';
 import {
   type Lesson,
@@ -77,11 +77,11 @@ function today(): string {
  * The ids of every note of the merged library, and of the notes the studio ships.
  */
 function noteIds(context: WriterContext): { known: Set<string>; shipped: Set<string> } {
-  const notes = loadCraft({
-    shipped: shippedCraftDir(),
-    home: context.home,
-    projectDir: context.projectDir,
-  });
+  const shipped = shippedCraftDir();
+  const notes = loadCraft(
+    { shipped, home: context.home, projectDir: context.projectDir },
+    shippedCraftNotes(shipped),
+  );
   return {
     known: new Set(notes.map((note) => note.id)),
     shipped: new Set(

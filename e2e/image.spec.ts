@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { type Locator, test as base } from '@playwright/test';
-import { expect, serve, watchProblems } from './studio.js';
+import { expect, freshHome, serve, watchProblems } from './studio.js';
 
 /*
  * Image assets in media mode: a crop set and a carousel made with the built CLI, as an agent
@@ -69,7 +69,7 @@ const test = base.extend<{ images: ImageRun; problems: string[] }>({
     const root = mkdtempSync(join(tmpdir(), 'mycs-e2e-image-'));
     const home = join(root, 'home');
     const project = join(root, 'project');
-    mkdirSync(home);
+    freshHome(home);
     mkdirSync(join(project, 'sources'), { recursive: true });
     mkdirSync(join(project, 'work'));
     const env = { ...process.env, MY_CREATIVE_STUDIO_HOME: home };

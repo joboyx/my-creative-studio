@@ -3,6 +3,7 @@ import {
   type StaleNote,
   loadCraft,
   shippedCraftDir,
+  shippedCraftNotes,
   staleEngineNotes,
 } from '../core/craft.js';
 import { loadModels } from '../core/models.js';
@@ -20,7 +21,8 @@ import { printJson } from './json-output.js';
  * The craft notes merged from the shipped notes, the studio home and the project.
  */
 export function craftLibrary(projectDir: string, home: string): CraftNote[] {
-  return loadCraft({ shipped: shippedCraftDir(), home, projectDir });
+  const shipped = shippedCraftDir();
+  return loadCraft({ shipped, home, projectDir }, shippedCraftNotes(shipped));
 }
 
 /**

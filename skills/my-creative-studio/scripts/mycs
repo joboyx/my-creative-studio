@@ -73,7 +73,7 @@ needs_install() {
 }
 
 # The files and folders the build reads. dist/ is stale when one of them is newer than the bundle.
-BUILD_INPUTS=(src viewer data/tools scripts package.json package-lock.json tsconfig.json)
+BUILD_INPUTS=(src viewer data/tools craft scripts package.json package-lock.json tsconfig.json)
 
 # True when the bundle or the page is missing, or a build input is newer than the bundle. One
 # find walks every input and stops at the first newer file.

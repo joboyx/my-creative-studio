@@ -365,17 +365,58 @@ export function projectCraftDir(projectDir: string): string {
   return join(projectDir, STUDIO_DIR, 'craft');
 }
 
-/**
- * Loads and merges the library: the shipped notes, then the studio home's, then the project's,
- * each in file name order. Returns the notes sorted by id. Throws a CraftError that names the file
- * for a note that does not parse or fit its header schema.
+/*
+ * The order of the library. The first localeCompare of a process starts the ICU collator, which
+ * takes several ms, so a read of the library sorts only when a layer adds a note.
  */
-export function loadCraft(roots: CraftRoots): CraftNote[] {
+function byId(a: CraftNote, b: CraftNote): number {
+  return a.id.localeCompare(b.id);
+}
+
+/**
+ * Reads and checks every note of a shipped `craft/` folder, sorted by id. Throws a CraftError
+ * that names the file for a note that does not parse or fit its header schema.
+ */
+export function readShippedCraft(dir: string): CraftNote[] {
+  return markdownFiles(dir)
+    .map((file) => readShippedNote(dir, file))
+    .sort(byId);
+}
+
+/*
+ * The shipped notes as the build read them with `readShippedCraft` (scripts/cli-bundle.mjs), each
+ * part path relative to `craft/` with `/`. The bundle has them compiled in, so a read of the
+ * library does not read and parse every shipped file again; the source run (the tests that run
+ * commands in-process) has no build and reads the folder.
+ */
+declare const __MYCS_CRAFT__: CraftNote[] | undefined;
+
+/**
+ * The notes of this install's shipped `craft/` folder `dir`: the ones compiled into the bundle,
+ * with their part paths under `dir`, else read from `dir`.
+ */
+export function shippedCraftNotes(dir: string): CraftNote[] {
+  if (typeof __MYCS_CRAFT__ === 'undefined') return readShippedCraft(dir);
+  return __MYCS_CRAFT__.map((note) => ({
+    ...note,
+    parts: note.parts.map((part) => ({ ...part, path: join(dir, part.path) })),
+  }));
+}
+
+/**
+ * Loads and merges the library: the shipped notes (read from `roots.shipped`, unless `shipped`
+ * gives them sorted by id), then the studio home's, then the project's, each in file name order.
+ * A layer folder that does not exist is not read. Returns the notes sorted by id. Throws a
+ * CraftError that names the file for a note that does not parse or fit its header schema.
+ */
+export function loadCraft(
+  roots: CraftRoots,
+  shipped: readonly CraftNote[] = readShippedCraft(roots.shipped),
+): CraftNote[] {
   const notes = new Map<string, CraftNote>();
-  for (const file of markdownFiles(roots.shipped)) {
-    const note = readShippedNote(roots.shipped, file);
-    notes.set(note.id, note);
-  }
+  for (const note of shipped) notes.set(note.id, note);
+  // A note that joins one before it keeps its place; only a new note can break the order.
+  let added = false;
   const layers: [Exclude<CraftLayer, 'shipped'>, string][] = [
     ['home', join(roots.home, 'craft')],
     ['project', projectCraftDir(roots.projectDir)],
@@ -383,10 +424,13 @@ export function loadCraft(roots: CraftRoots): CraftNote[] {
   for (const [layer, dir] of layers) {
     for (const file of markdownFiles(dir)) {
       const read = readLayerNote(dir, file);
-      notes.set(read.id, joinLayer(notes.get(read.id), layer, file, read));
+      const note = notes.get(read.id);
+      if (note === undefined) added = true;
+      notes.set(read.id, joinLayer(note, layer, file, read));
     }
   }
-  return [...notes.values()].sort((a, b) => a.id.localeCompare(b.id));
+  const merged = [...notes.values()];
+  return added ? merged.sort(byId) : merged;
 }
 
 /**

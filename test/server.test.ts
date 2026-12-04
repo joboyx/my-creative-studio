@@ -248,6 +248,41 @@ describe('mycs serve', SLOW, () => {
     expect(JSON.parse(second.stdout)).toEqual({ url: studio.url, reused: true });
   });
 
+  it('with --status prints the URL of the running server and exits', async () => {
+    const studio = await serve(userStart);
+
+    const status = spawnSync(
+      process.execPath,
+      [bundle, 'serve', '--status', '--project', studio.dir],
+      { encoding: 'utf8', env: { ...process.env, MY_CREATIVE_STUDIO_HOME: studio.home } },
+    );
+
+    expect(status.status).toBe(0);
+    expect(JSON.parse(status.stdout)).toEqual({ url: studio.url });
+  });
+
+  it('with --status and no server running exits 1 with a hint, and starts none', () => {
+    const dir = tempDir('mycs-serve-');
+    const home = tempDir('mycs-serve-home-');
+    initProject(dir);
+    appendEvent(dir, userStart);
+
+    // A server that would start blocks; the timeout makes that a failure, not a hung test.
+    const status = spawnSync(process.execPath, [bundle, 'serve', '--status', '--project', dir], {
+      encoding: 'utf8',
+      env: { ...process.env, MY_CREATIVE_STUDIO_HOME: home },
+      timeout: 10_000,
+    });
+
+    expect(status.status).toBe(1);
+    expect(status.stdout).toBe('');
+    expect(JSON.parse(status.stderr)).toEqual({
+      error: 'no studio server runs for this project',
+      hint: expect.stringContaining('run `mycs serve --status` again'),
+    });
+    expect(existsSync(join(dir, '.my-creative-studio', 'serve.json'))).toBe(false);
+  });
+
   it('sends the project, runs, events and assets in /api/bootstrap', async () => {
     const studio = await serve(userStart, askGate);
     const packageVersion = (

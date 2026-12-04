@@ -1,5 +1,13 @@
 import { createHash } from 'node:crypto';
-import { closeSync, constants, copyFileSync, mkdirSync, openSync, readSync } from 'node:fs';
+import {
+  closeSync,
+  constants,
+  copyFileSync,
+  mkdirSync,
+  openSync,
+  readSync,
+  statSync,
+} from 'node:fs';
 import { extname, join } from 'node:path';
 import { z } from 'zod';
 import { RunFormatError, appendAsset, readAssets } from '../log.js';
@@ -9,6 +17,7 @@ import type { RunState } from '../run-state.js';
 import { type AssetRecord, type AssetType, assetRecord } from '../schema/asset.js';
 import { FORMAT_VERSION, eventData } from '../schema/event.js';
 import { newAssetId } from '../schema/ids.js';
+import { ToolFailure } from './contract.js';
 import { type WriteResult, type WriterContext, checkWrite, writeEvent } from '../writer.js';
 
 /**
@@ -160,12 +169,14 @@ export type AssetFileDecision =
   { ok: true; file: string } | { ok: false; code: 'asset_changed'; message: string };
 
 /**
- * Copies the file of an asset once into `dir`, a folder only this step writes, and decides
+ * Copies the file of an asset once into `dir`, a temp folder outside the project, and decides
  * whether the copy is the file the run recorded: its SHA-256 and the record's own hash both equal
  * `expected`, the hash from the event log (see `shippingHash`). A delivery and an upload then
- * read only the copy, so a file swapped or edited on disk after this check never ships; a file
- * changed before it, or a record rewritten to match one, is refused with `asset_changed`. A
+ * read only the copy, so a file swapped or edited in the project after this check never ships; a
+ * file changed before it, or a record rewritten to match one, is refused with `asset_changed`. A
  * symlink is followed and its bytes are copied, so the hash covers what is read.
+ * A disk too full for the copy throws a ToolFailure that names the space it needs and how to move
+ * the temp folder.
  */
 export function copyAssetFile(
   projectDir: string,
@@ -174,9 +185,19 @@ export function copyAssetFile(
   dir: string,
 ): AssetFileDecision {
   mkdirSync(dir, { recursive: true });
+  const from = join(projectDir, record.path);
   const file = join(dir, `${record.id}${extname(record.path).toLowerCase()}`);
-  // EXCL: the copy is new, never a file someone else put there first.
-  copyFileSync(join(projectDir, record.path), file, constants.COPYFILE_EXCL);
+  try {
+    // EXCL: the copy is new. FICLONE: a copy-on-write clone where the file system has one (APFS,
+    // btrfs), which costs no space or time; else a full copy.
+    copyFileSync(from, file, constants.COPYFILE_EXCL | constants.COPYFILE_FICLONE);
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code !== 'ENOSPC') throw error;
+    throw new ToolFailure(
+      `No space left to copy ${record.id} (${statSync(from).size} bytes) to ${dir}, the temp folder where a delivery checks its inputs`,
+      `free at least ${statSync(from).size} bytes there, or point TMPDIR (TEMP on Windows) at a disk with room, then run the step again`,
+    );
+  }
   const now = hashFile(file);
   if (now === expected && record.hash === expected) return { ok: true, file };
   return assetChanged(record, now, expected);

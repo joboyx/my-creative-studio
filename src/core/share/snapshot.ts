@@ -118,7 +118,8 @@ export function snapshotIndex(html: string, internals: boolean): string {
   ].join('\n    ');
   return (
     html
-      .replaceAll('="/assets/', '="./assets/')
+      // Every file the page names from the server root: the scripts, styles and icons.
+      .replace(/="\/(?!\/)/g, '="./')
       // After the charset, which must come first.
       .replace(/<meta charset[^>]*>/i, (charset) => `${charset}\n    ${head}`)
       .replace('<div id="root"></div>', `<div id="root"><p>${NO_SERVER_TEXT}</p></div>`)

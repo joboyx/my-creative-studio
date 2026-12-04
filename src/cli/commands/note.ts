@@ -2,12 +2,11 @@ import { type Command, InvalidArgumentError } from 'commander';
 import { addNote, answerNote } from '../../core/actions/note.js';
 import { readEvents } from '../../core/log.js';
 import { fold } from '../../core/projection.js';
-import { isNoteOpen, sortedNotes, versionOf } from '../../core/review.js';
-import type { NoteState, RunState } from '../../core/run-state.js';
 import type { Author } from '../../core/schema/event.js';
 import { existingProjectDir, runContext, selectRun, unwrap } from '../context.js';
 import { byOption, example } from '../help.js';
-import { CliError, parseNonEmpty, printEvent, printJson } from '../output.js';
+import { type NoteListOptions, printNoteList } from '../note-list.js';
+import { CliError, parseNonEmpty, printEvent } from '../output.js';
 
 interface AddOptions {
   asset: string;
@@ -15,12 +14,6 @@ interface AddOptions {
   to?: number;
   region?: { x: number; y: number; w: number; h: number };
   by: Author;
-}
-
-interface ListOptions {
-  open?: boolean;
-  deliverable?: string;
-  json?: boolean;
 }
 
 /**
@@ -46,39 +39,6 @@ function parseRegion(value: string): { x: number; y: number; w: number; h: numbe
   }
   const [x, y, w, h] = parts as [number, number, number, number];
   return { x, y, w, h };
-}
-
-/**
- * One note as `mycs note list --json` prints it: the run format names, plus the deliverable and
- * version the note's asset is, and whether it waits for an answer.
- */
-function noteLine(state: RunState, note: NoteState): Record<string, unknown> {
-  const pinned = note.asset === undefined ? null : versionOf(state, note.asset);
-  return {
-    note: note.note,
-    asset: note.asset ?? null,
-    deliverable: pinned?.deliverable ?? null,
-    version: pinned?.version ?? null,
-    at_s: note.atS ?? null,
-    end_s: note.endS ?? null,
-    region: note.region ?? null,
-    text: note.text,
-    by: note.by,
-    round: note.round,
-    open: isNoteOpen(note),
-    addressed_in: note.addressedIn ?? null,
-    answers: note.answers.map((answer) => ({
-      text: answer.text,
-      by: answer.by,
-      ...(answer.addressedIn === undefined ? {} : { addressed_in: answer.addressedIn }),
-    })),
-  };
-}
-
-function pinText(note: NoteState): string {
-  if (note.atS === undefined) return 'no time';
-  const range = note.endS === undefined ? `${note.atS} s` : `${note.atS}-${note.endS} s`;
-  return note.region === undefined ? range : `${range}, region`;
 }
 
 /**
@@ -170,7 +130,7 @@ export function register(program: Command): void {
     .option('--open', 'only the notes that wait for an answer')
     .option('--deliverable <name>', 'only the notes on versions of this deliverable', parseNonEmpty)
     .option('--json', 'print one JSON line for agents and scripts')
-    .action((options: ListOptions, self: Command) => {
+    .action((options: NoteListOptions, self: Command) => {
       const events = readEvents(existingProjectDir(self));
       const run = selectRun(self, events);
       if (run === undefined) {
@@ -179,36 +139,7 @@ export function register(program: Command): void {
           'start one with mycs run start --title <title> --size <size>',
         );
       }
-      const state = fold(events, run);
-      const notes = sortedNotes(state).filter(
-        (note) =>
-          (options.open !== true || isNoteOpen(note)) &&
-          (options.deliverable === undefined ||
-            (note.asset !== undefined &&
-              versionOf(state, note.asset)?.deliverable === options.deliverable)),
-      );
-      if (options.json === true) {
-        printJson({ run, round: state.reviewRound, notes: notes.map((n) => noteLine(state, n)) });
-        return;
-      }
-      if (notes.length === 0) {
-        process.stdout.write(`No notes in round ${state.reviewRound} or before.\n`);
-        return;
-      }
-      for (const note of notes) {
-        const pinned = note.asset === undefined ? null : versionOf(state, note.asset);
-        const on =
-          pinned === null ? (note.asset ?? 'the run') : `${pinned.deliverable} v${pinned.version}`;
-        const status = isNoteOpen(note)
-          ? 'open'
-          : note.addressedIn === undefined
-            ? 'answered'
-            : `addressed in v${note.addressedIn}`;
-        process.stdout.write(
-          `${note.note} · round ${note.round} · ${on} · ${pinText(note)} · ${status}: ${note.text}\n`,
-        );
-        for (const answer of note.answers) process.stdout.write(`  ${answer.by}: ${answer.text}\n`);
-      }
+      printNoteList(fold(events, run), run, options);
     });
   example(list, 'mycs note list --open --json');
 }

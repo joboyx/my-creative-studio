@@ -84,6 +84,28 @@ export function hashFile(path: string): string {
 }
 
 /**
+ * The answer to a step that ships a recorded file: go on, or an `asset_changed` refusal.
+ */
+export type AssetFileDecision =
+  { ok: true } | { ok: false; code: 'asset_changed'; message: string };
+
+/**
+ * Decides whether the file of an asset is still the file its record names: the SHA-256 of
+ * `<projectDir>/<record.path>` equals `record.hash`. A delivery and an upload ship only the file
+ * the run recorded, which is the file the user saw; a file replaced on disk under the same id is
+ * refused with `asset_changed`.
+ */
+export function checkAssetFile(projectDir: string, record: AssetRecord): AssetFileDecision {
+  const now = hashFile(join(projectDir, record.path));
+  if (now === record.hash) return { ok: true };
+  return {
+    ok: false,
+    code: 'asset_changed',
+    message: `The file of ${record.id} (${record.path}) changed after it was recorded: its hash is now ${now}, and the record says ${record.hash}. Only the file the run recorded, which the user saw, may ship. To unblock: put the recorded file back; or add the new file as a new asset (mycs asset add <file>), take it through review, and let the user pass the final gate again.`,
+  };
+}
+
+/**
  * Takes a file into the project as a new asset: copies it to
  * `assets/<capability>/<asset_id>.<ext>` (never over an existing file), appends its immutable
  * record to `assets.jsonl`, then writes `asset.add` through the one writer. The record and the

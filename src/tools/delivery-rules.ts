@@ -4,6 +4,7 @@ import { readEvents } from '../core/log.js';
 import { fold } from '../core/projection.js';
 import { checkDelivery, checkFinalGate, checkSourceDelivery } from '../core/rules/delivery.js';
 import { type RunState, deliveredPath } from '../core/run-state.js';
+import { checkAssetFile } from '../core/tools/assets.js';
 import { ToolFailure, type ToolRunInput } from '../core/tools/contract.js';
 import { DELIVERABLE_NAME } from '../core/versions.js';
 import { type Refused, refused } from '../core/writer.js';
@@ -12,11 +13,12 @@ import { type Refused, refused } from '../core/writer.js';
  * The delivery rules every delivering tool runs before any work, in the order of `mycs end`: no
  * check of the run blocks delivery (`delivery_blocked`), the source is not rejected and has no
  * blocking check of its own (`delivery_blocked`), and the final gate passed when it asks the user
- * (`final_missing`), on the run as it is now and with the source in it (`final_stale`). Returns
- * the run state, or the refusal.
+ * (`final_missing`), on the run as it is now and with the source in it (`final_stale`). Then the
+ * file of every input asset is the file its record names (`asset_changed`): a file replaced on
+ * disk after the pass never ships. Returns the run state, or the refusal.
  */
 export function deliveryPreflight(
-  input: Pick<ToolRunInput, 'projectDir' | 'run'>,
+  input: Pick<ToolRunInput, 'projectDir' | 'run' | 'assets'>,
   source: string | undefined,
 ): { state: RunState } | Refused {
   const state = fold(readEvents(input.projectDir), input.run);
@@ -28,6 +30,10 @@ export function deliveryPreflight(
   }
   const final = checkFinalGate(state, 'deliver', source);
   if (!final.ok) return refused(final.code, final.message);
+  for (const { record } of Object.values(input.assets)) {
+    const file = checkAssetFile(input.projectDir, record);
+    if (!file.ok) return refused(file.code, file.message);
+  }
   return { state };
 }
 

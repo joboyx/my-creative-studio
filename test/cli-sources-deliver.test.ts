@@ -1,5 +1,5 @@
 import { execFileSync } from 'node:child_process';
-import { existsSync, readFileSync, writeFileSync } from 'node:fs';
+import { copyFileSync, existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { type IncomingMessage, type Server, type ServerResponse, createServer } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { join } from 'node:path';
@@ -399,6 +399,30 @@ describe('mycs run deliver.file', SLOW, () => {
     );
 
     expect(result).toMatchObject({ status: 3, json: { refused: true, code: 'delivery_blocked' } });
+  });
+
+  it('refuses with asset_changed when the recorded file was replaced on disk after the pass', () => {
+    startRun();
+    const source = add(pattern());
+    cli.ok('asset', 'status', source, 'pick');
+    approveFinal(cli);
+    const record = readAssets(project).find((item) => item.id === source)!;
+    const other = makeSource(
+      project,
+      'other.mp4',
+      2,
+      ['testsrc=duration=2:size=320x240:rate=25'],
+      '[0:v]null[v]',
+    );
+    copyFileSync(join(project, other), join(project, record.path));
+
+    const result = cli.json(
+      ...['run', 'deliver.file', '--kind', 'video', '--source', source, '--deliverable', 'cut'],
+    );
+
+    expect(result).toMatchObject({ status: 3, json: { refused: true, code: 'asset_changed' } });
+    expect(result.json?.['message']).toContain(`The file of ${source} (${record.path}) changed`);
+    expect(existsSync(join(project, 'deliver', 'master'))).toBe(false);
   });
 
   it('writes SRT and VTT subtitles that a player reads back, timed to the video', () => {

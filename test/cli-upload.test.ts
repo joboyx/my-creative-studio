@@ -1,9 +1,9 @@
-import { readFileSync, statSync, writeFileSync } from 'node:fs';
+import { appendFileSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import { type IncomingMessage, type Server, type ServerResponse, createServer } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { join } from 'node:path';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
-import { readEvents } from '../src/core/index.js';
+import { readAssets, readEvents } from '../src/core/index.js';
 import { FAKE_TOOL_BUNDLE, approveFinal, cliRunner } from './cli/bundle.js';
 import { makeSource } from './cli/media.js';
 import { SLOW } from './slow.js';
@@ -238,6 +238,21 @@ describe('mycs upload', SLOW, () => {
     expect(result).toMatchObject({ status: 3, json: { refused: true, code: 'not_delivered' } });
     expect(result.json?.['message']).toContain(`Delivered files: ${master} (master/launch).`);
     expect(seen).toEqual([]);
+  });
+
+  it('refuses with asset_changed when the delivered file changed on disk, and posts nothing', async () => {
+    enable();
+    const { master } = delivered();
+    // The upload sends the recorded file of the delivered asset.
+    const record = readAssets(project).find((item) => item.id === master)!;
+    appendFileSync(join(project, record.path), 'not the delivered file');
+
+    const result = await upload(master, '--by', 'user');
+
+    expect(result).toMatchObject({ status: 3, json: { refused: true, code: 'asset_changed' } });
+    expect(result.json?.['message']).toContain(`The file of ${master} (${record.path}) changed`);
+    expect(seen).toEqual([]);
+    expect(types()).toEqual([]);
   });
 
   it('refuses with upload_not_authorised when there is no token, and asks nothing in chat', async () => {

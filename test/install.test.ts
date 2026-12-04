@@ -213,6 +213,36 @@ describe.skipIf(process.platform === 'win32')('install.sh', () => {
     expect(readFileSync(join(bin, 'mycs'), 'utf8')).toBe('my own mycs\n');
   });
 
+  // root can write to any folder, so a read-only folder stops nothing there.
+  it.skipIf(process.getuid?.() === 0)(
+    'lists a bin folder it cannot write to and a skills folder under a file, and changes nothing',
+    () => {
+      const fix = fixture();
+      const locked = join(fix.home, 'locked');
+      mkdirSync(locked);
+      chmodSync(locked, 0o555);
+      const bin = join(locked, 'bin');
+      const notAFolder = join(fix.home, 'notes.txt');
+      writeFileSync(notAFolder, 'a file\n');
+      const skills = join(notAFolder, 'skills');
+
+      const result = install(fix, ['--bin-dir', bin, '--skills-dir', skills]);
+      chmodSync(locked, 0o755);
+
+      expect(result.status).toBe(1);
+      expect(result.stderr).toContain(
+        `cannot write to ${locked}, so ${join(bin, 'mycs')} cannot be made; pass --bin-dir with a folder you own`,
+      );
+      expect(result.stderr).toContain(
+        `${notAFolder} is not a folder, so ${join(skills, 'my-creative-studio')} cannot be made; pass --skills-dir`,
+      );
+      expect(result.stderr).toContain('nothing was changed');
+      expect(result.stderr).not.toContain('Permission denied');
+      expect(npmCalls(fix.root)).toEqual([]);
+      expect(existsSync(bin)).toBe(false);
+    },
+  );
+
   it('refuses an unknown option with exit 2', () => {
     const fix = fixture();
 

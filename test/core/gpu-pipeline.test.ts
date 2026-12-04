@@ -184,11 +184,12 @@ describe('stepOutput and stepAudio', () => {
   const aac = ['-c:a', 'aac', '-b:a', '192k'];
 
   it('writes an intermediate as H.264 .mp4 unless the setting says prores (.mov with PCM sound)', () => {
-    expect(stepOutput(h264, '/out', 'clip', true)).toBe('/out/clip.mp4');
+    // A file path of this machine, with its separator.
+    expect(stepOutput(h264, '/out', 'clip', true)).toBe(join('/out', 'clip.mp4'));
     expect(stepAudio(h264, true, aac)).toEqual(aac);
-    expect(stepOutput(prores, '/out', 'clip', true)).toBe('/out/clip.mov');
+    expect(stepOutput(prores, '/out', 'clip', true)).toBe(join('/out', 'clip.mov'));
     expect(stepAudio(prores, true, aac)).toEqual(['-c:a', 'pcm_s16le', '-ar', '48000']);
-    expect(stepOutput(prores, '/out', 'final', false)).toBe('/out/final.mp4');
+    expect(stepOutput(prores, '/out', 'final', false)).toBe(join('/out', 'final.mp4'));
   });
 });
 

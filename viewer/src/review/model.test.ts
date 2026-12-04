@@ -61,6 +61,33 @@ describe('review room model', () => {
     expect(gone?.version.asset).toBe('as_a2');
   });
 
+  it('lists the deliverables in plan order, then the ones off the plan as they were added', () => {
+    const state = fold(
+      new LogBuilder()
+        .add('run.start', 'user', { title: 'Clips', size: 'quick', budget_usd: 0, gates: 'steer' })
+        .add('version.add', 'agent', { deliverable: 'extra', version: 1, asset: 'as_x1' })
+        .add('version.add', 'agent', { deliverable: 'clip-1', version: 1, asset: 'as_a1' })
+        .add('version.add', 'agent', { deliverable: 'clip-3', version: 1, asset: 'as_c1' })
+        .add('version.add', 'agent', { deliverable: 'clip-2', version: 1, asset: 'as_b1' }).events,
+    );
+    const rows = ['clip-1', 'clip-2', 'clip-3'].map((id) => ({ id, title: id, lengthS: 6 }));
+    const plan = { rows, platforms: [], at: '2026-01-05T09:00:00.000Z', index: 0 };
+    const planned = { ...state, plan };
+
+    expect(reviewDeliverables(planned).map((entry) => entry.name)).toEqual([
+      'clip-1',
+      'clip-2',
+      'clip-3',
+      'extra',
+    ]);
+    expect(reviewDeliverables(state).map((entry) => entry.name)).toEqual([
+      'extra',
+      'clip-1',
+      'clip-3',
+      'clip-2',
+    ]);
+  });
+
   it('has nothing to review before the first version', () => {
     const state = fold(
       new LogBuilder().add('run.start', 'user', {

@@ -131,7 +131,7 @@ describe('runDoctor: requirements', () => {
       status: 'ok',
       state: 'found',
       group: 'models',
-      found: `downloaded (${HF_HUB}/models--Systran--faster-whisper-small)`,
+      found: `downloaded (${join(HF_HUB, 'models--Systran--faster-whisper-small')})`,
       needed_by: ['speech.transcribe'],
     });
     expect(byId('clip-vit-b32')).toMatchObject({
@@ -153,7 +153,7 @@ describe('runDoctor: requirements', () => {
         cloudflared: 'cloudflared version 2025.11.1 (built 2025-11-20-1200 UTC)',
       },
       env: { HF_HOME: '/data/hf' },
-      files: ['/data/hf/hub/models--Xenova--clip-vit-base-patch32'],
+      files: [join('/data/hf', 'hub', 'models--Xenova--clip-vit-base-patch32')],
     });
 
     expect(exitCode).toBe(0);
@@ -173,8 +173,9 @@ describe('runDoctor: requirements', () => {
       status: 'warn',
       fix: 'curl -fsSL https://tailscale.com/install.sh | sh, sign in, and allow Funnel for this device (https://tailscale.com/kb/1223/funnel)',
     });
+    // The model caches are paths of the machine the doctor runs on, so they use its separator.
     expect(byId('clip-vit-b32').found).toBe(
-      'downloaded (/data/hf/hub/models--Xenova--clip-vit-base-patch32)',
+      `downloaded (${join('/data/hf', 'hub', 'models--Xenova--clip-vit-base-patch32')})`,
     );
     expect(byId('demucs-htdemucs')).toMatchObject({
       state: 'on_first_use',

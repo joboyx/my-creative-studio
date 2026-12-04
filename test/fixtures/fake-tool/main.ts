@@ -7,4 +7,5 @@ import './fake-audio.js';
 import './fake-image.js';
 import './slow-tool.js';
 import './fake-machine.js';
+import './fake-blender.js';
 import '../../../src/cli/main.js';

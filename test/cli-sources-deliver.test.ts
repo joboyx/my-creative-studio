@@ -5,6 +5,7 @@ import type { AddressInfo } from 'node:net';
 import { join } from 'node:path';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { readAssets } from '../src/core/index.js';
+import { writeZip } from '../src/core/share/zip.js';
 import { FAKE_TOOL_BUNDLE, approveFinal, cliRunner } from './cli/bundle.js';
 import { ffprobe, makeSource } from './cli/media.js';
 import { SLOW } from './slow.js';
@@ -511,9 +512,8 @@ describe('mycs run deliver.file', SLOW, () => {
   it('delivers a zip and lists its entries', () => {
     startRun();
     writeFileSync(join(project, 'work', 'notes.txt'), 'notes');
-    execFileSync('zip', ['-q', join(project, 'sources', 'project.zip'), 'notes.txt'], {
-      cwd: join(project, 'work'),
-    });
+    // The studio's own zip writer: no zip program on every machine (Windows has none).
+    writeZip(join(project, 'work'), ['notes.txt'], join(project, 'sources', 'project.zip'));
     const archive = add('sources/project.zip', 'other');
     approveFinal(cli);
 

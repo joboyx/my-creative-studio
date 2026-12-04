@@ -13,7 +13,7 @@ import { postNote } from '../data/api.js';
 import { SNAPSHOT_MODE } from '../data/mode.js';
 import { authorName, stageOfGate } from '../model/run-view.js';
 import type { CentreProps } from '../shell/centre-slot.js';
-import { useAction } from '../shell/hooks.js';
+import { TOUCH_ONLY, useAction, useMedia } from '../shell/hooks.js';
 import { CheckSummary, EmptyIcon } from '../shell/parts.js';
 import {
   CHANGE_TEXT,
@@ -76,6 +76,16 @@ const COMPARE_LABEL: Record<CompareMode, string> = {
 };
 
 const round2 = (value: number) => Number(value.toFixed(2));
+
+// A hint line with its key part last; the key part hides on a touch screen (`.keyhint`).
+function withKeyHint(text: string, keys: string) {
+  return (
+    <>
+      {text}
+      <span className="keyhint"> {keys}</span>
+    </>
+  );
+}
 
 /**
  * A short line of the check diff: how many checks changed in each way.
@@ -438,11 +448,20 @@ function Player(props: {
               : 'Read-only snapshot: notes are pinned on the studio page.'
             : 'Notes are off while you replay the run.'
           : motion !== null
-            ? 'Live preview of the motion code, before render. Click or tap it to pin a note at that time; drag to mark a region. P pins at the playhead.'
+            ? withKeyHint(
+                'Live preview of the motion code, before render. Click or tap it to pin a note at that time; drag to mark a region.',
+                'P pins at the playhead.',
+              )
             : isVideo
-              ? 'Click or tap the video to pin a note at that time; drag to mark a region. P pins at the playhead.'
+              ? withKeyHint(
+                  'Click or tap the video to pin a note at that time; drag to mark a region.',
+                  'P pins at the playhead.',
+                )
               : record?.type === 'model3d'
-                ? 'Drag to turn the model, pinch or scroll to zoom. P pins a note on this version.'
+                ? withKeyHint(
+                    'Drag to turn the model, pinch or scroll to zoom.',
+                    'P pins a note on this version.',
+                  )
                 : 'Click the image to pin a note; drag to mark an area.'}
       </p>
     </div>
@@ -465,6 +484,7 @@ function Composer(props: {
   const { draft } = props;
   const [text, setText] = useState('');
   const field = useRef<HTMLTextAreaElement>(null);
+  const touchOnly = useMedia(TOUCH_ONLY);
   useEffect(() => field.current?.focus(), []);
   const where = [
     draft.atS === undefined
@@ -510,7 +530,9 @@ function Composer(props: {
       <textarea
         ref={field}
         aria-label="Note for the agent"
-        placeholder="What should change here? Ctrl+Enter pins it."
+        placeholder={
+          touchOnly ? 'What should change here?' : 'What should change here? Ctrl+Enter pins it.'
+        }
         value={text}
         onChange={(event) => setText(event.target.value)}
         onKeyDown={(event) => {

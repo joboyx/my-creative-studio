@@ -1,6 +1,6 @@
 import { readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
   ASSETS_FILE,
   EVENTS_FILE,
@@ -53,6 +53,26 @@ describe('appendEvent and readEvents', () => {
     expect(new Date(first.at).toISOString()).toBe(first.at);
     expect(readFileSync(join(dir, EVENTS_FILE), 'utf8').split('\n')).toHaveLength(3);
     expect(readEvents(dir)).toEqual([first, second]);
+  });
+
+  it('never stamps an event before the last one, also after a long last line', () => {
+    const dir = project();
+    vi.useFakeTimers({ now: new Date('2026-05-01T10:00:00.500Z') });
+    try {
+      // Longer than one read of the tail, with characters of several bytes across its edges.
+      appendEvent(dir, { run: 'r1', by: 'agent', type: 'say', data: { text: 'é…'.repeat(3000) } });
+      vi.setSystemTime(new Date('2026-05-01T10:00:00.200Z'));
+
+      const next = appendEvent(dir, { run: 'r1', by: 'agent', type: 'say', data: { text: 'ok' } });
+
+      expect(next.at).toBe('2026-05-01T10:00:00.500Z');
+      expect(readEvents(dir).map((event) => event.at)).toEqual([
+        '2026-05-01T10:00:00.500Z',
+        '2026-05-01T10:00:00.500Z',
+      ]);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it('rejects a known type with invalid data and writes nothing', () => {

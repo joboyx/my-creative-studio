@@ -1,4 +1,13 @@
-import { appendFileSync, existsSync, mkdirSync, readFileSync } from 'node:fs';
+import {
+  appendFileSync,
+  closeSync,
+  existsSync,
+  fstatSync,
+  mkdirSync,
+  openSync,
+  readFileSync,
+  readSync,
+} from 'node:fs';
 import { join } from 'node:path';
 import { z } from 'zod';
 import { withLogLock } from './log-lock.js';
@@ -91,7 +100,10 @@ function validateEvent(value: unknown, line?: number, file?: string): StudioEven
  *
  * The time stamp and the append happen under the project's log lock, so no other process can
  * append between them: the times in the log never go back, also when several `mycs` processes
- * write at once (`mycs batch`).
+ * write at once (`mycs batch`). The stamp is the later of this process's clock and the time of
+ * the last event in the log, because the clocks of two processes can differ by a few
+ * milliseconds: on Windows each Node process sets its fine clock from the coarse system clock
+ * when it starts.
  */
 export function appendEvent<T extends EventType>(
   projectDir: string,
@@ -109,7 +121,10 @@ export function appendEvent<T extends EventType>(
     data: redactValue(input.data),
   }) as EventOf<T>;
   withLogLock(projectDir, () => {
-    event.at = new Date().toISOString();
+    const now = new Date().toISOString();
+    const last = lastEventAt(join(projectDir, EVENTS_FILE));
+    // ISO times in UTC sort as text.
+    event.at = last !== undefined && last > now ? last : now;
     appendLine(projectDir, EVENTS_FILE, event);
   });
   for (const listener of [...listeners]) {
@@ -158,6 +173,45 @@ export function appendAsset(projectDir: string, input: AssetInput): AssetRecord 
   }
   appendLine(projectDir, ASSETS_FILE, parsed.data);
   return parsed.data;
+}
+
+const TAIL_CHUNK = 4096;
+
+/*
+ * The `at` of the last line of an event log, read from the end of the file, or undefined when
+ * the log does not exist yet or is empty.
+ */
+function lastEventAt(file: string): string | undefined {
+  let fd: number;
+  try {
+    fd = openSync(file, 'r');
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === 'ENOENT') return undefined;
+    throw error;
+  }
+  try {
+    let start = fstatSync(fd).size;
+    let tail = Buffer.alloc(0);
+    while (start > 0) {
+      const length = Math.min(TAIL_CHUNK, start);
+      start -= length;
+      const chunk = Buffer.alloc(length);
+      readSync(fd, chunk, 0, length, start);
+      tail = Buffer.concat([chunk, tail]);
+      // Every line ends with a newline; the last line starts after the newline before it.
+      const end = tail.at(-1) === 0x0a ? tail.length - 1 : tail.length;
+      const before = end === 0 ? -1 : tail.lastIndexOf(0x0a, end - 1);
+      if (before !== -1 || start === 0) {
+        const line = tail.subarray(before + 1, end).toString('utf8');
+        if (line === '') return undefined;
+        const at = (JSON.parse(line) as { at?: unknown }).at;
+        return typeof at === 'string' ? at : undefined;
+      }
+    }
+    return undefined;
+  } finally {
+    closeSync(fd);
+  }
 }
 
 function appendLine(projectDir: string, file: string, value: unknown): void {

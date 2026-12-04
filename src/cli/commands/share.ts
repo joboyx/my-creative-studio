@@ -12,7 +12,6 @@ import { DirSink } from '../../core/share/sink.js';
 import { publishSnapshot } from '../../core/share/snapshot.js';
 import { type TargetContext, publisherFor } from '../../core/share/targets.js';
 import { writeEvent } from '../../core/writer.js';
-import { serveStatic } from '../../server/static.js';
 import {
   TUNNELS,
   TUNNEL_FIX,
@@ -221,6 +220,9 @@ function registerQuick(share: Command): void {
         };
         const refused = await publish();
         if (refused !== null) throw new Refusal('private_term', refused);
+        // Loaded here, not at start-up: the HTTP server module reads the web globals, which
+        // loads Node's fetch code (about 15 ms) on every command.
+        const { serveStatic } = await import('../../server/static.js');
         const server = await serveStatic(folder);
         let tunnel: Awaited<ReturnType<typeof startTunnel>> | null = null;
         try {

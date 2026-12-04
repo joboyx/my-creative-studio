@@ -1,5 +1,6 @@
 import { closeSync, mkdirSync, openSync, rmSync, statSync, writeSync } from 'node:fs';
 import { join } from 'node:path';
+import { isWindowsBusy, sleepSync } from './fs-retry.js';
 import { STUDIO_DIR } from './project-folder.js';
 
 /**
@@ -37,18 +38,31 @@ export class LogLockError extends Error {
   }
 }
 
-const sleepCell = new Int32Array(new SharedArrayBuffer(4));
-
-function sleep(ms: number): void {
-  Atomics.wait(sleepCell, 0, 0, ms);
-}
-
 function isStale(file: string): boolean {
   try {
     return Date.now() - statSync(file).mtimeMs > STALE_LOCK_MS;
   } catch {
     // The holder removed the lock between our create and this check: try again.
     return false;
+  }
+}
+
+/*
+ * On Windows a removed file stays delete-pending while any process still has a handle on it
+ * (another waiter reading its age, a virus scanner): until the last handle closes, a new create
+ * of the same name fails with EPERM (or EACCES), and a remove can fail with EPERM or EBUSY. Those
+ * are a busy lock there (`isWindowsBusy`), not a permission problem.
+ */
+function removeLock(file: string): void {
+  const deadline = Date.now() + LOCK_TIMEOUT_MS;
+  for (;;) {
+    try {
+      rmSync(file, { force: true });
+      return;
+    } catch (error) {
+      if (!isWindowsBusy(error) || Date.now() >= deadline) throw error;
+      sleepSync(10);
+    }
   }
 }
 
@@ -67,6 +81,10 @@ const held = new Set<string>();
  * LogLockError is thrown. A lock older than `STALE_LOCK_MS` was left by a crashed process and is
  * taken over. The lock is removed when `fn` returns or throws. A call inside `fn` for the same
  * project runs `fn` at once: the process already holds the lock.
+ *
+ * On Windows the lock file of the last holder can stay delete-pending for a moment after its
+ * remove; a create or remove that Windows refuses for that reason (EPERM, EACCES, EBUSY) is
+ * retried like a busy lock, and the error is thrown only when it lasts to the deadline.
  */
 export function withLogLock<T>(projectDir: string, fn: () => T): T {
   const file = join(projectDir, LOG_LOCK_FILE);
@@ -78,13 +96,14 @@ export function withLogLock<T>(projectDir: string, fn: () => T): T {
     try {
       fd = openSync(file, 'wx');
     } catch (error) {
-      if ((error as NodeJS.ErrnoException).code !== 'EEXIST') throw error;
-      if (isStale(file)) {
-        rmSync(file, { force: true });
+      const code = (error as NodeJS.ErrnoException).code;
+      if (code !== 'EEXIST' && !isWindowsBusy(error)) throw error;
+      if (code === 'EEXIST' && isStale(file)) {
+        removeLock(file);
         continue;
       }
-      if (Date.now() >= deadline) throw new LogLockError(file);
-      sleep(20 + Math.random() * 30);
+      if (Date.now() >= deadline) throw code === 'EEXIST' ? new LogLockError(file) : error;
+      sleepSync(20 + Math.random() * 30);
     }
   }
   held.add(file);
@@ -94,6 +113,6 @@ export function withLogLock<T>(projectDir: string, fn: () => T): T {
     return fn();
   } finally {
     held.delete(file);
-    rmSync(file, { force: true });
+    removeLock(file);
   }
 }

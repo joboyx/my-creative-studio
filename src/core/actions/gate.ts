@@ -2,7 +2,7 @@ import { withLogLock } from '../log-lock.js';
 import { readEvents } from '../log.js';
 import { fold } from '../projection.js';
 import { type Gate, allowedAnswers } from '../rules/gates.js';
-import type { Author } from '../schema/event.js';
+import type { AnswerChannel, Author } from '../schema/event.js';
 import { type WriteResult, type WriterContext, refused, writeEvent } from '../writer.js';
 
 /**
@@ -29,6 +29,10 @@ export interface GateAnswer {
    * Who decided: `user` when the user answered (also relayed by the agent).
    */
   by: Author;
+  /**
+   * Where the answer was given: the studio page or the CLI.
+   */
+  via: AnswerChannel;
 }
 
 /**
@@ -41,7 +45,7 @@ export function resolveGate(
   context: WriterContext,
   input: GateAnswer,
 ): WriteResult<'gate.resolve'> {
-  const { run, gate, answer, note, by } = input;
+  const { run, gate, answer, note, by, via } = input;
   return withLogLock(context.projectDir, () => {
     const state = fold(readEvents(context.projectDir), run);
     const waiting = state.openGates.find((g) => g.gate === gate);
@@ -59,7 +63,7 @@ export function resolveGate(
         `"${answer}" is not an answer of the ${gate} gate; answer with one of: ${allowed.join(', ')}.`,
       );
     }
-    const data = note === undefined ? { gate, answer } : { gate, answer, note };
+    const data = note === undefined ? { gate, answer, via } : { gate, answer, note, via };
     return writeEvent(context, { run, by, type: 'gate.resolve', data });
   });
 }

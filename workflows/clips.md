@@ -76,7 +76,7 @@ mycs doc put brief brief --file work/brief.json --title Brief
 mycs gate open brief --title "Is this brief right?"
 ```
 
-`work/brief.json` holds at least `{"goal": "...", "platform": "reels, shorts", "platforms": ["reels", "shorts"], "length": "20-45 s", "rights": "...", "workflow": "clips"}`; add `must_keep` and `must_avoid` when the user named moments. `platforms` lists the `deliver.platform` presets the user picked: with the plan rows that pass the plan gate, it is the promise the page holds against the delivered files. Save the `asset_id` that `asset add` printed: it is `<source_id>`.
+`work/brief.json` holds at least `{"goal": "...", "platform": "reels, shorts", "platforms": ["reels", "shorts"], "length": "20-45 s", "rights": "...", "workflow": "clips"}`; add `must_keep` and `must_avoid` when the user named moments. Each is one string, not a list: put several moments in one sentence, such as `"must_keep": "the bridge story at 12:40; the closing line"`. `platforms` lists the `deliver.platform` presets the user picked: with the plan rows that pass the plan gate, it is the promise the page holds against the delivered files. Save the `asset_id` that `asset add` printed: it is `<source_id>`.
 
 ### 2. Transcript and plan (W2, pre-production)
 

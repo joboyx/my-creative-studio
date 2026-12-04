@@ -27,13 +27,35 @@ export function loadModels(home: string): ModelEntry[] {
       throw new Error(`data/models.json ${entry.id}: ${problems.join('; ')}`);
     models.set(entry.id, entry);
   }
-  // The shipped list is compiled in, so only the home folder is read here.
-  for (const dropIn of loadDropIns('models', { shippedDir: '\0none', home }).values()) {
-    if (!dropIn.path.endsWith('.json')) continue;
-    const entry = readDropIn(dropIn.path, dropIn.id);
-    models.set(entry.id, entry);
-  }
+  for (const entry of dropInModels(home)) models.set(entry.id, entry);
   return [...models.values()];
+}
+
+/**
+ * The id and the checked day of each model of the list, for the staleness of the engine notes
+ * that `mycs craft list` and `craft show` print: the shipped entries as compiled in, then the
+ * drop-ins of the studio home, checked as `loadModels` checks them. It skips the schema parse of
+ * the shipped list (about 4 ms of each craft read), which every full load and
+ * test/core/models.test.ts still run.
+ */
+export function modelFacts(home: string): { id: string; checked: string }[] {
+  const facts = new Map(
+    shipped.models.map((entry) => [entry.id, { id: entry.id, checked: entry.checked }]),
+  );
+  for (const entry of dropInModels(home)) {
+    facts.set(entry.id, { id: entry.id, checked: entry.checked });
+  }
+  return [...facts.values()];
+}
+
+/*
+ * The model drop-ins of the studio home. The shipped list is compiled in, so only the home folder
+ * is read here.
+ */
+function dropInModels(home: string): ModelEntry[] {
+  return [...loadDropIns('models', { shippedDir: '\0none', home }).values()]
+    .filter((dropIn) => dropIn.path.endsWith('.json'))
+    .map((dropIn) => readDropIn(dropIn.path, dropIn.id));
 }
 
 function readDropIn(file: string, id: string): ModelEntry {

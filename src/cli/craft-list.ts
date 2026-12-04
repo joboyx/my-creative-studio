@@ -6,7 +6,7 @@ import {
   shippedCraftNotes,
   staleEngineNotes,
 } from '../core/craft.js';
-import { loadModels } from '../core/models.js';
+import { modelFacts } from '../core/models.js';
 import type { CraftKind } from '../core/schema/craft.js';
 import { SettingsError } from '../core/settings/load.js';
 import { printJson } from './json-output.js';
@@ -32,7 +32,7 @@ export function craftLibrary(projectDir: string, home: string): CraftNote[] {
 export function staleness(notes: readonly CraftNote[], home: string): Map<string, StaleNote> {
   let models: { id: string; checked: string }[];
   try {
-    models = loadModels(home);
+    models = modelFacts(home);
   } catch (error) {
     if (!(error instanceof SettingsError)) throw error;
     return new Map();

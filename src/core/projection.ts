@@ -1,6 +1,7 @@
 import { sumSpend, usdText } from './money.js';
 import { AGENT_RUN_TERMS, hasAuthority } from './rules/authority.js';
 import { versionOf } from './review.js';
+import { finalBinding } from './rules/delivery.js';
 import { AUTO, NOTES, isPassingAnswer } from './rules/gates.js';
 import {
   type DocState,
@@ -187,6 +188,8 @@ function applyKnown(draft: RunState, event: KnownEvent): void {
       };
       if (note !== undefined) resolved.note = note;
       if (via !== undefined) resolved.via = via;
+      // A pass of the final gate covers what the run holds now: the user saw that, and no more.
+      if (gate === 'final' && isPassingAnswer(answer)) resolved.binding = finalBinding(draft);
       draft.openGates = draft.openGates.filter((g) => g.gate !== gate);
       draft.resolvedGates.push(resolved);
       // `withAuthority` already dropped an agent answer at an ask gate, so every answer here counts.

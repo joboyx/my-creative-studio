@@ -12,7 +12,8 @@ import { type Refused, refused } from '../core/writer.js';
  * The delivery rules every delivering tool runs before any work, in the order of `mycs end`: no
  * check of the run blocks delivery (`delivery_blocked`), the source is not rejected and has no
  * blocking check of its own (`delivery_blocked`), and the final gate passed when it asks the user
- * (`final_missing`). Returns the run state, or the refusal.
+ * (`final_missing`), on the run as it is now and with the source in it (`final_stale`). Returns
+ * the run state, or the refusal.
  */
 export function deliveryPreflight(
   input: Pick<ToolRunInput, 'projectDir' | 'run'>,
@@ -25,7 +26,7 @@ export function deliveryPreflight(
     const own = checkSourceDelivery(state, source);
     if (!own.ok) return refused(own.code, own.message);
   }
-  const final = checkFinalGate(state, 'deliver');
+  const final = checkFinalGate(state, 'deliver', source);
   if (!final.ok) return refused(final.code, final.message);
   return { state };
 }

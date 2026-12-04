@@ -94,6 +94,16 @@ describe('stage marks of a run that skips post and review', () => {
     answered.add('gate.resolve', 'user', { gate: 'final', answer: 'approve' });
     expect(statuses(answered.events).slice(4)).toEqual(['skipped', 'skipped', 'signed', 'todo']);
   });
+
+  it('shows the final gate waiting again when a version comes after the user passed it', () => {
+    const changed = new LogBuilder();
+    changed.events.push(...builder.events);
+    changed
+      .add('gate.resolve', 'user', { gate: 'final', answer: 'approve' })
+      .add('asset.add', 'studio', { asset: 'as_v2' })
+      .add('version.add', 'agent', { deliverable: 'teaser', version: 2, asset: 'as_v2' });
+    expect(statuses(changed.events).slice(4)).toEqual(['skipped', 'skipped', 'waiting', 'todo']);
+  });
 });
 
 describe('stage summary of an ended run', () => {

@@ -1,4 +1,4 @@
-import type { CheckResult, RunState } from '../run-state.js';
+import type { CheckResult, FinalBinding, ResolvedGate, RunState } from '../run-state.js';
 import { APPROVE, type Gate, countsAsAnswer, effectiveGateMode, isGatePassed } from './gates.js';
 
 /**
@@ -204,9 +204,81 @@ export function checkDelivery(
 }
 
 /**
- * The answer to a request to deliver a file or end the run: go on, or a `final_missing` refusal.
+ * The answer to a request to deliver a file or end the run: go on, or a `final_missing` or
+ * `final_stale` refusal.
  */
-export type FinalDecision = { ok: true } | { ok: false; code: 'final_missing'; message: string };
+export type FinalDecision =
+  { ok: true } | { ok: false; code: 'final_missing' | 'final_stale'; message: string };
+
+/**
+ * Returns what the run holds now, as a pass of the final gate binds it: every asset, the asset of
+ * every version and every take, and the picked assets. The projection stores it on each passing
+ * `final` answer. It reads only fields the projection writes event by event (`assets`, not the
+ * derived `picked`), so it is right in the middle of a fold.
+ */
+export function finalBinding(state: RunState): FinalBinding {
+  const ids = Object.keys(state.assets);
+  return {
+    assets: ids,
+    versions: Object.values(state.versions)
+      .flat()
+      .map((entry) => entry.asset),
+    takes: Object.values(state.slots).flat(),
+    picked: ids.filter((id) => state.assets[id] === 'picked'),
+  };
+}
+
+// The user's answer that passes the final gate now, when the gate asks; else undefined.
+function finalPass(state: RunState): ResolvedGate | undefined {
+  const mode = effectiveGateMode(state, 'final');
+  if (mode !== 'ask' || !isGatePassed(state, 'final')) return undefined;
+  return state.resolvedGates.findLast(
+    (resolved) => resolved.gate === 'final' && countsAsAnswer(resolved, mode),
+  );
+}
+
+// One change since the final pass: the asset it is about, and the words for it.
+interface FinalChange {
+  asset: string;
+  text: string;
+}
+
+/*
+ * The changes since the user's pass of the final gate, with the asset each one is about. The pass
+ * binds what the user saw (`finalBinding` at the answer): a new version, a new take in a slot or
+ * a newly picked asset is something the user never saw, so the pass no longer covers what ships.
+ */
+function changesSincePass(state: RunState, seen: FinalBinding): FinalChange[] {
+  const changes: FinalChange[] = [];
+  for (const [deliverable, entries] of Object.entries(state.versions)) {
+    for (const { asset, version } of entries) {
+      if (!seen.versions.includes(asset)) {
+        changes.push({ asset, text: `${deliverable} v${version} (${asset}) was added` });
+      }
+    }
+  }
+  for (const [slot, takes] of Object.entries(state.slots)) {
+    for (const asset of takes) {
+      if (!seen.takes.includes(asset)) {
+        changes.push({ asset, text: `a new take in ${slot} (${asset}) was added` });
+      }
+    }
+  }
+  for (const asset of finalBinding(state).picked) {
+    if (!seen.picked.includes(asset)) changes.push({ asset, text: `${asset} was picked` });
+  }
+  return changes;
+}
+
+/**
+ * Lists what changed in the run since the user passed the final gate, in words; empty when the
+ * final gate does not ask, has not passed, or nothing changed. A change makes the pass stale:
+ * `checkFinalGate` then refuses with `final_stale`, and the page shows the final gate waiting.
+ */
+export function finalPassChanges(state: RunState): string[] {
+  const seen = finalPass(state)?.binding;
+  return seen === undefined ? [] : changesSincePass(state, seen).map((change) => change.text);
+}
 
 /**
  * The steps that need the user's answer at the final gate, with the words the refusal uses.
@@ -223,13 +295,39 @@ const FINAL_STEPS = {
 /**
  * Decides whether a file may be delivered or the run may end: when the `final` gate
  * asks the user (Steer and Checkpoints), the user must have passed it (`approve`, another option
- * or `accept-not-run`; see `isGatePassed`). With the final gate `auto`, the run needs no answer.
- * A final gate that is open and waits is the `gate_open` rule's (see `checkEventHold`).
+ * or `accept-not-run`; see `isGatePassed`), else `final_missing`. The pass covers only what the
+ * user saw: after a change since the answer (see `finalPassChanges`), or for a file to deliver
+ * (`source`) that was not in the run at the answer, the refusal is `final_stale`, and the user
+ * passes the gate again on the run as it is now. With the final gate `auto`, the run needs no
+ * answer. A final gate that is open and waits is the `gate_open` rule's (see `checkEventHold`).
  */
-export function checkFinalGate(state: RunState, step: keyof typeof FINAL_STEPS): FinalDecision {
+export function checkFinalGate(
+  state: RunState,
+  step: keyof typeof FINAL_STEPS,
+  source?: string,
+): FinalDecision {
   const mode = effectiveGateMode(state, 'final');
-  if (mode !== 'ask' || isGatePassed(state, 'final')) return { ok: true };
+  if (mode !== 'ask') return { ok: true };
   const { what, retry } = FINAL_STEPS[step];
+  const seen = finalPass(state)?.binding;
+  if (seen !== undefined) {
+    const changes = changesSincePass(state, seen);
+    if (
+      source !== undefined &&
+      !seen.assets.includes(source) &&
+      !changes.some((change) => change.asset === source)
+    ) {
+      changes.push({ asset: source, text: `${source}, the file to deliver, was added` });
+    }
+    if (changes.length === 0) return { ok: true };
+    const list = changes.map((change) => change.text).join('; ');
+    return {
+      ok: false,
+      code: 'final_stale',
+      message: `The user passed the final gate, but the run changed after that answer: ${list}. The user has not seen it, so ${what}. To unblock: open the final gate again so the user sees the run as it is now (mycs gate open final --title <question>), wait for the user (mycs wait, or relay their answer: mycs gate resolve final approve --by user), then ${retry}.`,
+    };
+  }
+  if (isGatePassed(state, 'final')) return { ok: true };
   const latest = state.resolvedGates.findLast(
     (resolved) => resolved.gate === 'final' && countsAsAnswer(resolved, mode),
   );

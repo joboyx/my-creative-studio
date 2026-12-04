@@ -68,6 +68,35 @@ export interface ResolvedGate {
    * `stage.enter`.
    */
   stage: Stage | null;
+  /**
+   * What the run held when the user passed the final gate with this answer; set on every passing
+   * `final` answer (see `finalBinding` in `rules/delivery.ts`).
+   */
+  binding?: FinalBinding;
+}
+
+/**
+ * What the user saw when they passed the final gate: the assets, takes, versions and picks of the
+ * run at that answer. A later change to any of them makes the pass stale (see `finalPassChanges`
+ * in `rules/delivery.ts`).
+ */
+export interface FinalBinding {
+  /**
+   * Every asset of the run at the answer.
+   */
+  assets: string[];
+  /**
+   * The asset of every version of every deliverable.
+   */
+  versions: string[];
+  /**
+   * The asset of every take of every slot.
+   */
+  takes: string[];
+  /**
+   * The picked assets.
+   */
+  picked: string[];
 }
 
 /**

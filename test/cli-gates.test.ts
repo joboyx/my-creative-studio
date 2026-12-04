@@ -318,6 +318,50 @@ describe('the final gate before delivery and the end', SLOW, () => {
     expect(cli.json('end')).toMatchObject({ status: 0, json: { type: 'run.end' } });
     expect(cli.ok('status', '--json')).toMatchObject({ ended: true, waiting: [] });
   });
+
+  it('refuses delivery and the end with final_stale after a version the user never saw, until the user passes the final gate again', () => {
+    const source = startRun('quick');
+    const take = cli.ok('run', 'test.fake', '--source', source, '--slot', 'clip-1')[
+      'asset_id'
+    ] as string;
+    cli.ok('version', 'add', 'clip-1', '--asset', take);
+    cli.ok('gate', 'open', 'final', '--title', 'Deliver clip-1 v1?');
+    // test.fake does not report its spelling check, so the user accepts it as not run.
+    cli.ok('gate', 'resolve', 'final', 'accept-not-run', '--by', 'user');
+    // After the user's pass, the agent adds a version the user never saw.
+    cli.ok('version', 'add', 'clip-1', '--asset', source);
+    const before = readEvents(project).length;
+
+    const results = [
+      cli.json(
+        ...['run', 'deliver.platform', '--source', source, '--platform', 'reels'],
+        ...['--deliverable', 'clip-1'],
+      ),
+      cli.json('run', 'deliver.file', '--kind', 'rights', '--deliverable', 'rights-log'),
+      cli.json('end'),
+    ];
+
+    for (const result of results) {
+      expect(result).toMatchObject({
+        status: 3,
+        json: {
+          refused: true,
+          code: 'final_stale',
+          message: expect.stringMatching(
+            new RegExp(
+              `^The user passed the final gate, but the run changed after that answer: clip-1 v2 \\(${source}\\) was added\\. .* To unblock: open the final gate again so the user sees the run as it is now \\(mycs gate open final --title <question>\\)`,
+            ),
+          ),
+        },
+      });
+    }
+    expect(readEvents(project)).toHaveLength(before);
+    expect(readdirSync(join(project, 'deliver'))).toEqual([]);
+
+    cli.ok('gate', 'open', 'final', '--title', 'Deliver clip-1 v2?');
+    cli.ok('gate', 'resolve', 'final', 'approve', '--by', 'user');
+    expect(cli.json('end')).toMatchObject({ status: 0, json: { type: 'run.end' } });
+  });
 });
 
 describe('a log with an open gate and an end', SLOW, () => {

@@ -17,6 +17,7 @@ import {
   countsAsAnswer,
   deliveryBlockers,
   effectiveGateMode,
+  finalPassChanges,
   fold,
   isGatePassed,
   isPassingAnswer,
@@ -305,6 +306,10 @@ export function stageMarks(state: RunState): StageMark[] {
       return index < furthest ? { ...mark, status: 'skipped' } : mark;
     }
     if (state.openGates.some((open) => stageOfGate(open) === stage)) {
+      return { ...mark, status: 'waiting' };
+    }
+    // The run changed after the user passed the final gate: the pass covers it no more.
+    if (gate === 'final' && finalPassChanges(state).length > 0) {
       return { ...mark, status: 'waiting' };
     }
     if (gate !== null && isGatePassed(state, gate)) {

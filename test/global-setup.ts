@@ -24,4 +24,10 @@ export default async function setup(): Promise<void> {
     outfile: at('dist/test/mycs.mjs'),
     toolDirs: [at('data/tools'), at('test/fixtures/fake-tool')],
   });
+  // The help of every command of the CLI users run, from one process (test/skill-docs.test.ts).
+  await bundleCli({
+    entry: at('test/fixtures/help-dump/main.ts'),
+    outfile: at('dist/test/help.mjs'),
+    toolDirs: [at('data/tools')],
+  });
 }

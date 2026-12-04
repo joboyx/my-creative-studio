@@ -6,6 +6,8 @@ import { describe, expect, it } from 'vitest';
 import { BUNDLE } from './cli/bundle.js';
 import { SLOW } from './slow.js';
 
+const HELP_DUMP = fileURLToPath(new URL('../dist/test/help.mjs', import.meta.url));
+
 /*
  * The agent docs (skills/my-creative-studio/SKILL.md, workflows/*.md, craft/**\/*.md, README.md) name mycs commands with
  * their flags. An agent runs them as written, so each one must exist in the built CLI, and each
@@ -45,10 +47,21 @@ interface CommandHelp {
   args: { choices?: string[] }[];
 }
 
+/*
+ * The --help text of every command, by command path, read once from one process
+ * (test/fixtures/help-dump/, built by test/global-setup.ts from the program the CLI runs). Starting
+ * the CLI once per command took over 30 s for SKILL.md alone on a Windows runner.
+ */
+const helpTexts = ((): Record<string, string> => {
+  const result = spawnSync(process.execPath, [HELP_DUMP], { encoding: 'utf8' });
+  if (result.status !== 0) throw new Error(`the help dump failed: ${result.stderr}`);
+  return JSON.parse(result.stdout) as Record<string, string>;
+})();
+
 function help(path: readonly string[]): string {
-  const result = spawnSync(process.execPath, [BUNDLE, ...path, '--help'], { encoding: 'utf8' });
-  expect(result.status, `mycs ${path.join(' ')} --help`).toBe(0);
-  return result.stdout;
+  const text = helpTexts[path.join(' ')];
+  if (text === undefined) throw new Error(`no help for mycs ${path.join(' ')}`);
+  return text;
 }
 
 // The entries of one help section ("Options:", "Arguments:"), each with its wrapped lines joined.
@@ -198,11 +211,22 @@ describe('the commands in the agent docs', () => {
     for (const doc of commandDocs) expect(docCommands(doc).length, doc).toBeGreaterThan(0);
   });
 
-  /*
-   * Each command path starts the bundle once for its --help; SKILL.md names over 20, which takes
-   * longer than the 5 s default while the rest of the suite encodes video in parallel.
-   */
-  it.each(docs)('match the CLI help in %s', SLOW, (doc) => {
+  it(
+    'reads the same help as mycs <command> --help of the CLI users run',
+    () => {
+      for (const path of [[], ['gate', 'open'], ['run', 'start']]) {
+        const result = spawnSync(process.execPath, [BUNDLE, ...path, '--help'], {
+          encoding: 'utf8',
+        });
+        expect(result.status, `mycs ${path.join(' ')} --help`).toBe(0);
+        // --help prints the help text, then the examples and notes added after it.
+        expect(result.stdout.startsWith(help(path)), `mycs ${path.join(' ')} --help`).toBe(true);
+      }
+    },
+    SLOW.timeout,
+  );
+
+  it.each(docs)('match the CLI help in %s', (doc) => {
     const wrong = docCommands(doc).flatMap((command) =>
       problems(command).map((problem) => `${command}\n    ${problem}`),
     );

@@ -1,4 +1,5 @@
 import { execFileSync } from 'node:child_process';
+import { existsSync } from 'node:fs';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import type { Device } from '../src/core/devices.js';
@@ -61,11 +62,14 @@ function steps(devices: Device[], speech?: string): MlSteps {
  * SSIM is 0.999, around a 2 s test pattern made with ffmpeg.
  */
 function context(): MlBenchContext {
+  // Made once per test: every row gets its own context, and ffmpeg never replaces a file.
   const landscape = join(dir, 'landscape.mp4');
-  execFileSync('ffmpeg', [
-    ...['-v', 'error', '-f', 'lavfi', '-i', 'testsrc2=s=1920x1080:r=25:d=2'],
-    ...['-pix_fmt', 'yuv420p', landscape],
-  ]);
+  if (!existsSync(landscape)) {
+    execFileSync('ffmpeg', [
+      ...['-v', 'error', '-f', 'lavfi', '-i', 'testsrc2=s=1920x1080:r=25:d=2'],
+      ...['-pix_fmt', 'yuv420p', landscape],
+    ]);
+  }
   let runs = 0;
   return {
     home: join(dir, 'home'),

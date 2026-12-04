@@ -3,15 +3,16 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { type KnownEvent, readAssets, readEvents } from '../src/core/index.js';
-import { cliRunner } from './cli/bundle.js';
+import { FAKE_TOOL_BUNDLE, cliRunner } from './cli/bundle.js';
 import { SLOW } from './slow.js';
 import { makeTempDir, removeTempDir } from './temp-dir.js';
 
 /*
- * scene3d.build, scene3d.render and scene3d.still through the bundle users run, with a fake
- * Blender binary (test/fixtures/fake-blender/blender.mjs, through MYCS_BLENDER) that writes what
- * the shipped Blender scripts write: the .blend, a real cube GLB, the scene facts, and PNG frames
- * of a test pattern. The GLB reading, the frame encode and every check are the real ones.
+ * scene3d.build, scene3d.render and scene3d.still through the CLI, with a fake Blender
+ * (test/fixtures/fake-blender/blender.mjs, through MYCS_BLENDER) that writes what the shipped
+ * Blender scripts write: the .blend, a real cube GLB, the scene facts, and PNG frames of a test
+ * pattern. The GLB reading, the frame encode and every check are the real ones. The test bundle
+ * starts the fake with Node (test/fixtures/fake-tool/fake-blender.ts), so it runs on Windows too.
  */
 
 const FAKE_BLENDER = fileURLToPath(new URL('fixtures/fake-blender/blender.mjs', import.meta.url));
@@ -31,7 +32,12 @@ afterEach(() => {
   removeTempDir(home);
 });
 
-const cli = cliRunner({ project: () => project, home: () => home, env: () => env });
+const cli = cliRunner({
+  project: () => project,
+  home: () => home,
+  env: () => env,
+  bundle: FAKE_TOOL_BUNDLE,
+});
 
 function start(): void {
   cli.ok('init');

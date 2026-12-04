@@ -1,6 +1,7 @@
-import { closeSync, openSync, readSync, renameSync, rmSync, statSync, writeSync } from 'node:fs';
+import { closeSync, openSync, readSync, rmSync, statSync, writeSync } from 'node:fs';
 import { join } from 'node:path';
 import { crc32 } from 'node:zlib';
+import { replaceFile } from '../fs-retry.js';
 
 const CHUNK = 1 << 20;
 const LIMIT = 0xffffffff;
@@ -103,6 +104,6 @@ export function writeZip(folder: string, paths: readonly string[], zipFile: stri
     throw error;
   }
   closeSync(out);
-  renameSync(temp, zipFile);
+  replaceFile(temp, zipFile);
   return offset;
 }

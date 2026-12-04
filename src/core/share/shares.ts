@@ -1,7 +1,8 @@
 import { randomBytes } from 'node:crypto';
-import { existsSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
+import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { z } from 'zod';
+import { replaceFile } from '../fs-retry.js';
 import { STUDIO_DIR } from '../project-folder.js';
 import { shareTarget } from './settings.js';
 
@@ -57,7 +58,8 @@ export function updateShares(
   const file = join(projectDir, SHARES_FILE);
   const temp = `${file}.${randomBytes(4).toString('hex')}.part`;
   writeFileSync(temp, `${JSON.stringify({ shares: next }, null, 2)}\n`);
-  renameSync(temp, file);
+  // A follower reads this file every second for its paused flag.
+  replaceFile(temp, file);
   return next;
 }
 

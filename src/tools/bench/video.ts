@@ -7,7 +7,7 @@ import {
   machineEncoders,
   videoEncodeArgs,
 } from '../../core/accel.js';
-import { blenderGpu, locateBlender } from '../../core/doctor/blender.js';
+import { blenderCommand, blenderGpu, locateBlender } from '../../core/doctor/blender.js';
 import { systemProbe } from '../../core/doctor/probe.js';
 import { appendAsset } from '../../core/log.js';
 import { hashFile } from '../../core/tools/assets.js';
@@ -440,11 +440,11 @@ const blender: BenchRow = {
     const out = join(context.projectDir, 'work', 'turntable');
     const gpu = blenderGpu(process.platform);
     const { seconds } = await context.time(async () => {
-      const result = spawnSync(
-        found.path,
-        ['--background', '--factory-startup', ...gpu.args, '--python-expr', TURNTABLE, '--', out],
-        { encoding: 'utf8' },
-      );
+      const line = blenderCommand(found.path, [
+        ...['--background', '--factory-startup', ...gpu.args],
+        ...['--python-expr', TURNTABLE, '--', out],
+      ]);
+      const result = spawnSync(line.command, line.args, { encoding: 'utf8' });
       if (result.status !== 0) throw new Error(`Blender failed: ${result.stderr.slice(-500)}`);
     });
     return {

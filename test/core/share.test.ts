@@ -43,7 +43,7 @@ function viewerBuild(root: string): string {
   mkdirSync(join(dir, 'assets'), { recursive: true });
   writeFileSync(
     join(dir, 'index.html'),
-    '<!doctype html><html><head><meta charset="UTF-8" /><script type="module" src="/assets/index-a1.js"></script><link rel="stylesheet" href="/assets/index-b2.css"></head><body><div id="root"></div></body></html>',
+    '<!doctype html><html><head><meta charset="UTF-8" /><link rel="icon" type="image/svg+xml" href="/favicon.svg" /><script type="module" src="/assets/index-a1.js"></script><link rel="stylesheet" href="/assets/index-b2.css"></head><body><div id="root"></div></body></html>',
   );
   writeFileSync(join(dir, 'assets', 'index-a1.js'), 'console.log(1)');
   writeFileSync(join(dir, 'assets', 'index-b2.css'), '@font-face{src:url(/assets/font-c3.woff2)}');
@@ -347,6 +347,7 @@ describe('snapshot page files', () => {
       data: string;
     };
     expect(index.data).toContain('src="./assets/index-a1.js"');
+    expect(index.data).toContain('href="./favicon.svg"');
     expect(index.data).toContain('<meta name="mycs-snapshot" content="internals=off">');
     expect(index.data).toContain("connect-src 'self'");
     expect(index.data).not.toContain('frame-ancestors');

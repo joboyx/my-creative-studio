@@ -1,2 +1,20 @@
 * text=auto eol=lf
 *.cmd text eol=crlf
+
+# Binary files: no line-ending changes and no text diffs.
+*.png binary
+*.jpg binary
+*.gif binary
+*.webp binary
+*.ttf binary
+*.otf binary
+*.woff binary
+*.woff2 binary
+*.mp4 binary
+*.mov binary
+*.wav binary
+*.glb binary
+
+# Generated files: collapsed in diffs and left out of the language stats.
+package-lock.json linguist-generated=true
+schemas/*.json linguist-generated=true

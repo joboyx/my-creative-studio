@@ -1,0 +1,68 @@
+name: Bug report
+description: Report a problem with my-creative-studio.
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for the report. Do not paste API keys, tokens or private media. For a security problem, use the security policy instead.
+  - type: textarea
+    id: what-happened
+    attributes:
+      label: What happened
+      description: Describe the problem. Include the command, its exit code and the JSON line it printed.
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: Expected result
+      description: Describe what you expected the studio to do.
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      placeholder: |
+        1. mycs init demo
+        2. mycs run start --title "Demo" --size standard --workflow clips
+        3. ...
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Version
+      description: The output of `mycs --version`, or the commit you installed.
+    validations:
+      required: true
+  - type: dropdown
+    id: platform
+    attributes:
+      label: Platform
+      multiple: true
+      options:
+        - macOS (Apple silicon)
+        - macOS (Intel)
+        - Linux
+        - Windows
+    validations:
+      required: true
+  - type: input
+    id: agent
+    attributes:
+      label: Agent tool
+      description: The agent tool that ran the skill, if any, and its version.
+  - type: textarea
+    id: doctor
+    attributes:
+      label: mycs doctor output
+      description: The output of `mycs doctor`. Remove paths that you do not want to share.
+      render: text
+  - type: textarea
+    id: logs
+    attributes:
+      label: Logs
+      description: Any other output, such as the stderr of the command.
+      render: text

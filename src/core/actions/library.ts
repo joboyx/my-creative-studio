@@ -1,8 +1,10 @@
 import { existsSync } from 'node:fs';
 import { basename, join, resolve } from 'node:path';
 import { InputError } from '../input-error.js';
-import { readAssets, readEvents } from '../log.js';
+import { readRightsRecords } from '../../tools/rights-log.js';
+import { readEvents } from '../log.js';
 import { fold } from '../projection.js';
+import { fileRights } from '../rights.js';
 import type { AssetRecord } from '../schema/asset.js';
 import type { Author } from '../schema/event.js';
 import { addAsset, hashFile } from '../tools/assets.js';
@@ -43,8 +45,10 @@ export interface ReuseRequest {
 
 /**
  * Brings a file of an earlier run (of this project or another known one) into a run: copies it
- * to `assets/library/` as a new asset whose record keeps the rights record of the original
- * (licence, source, AI-made, people, author, attribution) and names where it came from. It cost
+ * to `assets/library/` as a new asset whose record keeps the rights of the original as the rights
+ * log of its project reads them: the licences, origins, authors and credit lines of the media
+ * sources it was made from (`fileRights`), AI-made when it or a source is, and every person in
+ * them. It also names where it came from. It cost
  * nothing in this run; its cost stays with the run that made it. A file from this project lists
  * the original as its parent. Refused with `run_closed` when the run has ended or stopped.
  * Throws an InputError when the asset is not in the project, or its file is gone or changed since
@@ -62,7 +66,8 @@ export function reuseAsset(
     );
   }
   const fromDir = resolve(request.fromDir);
-  const original = readAssets(fromDir).find((record) => record.id === request.asset);
+  const records = new Map(readRightsRecords(fromDir).map((record) => [record.id, record]));
+  const original = records.get(request.asset);
   if (original === undefined) {
     throw new InputError(
       `no asset "${request.asset}" in ${fromDir}`,
@@ -83,6 +88,11 @@ export function reuseAsset(
     );
   }
   const same = fromDir === resolve(context.projectDir);
+  /*
+   * A file made in another project has no parents here, so the rights log of this run stops at
+   * it: it carries the rights of the media sources it was made from, as the rights log of its own
+   * project reads them, with their authors, origins and credit lines.
+   */
   const { record, added } = addAsset(context, {
     run: request.run,
     file,
@@ -100,7 +110,7 @@ export function reuseAsset(
       },
     },
     cost_usd: 0,
-    rights: { ...original.rights },
+    rights: fileRights(original, records),
   });
   return { record, added };
 }

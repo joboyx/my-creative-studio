@@ -64,7 +64,7 @@ Run every command in the project folder (or add `--project <dir>`). `--run <id>`
    mycs doc put brief brief --file work/brief.json --title Brief
    mycs doc put storyboard plan --file work/plan.json --title "Clip plan"
    ```
-   A body that does not fit its schema is exit 1; the error names the field. A later `doc put` with the same id replaces the block. Write a short line to the feed when it helps the user follow: `mycs say "<what happened>" --why "<reason>"`.
+   A body that does not fit its schema is exit 1; the error names the field. A later `doc put` with the same id replaces the block. The deliverables of the plan are what the run promises: each storyboard row is one (a clip), unless the rows are shots of finished files (a reel and its loop); then list those files in the storyboard's `deliverables` (`id` as the `--deliverable` you will use, `title`, `length_s`). Write a short line to the feed when it helps the user follow: `mycs say "<what happened>" --why "<reason>"`.
 6. **Bring in sources and run tools.**
 
    ```sh
@@ -190,7 +190,7 @@ The studio ships short notes on how to make good work ([craft/](../../craft/READ
 
 `mycs library list --json` lists the runs of every project the user's studio home knows (each `mycs init` adds its folder; `mycs library add <dir>` adds an older one), newest first, with their state, delivered files, poster and rights. Filter with `--search`, `--workflow`, `--state`, `--since`, `--until` and `--ai-made yes|no`. The studio page has the same list (Library in the top bar).
 
-To use a file of an earlier run in the current run, run `mycs library reuse <asset_id> --from <project dir>`. It copies the file under `assets/library/` with its rights record (licence, source, people, AI-made) and no cost, and prints the new `asset_id`; use that id from then on. Tell the user which file you reused and its licence. A run that ended or stopped takes no new file (`run_closed`).
+To use a file of an earlier run in the current run, run `mycs library reuse <asset_id> --from <project dir>`. It copies the file under `assets/library/` with no cost and with the rights of the media it was made from, as the rights log of its project reads them (licence, origin, author, credit line, people, AI-made), and prints the new `asset_id`; use that id from then on. Tell the user which file you reused and its licence. A run that ended or stopped takes no new file (`run_closed`).
 
 ## 8. Hand off to an editor, upload (only when the user asks)
 

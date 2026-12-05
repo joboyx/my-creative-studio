@@ -24,7 +24,7 @@ export const briefBody = z.object({
     .array(z.string().regex(/^[a-z0-9][a-z0-9-]*$/, 'must be a platform preset id, such as reels'))
     .optional()
     .describe(
-      'The platform presets the user picked (deliver.platform ids, such as reels). With the plan rows approved at the storyboard gate, they make the promise that the page holds against what was delivered.',
+      'The platform presets the user picked (deliver.platform ids, such as reels). With the deliverables of the plan approved at the storyboard gate, they make the promise that the page holds against what was delivered.',
     ),
   length: text.optional().describe('The length or length range, as the user said it.'),
   deadline: text.optional(),
@@ -91,11 +91,27 @@ export const storyboardRow = z
   });
 
 /**
+ * One finished file a storyboard plans, when its rows are shots of it: a reel, a cut-down loop.
+ */
+export const plannedDeliverable = z.object({
+  id: text.describe('The deliverable: the --deliverable of its versions and deliveries.'),
+  title: text,
+  length_s: z.number().positive().describe('The planned length in seconds.'),
+});
+
+/**
  * The body of a `storyboard` block: the shots or clips in story order (W2). The clips plan of
  * the clips workflow is a storyboard.
  */
 export const storyboardBody = z.object({
   rows: z.array(storyboardRow).min(1),
+  deliverables: z
+    .array(plannedDeliverable)
+    .min(1)
+    .optional()
+    .describe(
+      'The finished files the plan makes when its rows are shots of them (a reel and its cut-down loop). With the platforms of the brief, they make the promise that the page and the wrap hold against what was delivered. Leave it out when each row is a finished file of its own (a clip, a variant): each row is then a deliverable, with the row id as its id.',
+    ),
 });
 
 /**

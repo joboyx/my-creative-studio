@@ -20,6 +20,7 @@ import type { EventOf, EventType, StudioEvent } from '../core/schema/event.js';
 import { playedFileHash } from '../core/tools/assets.js';
 import { workflowLayouts } from '../core/workflows.js';
 import type { WriteResult, WriterContext } from '../core/writer.js';
+import { readRightsRecords } from '../tools/rights-log.js';
 import { FileHashes, fileResponse, recordedFileResponse } from './files.js';
 import { isMotionPreview, motionFrameCsp, motionFrameDocument } from './motion-frame.js';
 import type { LogLine, LogTail } from './tail.js';
@@ -208,7 +209,8 @@ export function createApp(options: AppOptions): Hono {
         .filter(isRunStart)
         .map((event) => ({ id: event.run, title: event.data.title, started_at: event.at })),
       events,
-      assets: readAssets(projectDir),
+      // As the rights log reads them, so the page's wrap report says what the rights log says.
+      assets: readRightsRecords(projectDir),
       workflows: workflowLayouts({ shippedDir: shippedRoot(), home: options.home }),
       version: options.version,
     });

@@ -268,30 +268,38 @@ export interface NoteState {
 }
 
 /**
- * One row of the plan the user approved at the storyboard gate: a deliverable and its length.
+ * One deliverable of the plan the user approved at the storyboard gate, with its length.
  */
 export interface PlanRow {
   /**
-   * The row id: the slot and the deliverable name.
+   * The deliverable name: an entry of the storyboard's `deliverables`, or the row id (also the
+   * slot) of a storyboard with none.
    */
   id: string;
   /**
-   * The row title.
+   * The title of the deliverable or row.
    */
   title: string;
   /**
-   * The planned length in seconds (`out_s - in_s`).
+   * The planned length in seconds: the deliverable's `length_s`, or the row's `out_s - in_s`.
    */
   lengthS: number;
+  /**
+   * True when the storyboard named it in its `deliverables`; false for a row of a storyboard
+   * with no such list, which counts as a deliverable of its own.
+   */
+  named: boolean;
 }
 
 /**
- * The plan as it was when the storyboard gate passed: what the run promised to deliver. Its rows
- * come from the `storyboard` blocks and its platforms from the `platforms` list of the brief.
+ * The plan as it was when the storyboard gate passed: what the run promised to deliver. Its
+ * deliverables come from the `storyboard` blocks and its platforms from the `platforms` list of
+ * the brief.
  */
 export interface LockedPlan {
   /**
-   * The rows of every storyboard block, in block and row order.
+   * The deliverables of every storyboard block, in block order: the `deliverables` of a block
+   * that names them, else its rows in row order.
    */
   rows: PlanRow[];
   /**
@@ -400,6 +408,12 @@ export interface DeliveryEntry {
    */
   superseded?: { by: string; path: string; at: string };
 }
+
+/**
+ * The platform of a delivered rights log (`deliver/rights/`): a list of the delivered work, not
+ * a work of its own.
+ */
+export const RIGHTS_LOG_PLATFORM = 'rights';
 
 /**
  * The delivered files that are part of the delivered set now: every delivery that no later

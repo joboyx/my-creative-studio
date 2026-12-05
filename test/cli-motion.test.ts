@@ -253,15 +253,30 @@ describe('mycs run motion.preview', SLOW, () => {
     expect((second['version'] as { version: number }).version).toBe(2);
   });
 
+  it('records a preview with no media in the props as the run own work, made from its code', () => {
+    start();
+
+    const preview = cli.ok(...PREVIEW);
+
+    expect(readAssets(project).find((r) => r.id === preview['asset_id'])?.rights).toEqual({
+      source: 'work/motion/title-card',
+      licence: 'own',
+      ai_made: false,
+      people: [],
+    });
+  });
+
   it('records the assets the props name as parents, and fails on an id that names none', () => {
     start();
     const still = addStill('still.png', 'public-domain');
     const props = join(project, 'work', 'props.json');
     writeFileSync(props, JSON.stringify({ title: 'Maps that lied', background: still['path'] }));
 
-    expect(cli.ok(...PREVIEW, '--props', 'work/props.json')['parents']).toEqual([
-      still['asset_id'],
-    ]);
+    const named = cli.ok(...PREVIEW, '--props', 'work/props.json');
+    expect(named['parents']).toEqual([still['asset_id']]);
+    expect(readAssets(project).find((r) => r.id === named['asset_id'])?.rights.licence).toBe(
+      'public-domain',
+    );
 
     writeFileSync(props, JSON.stringify({ background: 'as_01M90NOSUCHASSET0000000000' }));
     const result = cli.text(...PREVIEW, '--props', 'work/props.json');
@@ -478,6 +493,42 @@ describe('mycs run motion.render (fake renderer)', SLOW, () => {
     const record = readAssets(project).find((asset) => asset.id === contract['asset_id'])!;
     expect(record.parents).toEqual([still['asset_id'], logo['asset_id']]);
     expect(record.rights.licence).toBe('public-domain AND CC0-1.0');
+  });
+
+  it('passes the rights log of a delivered render made from code alone, as the run own work', () => {
+    start();
+    cache = fakeCache();
+    const made = render(cli)['asset_id'] as string;
+    approveFinal(cli, made);
+    cli.ok(
+      ...['run', 'deliver.file', '--kind', 'video', '--source', made],
+      ...['--deliverable', 'title-card'],
+    );
+
+    const rights = cli.ok(
+      ...['run', 'deliver.file', '--kind', 'rights', '--deliverable', 'rights-log'],
+    );
+
+    const checks = rights['checks'] as { name: string; verdict: string }[];
+    expect(checks.find((check) => check.name === 'spec')).toMatchObject({ verdict: 'pass' });
+    const log = readFileSync(join(project, 'deliver/rights/rights-log.md'), 'utf8');
+    expect(log).toContain(
+      `| \`${made}\` | video | own | – | work/motion/title-card | – | \`deliver/master/title-card.mp4\` |`,
+    );
+  });
+
+  it('keeps the licence unknown, with a notice, when the motion project holds a picture file', () => {
+    start();
+    cache = fakeCache();
+    writeFileSync(join(project, 'work/motion/title-card/src/logo.png'), 'not really a png');
+
+    const contract = render(cli);
+
+    const record = readAssets(project).find((asset) => asset.id === contract['asset_id'])!;
+    expect(record.rights.licence).toBe('unknown');
+    expect(contract['notices']).toEqual([
+      'work/motion/title-card holds media files that are not assets of the run (src/logo.png): the run has no licence for them, so the licence of this output is unknown and a rights log of a delivery made from it fails. Bring each file in with its licence (mycs asset add <file> --licence <id> --source <where>) and name it in the props by its asset path, then run the step again.',
+    ]);
   });
 
   it('lists the sources the props name in the rights log of a delivered render', () => {

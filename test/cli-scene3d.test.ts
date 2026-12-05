@@ -3,7 +3,9 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { type KnownEvent, readAssets, readEvents } from '../src/core/index.js';
-import { FAKE_TOOL_BUNDLE, cliRunner } from './cli/bundle.js';
+import type { AssetRecord } from '../src/core/schema/asset.js';
+import type { WrapReport } from '../src/core/wrap.js';
+import { FAKE_TOOL_BUNDLE, approveFinal, cliRunner } from './cli/bundle.js';
 import { SLOW } from './slow.js';
 import { makeTempDir, removeTempDir } from './temp-dir.js';
 
@@ -265,6 +267,121 @@ describe('scene3d.render', SLOW, () => {
     expect(error(result.stderr).error).toBe(
       `--scene ${String(added['asset_id'])} was not made by scene3d.build`,
     );
+  });
+});
+
+describe('the rights of a model built from a script', SLOW, () => {
+  /**
+   * Renders the scene asset, delivers the render as a master and returns the rights log check
+   * `spec` with the log's text.
+   */
+  function deliverWithRightsLog(scene: string): { spec: unknown; log: string } {
+    const render = cli.ok(
+      ...['run', 'scene3d.render', '--scene', scene, '--frames', '12', '--fps', '6'],
+      ...['--width', '320', '--height', '240'],
+    )['asset_id'] as string;
+    approveFinal(cli, render);
+    cli.ok('run', 'deliver.file', '--kind', 'video', '--source', render, '--deliverable', 'spin');
+    const rights = cli.ok(
+      ...['run', 'deliver.file', '--kind', 'rights', '--deliverable', 'rights-log'],
+    );
+    const checks = rights['checks'] as { name: string }[];
+    return {
+      spec: checks.find((check) => check.name === 'spec'),
+      log: readFileSync(join(project, 'deliver/rights/rights-log.md'), 'utf8'),
+    };
+  }
+
+  it('records the GLB as the run own work, made from its script, and its renders take that licence', () => {
+    start();
+    const scene = build();
+
+    const records = readAssets(project);
+    expect(records.find((record) => record.id === scene)?.rights).toEqual({
+      source: 'work/scene3d/product/scene.py',
+      licence: 'own',
+      ai_made: false,
+      people: [],
+    });
+    const still = cli.ok(
+      ...['run', 'scene3d.still', '--scene', scene, '--width', '320', '--height', '240'],
+    );
+    expect(readAssets(project).find((r) => r.id === still['asset_id'])?.rights.licence).toBe('own');
+  });
+
+  it('keeps the licence unknown, with a notice, when the GLB holds an image texture', () => {
+    start();
+    const textured = script('# fake-facts: {"texture": true}\nimport bpy\n');
+    const result = cli.json('run', 'scene3d.build', '--script', textured);
+
+    expect(result.status, result.stderr).toBe(0);
+    const scene = result.json?.['asset_id'] as string;
+    expect(readAssets(project).find((record) => record.id === scene)?.rights).toEqual({
+      source: null,
+      licence: 'unknown',
+      ai_made: false,
+      people: [],
+    });
+    expect(result.json?.['notices']).toEqual([
+      "The GLB holds 1 image (textures the scene script put in the scene), and the run cannot tell where an image came from: the model's licence is unknown, so a rights log of a delivery made from it fails. To ship it, build the look from colours and material settings in the script, with no image texture.",
+    ]);
+  });
+
+  it('passes the rights log of a delivered render of the model', () => {
+    start();
+    const scene = build();
+
+    const { spec, log } = deliverWithRightsLog(scene);
+
+    expect(spec).toMatchObject({ verdict: 'pass' });
+    expect(log).toContain(
+      `| \`${scene}\` | model3d | own | – | work/scene3d/product/scene.py | – | \`deliver/master/spin.mp4\` |`,
+    );
+  });
+
+  // Rewrites the record of a GLB as an earlier scene3d.build wrote it: no parents and the
+  // licence unknown.
+  function recordAsEarlierBuild(scene: string): void {
+    const file = join(project, '.my-creative-studio', 'assets.jsonl');
+    const lines = readFileSync(file, 'utf8').trim().split('\n');
+    const legacy = lines.map((line) => {
+      const record = JSON.parse(line) as AssetRecord;
+      if (record.id !== scene) return line;
+      return JSON.stringify({
+        ...record,
+        rights: { ...record.rights, source: null, licence: 'unknown' },
+      });
+    });
+    writeFileSync(file, `${legacy.join('\n')}\n`);
+  }
+
+  it('reads a GLB recorded with no licence by an earlier build as the run own work', () => {
+    start();
+    const scene = build();
+    recordAsEarlierBuild(scene);
+
+    const { spec, log } = deliverWithRightsLog(scene);
+
+    expect(spec).toMatchObject({ verdict: 'pass' });
+    expect(log).toContain(
+      `| \`${scene}\` | model3d | own | – | work/scene3d/product/scene.py | – | \`deliver/master/spin.mp4\` |`,
+    );
+  });
+
+  it('gives the wrap report the licence the rights log reads for a render of such a GLB', () => {
+    start();
+    const scene = build();
+    recordAsEarlierBuild(scene);
+    // The render copies the licence unknown from the GLB's record, as a render did then.
+    deliverWithRightsLog(scene);
+
+    const report = cli.ok('wrap', '--json')['report'] as WrapReport;
+
+    expect(report.delivered.map((file) => [file.path, file.licence])).toEqual([
+      ['deliver/master/spin.mp4', 'own'],
+      ['deliver/rights/rights-log.md', 'own'],
+    ]);
+    expect(report.rights.licences).toEqual([{ licence: 'own', files: 2 }]);
   });
 });
 

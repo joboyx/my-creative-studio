@@ -15,7 +15,14 @@ import { analyzeMedia, probeMedia } from '../ffmpeg.js';
 import { notRun, round3, stretchCheck } from '../measure.js';
 import { socialThresholds } from '../profile.js';
 import { inMotionDir, loadMotionPackage, motionDir, requireMotion } from './cache.js';
-import { RENDER_ENTRY, motionCode, propsAssets, readProps, sourceHash } from './code.js';
+import {
+  RENDER_ENTRY,
+  motionCode,
+  motionRights,
+  propsAssets,
+  readProps,
+  sourceHash,
+} from './code.js';
 import { MEDIA_BASE_ENV, serveProjectMedia } from './media.js';
 
 /**
@@ -132,7 +139,8 @@ export function durationCheck(measured: number, composition: SelectedComposition
  * feeds expect one). Checks the file: duration within one frame of the composition, frame size
  * equal to the composition's, no black stretch (the `social-9x16` black thresholds), audio
  * present. Every asset the props name is a parent of the render (`propsAssets`), so the rights
- * log traces a delivered render to its sources.
+ * log traces a delivered render to its sources; a render with none is the code's own work
+ * (`motionRights`).
  */
 export const motionRender: ToolRun = async (input) => {
   const deliverable = String(input.values['deliverable']);
@@ -288,6 +296,7 @@ export const motionRender: ToolRun = async (input) => {
     },
     checks,
     parents,
+    ...motionRights(code, parents),
     version: deliverable,
   };
 };

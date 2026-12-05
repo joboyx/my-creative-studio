@@ -62,8 +62,8 @@ function CheckDiffSection({ state, review }: { state: RunState; review: ReviewCo
 }
 
 /*
- * What the run promised (the plan rows approved at the storyboard gate, per platform of the
- * brief) beside what was delivered: the file and its length, or missing.
+ * What the run promised (the deliverables of the plan approved at the storyboard gate, per
+ * platform of the brief) beside what was delivered: the file and its length, or missing.
  */
 function PromiseSection({ state, assets }: { state: RunState; assets: readonly AssetRecord[] }) {
   const items = promiseItems(state);
@@ -99,7 +99,8 @@ function PromiseSection({ state, assets }: { state: RunState; assets: readonly A
                     </span>
                   </span>
                   <span className="meta num">
-                    Promised: {item.deliverable}, {seconds(item.promisedS)}
+                    Promised: {item.deliverable},{' '}
+                    {item.promisedS === null ? 'not named in the plan' : seconds(item.promisedS)}
                     {item.platform === null ? '' : `, ${item.platform}`}
                   </span>
                   <span className="meta num">

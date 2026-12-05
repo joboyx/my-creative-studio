@@ -2,7 +2,7 @@
 id: techniques/blender-scenes
 kind: technique
 title: Blender scenes from a script
-verified: 2026-12-03
+verified: 2026-12-05
 sources:
   - https://docs.blender.org/api/current/info_quickstart.html
   - https://docs.blender.org/manual/en/latest/addons/import_export/scene_gltf2.html
@@ -30,6 +30,7 @@ Blender is the user's install (`mycs doctor` shows it). When it is missing, give
 - It starts from an **empty scene**: no cube, camera, light or world. Make everything you need.
 - It runs with factory settings: no add-ons but the built-in ones, no user preferences.
 - Its folder is the working folder: load a texture next to it with `bpy.data.images.load("label.png")`.
+- **Rights.** A GLB with no image is the run's own work: its record has the licence `own` and the script as its source, and its renders and stills take that licence, so the rights log passes. An image texture in the GLB has no licence record: the model keeps the licence `unknown`, `scene3d.build` prints a notice, and the rights log of a delivery made from it fails. For a scene that ships, make the look from colours and material settings.
 - Plain `bpy.data` calls are faster and safer headless than `bpy.ops` (which depend on the active object and the context). Use `bpy.ops.mesh.primitive_*_add` only to make primitives.
 - Sizes are metres. A product of 10 to 30 cm keeps Eevee's shadows and the default camera clip right; scale a large object down rather than moving the camera far away.
 - A Python error stops the build with the traceback on stderr; nothing is recorded.

@@ -1,5 +1,5 @@
 import { readFileSync, writeFileSync } from 'node:fs';
-import { extname, isAbsolute, join } from 'node:path';
+import { basename, extname, isAbsolute, join, relative, sep } from 'node:path';
 import { Resvg } from '@resvg/resvg-js';
 import { z } from 'zod';
 import {
@@ -9,7 +9,7 @@ import {
   designSpec,
 } from '../../core/schema/design.js';
 import type { LoadedSettings } from '../../core/settings/schema.js';
-import { findAsset } from '../../core/tools/assets.js';
+import { findAsset, ownWorkRights } from '../../core/tools/assets.js';
 import { type ToolCheckResult, ToolFailure, type ToolRun } from '../../core/tools/contract.js';
 import { runMedia } from '../ffmpeg.js';
 import { round3 } from '../measure.js';
@@ -575,10 +575,20 @@ export function designThresholds(settings: LoadedSettings): {
   return withOverrides(settings, 'design', { ...DESIGN_THRESHOLDS });
 }
 
+/*
+ * The spec's path as the rights record names it: relative to the project with `/`, or its file
+ * name alone for a spec outside the project, so no folder of the machine reaches a rights log.
+ */
+function projectPath(projectDir: string, file: string): string {
+  const path = relative(projectDir, file);
+  return path.startsWith('..') || isAbsolute(path) ? basename(file) : path.split(sep).join('/');
+}
+
 /**
  * `design.render`: draws a layout spec (`--spec <file>`, JSON) to a PNG with resvg and the shipped
  * IBM Plex Sans fonts, one slide of a carousel per run (`--slide`). The image assets it places
- * become parents of the output; the spec as drawn goes into the record. Checks: `size`,
+ * become parents of the output; a design of text and shapes alone is the run's own work, made
+ * from the spec (`ownWorkRights`). The spec as drawn goes into the record. Checks: `size`,
  * `text_fits`, `text_in_safe` and `contrast`, measured on the rendered pixels.
  */
 export const designRender: ToolRun = async (input) => {
@@ -599,6 +609,8 @@ export const designRender: ToolRun = async (input) => {
     file: out,
     checks: rendered.checks,
     parents: [...images.keys()],
+    // Text and shapes alone are the run's own work; placed images bring their own rights.
+    ...(images.size === 0 ? { rights: ownWorkRights(projectPath(input.projectDir, file)) } : {}),
     settings: {
       size_name: canvas.name,
       output_size: `${canvas.width}x${canvas.height}`,

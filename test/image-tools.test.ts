@@ -428,6 +428,37 @@ describe('design.render', () => {
     expect(readAssets(project).at(-1)?.rights).toMatchObject({ licence: 'public-domain' });
   });
 
+  it(
+    'records a design of text and shapes alone as the run own work, made from its spec',
+    SLOW,
+    () => {
+      start();
+      const spec = writeSpec('card.json', {
+        size: '800x500',
+        background: '#101010',
+        layers: [
+          { type: 'shape', box: { x: 0, y: 0, width: 400, height: 500 }, fill: '#202020' },
+          {
+            type: 'text',
+            text: 'Launch day',
+            box: { x: 60, y: 60, width: 680, height: 200 },
+            size: 72,
+          },
+        ],
+      });
+
+      const made = cli.ok('run', 'design.render', '--spec', spec);
+
+      expect(made['parents']).toEqual([]);
+      expect(readAssets(project).at(-1)?.rights).toEqual({
+        source: 'work/card.json',
+        licence: 'own',
+        ai_made: false,
+        people: [],
+      });
+    },
+  );
+
   it('auto-fits a long headline down to min_size, and fails text_fits without one', SLOW, () => {
     start();
     const text = {

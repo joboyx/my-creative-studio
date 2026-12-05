@@ -182,7 +182,14 @@ describe('mycs snapshot', SLOW, () => {
 
     const dir = join(project, '.my-creative-studio', 'snapshots', 'r1');
     expect(result).toMatchObject({ run: 'r1', dir, zip: `${dir}.zip`, media: 0, missing: [] });
-    expect(readdirSync(dir).sort()).toEqual(['assets', 'index.html', 'run.json']);
+    expect(readdirSync(dir).sort()).toEqual([
+      'apple-touch-icon.png',
+      'assets',
+      'favicon-32.png',
+      'favicon.svg',
+      'index.html',
+      'run.json',
+    ]);
     const json = runJson(dir);
     expect(json.events.map((event) => event.type)).toEqual(['run.start', 'asset.add', 'say']);
     expect(JSON.stringify(json)).not.toContain(project);

@@ -1,6 +1,8 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { z } from 'zod';
+import type { AssetRecord } from '../../core/schema/asset.js';
+import { ownWorkRights } from '../../core/tools/assets.js';
 import type { ToolCheckResult, ToolRun } from '../../core/tools/contract.js';
 import { ToolFailure } from '../../core/tools/contract.js';
 import { numberValue } from '../inputs.js';
@@ -93,10 +95,24 @@ export function texturesCheck(facts: SceneFacts, glb: GlbFacts | Error): ToolChe
 }
 
 /**
+ * The rights of a built GLB: the run's own work, made from its scene script, when the GLB reads
+ * and holds no image. An image in it is a texture the script loaded from a file (the craft note
+ * shows `bpy.data.images.load`), which the run has no licence for, so the runtime's default
+ * (licence `unknown`) applies then, as it does to a GLB that does not read.
+ */
+export function buildRights(
+  scriptPath: string,
+  glb: GlbFacts | Error,
+): { rights?: AssetRecord['rights'] } {
+  return glb instanceof Error || glb.images > 0 ? {} : { rights: ownWorkRights(scriptPath) };
+}
+
+/**
  * `scene3d.build`: runs a Blender Python scene script that the agent wrote (inside `work/`) in a
  * headless Blender from an empty scene, saves the scene next to the script as a .blend (for
  * `scene3d.render`) and exports a binary glTF with modifiers applied, which is the asset. Checks
- * the GLB (it reads), its triangle count against `--max-triangles`, and missing textures.
+ * the GLB (it reads), its triangle count against `--max-triangles`, and missing textures. The
+ * GLB is the run's own work, made from the script, when it holds no image (`buildRights`).
  */
 export const scene3dBuild: ToolRun = async (input) => {
   const script = workFile(
@@ -127,9 +143,18 @@ export const scene3dBuild: ToolRun = async (input) => {
   } catch (error) {
     glb = error as Error;
   }
+  const images = glb instanceof Error ? 0 : glb.images;
   return {
     file: out,
     checks: [glbCheck(glb), polygonsCheck(glb, max), texturesCheck(facts, glb)],
+    ...buildRights(script.path, glb),
+    ...(images === 0
+      ? {}
+      : {
+          notices: [
+            `The GLB holds ${images} ${images === 1 ? 'image' : 'images'} (textures the scene script put in the scene), and the run cannot tell where an image came from: the model's licence is unknown, so a rights log of a delivery made from it fails. To ship it, build the look from colours and material settings in the script, with no image texture.`,
+          ],
+        }),
     settings: {
       script: script.path,
       script_hash: fileHash(script.file),

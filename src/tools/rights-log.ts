@@ -1,12 +1,18 @@
-import { extname } from 'node:path';
+import { existsSync } from 'node:fs';
+import { extname, join } from 'node:path';
 import { readAssets } from '../core/log.js';
+import { mediaSources } from '../core/rights.js';
 import {
   type DeliveryEntry,
+  RIGHTS_LOG_PLATFORM,
   type RunState,
   deliveredPath,
   deliveryFilePath,
 } from '../core/run-state.js';
 import type { AssetRecord } from '../core/schema/asset.js';
+import { hashFile } from '../core/tools/assets.js';
+import { buildRights } from './scene3d/build.js';
+import { type GlbFacts, readGlb } from './scene3d/glb.js';
 
 /**
  * One source in the rights log: a media asset that was brought in or made from nothing (a file
@@ -60,25 +66,27 @@ export function rightsLog(
   rows: RightsRow[];
   superseded: SupersededFile[];
 } {
-  const records = new Map(readAssets(projectDir).map((record) => [record.id, record]));
+  const records = new Map(readRightsRecords(projectDir).map((record) => [record.id, record]));
   const rows = new Map<string, RightsRow>();
   const current: DeliveryEntry[] = [];
   const delivered: string[] = [];
   const superseded: SupersededFile[] = [];
   // An earlier rights log is not a delivered work.
-  for (const delivery of state.deliveries.filter((entry) => entry.platform !== 'rights')) {
+  for (const delivery of state.deliveries.filter(
+    (entry) => entry.platform !== RIGHTS_LOG_PLATFORM,
+  )) {
     const record = records.get(delivery.asset);
     if (record === undefined) continue;
     const ext = extname(record.path);
     if (delivery.superseded !== undefined) {
       const path = deliveryFilePath(delivery, ext);
-      superseded.push({ path, delivery, sources: sourcesOf(record, records) });
+      superseded.push({ path, delivery, sources: mediaSources(record, records) });
       continue;
     }
     const path = deliveredPath(delivery, ext);
     current.push(delivery);
     delivered.push(path);
-    for (const asset of sourcesOf(record, records)) {
+    for (const asset of mediaSources(record, records)) {
       const row = rows.get(asset.id) ?? { asset, used_in: [] };
       if (!row.used_in.includes(path)) row.used_in.push(path);
       rows.set(asset.id, row);
@@ -88,33 +96,41 @@ export function rightsLog(
 }
 
 /*
- * The media sources of a delivered file: a media asset with no media parent is a source (a file
- * brought in, fetched from an archive with its search result as a text parent, or generated); a
- * text asset (subtitles, a caption plan) leads to the media it was made from.
+ * Legacy only: a `scene3d.build` record written before the tool recorded its own-work rights has
+ * no parents and the licence `unknown`. It reads here as the run's own work, made from its script,
+ * by the rule a new build applies (`buildRights`: the GLB holds no image), when its file is still
+ * the recorded one. Every other record reads as written.
  */
-function sourcesOf(start: AssetRecord, records: ReadonlyMap<string, AssetRecord>): AssetRecord[] {
-  const seen = new Set<string>();
-  const found: AssetRecord[] = [];
-  const walk = (asset: AssetRecord): void => {
-    if (seen.has(asset.id)) return;
-    seen.add(asset.id);
-    const parents = asset.parents.flatMap((id) => {
-      const parent = records.get(id);
-      return parent === undefined ? [] : [parent];
-    });
-    if (asset.type === 'text') {
-      parents.forEach(walk);
-      return;
-    }
-    const media = parents.filter((parent) => parent.type !== 'text');
-    if (media.length > 0) {
-      media.forEach(walk);
-      return;
-    }
-    found.push(asset);
-  };
-  walk(start);
-  return found;
+function legacyBuildRights(projectDir: string, record: AssetRecord): AssetRecord {
+  const script = record.made.settings?.['script'];
+  if (
+    record.made.tool !== 'scene3d.build' ||
+    record.parents.length > 0 ||
+    record.rights.licence !== 'unknown' ||
+    typeof script !== 'string'
+  ) {
+    return record;
+  }
+  const file = join(projectDir, record.path);
+  if (!existsSync(file) || hashFile(file) !== record.hash) return record;
+  let glb: GlbFacts | Error;
+  try {
+    glb = readGlb(file);
+  } catch (error) {
+    glb = error as Error;
+  }
+  const { rights } = buildRights(script, glb);
+  return rights === undefined ? record : { ...record, rights };
+}
+
+/**
+ * The asset records of a project as the rights read them: as written, but a legacy
+ * `scene3d.build` record reads as the run's own work (`legacyBuildRights`). The rights log, the
+ * wrap report (file, page and snapshot) and a library reuse read records through this function,
+ * so they agree on the rights of one file.
+ */
+export function readRightsRecords(projectDir: string): AssetRecord[] {
+  return readAssets(projectDir).map((record) => legacyBuildRights(projectDir, record));
 }
 
 /**

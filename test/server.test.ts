@@ -338,6 +338,28 @@ describe('mycs serve', SLOW, () => {
     expect(result.headers['content-security-policy']).toContain("script-src 'self'");
     expect(result.headers['content-security-policy']).toContain("frame-ancestors 'self'");
   });
+
+  it('links the studio icon in the page head and serves each icon file with its type', async () => {
+    const studio = await serve(userStart);
+
+    const page = await http(studio.url, '/');
+    const svg = await http(studio.url, '/favicon.svg');
+    const png = await http(studio.url, '/favicon-32.png');
+    const touch = await http(studio.url, '/apple-touch-icon.png');
+
+    expect(page.body).toContain('<link rel="icon" type="image/svg+xml" href="/favicon.svg"');
+    expect(page.body).toContain(
+      '<link rel="icon" type="image/png" sizes="32x32" href="/favicon-32.png"',
+    );
+    expect(page.body).toContain('<link rel="apple-touch-icon" href="/apple-touch-icon.png"');
+    expect(svg).toMatchObject({ status: 200, headers: { 'content-type': 'image/svg+xml' } });
+    expect(svg.body).toContain('<svg');
+    expect(png).toMatchObject({ status: 200, headers: { 'content-type': 'image/png' } });
+    expect(touch).toMatchObject({ status: 200, headers: { 'content-type': 'image/png' } });
+    // The PNG signature: the server sends the image, not the page for an unknown route.
+    expect(png.body.startsWith('\x89PNG')).toBe(true);
+    expect(touch.body.startsWith('\x89PNG')).toBe(true);
+  });
 });
 
 describe('page actions', SLOW, () => {

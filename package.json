@@ -11,6 +11,7 @@
   "scripts": {
     "build": "node scripts/build.mjs",
     "schemas": "node scripts/schemas.mjs",
+    "icons": "node scripts/icons.mjs",
     "typecheck": "tsc --noEmit && tsc --noEmit -p viewer",
     "lint": "eslint . --max-warnings=0",
     "format": "prettier --write .",

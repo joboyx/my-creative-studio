@@ -64,7 +64,7 @@ Run every command in the project folder (or add `--project <dir>`). `--run <id>`
    mycs doc put brief brief --file work/brief.json --title Brief
    mycs doc put storyboard plan --file work/plan.json --title "Clip plan"
    ```
-   A body that does not fit its schema is exit 1; the error names the field. A later `doc put` with the same id replaces the block. Write a short line to the feed when it helps the user follow: `mycs say "<what happened>" --why "<reason>"`.
+   A body that does not fit its schema is exit 1; the error names the field. A later `doc put` with the same id replaces the block. The deliverables of the plan are what the run promises: each storyboard row is one (a clip), unless the rows are shots of finished files (a reel and its loop); then list those files in the storyboard's `deliverables` (`id` as the `--deliverable` you will use, `title`, `length_s`). Write a short line to the feed when it helps the user follow: `mycs say "<what happened>" --why "<reason>"`.
 6. **Bring in sources and run tools.**
 
    ```sh
@@ -162,14 +162,14 @@ Never write share settings or keys yourself: `share` is read only from the user'
 For a title card, a lower third, captions drawn over a video or kinetic type, write Remotion code; read the technique note first: `mycs craft show techniques/remotion`.
 
 - **Write the code yourself.** `mycs motion init <name>` writes a 9:16 title card project to `work/motion/<name>/`. Edit its `src/*.tsx`, `src/compositions.tsx` and `props.json` directly; no command wraps that.
-- **Name every media file in the props.** Give each video, image and sound in `props.json` by its asset path (`assets/<tool>/<asset id>.<ext>`, `renders/<deliverable>/v<N>.<ext>`) or asset id, never only in the code. The preview and the render record each one as a parent, so the rights log can trace the render to its sources; a path or id that names no asset fails the step.
+- **Name every media file in the props.** Give each video, image and sound in `props.json` by its asset path (`assets/<tool>/<asset id>.<ext>`, `renders/<deliverable>/v<N>.<ext>`) or asset id, never only in the code. The preview and the render record each one as a parent, so the rights log can trace the render to its sources; a path or id that names no asset fails the step. With no media in the props and no picture or sound file in the project folder, the output is the run's own work (licence `own`); an imported picture or sound file leaves its licence `unknown` and fails the rights log.
 - **Preview before a render.** `mycs run motion.preview --code work/motion/<name> --composition <id> --deliverable <name> --props work/motion/<name>/props.json` builds it in about a second and records it as the next version; the review room plays it live, and the user can pin notes on it. Preview again after each change.
 - **Render with the tool only.** `mycs run motion.render` with the same flags renders, encodes and checks the video (`duration`, `size`, `black_frames`, `audio`) and records it as the next version. Never run `npx remotion render` yourself. Render when the user is happy with the preview.
 - **Remotion is not installed by default.** When a motion command fails with `Remotion is not ready`, ask the user, then run `mycs motion install` (about 250 MB, once per machine). Tell them the licence: free for individuals and for companies of up to 3 people.
 
 For a product spin, a 3D logo or a model to look at, write a Blender Python scene script; read `mycs craft show techniques/blender-scenes` first. Blender is the user's own install: when a 3D command fails with `the 3D tools need Blender`, give the user the install line from its hint (also in `mycs doctor`); never install it yourself.
 
-- **Build.** Write `work/scene3d/<name>/scene.py` (bpy, from an empty scene), then `mycs run scene3d.build --script work/scene3d/<name>/scene.py`. It saves the .blend next to the script and records a GLB, which the studio page shows in a 3D view the user can turn. Checks: `glb`, `polygons` (`--max-triangles`), `textures`.
+- **Build.** Write `work/scene3d/<name>/scene.py` (bpy, from an empty scene), then `mycs run scene3d.build --script work/scene3d/<name>/scene.py`. It saves the .blend next to the script and records a GLB, which the studio page shows in a 3D view the user can turn. Checks: `glb`, `polygons` (`--max-triangles`), `textures`. A GLB with no image is the run's own work (licence `own`, the script as its source), and its renders take that licence; an image texture leaves it `unknown`, with a notice, and fails the rights log.
 - **Render.** `mycs run scene3d.render --scene <glb asset> --frames 120 --fps 30 --width 1080 --height 1080` renders a turntable (`--mode camera` plays the scene's own camera keyframes); `mycs run scene3d.still --scene <glb asset>` renders one PNG. Try a short, small render first. Edit the script and build again for any change; a render refuses a .blend that changed after its build.
 
 ## 6. Craft notes: read before you make
@@ -190,7 +190,7 @@ The studio ships short notes on how to make good work ([craft/](../../craft/READ
 
 `mycs library list --json` lists the runs of every project the user's studio home knows (each `mycs init` adds its folder; `mycs library add <dir>` adds an older one), newest first, with their state, delivered files, poster and rights. Filter with `--search`, `--workflow`, `--state`, `--since`, `--until` and `--ai-made yes|no`. The studio page has the same list (Library in the top bar).
 
-To use a file of an earlier run in the current run, run `mycs library reuse <asset_id> --from <project dir>`. It copies the file under `assets/library/` with its rights record (licence, source, people, AI-made) and no cost, and prints the new `asset_id`; use that id from then on. Tell the user which file you reused and its licence. A run that ended or stopped takes no new file (`run_closed`).
+To use a file of an earlier run in the current run, run `mycs library reuse <asset_id> --from <project dir>`. It copies the file under `assets/library/` with no cost and with the rights of the media it was made from, as the rights log of its project reads them (licence, origin, author, credit line, people, AI-made), and prints the new `asset_id`; use that id from then on. Tell the user which file you reused and its licence. A run that ended or stopped takes no new file (`run_closed`).
 
 ## 8. Hand off to an editor, upload (only when the user asks)
 

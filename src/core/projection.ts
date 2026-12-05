@@ -7,6 +7,7 @@ import {
   type DocState,
   type FeedItem,
   type LockedPlan,
+  type PlanRow,
   type NoteAnswer,
   type NoteState,
   type OpenGate,
@@ -329,20 +330,29 @@ function applyKnown(draft: RunState, event: KnownEvent): void {
 }
 
 /*
- * The plan the user approves at the storyboard gate: the rows of every storyboard block as they
- * are now (a body that does not fit the storyboard schema adds no rows) and the platform presets
- * of the brief.
+ * The plan the user approves at the storyboard gate: the deliverables of every storyboard block
+ * as they are now (the `deliverables` a block names, else each of its rows; a body that does not
+ * fit the storyboard schema adds none) and the platform presets of the brief.
  */
 function lockedPlan(draft: RunState, at: string, index: number): LockedPlan {
   const docs = Object.values(draft.docs);
-  const rows = docs.flatMap((doc) => {
+  const rows = docs.flatMap((doc): PlanRow[] => {
     if (doc.block !== 'storyboard') return [];
     const body = storyboardBody.safeParse(doc.body);
     if (!body.success) return [];
+    if (body.data.deliverables !== undefined) {
+      return body.data.deliverables.map((deliverable) => ({
+        id: deliverable.id,
+        title: deliverable.title,
+        lengthS: deliverable.length_s,
+        named: true,
+      }));
+    }
     return body.data.rows.map((row) => ({
       id: row.id,
       title: row.title,
       lengthS: Number((row.out_s - row.in_s).toFixed(3)),
+      named: false,
     }));
   });
   const brief = docs.findLast((doc) => doc.block === 'brief')?.body;

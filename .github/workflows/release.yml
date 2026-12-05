@@ -1,0 +1,120 @@
+# Release one green main commit: a chore(release) commit when the version must move, a vX.Y.Z
+# tag and a published GitHub Release.
+#
+# Only the `release` job of ci.yml calls this workflow, after every check passed on that main
+# commit and while it is still the tip of main. Do not add a push or tag trigger here: it would
+# release a commit before its checks pass (test/release.test.ts fails on one).
+#
+# Push credential. main has a ruleset (changes only through pull requests, required checks), so
+# the push of a chore(release) commit needs a deploy key that the ruleset lets bypass it. Its
+# private key is the secret RELEASE_DEPLOY_KEY of the `release` environment, which only main may
+# use. Without that secret, checkout and push use GITHUB_TOKEN: a release that only adds a tag
+# (the pull request raised package.json to a version with no tag) still works, since the ruleset
+# does not cover tags, but a release that must bump the version is refused (GH013) and nothing
+# lands.
+#
+# Order: tag-release.sh makes the commit and the tag in this checkout only. The version check
+# and the notes run next. The push of main and the tag comes after them, so a failed step leaves
+# no tag and no commit on GitHub. The push is atomic: when main moved after the release gate, the
+# push is refused and nothing lands.
+#
+# mycs installs from a clone (install.sh, install.ps1), so the release ships the source archive
+# that GitHub makes and no build assets. Below 1.0.0 every release is a GitHub pre-release.
+name: release
+
+on:
+  workflow_call:
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    # Holds RELEASE_DEPLOY_KEY. Its deployment branch policy allows only main, so a pull request
+    # workflow cannot read the key.
+    environment: release
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+    steps:
+      # Full history and tags: tag-release.sh picks the next free version and the notes read the
+      # log since the previous tag. An empty ssh-key makes checkout use GITHUB_TOKEN; either
+      # credential stays set up for the later git push.
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          fetch-tags: true
+          ssh-key: ${{ secrets.RELEASE_DEPLOY_KEY }}
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+
+      # Prints only the version on stdout, nothing when there is nothing to release.
+      - id: tag
+        name: Tag the release locally
+        run: |
+          set -euo pipefail
+          version=$(bash scripts/tag-release.sh)
+          if [[ -z "$version" ]]; then
+            echo "skip: nothing to release"
+          fi
+          echo "version=${version}" >>"$GITHUB_OUTPUT"
+
+      # The tag, package.json and package-lock.json must name the same version.
+      - name: Check the version
+        if: steps.tag.outputs.version != ''
+        env:
+          VERSION: ${{ steps.tag.outputs.version }}
+        run: |
+          set -euo pipefail
+          pkg=$(node -p "require('./package.json').version")
+          lock=$(node -p "require('./package-lock.json').version")
+          tagged=$(git rev-parse "v${VERSION}^{commit}")
+          if [[ "$pkg" != "$VERSION" || "$lock" != "$VERSION" || "$tagged" != "$(git rev-parse HEAD)" ]]; then
+            echo "tag v${VERSION} on ${tagged}, HEAD $(git rev-parse HEAD), package.json ${pkg}, package-lock.json ${lock}" >&2
+            exit 1
+          fi
+
+      - name: Write the release notes
+        if: steps.tag.outputs.version != ''
+        env:
+          VERSION: ${{ steps.tag.outputs.version }}
+          RELEASE_NOTES_FILE: ${{ runner.temp }}/release-notes.md
+        run: |
+          set -euo pipefail
+          node scripts/release-notes.mjs "v${VERSION}" >"$RELEASE_NOTES_FILE"
+          cat "$RELEASE_NOTES_FILE"
+
+      - name: Push main and the tag
+        if: steps.tag.outputs.version != ''
+        env:
+          VERSION: ${{ steps.tag.outputs.version }}
+        run: git push --atomic origin HEAD:main "v${VERSION}"
+
+      # --verify-tag: fail instead of letting gh make a new tag when the tag is not on GitHub.
+      # If this step fails after the push, publish by hand from a checkout of the tag:
+      # gh release create v<X.Y.Z> --verify-tag --prerelease --title v<X.Y.Z>
+      #   --notes-file <notes from scripts/release-notes.mjs>.
+      # A re-run of this job cannot: it skips when the tested commit has the tag, and else picks
+      # the next version, which origin refuses with the push of main.
+      - name: Publish the GitHub Release
+        if: steps.tag.outputs.version != ''
+        env:
+          VERSION: ${{ steps.tag.outputs.version }}
+          RELEASE_NOTES_FILE: ${{ runner.temp }}/release-notes.md
+        run: |
+          set -euo pipefail
+          if [[ "$VERSION" == 0.* ]]; then
+            kind=--prerelease
+          else
+            kind=--latest
+          fi
+          gh release create "v${VERSION}" --verify-tag "$kind" \
+            --title "v${VERSION}" --notes-file "$RELEASE_NOTES_FILE"

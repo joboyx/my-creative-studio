@@ -1,6 +1,7 @@
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { readAssets, readEvents } from './log.js';
+import { readRightsRecords } from '../tools/rights-log.js';
+import { readEvents } from './log.js';
 import { fold } from './projection.js';
 import { type WrapReport, wrapMarkdown, wrapReport } from './wrap.js';
 
@@ -21,11 +22,12 @@ export function wrapPaths(run: string): { md: string; json: string } {
 }
 
 /**
- * Computes the wrap report of a run from the project's logs.
+ * Computes the wrap report of a run from the project's logs, with the asset records as the rights
+ * log reads them.
  */
 export function readWrap(projectDir: string, run: string): WrapReport {
   const events = readEvents(projectDir);
-  return wrapReport({ state: fold(events, run), events, assets: readAssets(projectDir) });
+  return wrapReport({ state: fold(events, run), events, assets: readRightsRecords(projectDir) });
 }
 
 /**

@@ -430,3 +430,87 @@ describe('promise against delivered', () => {
     ]);
   });
 });
+
+describe('promise of a storyboard whose rows are shots', () => {
+  const beats = [
+    { id: 'hook', title: 'Hook', in_s: 0, out_s: 5, hook: 'A claim', why: 'Opens' },
+    { id: 'demo', title: 'The demo', in_s: 5, out_s: 40, hook: 'Proof', why: 'Shows it' },
+    { id: 'end-card', title: 'End card', in_s: 40, out_s: 45, hook: 'Name', why: 'Closes' },
+  ];
+  const deliverables = [
+    { id: 'reel', title: 'Full reel', length_s: 45 },
+    { id: 'hero-loop', title: 'Hero loop', length_s: 12 },
+  ];
+  const approve = (body: unknown) => [
+    start,
+    ev('doc.put', { block: 'brief', id: 'brief', body: { goal: 'A demo reel' } }),
+    ev('doc.put', { block: 'storyboard', id: 'plan', body }),
+    ev('gate.open', { gate: 'storyboard', title: 'Make the reel?', options: ['approve'] }),
+    ev('gate.resolve', { gate: 'storyboard', answer: 'approve' }, { by: 'user' }),
+  ];
+  const deliver = (asset: string, deliverable: string, supersedes?: string) =>
+    ev('asset.add', {
+      asset,
+      deliver: { platform: 'master', deliverable },
+      ...(supersedes === undefined
+        ? {}
+        : {
+            supersedes: {
+              asset: supersedes,
+              path: `deliver/superseded/${deliverable}.${supersedes}.mp4`,
+            },
+          }),
+    });
+  const delivered = [
+    deliver('as_reel1', 'reel'),
+    deliver('as_loop1', 'hero-loop'),
+    // A later version of the reel, passed at the final gate, replaces the first file.
+    deliver('as_reel2', 'reel', 'as_reel1'),
+    ev('asset.add', { asset: 'as_rights', deliver: { platform: 'rights', deliverable: 'log' } }),
+  ];
+  const held = (state: ReturnType<typeof fold>) =>
+    promiseItems(state)?.map((item) => [
+      item.deliverable,
+      item.title,
+      item.promisedS,
+      item.delivery?.asset ?? null,
+    ]);
+
+  it('holds the deliverables the storyboard names, not its rows, against the current files', () => {
+    const state = fold([...approve({ rows: beats, deliverables }), ...delivered]);
+
+    expect(held(state)).toEqual([
+      ['reel', 'Full reel', 45, 'as_reel2'],
+      ['hero-loop', 'Hero loop', 12, 'as_loop1'],
+    ]);
+  });
+
+  it('names a deliverable missing until it is delivered', () => {
+    const state = fold([...approve({ rows: beats, deliverables }), deliver('as_reel1', 'reel')]);
+
+    expect(held(state)).toEqual([
+      ['reel', 'Full reel', 45, 'as_reel1'],
+      ['hero-loop', 'Hero loop', 12, null],
+    ]);
+  });
+
+  it('reads a legacy plan of shots with no named deliverables as the works the run delivered', () => {
+    const state = fold([...approve({ rows: beats }), ...delivered]);
+
+    // The current files in delivery order; the rights log is no work of its own.
+    expect(held(state)).toEqual([
+      ['hero-loop', 'hero-loop', null, 'as_loop1'],
+      ['reel', 'reel', null, 'as_reel2'],
+    ]);
+  });
+
+  it('keeps each row a deliverable while the plan names none and nothing is delivered', () => {
+    const state = fold(approve({ rows: beats }));
+
+    expect(held(state)).toEqual([
+      ['hook', 'Hook', 5, null],
+      ['demo', 'The demo', 35, null],
+      ['end-card', 'End card', 5, null],
+    ]);
+  });
+});

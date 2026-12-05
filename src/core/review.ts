@@ -1,4 +1,13 @@
-import type { CheckResult, DeliveryEntry, NoteState, RunState, VersionEntry } from './run-state.js';
+import {
+  type CheckResult,
+  type DeliveryEntry,
+  type LockedPlan,
+  type NoteState,
+  RIGHTS_LOG_PLATFORM,
+  type RunState,
+  type VersionEntry,
+  currentDeliveries,
+} from './run-state.js';
 import type { CheckKind } from './schema/event.js';
 
 /**
@@ -250,16 +259,17 @@ export function measuredLength(state: RunState, asset: string): number | null {
 }
 
 /**
- * One promised item against what was delivered: a plan row for one platform (or for any
- * platform, when the brief names none), and its delivered file or null when it is missing.
+ * One promised item against what was delivered: a deliverable of the plan for one platform (or
+ * for any platform, when the brief names none), and its delivered file or null when it is
+ * missing.
  */
 export interface PromiseItem {
   /**
-   * The deliverable: the plan row id.
+   * The deliverable: its id in the plan.
    */
   deliverable: string;
   /**
-   * The plan row title.
+   * Its title in the plan, or the deliverable id when the plan does not name it.
    */
   title: string;
   /**
@@ -267,9 +277,10 @@ export interface PromiseItem {
    */
   platform: string | null;
   /**
-   * The planned length in seconds.
+   * The planned length in seconds, or null when the plan does not name the deliverable (see
+   * `promiseItems`).
    */
-  promisedS: number;
+  promisedS: number | null;
   /**
    * The latest version number of the deliverable, or null when it has none.
    */
@@ -285,17 +296,37 @@ export interface PromiseItem {
 }
 
 /**
- * The promise against what was delivered: one item per row of the plan the user approved at the
- * storyboard gate and per platform of the brief. Null before the plan is approved.
+ * The promise against what was delivered: one item per deliverable of the plan the user approved
+ * at the storyboard gate and per platform of the brief, held against the current delivered files
+ * (a superseded delivery is not one of them). Null before the plan is approved.
+ *
+ * Legacy only: a plan locked before storyboards named their `deliverables` took every row as a
+ * deliverable, also when the rows were the shots of one film. When such a plan has no named
+ * deliverable, no current delivery is one of its rows, and the run delivered work under other
+ * names, its rows were shots: the items are then the delivered works (not the rights log), each
+ * with no promised length, since the plan never named them.
  */
 export function promiseItems(state: RunState): PromiseItem[] | null {
   const plan = state.plan;
   if (plan === null) return null;
+  const current = currentDeliveries(state);
+  const works = current.filter((entry) => entry.platform !== RIGHTS_LOG_PLATFORM);
+  if (rowsWereShots(plan, works)) {
+    return works.map((delivery) => ({
+      deliverable: delivery.deliverable,
+      title: delivery.deliverable,
+      platform: delivery.platform,
+      promisedS: null,
+      version: state.versions[delivery.deliverable]?.at(-1)?.version ?? null,
+      delivery,
+      deliveredS: measuredLength(state, delivery.asset),
+    }));
+  }
   const platforms: (string | null)[] = plan.platforms.length === 0 ? [null] : plan.platforms;
   return plan.rows.flatMap((row) =>
     platforms.map((platform): PromiseItem => {
       const delivery =
-        state.deliveries.findLast(
+        current.findLast(
           (entry) =>
             entry.deliverable === row.id && (platform === null || entry.platform === platform),
         ) ?? null;
@@ -310,5 +341,15 @@ export function promiseItems(state: RunState): PromiseItem[] | null {
         deliveredS: delivery === null ? null : measuredLength(state, delivery.asset),
       };
     }),
+  );
+}
+
+// Legacy only: see `promiseItems`.
+function rowsWereShots(plan: LockedPlan, works: readonly DeliveryEntry[]): boolean {
+  const rows = new Set(plan.rows.map((row) => row.id));
+  return (
+    plan.rows.every((row) => row.named !== true) &&
+    works.length > 0 &&
+    works.every((entry) => !rows.has(entry.deliverable))
   );
 }

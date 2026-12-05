@@ -4,6 +4,7 @@ import { fileURLToPath } from 'node:url';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { type KnownEvent, readAssets, readEvents } from '../src/core/index.js';
 import type { AssetRecord } from '../src/core/schema/asset.js';
+import type { WrapReport } from '../src/core/wrap.js';
 import { FAKE_TOOL_BUNDLE, approveFinal, cliRunner } from './cli/bundle.js';
 import { SLOW } from './slow.js';
 import { makeTempDir, removeTempDir } from './temp-dir.js';
@@ -338,10 +339,9 @@ describe('the rights of a model built from a script', SLOW, () => {
     );
   });
 
-  it('reads a GLB recorded with no licence by an earlier build as the run own work', () => {
-    start();
-    const scene = build();
-    // The record as an earlier scene3d.build wrote it: no parents and the licence unknown.
+  // Rewrites the record of a GLB as an earlier scene3d.build wrote it: no parents and the
+  // licence unknown.
+  function recordAsEarlierBuild(scene: string): void {
     const file = join(project, '.my-creative-studio', 'assets.jsonl');
     const lines = readFileSync(file, 'utf8').trim().split('\n');
     const legacy = lines.map((line) => {
@@ -353,6 +353,12 @@ describe('the rights of a model built from a script', SLOW, () => {
       });
     });
     writeFileSync(file, `${legacy.join('\n')}\n`);
+  }
+
+  it('reads a GLB recorded with no licence by an earlier build as the run own work', () => {
+    start();
+    const scene = build();
+    recordAsEarlierBuild(scene);
 
     const { spec, log } = deliverWithRightsLog(scene);
 
@@ -360,6 +366,22 @@ describe('the rights of a model built from a script', SLOW, () => {
     expect(log).toContain(
       `| \`${scene}\` | model3d | own | – | work/scene3d/product/scene.py | – | \`deliver/master/spin.mp4\` |`,
     );
+  });
+
+  it('gives the wrap report the licence the rights log reads for a render of such a GLB', () => {
+    start();
+    const scene = build();
+    recordAsEarlierBuild(scene);
+    // The render copies the licence unknown from the GLB's record, as a render did then.
+    deliverWithRightsLog(scene);
+
+    const report = cli.ok('wrap', '--json')['report'] as WrapReport;
+
+    expect(report.delivered.map((file) => [file.path, file.licence])).toEqual([
+      ['deliver/master/spin.mp4', 'own'],
+      ['deliver/rights/rights-log.md', 'own'],
+    ]);
+    expect(report.rights.licences).toEqual([{ licence: 'own', files: 2 }]);
   });
 });
 

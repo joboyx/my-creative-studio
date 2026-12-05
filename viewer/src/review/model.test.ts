@@ -73,7 +73,12 @@ describe('review room model', () => {
         .add('version.add', 'agent', { deliverable: 'clip-3', version: 1, asset: 'as_c1' })
         .add('version.add', 'agent', { deliverable: 'clip-2', version: 1, asset: 'as_b1' }).events,
     );
-    const rows = ['clip-1', 'clip-2', 'clip-3'].map((id) => ({ id, title: id, lengthS: 6 }));
+    const rows = ['clip-1', 'clip-2', 'clip-3'].map((id) => ({
+      id,
+      title: id,
+      lengthS: 6,
+      named: false,
+    }));
     const plan = { rows, platforms: [], at: '2026-01-05T09:00:00.000Z', index: 0 };
     const planned = { ...state, plan };
 

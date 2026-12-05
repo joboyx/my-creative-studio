@@ -294,6 +294,48 @@ describe('wrapReport', () => {
     expect(markdown).toContain('1 delivered file, 1 AI-made. Licences: generated (1).');
   });
 
+  it('holds the reel and its loop against what was delivered, not the shots of the storyboard', () => {
+    const beats = [
+      { id: 'hook', title: 'Hook', in_s: 0, out_s: 5, hook: 'A claim', why: 'Opens' },
+      { id: 'demo', title: 'The demo', in_s: 5, out_s: 40, hook: 'Proof', why: 'Shows it' },
+    ];
+    const run = (storyboard: Record<string, unknown>): KnownEvent[] => [
+      ev(
+        'run.start',
+        { title: 'Demo reel', size: 'quick', budget_usd: 0, gates: 'checkpoints' },
+        { by: 'user', ...at(0) },
+      ),
+      ev('doc.put', { block: 'storyboard', id: 'plan', body: { rows: beats, ...storyboard } }),
+      ev('gate.open', { gate: 'storyboard', title: 'Make the reel?', options: ['approve'] }),
+      ev('gate.resolve', { gate: 'storyboard', answer: 'approve' }, { by: 'user' }),
+      ev('asset.add', { asset: 'as_reel', deliver: { platform: 'master', deliverable: 'reel' } }),
+      ev('asset.add', { asset: 'as_loop', deliver: { platform: 'master', deliverable: 'loop' } }),
+    ];
+    const promise = (events: KnownEvent[]) =>
+      wrapMarkdown(wrapReport({ state: fold(events), events, assets: [] }))
+        .split('\n')
+        .filter((line) => line.startsWith('| ') || / delivered, \d+ missing/.test(line))
+        .slice(2, 5);
+
+    const named = run({
+      deliverables: [
+        { id: 'reel', title: 'Full reel', length_s: 40 },
+        { id: 'loop', title: 'Hero loop', length_s: 12 },
+      ],
+    });
+
+    expect(promise(named)).toEqual([
+      '| Full reel | any | 40 s | deliver/master/reel |',
+      '| Hero loop | any | 12 s | deliver/master/loop |',
+      '2 delivered, 0 missing.',
+    ]);
+    expect(promise(run({}))).toEqual([
+      '| reel | master | not in the plan | deliver/master/reel |',
+      '| loop | master | not in the plan | deliver/master/loop |',
+      '2 delivered, 0 missing. The approved plan lists shots and names no deliverables, so these are the files the run delivered.',
+    ]);
+  });
+
   it('shows a superseded delivery as superseded, at its moved path, out of the rights count', () => {
     const { events, assets } = endedRun();
     const moved = 'deliver/superseded/clip-1.as_final.mp4';

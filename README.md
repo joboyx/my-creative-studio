@@ -126,7 +126,7 @@ The agent reads short craft notes before it makes something: one per paid model 
 
 `mycs end` writes a wrap report of the run to `wrap/<run>.md`: promised against delivered, checks and review rounds, spend per provider, time per stage, tools with their devices and encoders, rights, and the delivered files. The agent then proposes lessons from your notes and the failed checks; `mycs learn add` keeps one for the project, and only you decide which go to your studio home for every job (`mycs learn promote <lesson> --by user`).
 
-The studio page's Library (`#/library`) lists the runs of every project your studio home knows, with search and filters; `mycs library list` prints the same list. `mycs library reuse <asset_id> --from <dir>` brings a file of an earlier run into the current one with its rights record.
+The studio page's Library (`#/library`) lists the runs of every project your studio home knows, with search and filters; `mycs library list` prints the same list. `mycs library reuse <asset_id> --from <dir>` brings a file of an earlier run into the current one with the rights of the media it was made from, credit lines included.
 
 ### Hand off and upload
 

@@ -68,10 +68,15 @@ jobs:
       fail-fast: false
       matrix:
         include:
+          # The browser page tests (check:all) run on Ubuntu only. They drive Chromium against a
+          # local mycs server and do not depend on the OS, and on macOS they made the job the
+          # longest of the run (about 20 minutes). macOS still runs the fast gate, which holds
+          # the tests that run only on macOS (Apple Silicon speech to text, VideoToolbox, swiftc,
+          # Metal).
           - os: ubuntu-latest
             gate: check:all
           - os: macos-latest
-            gate: check:all
+            gate: check
           # The page tests start bin/mycs, a POSIX shell launcher, so Windows runs the fast gate.
           - os: windows-latest
             gate: check

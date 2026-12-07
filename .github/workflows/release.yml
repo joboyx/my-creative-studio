@@ -2,7 +2,8 @@
 # tag and a published GitHub Release.
 #
 # Only the `release` job of ci.yml calls this workflow, after every check passed on that main
-# commit and while it is still the tip of main. Do not add a push or tag trigger here: it would
+# commit's files (on the main push, or on the pull request run that tested the same tree) and
+# while it is still the tip of main. Do not add a push or tag trigger here: it would
 # release a commit before its checks pass (test/release.test.ts fails on one).
 #
 # Push credential. main has a ruleset (changes only through pull requests, required checks), so

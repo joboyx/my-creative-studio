@@ -1,6 +1,6 @@
 {
   "name": "my-creative-studio",
-  "version": "0.1.2",
+  "version": "0.1.3",
   "description": "Agent skill and CLI that run a creative job the way a studio runs one.",
   "private": true,
   "license": "AGPL-3.0-only",

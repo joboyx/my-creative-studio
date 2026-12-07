@@ -17,16 +17,66 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
+  # A merge to main must not wait for a second full run of the checks on files that a pull
+  # request run already passed. The proof: a pull request run where every check job passed
+  # uploads an artifact named `ci-tested-tree-<tree>` (`record-tested-tree`), where <tree> is the
+  # git tree id of the commit it tested (the pull request merged into its base). A git tree id is
+  # the hash of every file path and file content, so the same id means the same files. On a push
+  # to main, this job reads the tree id of the pushed commit and looks for that artifact from a
+  # run that ended in success. Found: `check` and `install` are skipped and the release goes on.
+  # Not found (main moved after the pull request run, the run was not green), or any API call
+  # fails: `proven` is false and every check runs. It fails open to testing, never to skipping.
+  tested:
+    if: github.event_name == 'push'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      actions: read
+    outputs:
+      proven: ${{ steps.proof.outputs.proven }}
+    steps:
+      - id: proof
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -uo pipefail
+          proven=false
+          if tree=$(gh api "repos/${GITHUB_REPOSITORY}/git/commits/${GITHUB_SHA}" --jq .tree.sha) &&
+            runs=$(gh api "repos/${GITHUB_REPOSITORY}/actions/artifacts?name=ci-tested-tree-${tree}" \
+              --jq '[.artifacts[].workflow_run.id] | unique | .[]'); then
+            for run in $runs; do
+              if [[ "$(gh api "repos/${GITHUB_REPOSITORY}/actions/runs/${run}" --jq .conclusion)" == success ]]; then
+                echo "proven: run ${run} passed on tree ${tree}; skip the checks"
+                proven=true
+                break
+              fi
+            done
+            [[ "$proven" == true ]] || echo "not proven: no green run tested tree ${tree}; run the checks"
+          else
+            echo "::warning::could not read the tested-tree proof; run the checks"
+          fi
+          echo "proven=${proven}" >>"$GITHUB_OUTPUT"
+
   check:
     name: check (${{ matrix.os }})
+    needs: tested
+    # !cancelled(): run although `tested` is skipped (pull request, workflow_dispatch) or failed
+    # (fail open to testing).
+    if: ${{ !cancelled() && needs.tested.outputs.proven != 'true' }}
     strategy:
       fail-fast: false
       matrix:
         include:
+          # The browser page tests (check:all) run on Ubuntu only. They drive Chromium against a
+          # local mycs server and do not depend on the OS, and on macOS they made the job the
+          # longest of the run (about 20 minutes). macOS still runs the fast gate, which holds
+          # the tests that run only on macOS (Apple Silicon speech to text, VideoToolbox, swiftc,
+          # Metal).
           - os: ubuntu-latest
             gate: check:all
           - os: macos-latest
-            gate: check:all
+            gate: check
           # The page tests start bin/mycs, a POSIX shell launcher, so Windows runs the fast gate.
           - os: windows-latest
             gate: check
@@ -59,6 +109,9 @@ jobs:
   # the installer again, which must change nothing.
   install:
     name: install (${{ matrix.os }})
+    needs: tested
+    # The same rule as `check`.
+    if: ${{ !cancelled() && needs.tested.outputs.proven != 'true' }}
     strategy:
       fail-fast: false
       matrix:
@@ -114,13 +167,46 @@ jobs:
           if ($second -notmatch 'already runs' -or $second -notmatch 'already links to') { throw 'the second run did not find its own files' }
           if ($second -match '(?m)^my-creative-studio: (wrote|linked|added|installing|building)') { throw 'the second run changed something' }
 
-  # Every job above is a check; release-gate needs all of them (test/release.test.ts fails when
-  # one is missing). It runs only on a push to main and passes only while the tested commit is
-  # still the tip of main: when a newer merge landed during the checks, the newer run releases,
-  # so merges that land close together share one release.
-  release-gate:
-    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+  # The proof that `tested` reads on the main push after the merge. It needs every check job and
+  # has no status check of its own, so it runs only when all of them passed. On a pull_request
+  # event GITHUB_SHA is the merge commit the checks tested, so the API gives its tree id with no
+  # checkout.
+  record-tested-tree:
+    if: github.event_name == 'pull_request'
     needs: [check, install]
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Record the tested tree
+        id: tree
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          tree=$(gh api "repos/${GITHUB_REPOSITORY}/git/commits/${GITHUB_SHA}" --jq .tree.sha)
+          echo "$GITHUB_SHA $tree" >"$RUNNER_TEMP/tested-tree.txt"
+          echo "tree=${tree}" >>"$GITHUB_OUTPUT"
+      - uses: actions/upload-artifact@v7
+        with:
+          name: ci-tested-tree-${{ steps.tree.outputs.tree }}
+          path: ${{ runner.temp }}/tested-tree.txt
+          # A rerun of the run uploads the same artifact name again.
+          overwrite: true
+          retention-days: 30
+
+  # `check` and `install` are the check jobs; release-gate needs both and `tested` (test/
+  # release.test.ts fails when one is missing). It runs only on a push to main, after the checks
+  # passed or `tested` proved that they passed on the same files, and passes only while the
+  # tested commit is still the tip of main: when a newer merge landed during the checks, the
+  # newer run releases, so merges that land close together share one release.
+  release-gate:
+    needs: [tested, check, install]
+    if: >-
+      !cancelled() && github.event_name == 'push' && github.ref == 'refs/heads/main' && (
+        (needs.check.result == 'success' && needs.install.result == 'success') ||
+        (needs.check.result == 'skipped' && needs.install.result == 'skipped' &&
+          needs.tested.outputs.proven == 'true')
+      )
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
@@ -143,9 +229,11 @@ jobs:
 
   # Releases the tested commit (.github/workflows/release.yml). A called job cannot get more
   # permissions than its caller job has, and cannot set timeout-minutes (the called job does).
+  # !cancelled(): with no status check, a job is skipped when any job up its needs chain was
+  # skipped, and `check` and `install` are skipped on a proven main push.
   release:
     needs: release-gate
-    if: needs.release-gate.outputs.current == 'true'
+    if: ${{ !cancelled() && needs.release-gate.outputs.current == 'true' }}
     permissions:
       contents: write
     uses: ./.github/workflows/release.yml

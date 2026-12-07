@@ -19,7 +19,7 @@ npm run setup
 | Command             | What it does                                                                                                    |
 | ------------------- | --------------------------------------------------------------------------------------------------------------- |
 | `npm run check`     | The fast gate: commit history rules, typecheck, lint, format check, build and tests. Run it before each commit. |
-| `npm run check:all` | `npm run check`, then the Playwright page tests. CI runs it on Ubuntu and macOS.                                |
+| `npm run check:all` | `npm run check`, then the Playwright page tests. CI runs it on Ubuntu; macOS and Windows run `npm run check`.   |
 | `npm run build`     | Builds the CLI to `dist/mycs.mjs` and the studio page to `dist/viewer/`.                                        |
 | `npm test`          | The unit, CLI and timing tests, against the built bundle.                                                       |
 | `npm run test:e2e`  | The Playwright page tests, against the current `dist/`.                                                         |

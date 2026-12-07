@@ -34,25 +34,82 @@ function jobs(workflow: string): Map<string, string[]> {
   return result;
 }
 
+/**
+ * The value of one key of a job, from the trimmed lines of `jobs()`: a one-line value, or the
+ * lines of a folded `>-` block joined with spaces. A `${{ }}` wrapper is removed, so both forms
+ * of an `if` read the same.
+ */
+function field(lines: string[], key: string): string | undefined {
+  const start = lines.findIndex((line) => line.startsWith(`${key}:`));
+  if (start === -1) return undefined;
+  let value = lines[start]!.slice(key.length + 1).trim();
+  if (value === '>-') {
+    const rest = lines.slice(start + 1);
+    const end = rest.findIndex((line) => /^[\w-]+:/.test(line));
+    value = rest.slice(0, end === -1 ? undefined : end).join(' ');
+  }
+  return /^\$\{\{ (.*) \}\}$/.exec(value)?.[1] ?? value;
+}
+
+/** The job ids a job needs, as a list, from `needs: id` or `needs: [a, b]`. */
+function needsOf(lines: string[]): string[] {
+  const needs = field(lines, 'needs') ?? '';
+  return needs
+    .replace(/^\[(.*)\]$/, '$1')
+    .split(',')
+    .map((id) => id.trim());
+}
+
 describe('the release workflows', () => {
   const ci = jobs(readRepo('.github/workflows/ci.yml'));
+  // Every job that is not the tested-tree proof or the release is a check job.
+  const checks = [...ci.keys()].filter(
+    (id) => !['tested', 'record-tested-tree', 'release-gate', 'release'].includes(id),
+  );
+
+  it('runs every check job unless a green pull request run tested the same files', () => {
+    expect(checks).toEqual(['check', 'install']);
+    expect(field(ci.get('tested')!, 'if')).toBe("github.event_name == 'push'");
+    for (const id of checks) {
+      expect(needsOf(ci.get(id)!)).toEqual(['tested']);
+      // !cancelled() keeps the checks when `tested` failed or was skipped (pull request,
+      // workflow_dispatch), and any proof but 'true' runs them: the proof fails open to testing.
+      expect(field(ci.get(id)!, 'if')).toBe(
+        "!cancelled() && needs.tested.outputs.proven != 'true'",
+      );
+    }
+  });
+
+  it('records the tested tree only on a pull request run where every check job passed', () => {
+    const record = ci.get('record-tested-tree')!;
+    expect(needsOf(record)).toEqual(checks);
+    // No status function in the condition, so the default success() of every need applies.
+    expect(field(record, 'if')).toBe("github.event_name == 'pull_request'");
+    expect(record).toContain('name: ci-tested-tree-${{ steps.tree.outputs.tree }}');
+    expect(ci.get('tested')!.join('\n')).toContain('actions/artifacts?name=ci-tested-tree-${tree}');
+  });
 
   it('gates the release on every check job of ci.yml, on a push to main only', () => {
     const gate = ci.get('release-gate')!;
-    const checks = [...ci.keys()].filter((id) => id !== 'release-gate' && id !== 'release');
-    const needs = /^needs: \[(.*)\]$/.exec(gate.find((line) => line.startsWith('needs:'))!)![1]!;
-    expect(needs.split(',').map((id) => id.trim())).toEqual(checks);
-    expect(gate).toContain("if: github.event_name == 'push' && github.ref == 'refs/heads/main'");
+    expect(needsOf(gate)).toEqual(['tested', ...checks]);
+    expect(field(gate, 'if')).toBe(
+      "!cancelled() && github.event_name == 'push' && github.ref == 'refs/heads/main' && ( " +
+        "(needs.check.result == 'success' && needs.install.result == 'success') || " +
+        "(needs.check.result == 'skipped' && needs.install.result == 'skipped' && " +
+        "needs.tested.outputs.proven == 'true') )",
+    );
   });
 
   it('calls release.yml after the gate, with the secrets the deploy key push needs', () => {
-    expect(ci.get('release')).toEqual(
-      expect.arrayContaining([
-        'needs: release-gate',
-        "if: needs.release-gate.outputs.current == 'true'",
-        'uses: ./.github/workflows/release.yml',
-        'secrets: inherit',
-      ]),
+    const release = ci.get('release')!;
+    expect(needsOf(release)).toEqual(['release-gate']);
+    // !cancelled(): the checks are skipped on a proven main push, and a skipped job up the needs
+    // chain would skip the release with the default success().
+    expect(field(release, 'if')).toBe(
+      "!cancelled() && needs.release-gate.outputs.current == 'true'",
+    );
+    expect(release).toEqual(
+      expect.arrayContaining(['uses: ./.github/workflows/release.yml', 'secrets: inherit']),
     );
   });
 

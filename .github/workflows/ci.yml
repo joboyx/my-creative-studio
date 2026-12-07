@@ -168,11 +168,14 @@ jobs:
           if ($second -match '(?m)^my-creative-studio: (wrote|linked|added|installing|building)') { throw 'the second run changed something' }
 
   # The proof that `tested` reads on the main push after the merge. It needs every check job and
-  # has no status check of its own, so it runs only when all of them passed. On a pull_request
-  # event GITHUB_SHA is the merge commit the checks tested, so the API gives its tree id with no
-  # checkout.
+  # runs only when each one passed. Each `needs.<check>.result` is named, with `!cancelled()`, because
+  # after a "Re-run failed jobs" the implicit success() stays false even when every check passed on
+  # the re-run, so the proof would never be written. On a pull_request event GITHUB_SHA is the
+  # merge commit the checks tested, so the API gives its tree id with no checkout.
   record-tested-tree:
-    if: github.event_name == 'pull_request'
+    if: >-
+      !cancelled() && github.event_name == 'pull_request' &&
+      needs.check.result == 'success' && needs.install.result == 'success'
     needs: [check, install]
     runs-on: ubuntu-latest
     timeout-minutes: 5

@@ -83,8 +83,13 @@ describe('the release workflows', () => {
   it('records the tested tree only on a pull request run where every check job passed', () => {
     const record = ci.get('record-tested-tree')!;
     expect(needsOf(record)).toEqual(checks);
-    // No status function in the condition, so the default success() of every need applies.
-    expect(field(record, 'if')).toBe("github.event_name == 'pull_request'");
+    // Every check job must have passed. !cancelled() replaces the implicit success(), which
+    // stays false after a "Re-run failed jobs" even when the re-run passed, so the proof is
+    // also written after a re-run.
+    expect(field(record, 'if')).toBe(
+      "!cancelled() && github.event_name == 'pull_request' && " +
+        checks.map((id) => `needs.${id}.result == 'success'`).join(' && '),
+    );
     expect(record).toContain('name: ci-tested-tree-${{ steps.tree.outputs.tree }}');
     expect(ci.get('tested')!.join('\n')).toContain('actions/artifacts?name=ci-tested-tree-${tree}');
   });

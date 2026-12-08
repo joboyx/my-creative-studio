@@ -184,6 +184,10 @@ Settings live in `settings.json` files, in two layers. The studio home file appl
 | `keep_intermediates` | `false`                       | `true` keeps the ProRes intermediates after `mycs end`.                                        |
 | `jobs`               | the machine limit             | The most encodes and renders that `mycs batch` runs side by side.                              |
 
+## Claude Code mod
+
+The optional mod `my-creative-studio-links` draws the studio page link of each project that a Claude Code session used in a band above the prompt. A click opens the page. Install and commands: [plugins/my-creative-studio-links/README.md](plugins/my-creative-studio-links/README.md).
+
 ## Limitations
 
 - **Pre-release.** Commands, the run format and the settings can change until v1.

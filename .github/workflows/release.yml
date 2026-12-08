@@ -48,7 +48,7 @@ jobs:
       # Full history and tags: tag-release.sh picks the next free version and the notes read the
       # log since the previous tag. An empty ssh-key makes checkout use GITHUB_TOKEN; either
       # credential stays set up for the later git push.
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           fetch-depth: 0
           fetch-tags: true

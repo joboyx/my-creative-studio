@@ -19,6 +19,7 @@ sources:
 - `--device auto` (the default) runs MLX Whisper on an Apple GPU, faster-whisper on an NVIDIA GPU, else faster-whisper on the CPU. A GPU that cannot start falls back to the CPU; the asset settings record `backend`, `device`, `model` and, after a fall back, `device_note`.
 - `--model auto` is `large-v3-turbo` on a GPU and `small` on the CPU. The first run of a model downloads it once to the Hugging Face cache: about 1.6 GB for `large-v3-turbo` on MLX, 480 MB for `small`.
 - Both paths find the speech first (Silero voice activity detection) and skip the silence, so music beds and long pauses do not turn into made-up words.
+- A long source is read and transcribed in windows of about 30 minutes, each ending in a pause, so memory does not grow with the length of the source (a multi-hour stream needs no split by hand).
 - Measured on a 30-minute talk on Apple silicon: 58 s on the GPU (`large-v3-turbo`) against about 3.5 minutes on the CPU (`small`), under the same machine load. The two transcripts differ in 1.8% of the words (word error rate between them); word starts match within 0.1 s for 91% of the words and within 0.25 s for 95%.
 - On one machine, keep one device for all transcripts of a job: the two models spell names and numbers a little differently.
 

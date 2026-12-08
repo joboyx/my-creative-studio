@@ -96,6 +96,9 @@ jobs:
       - name: Install ffmpeg
         uses: ./.github/actions/ffmpeg
         timeout-minutes: 10
+      # The tests that run Python helpers through uv (OpenTimelineIO, the transcribe windows) skip
+      # without it.
+      - uses: astral-sh/setup-uv@v7
       - run: npm ci
         timeout-minutes: 10
       - if: matrix.gate == 'check:all'

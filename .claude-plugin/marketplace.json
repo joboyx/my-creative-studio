@@ -1,0 +1,14 @@
+{
+  "name": "my-creative-studio",
+  "description": "Claude Code mods for my-creative-studio.",
+  "owner": {
+    "name": "Joboy Jordan"
+  },
+  "plugins": [
+    {
+      "name": "my-creative-studio-links",
+      "source": "./plugins/my-creative-studio-links",
+      "description": "Band above the prompt with the studio page link of each my-creative-studio project this session used, live or stopped; click the name or link to open the page in the host browser."
+    }
+  ]
+}

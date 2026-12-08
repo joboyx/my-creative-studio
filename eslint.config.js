@@ -6,7 +6,16 @@ import globals from 'globals';
 import tseslint from 'typescript-eslint';
 
 export default defineConfig(
-  { ignores: ['dist/', 'coverage/', 'playwright-report/', 'test-results/'] },
+  {
+    ignores: [
+      'dist/',
+      'coverage/',
+      'playwright-report/',
+      'test-results/',
+      // Written by the Claude Code engine when it loads a mod.
+      'plugins/*/.claude-plugin/types/',
+    ],
+  },
   js.configs.recommended,
   tseslint.configs.recommended,
   {

@@ -1,0 +1,9 @@
+{
+  "name": "my-creative-studio-links",
+  "version": "0.1.0",
+  "description": "Band above the prompt with the studio page link of each my-creative-studio project this session used, live or stopped; click the name or link to open the page in the host browser.",
+  "author": { "name": "Joboy Jordan" },
+  "homepage": "https://github.com/joboyx/my-creative-studio",
+  "repository": "https://github.com/joboyx/my-creative-studio",
+  "types": "./types/index.d.ts"
+}

@@ -63,11 +63,19 @@ const CRF = 18;
 const HARDWARE_BITS_PER_PIXEL = 0.13;
 
 /**
- * The Remotion encode options of a hardware render, or undefined when Remotion cannot encode
- * with `encoder` (it has hardware encode through VideoToolbox only): `required` hardware
- * acceleration (a failure falls back in software, with the reason), a bit rate from
- * `HARDWARE_BITS_PER_PIXEL` (Remotion's hardware path has no CRF), and half the CPU cores for
- * OffthreadVideo decode, which the encoder no longer uses (the two only gave a gain together).
+ * The OpenGL renderer of a hardware render: ANGLE draws the frames on the GPU. Headless Chrome
+ * turns the GPU off by default, so blurs, shadows, gradients, transforms and WebGL fall to the
+ * CPU without it.
+ */
+const HARDWARE_GL = 'angle';
+
+/**
+ * The Remotion options of a hardware render, or undefined when Remotion cannot encode with
+ * `encoder` (it has hardware encode through VideoToolbox only): frames drawn on the GPU
+ * (`HARDWARE_GL`), `required` hardware acceleration (a failure of either falls back to a
+ * software render, with the reason), a bit rate from `HARDWARE_BITS_PER_PIXEL` (Remotion's
+ * hardware path has no CRF), and half the CPU cores for OffthreadVideo decode, which the encoder
+ * no longer uses (the two only gave a gain together).
  */
 export function remotionHardware(
   encoder: string,
@@ -81,6 +89,7 @@ export function remotionHardware(
     ),
   );
   return {
+    chromiumOptions: { gl: HARDWARE_GL },
     hardwareAcceleration: 'required',
     videoBitrate: `${kbps}k`,
     offthreadVideoThreads: Math.max(2, Math.floor(availableParallelism() / 2)),
@@ -134,8 +143,9 @@ export function durationCheck(measured: number, composition: SelectedComposition
  * next version of `deliverable`. The steps are the brittle part of motion work, so the tool
  * owns them: bundle `src/index.ts` with Remotion's bundler against the motion cache, select the
  * composition with the props, render every frame in Remotion's headless browser and encode
- * H.264 (yuv420p; VideoToolbox when it is the machine's encoder, see `remotionHardware`, else
- * libx264 CRF 18; recorded as `encoder`) with an AAC track (silent when the composition has no audio, since
+ * H.264 (yuv420p; frames drawn on the GPU and encoded with VideoToolbox when it is the machine's
+ * encoder, see `remotionHardware`, recorded as `gl`; else libx264 CRF 18; recorded as `encoder`)
+ * with an AAC track (silent when the composition has no audio, since
  * feeds expect one). Checks the file: duration within one frame of the composition, frame size
  * equal to the composition's, no black stretch (the `social-9x16` black thresholds), audio
  * present. Every asset the props name is a parent of the render (`propsAssets`), so the rights
@@ -237,13 +247,13 @@ export const motionRender: ToolRun = async (input) => {
       try {
         await render(hardware);
         encoder = { name: chosen.name };
-        encodeSettings = { video_bitrate: hardware['videoBitrate'] };
+        encodeSettings = { video_bitrate: hardware['videoBitrate'], gl: HARDWARE_GL };
       } catch (error) {
-        // A frame that throws fails in software too; only an encoder failure is worth the retry.
+        // A frame that throws fails in software too; only a GPU failure is worth the retry.
         await render(software).catch((again: unknown) => {
           throw failed(again);
         });
-        encoder = { name: 'libx264', fallback: `the hardware encode failed: ${message(error)}` };
+        encoder = { name: 'libx264', fallback: `the hardware render failed: ${message(error)}` };
         encodeSettings = { crf: CRF };
       }
     }

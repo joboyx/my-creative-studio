@@ -12,6 +12,7 @@ sources:
   - OpenMontage skills/core/remotion.md
   - https://trac.ffmpeg.org/wiki/HWAccelIntro
   - https://www.remotion.dev/docs/hardware-acceleration
+  - https://www.remotion.dev/docs/gl-options
 ---
 
 # Hardware video encode
@@ -103,6 +104,8 @@ A ProRes cut is faster (1.2 s against 2.2 s for 24 s), but a caption burn of a P
 ## Remotion
 
 `motion.render` asks Remotion for VideoToolbox (`hardwareAcceleration: required`) when it is the machine's encoder, at 0.13 bits per pixel per frame (about 8 Mbit/s at 1080x1920 and 30 fps; Remotion's hardware path has no CRF) with half the CPU cores for OffthreadVideo decode. The two need each other: the hardware encoder frees cores, the decode threads use them. Elsewhere Remotion encodes libx264 CRF 18.
+
+On the same path the frames are drawn on the GPU too: Remotion's ANGLE renderer (`chromiumOptions.gl: angle`), recorded as `gl` in the asset's settings. Headless Chrome turns the GPU off by default, so without it every blur, shadow, gradient, transform and WebGL frame is drawn on the CPU. A render that fails on the GPU path runs again with Chrome's default drawing and libx264, with the reason in `encoder_fallback`. Measured on an Apple M5 Pro under load (load average 25 to 62), two runs each, alternating: an 8 s 3840x2160 composition with SVG blur filters took 36.1 and 36.7 s with CPU drawing, 12.5 and 9.3 s with GPU drawing (about 3.4x), with the same frames (SSIM 0.99985, PSNR 54.6 dB against the CPU render).
 
 ## Files you encode yourself
 

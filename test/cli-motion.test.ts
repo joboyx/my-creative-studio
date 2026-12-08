@@ -123,11 +123,11 @@ export async function selectComposition({ id }) {
   if (id !== composition.id) throw new Error('Could not find composition with ID ' + id);
   return composition;
 }
-export async function renderMedia({ outputLocation, composition: c, onProgress, inputProps, envVariables, crf, hardwareAcceleration, videoBitrate }) {
+export async function renderMedia({ outputLocation, composition: c, onProgress, inputProps, envVariables, crf, hardwareAcceleration, videoBitrate, chromiumOptions }) {
   const mode = process.env.FAKE_RENDER ?? '';
-  // Each render's encode options, one JSON line per call; Remotion has no hardware encoder here when asked to fail.
+  // Each render's draw and encode options, one JSON line per call; Remotion has no hardware encoder here when asked to fail.
   if (process.env.FAKE_RENDER_LOG) {
-    appendFileSync(process.env.FAKE_RENDER_LOG, JSON.stringify({ crf, hardwareAcceleration, videoBitrate }) + '\\n');
+    appendFileSync(process.env.FAKE_RENDER_LOG, JSON.stringify({ gl: chromiumOptions?.gl, crf, hardwareAcceleration, videoBitrate }) + '\\n');
   }
   if (mode === 'hw-fails' && hardwareAcceleration === 'required') {
     throw new Error('Hardware acceleration was required, but no hardware encoder is available');
@@ -381,24 +381,24 @@ describe('mycs run motion.render (fake renderer)', SLOW, () => {
 
   it.each([
     [
-      'VideoToolbox at a bit rate for the frame size',
+      'GPU drawing and VideoToolbox at a bit rate for the frame size',
       'h264_videotoolbox',
       '',
-      [{ hardwareAcceleration: 'required', videoBitrate: '8087k' }],
-      { encoder: 'h264_videotoolbox', video_bitrate: '8087k' },
+      [{ gl: 'angle', hardwareAcceleration: 'required', videoBitrate: '8087k' }],
+      { encoder: 'h264_videotoolbox', video_bitrate: '8087k', gl: 'angle' },
     ],
     [
-      'libx264 again when the hardware render fails',
+      'Chrome default drawing and libx264 again when the hardware render fails',
       'h264_videotoolbox',
       'hw-fails',
       [
-        { hardwareAcceleration: 'required', videoBitrate: '8087k' },
+        { gl: 'angle', hardwareAcceleration: 'required', videoBitrate: '8087k' },
         { crf: 18, hardwareAcceleration: 'disable' },
       ],
       {
         encoder: 'libx264',
         encoder_fallback:
-          'the hardware encode failed: Hardware acceleration was required, but no hardware encoder is available',
+          'the hardware render failed: Hardware acceleration was required, but no hardware encoder is available',
         crf: 18,
       },
     ],

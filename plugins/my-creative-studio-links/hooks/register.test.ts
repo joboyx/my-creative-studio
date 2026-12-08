@@ -191,6 +191,25 @@ test('a mycs call with --project draws the live row of that project', async ($, 
   expect(seen.toasts).toEqual([]);
 });
 
+test('a live row stays one line: the link follows the name and only the run title is cut', async ($, on) => {
+  const clock = mock.clock(on);
+  const seen = world(on);
+  serveDemo(seen);
+
+  await bash($, `mycs status --project ${DEMO}`);
+  await clock.settle();
+
+  const ui = await mountBand($);
+  const links = await ui.findAll({ type: 'Markdown' });
+  expect(links.map((link) => link.text)).toEqual([
+    `[demo-project](${DEMO_URL})`,
+    `[127.0.0.1:4321](${DEMO_URL})`,
+  ]);
+  const run = await ui.find({ type: 'Text', text: /^· run / });
+  expect(run?.props.wrap).toBe('truncate-end');
+  await ui.unmount();
+});
+
 test('--project=<dir>, a relative --project and an env prefix track the project', async ($, on) => {
   const clock = mock.clock(on);
   world(on);

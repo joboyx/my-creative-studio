@@ -150,21 +150,31 @@ function drawBand($: $, e: Parameters<$['ui']['resolve']>[0], list: StudioProjec
     </Box>
   );
 
+  // One line per project, also in a narrow pane: the name and the link keep their width, and
+  // only the run title is cut with an ellipsis.
   const row = (project: StudioProject) => {
     if (!project.isLive || project.url === undefined) {
       return (
-        <Text key={project.dir} dimColor>
+        <Text key={project.dir} dimColor wrap="truncate-end">
           {stoppedText(project)}
         </Text>
       );
     }
 
     return (
-      <Box key={project.dir} gap={1}>
-        <Text>🎬</Text>
+      <Box key={project.dir} gap={1} height={1} overflow="hidden">
+        <Box flexShrink={0}>
+          <Text>🎬</Text>
+        </Box>
         {link(`name-${project.dir}`, nameOf(project), project.url)}
-        {project.runId !== undefined && <Text dimColor>{runText(project)}</Text>}
         {link(`link-${project.dir}`, hostOf(project.url), project.url)}
+        {project.runId !== undefined && (
+          <Box flexShrink={1} minWidth={0}>
+            <Text dimColor wrap="truncate-end">
+              {runText(project)}
+            </Text>
+          </Box>
+        )}
       </Box>
     );
   };

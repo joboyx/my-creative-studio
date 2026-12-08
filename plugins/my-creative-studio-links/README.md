@@ -3,7 +3,7 @@
 A Claude Code mod that draws a band above the prompt with the studio page link of each my-creative-studio project that this session used.
 
 - **Tracking.** A Bash call of the CLI (`mycs`, `my-creative-studio`, a launcher path such as `…/bin/mycs`, or a variable set to one earlier in the same line, as in `M=…/scripts/mycs; $M status`) tracks the project it works on: `--project <dir>`, `mycs init <dir>`, a `cd <dir>` earlier in the line, else the session folder. A folder counts only when it holds `.my-creative-studio/`, as for the CLI. A session that starts inside a project tracks it too. Projects of other sessions never show.
-- **Band.** A live studio shows `🎬 <project> · run <id> · <title> <host:port>`; a plain click on the name or the link opens the page in the host browser (`open` on macOS, else `$BROWSER`, else `xdg-open`). A stopped studio shows a dim row with the `mycs serve --project <dir>` that starts it, and one toast when a live studio stops.
+- **Band.** A live studio shows one line, `🎬 <project> <host:port> · run <id> · <title>`, also in a narrow pane (the run title is cut first); a plain click on the name or the link opens the page in the host browser (`open` on macOS, else `$BROWSER`, else `xdg-open`). A stopped studio shows a dim row with the `mycs serve --project <dir>` that starts it, and one toast when a live studio stops.
 - **Probe.** Every 15 s the mod reads `.my-creative-studio/serve.json` of each tracked project and asks its `/api/bootstrap` (1 s timeout). The studio is live only when the page answers for that project. With no tracked project it reads nothing.
 
 ## Command

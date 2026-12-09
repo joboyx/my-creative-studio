@@ -250,7 +250,7 @@ describe('wrapReport', () => {
       'Checks: 1 pass, 1 fail, 0 not run; 1 fixed after a failure; the user accepted the checks that did not run.',
     );
     expect(markdown).toContain(
-      'Review: 2 rounds, 1 note (1 answered, 0 addressed in a later version).',
+      'Review: 2 final gate rounds, 1 note (1 answered, 0 addressed in a later version).',
     );
     expect(report.lessons.proposed).toContainEqual({
       from: { kind: 'check', check: 'ck_v1' },
@@ -280,7 +280,128 @@ describe('wrapReport', () => {
     expect([rounds([start]), rounds([start, opened, approved])]).toEqual([0, 1]);
     expect(
       wrapMarkdown(wrapReport({ state: fold([start]), events: [start], assets: [] })),
-    ).toContain('Review: 0 rounds, 0 notes');
+    ).toContain('Review: 0 final gate rounds, 0 notes');
+  });
+
+  it('counts the reviewer rounds and findings recorded as reviewed checks', () => {
+    const reviewed = (
+      second: number,
+      id: string,
+      asset: string,
+      verdict: 'pass' | 'fail' | 'not_run',
+    ) =>
+      ev(
+        'check',
+        { id, asset, kind: 'reviewed', name: 'reviewer', verdict, evidence: `Round ${id}` },
+        at(second),
+      );
+    const version = (second: number, deliverable: string, number: number, asset: string) => [
+      ev('asset.add', { asset }, { by: 'studio', ...at(second) }),
+      ev('version.add', { deliverable, version: number, asset }, at(second)),
+    ];
+    const events: KnownEvent[] = [
+      ev(
+        'run.start',
+        { title: 'Reviewed clips', size: 'standard', budget_usd: 0, gates: 'checkpoints' },
+        { by: 'user', ...at(0) },
+      ),
+      // clip-1: the reviewer sends v1 and v2 back, and passes v3: three rounds, two findings.
+      ...version(1, 'clip-1', 1, 'as_c1v1'),
+      reviewed(2, 'ck_1', 'as_c1v1', 'fail'),
+      ...version(3, 'clip-1', 2, 'as_c1v2'),
+      reviewed(4, 'ck_2', 'as_c1v2', 'fail'),
+      ...version(5, 'clip-1', 3, 'as_c1v3'),
+      reviewed(6, 'ck_3', 'as_c1v3', 'pass'),
+      // clip-2 passes at once; clip-3 had no reviewer, which is no review.
+      ...version(7, 'clip-2', 1, 'as_c2v1'),
+      reviewed(8, 'ck_4', 'as_c2v1', 'pass'),
+      ...version(9, 'clip-3', 1, 'as_c3v1'),
+      reviewed(10, 'ck_5', 'as_c3v1', 'not_run'),
+      ev(
+        'gate.open',
+        { gate: 'final', title: 'Approve?', options: [] },
+        { by: 'agent', ...at(11) },
+      ),
+      ev('gate.resolve', { gate: 'final', answer: 'approve' }, { by: 'user', ...at(12) }),
+    ];
+
+    const report = wrapReport({ state: fold(events), events, assets: [] });
+
+    expect(report.review).toMatchObject({
+      rounds: 1,
+      notes: 0,
+      reviewer: { rounds: 3, findings: 2, fixed: 2 },
+    });
+    expect(wrapMarkdown(report)).toContain(
+      'Review: 3 reviewer rounds with 2 findings (2 fixed); 1 final gate round, 0 notes',
+    );
+  });
+
+  it('counts one file for several platforms as delivered for each, per deliverable', () => {
+    const rows = ['clip-1', 'clip-2', 'clip-3'].map((id, index) => ({
+      id,
+      title: `Clip ${index + 1}`,
+      in_s: index * 30,
+      out_s: index * 30 + 20,
+      hook: 'A claim',
+      why: 'Opens',
+    }));
+    const deliver = (asset: string, deliverable: string, platforms: string[]) =>
+      ev('asset.add', {
+        asset,
+        deliver: {
+          platform: [...platforms].sort().join('+'),
+          deliverable,
+          ...(platforms.length > 1 ? { platforms } : {}),
+        },
+      });
+    const events: KnownEvent[] = [
+      ev(
+        'run.start',
+        { title: 'Clips', size: 'quick', budget_usd: 0, gates: 'checkpoints' },
+        { by: 'user', ...at(0) },
+      ),
+      ev('doc.put', {
+        block: 'brief',
+        id: 'brief',
+        body: { goal: 'Three clips', platforms: ['tiktok', 'reels', 'shorts'] },
+      }),
+      ev('doc.put', { block: 'storyboard', id: 'plan', body: { rows } }),
+      ev('gate.open', { gate: 'storyboard', title: 'Cut these?', options: ['approve'] }),
+      ev('gate.resolve', { gate: 'storyboard', answer: 'approve' }, { by: 'user' }),
+      // One file serves all three platforms.
+      deliver('as_one', 'clip-1', ['tiktok', 'reels', 'shorts']),
+      // Two files: one for tiktok and reels, one for shorts.
+      deliver('as_two', 'clip-2', ['tiktok', 'reels']),
+      deliver('as_three', 'clip-2', ['shorts']),
+      // Only tiktok and reels: shorts is missing.
+      deliver('as_four', 'clip-3', ['tiktok', 'reels']),
+    ];
+
+    const report = wrapReport({ state: fold(events), events, assets: [] });
+    const markdown = wrapMarkdown(report);
+
+    expect(report.promise).toMatchObject({ delivered: 2, missing: 1 });
+    expect(report.promise.items.map((item) => [item.deliverable, item.files.length])).toEqual([
+      ['clip-1', 1],
+      ['clip-2', 2],
+      ['clip-3', 1],
+    ]);
+    expect(
+      markdown
+        .split('\n')
+        .filter((line) => line.startsWith('| Clip') || / delivered, \d+ missing/.test(line)),
+    ).toEqual([
+      '| Clip 1 | tiktok, reels, shorts | 20 s | deliver/reels+shorts+tiktok/clip-1 |',
+      '| Clip 2 | tiktok, reels, shorts | 20 s | deliver/reels+tiktok/clip-2 for tiktok, reels; deliver/shorts/clip-2 for shorts |',
+      '| Clip 3 | tiktok, reels, shorts | 20 s | deliver/reels+tiktok/clip-3; missing for shorts |',
+      '2 delivered, 1 missing.',
+    ]);
+    expect(report.delivered.find((file) => file.asset === 'as_one')?.platforms).toEqual([
+      'tiktok',
+      'reels',
+      'shorts',
+    ]);
   });
 
   it('renders the report as Markdown with a section per part', () => {

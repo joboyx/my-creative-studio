@@ -217,7 +217,9 @@ export const eventData = {
   /*
    * `slot` is the shot or output the take is for; the takes of one slot are compared. `deliver`
    * marks the final file of a deliverable for a platform (`deliver/<platform>/<deliverable>`),
-   * which ships, so its checks block delivery.
+   * which ships, so its checks block delivery. `deliver.platforms` lists the presets one file
+   * serves when it serves more than one; `platform` is then their folder (`reels+shorts+tiktok`).
+   * An optional field within format v1: a reader from before it sees the folder as the platform.
    */
   /*
    * `hash` is the SHA-256 of the file as recorded (`sha256:<hex>`). It is in the log as well as
@@ -227,7 +229,13 @@ export const eventData = {
   'asset.add': z.object({
     asset: assetId,
     slot: z.string().min(1).optional(),
-    deliver: z.object({ platform: z.string().min(1), deliverable: z.string().min(1) }).optional(),
+    deliver: z
+      .object({
+        platform: z.string().min(1),
+        deliverable: z.string().min(1),
+        platforms: z.array(z.string().min(1)).min(2).optional(),
+      })
+      .optional(),
     hash: z
       .string()
       .regex(/^sha256:[0-9a-f]{64}$/)

@@ -16,6 +16,7 @@ import {
   type RunState,
   type SpendCall,
   emptyRunState,
+  servedPlatforms,
 } from './run-state.js';
 import {
   type AnswerChannel,
@@ -428,7 +429,7 @@ function assetName(state: RunState, asset: string): string | null {
   const delivery = state.deliveries.find((entry) => entry.asset === asset);
   return delivery === undefined
     ? null
-    : `the ${delivery.deliverable} file for ${delivery.platform}`;
+    : `the ${delivery.deliverable} file for ${servedPlatforms(delivery).join(', ')}`;
 }
 
 /*
@@ -449,7 +450,7 @@ function namedText(event: KnownEvent, before: RunState): string | null {
     case 'asset.add': {
       const { slot, deliver } = event.data;
       if (deliver !== undefined) {
-        return `${deliver.deliverable} delivered for ${deliver.platform}`;
+        return `${deliver.deliverable} delivered for ${servedPlatforms(deliver).join(', ')}`;
       }
       if (slot === undefined) return 'Added a file to the run';
       return `${slot} take ${(before.slots[slot]?.length ?? 0) + 1} added`;
@@ -549,8 +550,9 @@ function feedText(event: KnownEvent, before: RunState): string | null {
     }
     case 'asset.add':
       if (event.data.deliver !== undefined) {
-        const { platform, deliverable } = event.data.deliver;
-        return `Asset ${event.data.asset} delivered as ${deliverable} for ${platform}`;
+        const { deliverable } = event.data.deliver;
+        const platforms = servedPlatforms(event.data.deliver).join(', ');
+        return `Asset ${event.data.asset} delivered as ${deliverable} for ${platforms}`;
       }
       return event.data.slot === undefined
         ? `Asset ${event.data.asset} added`

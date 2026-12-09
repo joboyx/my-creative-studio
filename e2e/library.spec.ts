@@ -256,7 +256,11 @@ test('an ended run opens at its wrap report, also from the library', async ({ pa
   ]);
   await expect(numbers.nth(0)).toHaveText('1 of 32 missing');
   await expect(numbers.nth(1)).toHaveText('24 pass1 fail · 2 not run');
-  await expect(numbers.nth(2)).toHaveText('3 rounds2 notes');
+  // The final gate rounds lead; the reviewer's rounds come from its reviewed checks.
+  await expect(numbers.nth(2)).toHaveText('3 rounds2 notes · reviewer 1 round, 0 findings');
+  await expect(wrap.getByTestId('wrap-checks')).toContainText(
+    '1 reviewer round with 0 findings (0 fixed).',
+  );
   await expect(numbers.nth(3)).toHaveText('$0.00of $10.00');
   // The delivered file shows as media first: its asset record's file, from the studio server.
   const delivered = wrap.getByTestId('wrap-files').locator('video');

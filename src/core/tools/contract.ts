@@ -159,9 +159,10 @@ export interface ToolRunOutput {
    * platform, and mark it delivered in its `asset.add`, so its checks block delivery. The copy
    * never replaces a file. `supersedes` names the earlier delivery at that path that the delivery
    * rules let this one replace (`deliveryTarget`): the runtime moves its file to
-   * `deliver/superseded/` first, and records the move in the `asset.add`.
+   * `deliver/superseded/` first, and records the move in the `asset.add`. `platforms` lists the
+   * presets one file serves when it serves more than one; `platform` is then their folder.
    */
-  deliver?: { platform: string; deliverable: string; supersedes?: string };
+  deliver?: { platform: string; deliverable: string; platforms?: string[]; supersedes?: string };
   /**
    * How a generated file was made, for the record's `made`: provider, model, prompt and seed.
    */

@@ -70,9 +70,10 @@ export interface NewAsset {
    */
   slot?: string;
   /**
-   * The platform and deliverable the asset is the final file of (`deliver.platform`).
+   * The platform and deliverable the asset is the final file of (`deliver.platform`), and the
+   * presets it serves when it serves more than one.
    */
-  deliver?: { platform: string; deliverable: string };
+  deliver?: { platform: string; deliverable: string; platforms?: string[] };
   /**
    * The earlier delivery this delivered file replaced, and where its file was moved.
    */

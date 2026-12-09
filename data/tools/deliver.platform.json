@@ -2,7 +2,7 @@
   "$schema": "../../schemas/registry.schema.json",
   "id": "deliver.platform",
   "capability": "deliver.platform",
-  "description": "Encode a finished video for a platform preset (data/platforms.json: reels, shorts, tiktok) with two-pass loudness normalisation, to deliver/<platform>/<deliverable>.mp4: H.264 in hardware (VideoToolbox) when this machine has it, else in software, with a C2PA label when c2patool is installed. Refused with delivery_blocked while a check blocks delivery.",
+  "description": "Make the final file of a finished video for a platform preset (data/platforms.json: reels, shorts, tiktok) at deliver/<platform>/<deliverable>.mp4, or one file for several presets that share a spec (--platform tiktok,reels,shorts writes deliver/reels+shorts+tiktok/<deliverable>.mp4). A stream that already meets the spec is copied with no encode; the rest is encoded: H.264 in hardware (VideoToolbox) when this machine has it, else in software, and the sound with two-pass loudness normalisation. With a C2PA label when c2patool is installed. Refused with delivery_blocked while a check blocks delivery.",
   "inputs": {
     "source": {
       "type": "asset",
@@ -12,7 +12,7 @@
     "platform": {
       "type": "string",
       "required": true,
-      "help": "the preset: reels, shorts or tiktok"
+      "help": "the preset: reels, shorts or tiktok, or several joined with commas (tiktok,reels,shorts) for one file that serves them all"
     },
     "deliverable": {
       "type": "string",

@@ -7,6 +7,7 @@ import {
   type RunState,
   type VersionEntry,
   currentDeliveries,
+  servedPlatforms,
 } from './run-state.js';
 import type { CheckKind } from './schema/event.js';
 
@@ -328,7 +329,8 @@ export function promiseItems(state: RunState): PromiseItem[] | null {
       const delivery =
         current.findLast(
           (entry) =>
-            entry.deliverable === row.id && (platform === null || entry.platform === platform),
+            entry.deliverable === row.id &&
+            (platform === null || servedPlatforms(entry).includes(platform)),
         ) ?? null;
       const latest = state.versions[row.id]?.at(-1) ?? null;
       return {

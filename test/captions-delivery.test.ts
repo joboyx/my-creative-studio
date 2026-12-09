@@ -1073,7 +1073,208 @@ describe('mycs run deliver.platform', MEDIA, () => {
     expect(unknown.status).toBe(1);
     expect(JSON.parse(unknown.stderr)).toEqual({
       error: '--platform vine is not a platform preset',
-      hint: 'use --platform reels|shorts|tiktok',
+      hint: 'use --platform reels|shorts|tiktok, or several joined with commas',
     });
   });
 });
+
+/**
+ * The SHA-256 of the packets of one stream (`v` or `a`) of a project file: the same for a stream
+ * copied as it is, different for one encoded again.
+ */
+function streamHash(path: string, stream: 'v' | 'a'): string {
+  return execFileSync(
+    'ffmpeg',
+    [
+      ...['-v', 'error', '-i', join(project, path), '-map', `0:${stream}:0`, '-c', 'copy'],
+      ...['-f', 'hash', '-hash', 'sha256', '-'],
+    ],
+    { encoding: 'utf8' },
+  ).trim();
+}
+
+/**
+ * A 6 s 1080x1920 clip at 30 fps that meets the spec of every shipped preset: H.264 well under
+ * the 8000 kbit/s cap of reels, and AAC at 48 kHz with a 1 kHz tone at about -14 LUFS (the lavfi
+ * sine is -18 dBFS, about -21 LUFS in mono; 7 dB up) and a true peak near -11 dBTP. With `audio`,
+ * another sound.
+ */
+function specClip(
+  name: string,
+  audio = 'sine=frequency=1000:sample_rate=48000:duration=6,volume=7dB',
+) {
+  return makeSource(
+    project,
+    name,
+    6,
+    ['testsrc2=duration=6:size=1080x1920:rate=30'],
+    '[0:v]null[v]',
+    audio,
+  );
+}
+
+describe(
+  'deliver.platform copies what meets the spec, once for platforms that share it',
+  MEDIA,
+  () => {
+    /**
+     * A quick run whose brief promises clip-1 for tiktok, reels and shorts; the plan gate passed.
+     */
+    function plannedRun(): void {
+      cli.ok('init');
+      cli.ok(
+        ...['run', 'start', '--title', 'Clips', '--size', 'quick'],
+        ...['--budget', '0', '--gates', 'checkpoints', '--by', 'user'],
+      );
+      writeFileSync(
+        join(project, 'work', 'brief.json'),
+        JSON.stringify({ goal: 'One clip', platforms: ['tiktok', 'reels', 'shorts'] }),
+      );
+      cli.ok('doc', 'put', 'brief', 'brief', '--file', 'work/brief.json');
+      writeFileSync(
+        join(project, 'work', 'plan.json'),
+        JSON.stringify({
+          rows: [{ id: 'clip-1', title: 'The claim', in_s: 0, out_s: 6, hook: 'A', why: 'B' }],
+        }),
+      );
+      cli.ok('doc', 'put', 'storyboard', 'plan', '--file', 'work/plan.json');
+      cli.ok('gate', 'open', 'storyboard', '--title', 'Cut this clip?');
+      if (cli.ok('status', '--json')['waiting'] !== undefined) {
+        cli.json('gate', 'resolve', 'storyboard', 'approve', '--by', 'user');
+      }
+    }
+
+    it('copies a clip that meets every spec into one file, delivered for each platform', () => {
+      plannedRun();
+      const clip = specClip('clip.mp4');
+      const source = cli.ok('asset', 'add', clip, '--licence', 'own', '--source', 'lavfi')[
+        'asset_id'
+      ] as string;
+      approveFinal(cli, source);
+
+      const delivered = cli.ok(
+        ...['run', 'deliver.platform', '--source', source],
+        ...['--platform', 'tiktok,reels,shorts', '--deliverable', 'clip-1'],
+      );
+
+      const file = 'deliver/reels+shorts+tiktok/clip-1.mp4';
+      expect(delivered).toMatchObject({ delivered: file });
+      expect(Object.values(verdicts(delivered)).every((verdict) => verdict === 'pass')).toBe(true);
+      // No encode: both streams are the source's packets.
+      expect(streamHash(file, 'v')).toBe(streamHash(clip, 'v'));
+      expect(streamHash(file, 'a')).toBe(streamHash(clip, 'a'));
+      const settings = settingsOf(delivered['asset_id'] as string);
+      expect(settings).toMatchObject({
+        video_stream: 'copied',
+        audio_stream: 'copied',
+        encoder: 'copy',
+      });
+      expect(settings).not.toHaveProperty('decoder');
+      expect(checkData(delivered['asset_id'] as string)['encoder']).toMatchObject({
+        value: 'copy',
+        verdict: 'pass',
+      });
+      expect(
+        readEvents(project)
+          .filter((event) => event.type === 'asset.add')
+          .at(-1)?.data,
+      ).toMatchObject({
+        deliver: {
+          platform: 'reels+shorts+tiktok',
+          deliverable: 'clip-1',
+          platforms: ['tiktok', 'reels', 'shorts'],
+        },
+      });
+      // The same platforms in another order name the same file.
+      expect(
+        cli.json(
+          ...['run', 'deliver.platform', '--source', source],
+          ...['--platform', 'shorts,tiktok,reels', '--deliverable', 'clip-1'],
+        ),
+      ).toMatchObject({ status: 3, json: { code: 'already_delivered' } });
+
+      expect(cli.json('end')).toMatchObject({ status: 0 });
+      const wrap = JSON.parse(readFileSync(join(project, 'wrap', 'r1.json'), 'utf8')) as {
+        promise: { delivered: number; missing: number; items: unknown[] };
+      };
+      expect(wrap.promise).toMatchObject({
+        delivered: 1,
+        missing: 0,
+        items: [
+          {
+            deliverable: 'clip-1',
+            platforms: ['tiktok', 'reels', 'shorts'],
+            files: [{ path: file, platforms: ['tiktok', 'reels', 'shorts'] }],
+            missing: [],
+          },
+        ],
+      });
+    });
+
+    it('encodes only the sound when only the sound is off spec, and copies the video', () => {
+      cli.ok('init');
+      cli.ok('run', 'start', '--title', 'Quiet clip', '--size', 'quick');
+      // The lavfi sine at 44.1 kHz and about -21 LUFS: off the 48 kHz, -14 LUFS spec.
+      const clip = specClip('quiet.mp4', 'sine=frequency=440:duration=6');
+      const source = cli.ok('asset', 'add', clip, '--licence', 'own', '--source', 'lavfi')[
+        'asset_id'
+      ] as string;
+      approveFinal(cli, source);
+
+      const delivered = cli.ok(
+        ...['run', 'deliver.platform', '--source', source],
+        ...['--platform', 'reels', '--deliverable', 'quiet'],
+      );
+
+      const file = 'deliver/reels/quiet.mp4';
+      expect(verdicts(delivered)).toMatchObject({
+        audio: 'pass',
+        loudness: 'pass',
+        encoder: 'pass',
+      });
+      expect(streamHash(file, 'v')).toBe(streamHash(clip, 'v'));
+      expect(streamHash(file, 'a')).not.toBe(streamHash(clip, 'a'));
+      expect(settingsOf(delivered['asset_id'] as string)).toMatchObject({
+        video_stream: 'copied',
+        audio_stream: 'encoded',
+        audio_off_spec: expect.stringMatching(
+          /^audio aac 44100 Hz at [\d.]+ kbit\/s \(aac 48000 Hz/,
+        ),
+      });
+      expect(Math.abs(meter(file).lufs + 14)).toBeLessThanOrEqual(1);
+    });
+
+    it('refuses one file for platforms whose specs conflict, and names the field', () => {
+      writeFileSync(
+        join(home, 'settings.json'),
+        JSON.stringify({ checks: { 'platform.shorts.loudness_lufs': -16 } }),
+      );
+      cli.ok('init');
+      cli.ok('run', 'start', '--title', 'Two targets', '--size', 'quick');
+      const source = cli.ok(
+        'asset',
+        'add',
+        specClip('clip.mp4'),
+        '--licence',
+        'own',
+        '--source',
+        'lavfi',
+      )['asset_id'] as string;
+      approveFinal(cli, source);
+
+      const result = cli.json(
+        ...['run', 'deliver.platform', '--source', source],
+        ...['--platform', 'reels,shorts', '--deliverable', 'clip-1'],
+      );
+
+      expect(result.status).toBe(1);
+      expect(JSON.parse(result.stderr)).toEqual({
+        error:
+          'reels and shorts need another loudness_lufs (-14 and -16), so one file cannot serve both',
+        hint: 'deliver a file for each: one deliver.platform run per --platform',
+      });
+      expect(existsSync(join(project, 'deliver'))).toBe(true);
+      expect(existsSync(join(project, 'deliver', 'reels+shorts'))).toBe(false);
+    });
+  },
+);

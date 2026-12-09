@@ -7,7 +7,7 @@ import { previewPath } from '../playable.js';
 import { fold } from '../projection.js';
 import { checkToolHold } from '../rules/gate-hold.js';
 import { checkStoppedTool } from '../rules/stops.js';
-import { deliveredPath, supersededPath } from '../run-state.js';
+import { deliveredPath, servedPlatforms, supersededPath } from '../run-state.js';
 import type { AssetRecord } from '../schema/asset.js';
 import { eventData } from '../schema/event.js';
 import { newAssetId, newCheckId } from '../schema/ids.js';
@@ -174,7 +174,11 @@ export async function runTool(
     const deliver =
       shipping === undefined
         ? undefined
-        : { platform: shipping.platform, deliverable: shipping.deliverable };
+        : {
+            platform: shipping.platform,
+            deliverable: shipping.deliverable,
+            ...(shipping.platforms === undefined ? {} : { platforms: shipping.platforms }),
+          };
     const copied =
       shipping === undefined ? undefined : deliverCopy(context.projectDir, output.file, shipping);
     const delivered = copied?.path;
@@ -380,15 +384,17 @@ function undeliveredRefusal(
   deliver: NonNullable<ToolRunOutput['deliver']>,
   checks: readonly ContractCheck[],
 ): Refused {
-  const { platform } = deliver;
+  const platforms = servedPlatforms(deliver);
+  const platform = platforms.join(', ');
   const failed = checks
     .filter((check) => check.verdict !== 'pass')
     .map((check) => `${check.name} ${check.id} (${check.verdict})`)
     .join(', ');
   const path = deliveredPath(deliver, extname(file));
+  const override = platforms.length === 1 ? platform : '<name>';
   const fix =
     tool === 'deliver.platform'
-      ? `the source, or a platform.${platform}.<field> override in the checks setting`
+      ? `the source, or a platform.${override}.<field> override in the checks setting`
       : 'the source';
   return refused(
     'delivery_blocked',

@@ -2,7 +2,7 @@
 # The selection craft in sub/pick-moments.md is adapted from OpenMontage
 # skills/pipelines/clip-factory/script-director.md and scene-director.md (AGPL-3.0); modified.
 name: clips
-summary: Cut a long talk or film into short vertical clips with word-highlight captions, delivered per platform
+summary: Cut a long talk or film into short vertical clips with word-highlight captions, one delivered file per clip for its platforms
 inputs: [video]
 outputs: ['video:9x16']
 size: standard
@@ -29,7 +29,7 @@ proven: 0 real runs
 
 # Clips from a long video
 
-Turn one long video with speech (a talk, an interview, a lecture, a film) into short 9:16 clips with burned-in captions, one file per clip and platform in `deliver/<platform>/`. Local tools only: the run costs $0.
+Turn one long video with speech (a talk, an interview, a lecture, a film) into short 9:16 clips with burned-in captions, one file per clip for all the chosen platforms (`deliver/reels+shorts+tiktok/<clip>.mp4`). Local tools only: the run costs $0.
 
 Read [SKILL.md](../skills/my-creative-studio/SKILL.md) first: it holds the rules, the output contract and the refusal codes. `mycs workflow show clips` prints this file with its sub-workflows; the steps below name each one where it starts (the files are in [sub/](sub/)). Every command runs in the project folder. Replace each `<…>` with the value that a command printed or the user said; never make up an id.
 
@@ -214,7 +214,7 @@ Run the sub-workflow **review-rounds** ([sub/review-rounds.md](sub/review-rounds
 
 ### 6. Deliver and end (W6)
 
-Run the sub-workflow **platform-delivery** ([sub/platform-delivery.md](sub/platform-delivery.md)): `deliver.platform` once per clip and platform, then `mycs end`.
+Run the sub-workflow **platform-delivery** ([sub/platform-delivery.md](sub/platform-delivery.md)): `deliver.platform` once per clip, with all the chosen platforms in one `--platform` (`tiktok,reels,shorts`), then `mycs end`. Delivery copies the approved clip when it meets the spec and encodes only what is off spec. Deliver per platform only when the specs conflict; do not ask the user about a copy per platform.
 
 ### 7. Wrap (W7)
 

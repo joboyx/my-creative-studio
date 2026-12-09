@@ -2,7 +2,9 @@ import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { hostFacts } from '../src/core/devices.js';
 import { readAssets, readEvents } from '../src/core/index.js';
+import { renderConcurrency } from '../src/core/machine-profile.js';
 import { REMOTION_VERSION, motionStatus } from '../src/tools/motion/cache.js';
 import { approveFinal, cliRunner } from './cli/bundle.js';
 import { seedMachineEncoder } from './cli/media.js';
@@ -89,8 +91,8 @@ function addStill(name: string, licence: string): Record<string, unknown> {
  * folder and `@remotion/renderer` makes the composition's size and length as a test video with
  * ffmpeg. `FAKE_RENDER` in the environment changes what it makes: `short` drops the last second,
  * `silent` leaves out the audio track, `black` draws black frames, `hw-fails` fails a render
- * that requires hardware acceleration. `FAKE_RENDER_LOG` names a file that gets the encode
- * options of each render call.
+ * that requires hardware acceleration. `FAKE_RENDER_LOG` names a file that gets the encode,
+ * concurrency and frame cache options of each render call.
  */
 function fakeCache(): string {
   const dir = tempCache();
@@ -123,11 +125,11 @@ export async function selectComposition({ id }) {
   if (id !== composition.id) throw new Error('Could not find composition with ID ' + id);
   return composition;
 }
-export async function renderMedia({ outputLocation, composition: c, onProgress, inputProps, envVariables, crf, hardwareAcceleration, videoBitrate, chromiumOptions }) {
+export async function renderMedia({ outputLocation, composition: c, onProgress, inputProps, envVariables, crf, hardwareAcceleration, videoBitrate, chromiumOptions, concurrency, offthreadVideoCacheSizeInBytes }) {
   const mode = process.env.FAKE_RENDER ?? '';
-  // Each render's draw and encode options, one JSON line per call; Remotion has no hardware encoder here when asked to fail.
+  // Each render's draw, encode and load options, one JSON line per call; Remotion has no hardware encoder here when asked to fail.
   if (process.env.FAKE_RENDER_LOG) {
-    appendFileSync(process.env.FAKE_RENDER_LOG, JSON.stringify({ gl: chromiumOptions?.gl, crf, hardwareAcceleration, videoBitrate }) + '\\n');
+    appendFileSync(process.env.FAKE_RENDER_LOG, JSON.stringify({ gl: chromiumOptions?.gl, crf, hardwareAcceleration, videoBitrate, concurrency, offthreadVideoCacheSizeInBytes }) + '\\n');
   }
   if (mode === 'hw-fails' && hardwareAcceleration === 'required') {
     throw new Error('Hardware acceleration was required, but no hardware encoder is available');
@@ -428,7 +430,14 @@ describe('mycs run motion.render (fake renderer)', SLOW, () => {
 
     const record = readAssets(project).find((asset) => asset.id === contract['asset_id'])!;
     const lines = readFileSync(log, 'utf8').trim().split('\n');
-    expect(lines.map((line) => JSON.parse(line) as unknown)).toEqual(calls);
+    // Every render call, also the software retry, caps its tabs and its frame cache (2 GiB).
+    const caps = {
+      concurrency: renderConcurrency(hostFacts()),
+      offthreadVideoCacheSizeInBytes: 2_147_483_648,
+    };
+    expect(lines.map((line) => JSON.parse(line) as unknown)).toEqual(
+      calls.map((call) => ({ ...call, ...caps })),
+    );
     expect(record.made.settings).toMatchObject(settings);
   });
 

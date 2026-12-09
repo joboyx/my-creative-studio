@@ -87,6 +87,75 @@
             "type": "number",
             "minimum": 0
           },
+          "segments": {
+            "description": "The parts of the asset to play, in order, joined end to end at sample precision (the cuts of a clip); with segments, leave out from and to.",
+            "minItems": 1,
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "from": {
+                  "type": "number",
+                  "minimum": 0,
+                  "description": "Where the part starts, in seconds of the asset."
+                },
+                "to": {
+                  "type": "number",
+                  "minimum": 0,
+                  "description": "Where the part ends, in seconds of the asset."
+                }
+              },
+              "required": [
+                "from",
+                "to"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "edge_fade_ms": {
+            "description": "The fade out before and the fade in after each edge of the segments, in milliseconds: 30 when absent; 0 is a hard cut.",
+            "type": "number",
+            "minimum": 0,
+            "maximum": 500
+          },
+          "mutes": {
+            "description": "Ranges of the asset to mute or duck at sample precision (a swear), in seconds of the asset.",
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "from": {
+                  "type": "number",
+                  "minimum": 0,
+                  "description": "Where the mute starts, in seconds of the asset: the range is at its level from this sample."
+                },
+                "to": {
+                  "type": "number",
+                  "minimum": 0,
+                  "description": "Where the mute ends, in seconds of the asset."
+                },
+                "db": {
+                  "default": -100,
+                  "description": "The gain inside the range, in dB: -100 is silence, -35 a deep duck.",
+                  "type": "number",
+                  "minimum": -100,
+                  "maximum": 0
+                },
+                "ramp_ms": {
+                  "default": 20,
+                  "description": "The ramp down before the range and up after it, in milliseconds.",
+                  "type": "number",
+                  "minimum": 1,
+                  "maximum": 500
+                }
+              },
+              "required": [
+                "from",
+                "to"
+              ],
+              "additionalProperties": false
+            }
+          },
           "gain_db": {
             "description": "The level against the voice, in dB, after every track is levelled to the same loudness: voice 0, music -18 and sfx -8 when absent.",
             "type": "number",

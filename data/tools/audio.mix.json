@@ -2,7 +2,7 @@
   "$schema": "../../schemas/registry.schema.json",
   "id": "audio.mix",
   "capability": "audio.mix",
-  "description": "Mix voice, music and effect tracks from a mix spec (JSON, schemas/mix.schema.json) on one timeline: each track levelled to one loudness and moved by its gain (music -18 dB, effects -8 dB under the voice by default), fades, looped beds, the music ducked under the speech of the voices by a gain envelope (depth_db, default 12), then two-pass loudness to the spec's target (-16 LUFS, -1 dBTP by default); writes a 48 kHz stereo WAV. Checks loudness, true peak, clipped samples, the length, the measured ducking depth and dead air.",
+  "description": "Mix voice, music and effect tracks from a mix spec (JSON, schemas/mix.schema.json) on one timeline: each track levelled to one loudness and moved by its gain (music -18 dB, effects -8 dB under the voice by default), fades, looped beds, the music ducked under the speech of the voices by a gain envelope (depth_db, default 12), then two-pass loudness to the spec's target (-16 LUFS, -1 dBTP by default); writes a 48 kHz stereo WAV. A track's segments are joined with a fade at every edge and its mutes applied at sample precision: the baked sound of a clip with cuts or muted words, played at volume 1 in a motion render. Checks loudness, true peak, clipped samples, the length, the measured ducking depth, dead air, each join against the bed around it and each mute from its first sample.",
   "inputs": {
     "spec": {
       "type": "string",
@@ -18,7 +18,9 @@
     { "name": "clipping", "kind": "measured" },
     { "name": "duration", "kind": "measured" },
     { "name": "ducking", "kind": "measured" },
-    { "name": "silence", "kind": "measured" }
+    { "name": "silence", "kind": "measured" },
+    { "name": "edges", "kind": "measured" },
+    { "name": "mutes", "kind": "measured" }
   ],
   "cost_usd": 0,
   "requires": ["ffmpeg", "ffprobe"],

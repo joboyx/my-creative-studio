@@ -16,6 +16,7 @@ capabilities:
   - video.measure
   - captions.plan
   - video.captions
+  - audio.mix
   - deliver.platform
 craft:
   - principles/story-and-hooks
@@ -225,3 +226,4 @@ Run the sub-workflow **wrap** ([sub/wrap.md](sub/wrap.md)): show the wrap report
 - **Crop.** The clip is the largest 9:16 window of the source's picture (inside any black bands), centred at `crop_x`. For a speaker left of centre, `crop_x` is about the x of the face divided by the frame width (for example 0.35).
 - A wide shot with two speakers or slides does not fit in 9:16. Tell the user, and propose to drop the moment or to centre on the one who speaks.
 - A source with black bars around the picture (letterbox, pillarbox or windowbox) needs nothing from you: `video.cut` finds the picture inside the bars, crops to it, records the box in its settings, and its `no_bars` check fails if a bar is left. A small picture inside wide bars gets soft when it is scaled up to 1080×1920; say so at the plan gate.
+- **Cuts inside a clip, or a muted word.** `video.cut` keeps one stretch with its own sound. When a clip joins several parts of the source (a motion composition that skips a pause) or mutes a swear, bake its sound before the render: `mycs run audio.mix --spec work/<row id>-sound.json`, with the parts as `segments` and the words as `mutes` (`mycs craft show techniques/mixing-and-ducking`, "Baked clip sound"). Its `edges` and `mutes` checks must pass. Play the WAV at volume 1; never fade or mute with a per-frame `<Audio volume>`, which steps and starts late.

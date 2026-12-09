@@ -1,5 +1,5 @@
 import { execFileSync, spawnSync } from 'node:child_process';
-import { existsSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { captionPlan, readAssets, readEvents } from '../src/core/index.js';
@@ -1278,3 +1278,139 @@ describe(
     });
   },
 );
+
+describe('a delivery for platforms that a current file of the deliverable serves', MEDIA, () => {
+  /**
+   * Records a spec clip with an `hz` tone as the next version of clip-1; returns its asset id.
+   * Each tone makes other bytes, so each version is its own file.
+   */
+  function clipVersion(hz: number): string {
+    const clip = specClip(
+      `clip-${hz}.mp4`,
+      `sine=frequency=${hz}:sample_rate=48000:duration=6,volume=7dB`,
+    );
+    const asset = cli.ok('asset', 'add', clip, '--licence', 'own', '--source', 'lavfi')[
+      'asset_id'
+    ] as string;
+    cli.ok('version', 'add', 'clip-1', '--asset', asset);
+    return asset;
+  }
+
+  function startRun(): void {
+    cli.ok('init');
+    cli.ok('run', 'start', '--title', 'Clips', '--size', 'quick');
+  }
+
+  const deliver = (source: string, platforms: string) =>
+    cli.json(
+      ...['run', 'deliver.platform', '--source', source],
+      ...['--platform', platforms, '--deliverable', 'clip-1'],
+    );
+
+  /**
+   * Each delivered file of the run as the wrap report lists it: path, served platforms, and the
+   * delivery that replaced it.
+   */
+  function deliveredFiles(): [string, string[], string | null][] {
+    const report = cli.ok('wrap', '--json')['report'] as {
+      delivered: { path: string; platforms: string[]; superseded_by: string | null }[];
+    };
+    return report.delivered.map((file) => [file.path, file.platforms, file.superseded_by]);
+  }
+
+  it('supersedes the file of one platform with a later passed version for that platform and more', () => {
+    startRun();
+    const v1 = clipVersion(1000);
+    approveFinal(cli);
+    const first = deliver(v1, 'reels').json ?? {};
+    const old = readFileSync(join(project, 'deliver/reels/clip-1.mp4'));
+    const v2 = clipVersion(1200);
+    approveFinal(cli);
+
+    const second = deliver(v2, 'tiktok,reels,shorts');
+
+    const moved = `deliver/superseded/clip-1.${String(first['asset_id'])}.mp4`;
+    const file = 'deliver/reels+shorts+tiktok/clip-1.mp4';
+    expect(second).toMatchObject({
+      status: 0,
+      json: { delivered: file, superseded: [{ asset: first['asset_id'], path: moved }] },
+    });
+    expect(existsSync(join(project, 'deliver/reels/clip-1.mp4'))).toBe(false);
+    expect(readFileSync(join(project, moved)).equals(old)).toBe(true);
+    expect(deliveredFiles()).toEqual([
+      [moved, ['reels'], second.json?.['asset_id']],
+      [file, ['tiktok', 'reels', 'shorts'], null],
+    ]);
+  });
+
+  it('refuses the same version again for a set that overlaps its current file, naming its folder', () => {
+    startRun();
+    const v1 = clipVersion(1000);
+    approveFinal(cli);
+    expect(deliver(v1, 'reels,shorts').status).toBe(0);
+
+    const again = deliver(v1, 'reels,shorts,tiktok');
+
+    expect(again).toMatchObject({ status: 3, json: { code: 'already_delivered' } });
+    const message = String(again.json?.['message']);
+    expect(message).toMatch(/^deliver\/reels\+shorts\/clip-1\.mp4 exists: it is clip-1 v1 already/);
+    expect(message).toContain('the current clip-1 file in deliver/reels+shorts/ serves already');
+    expect(message).toContain('--platform reels,shorts');
+    // Nothing moved and nothing written.
+    expect(existsSync(join(project, 'deliver/superseded'))).toBe(false);
+    expect(existsSync(join(project, 'deliver/reels+shorts+tiktok'))).toBe(false);
+    expect(deliveredFiles()).toEqual([
+      ['deliver/reels+shorts/clip-1.mp4', ['reels', 'shorts'], null],
+    ]);
+  });
+
+  it('delivers the same version for a set that does not overlap its current file', () => {
+    startRun();
+    const v1 = clipVersion(1000);
+    approveFinal(cli);
+    expect(deliver(v1, 'reels').status).toBe(0);
+
+    const other = deliver(v1, 'shorts,tiktok');
+
+    expect(other).toMatchObject({
+      status: 0,
+      json: { delivered: 'deliver/shorts+tiktok/clip-1.mp4' },
+    });
+    expect(other.json).not.toHaveProperty('superseded');
+    expect(deliveredFiles()).toEqual([
+      ['deliver/reels/clip-1.mp4', ['reels'], null],
+      ['deliver/shorts+tiktok/clip-1.mp4', ['shorts', 'tiktok'], null],
+    ]);
+  });
+
+  it('reads a supersede that an older log recorded as one object', () => {
+    startRun();
+    const v1 = clipVersion(1000);
+    approveFinal(cli);
+    const first = deliver(v1, 'reels').json ?? {};
+    const v2 = clipVersion(1200);
+    approveFinal(cli);
+    const second = deliver(v2, 'reels').json ?? {};
+    // Rewrite the supersede as a log from before the list held it: one object, not a list.
+    const file = join(project, '.my-creative-studio', 'events.jsonl');
+    const legacy = readFileSync(file, 'utf8')
+      .trim()
+      .split('\n')
+      .map((line) => {
+        const event = JSON.parse(line) as { type: string; data: Record<string, unknown> };
+        const supersedes = event.data['supersedes'];
+        if (event.type !== 'asset.add' || !Array.isArray(supersedes)) return line;
+        return JSON.stringify({ ...event, data: { ...event.data, supersedes: supersedes[0] } });
+      });
+    writeFileSync(file, `${legacy.join('\n')}\n`);
+    rmSync(join(project, '.my-creative-studio', 'cache'), { recursive: true, force: true });
+
+    expect(readEvents(project).findLast((event) => event.type === 'asset.add')?.data).toMatchObject(
+      { supersedes: { asset: first['asset_id'] } },
+    );
+    expect(deliveredFiles()).toEqual([
+      [`deliver/superseded/clip-1.${String(first['asset_id'])}.mp4`, ['reels'], second['asset_id']],
+      ['deliver/reels/clip-1.mp4', ['reels'], null],
+    ]);
+  });
+});

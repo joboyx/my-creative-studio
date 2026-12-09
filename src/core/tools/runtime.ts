@@ -346,31 +346,27 @@ function settlePaid(
 /**
  * Copies a tool output to `deliver/<platform>/<deliverable>.<ext>` and returns that path,
  * relative to the project folder. It never replaces or deletes a file: when the delivery rules
- * let this delivery supersede an earlier one at that path (`deliver.supersedes`), the earlier
- * file first moves to `deliver/superseded/<deliverable>.<asset><ext>`, and that move is returned
- * as `supersedes` for the `asset.add`.
+ * let this delivery supersede earlier ones (`deliver.supersedes`: at that path, or in another
+ * folder that serves one of the same platforms), each earlier file first moves to
+ * `deliver/superseded/<deliverable>.<asset><ext>`, and those moves are returned as `supersedes`
+ * for the `asset.add`.
  */
 function deliverCopy(
   projectDir: string,
   file: string,
   deliver: NonNullable<ToolRunOutput['deliver']>,
-): { path: string; supersedes?: { asset: string; path: string } } {
-  const ext = extname(file);
-  const path = deliveredPath(deliver, ext);
-  let supersedes: { asset: string; path: string } | undefined;
-  if (deliver.supersedes !== undefined) {
-    supersedes = {
-      asset: deliver.supersedes,
-      path: supersededPath({ deliverable: deliver.deliverable, asset: deliver.supersedes }, ext),
-    };
+): { path: string; supersedes?: { asset: string; path: string }[] } {
+  const path = deliveredPath(deliver, extname(file));
+  const supersedes = (deliver.supersedes ?? []).map(({ asset, delivered }) => {
+    const moved = supersededPath({ deliverable: deliver.deliverable, asset }, extname(delivered));
     // The asset id makes the name unique: only a current delivery is superseded, and only once.
-    const moved = join(projectDir, supersedes.path);
-    mkdirSync(dirname(moved), { recursive: true });
-    renameSync(join(projectDir, path), moved);
-  }
+    mkdirSync(dirname(join(projectDir, moved)), { recursive: true });
+    renameSync(join(projectDir, delivered), join(projectDir, moved));
+    return { asset, path: moved };
+  });
   mkdirSync(join(projectDir, 'deliver', deliver.platform), { recursive: true });
   copyFileSync(file, join(projectDir, path), constants.COPYFILE_EXCL | constants.COPYFILE_FICLONE);
-  return supersedes === undefined ? { path } : { path, supersedes };
+  return supersedes.length === 0 ? { path } : { path, supersedes };
 }
 
 /**

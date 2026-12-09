@@ -906,7 +906,7 @@ describe('redelivery of a later approved version', SLOW, () => {
       status: 0,
       json: {
         delivered: 'deliver/master/cut.mp4',
-        superseded: { asset: first['asset_id'], path: moved },
+        superseded: [{ asset: first['asset_id'], path: moved }],
       },
     });
     // Moved, never deleted: the same bytes under the new name, and the new file in place.
@@ -916,7 +916,7 @@ describe('redelivery of a later approved version', SLOW, () => {
     expect(added?.data).toMatchObject({
       asset: second.json?.['asset_id'],
       deliver: { platform: 'master', deliverable: 'cut' },
-      supersedes: { asset: first['asset_id'], path: moved },
+      supersedes: [{ asset: first['asset_id'], path: moved }],
     });
   });
 
@@ -1028,10 +1028,12 @@ describe('redelivery of a later approved version', SLOW, () => {
       status: 0,
       json: {
         delivered: 'deliver/rights/rights-log.md',
-        superseded: {
-          asset: first['asset_id'],
-          path: `deliver/superseded/rights-log.${String(first['asset_id'])}.md`,
-        },
+        superseded: [
+          {
+            asset: first['asset_id'],
+            path: `deliver/superseded/rights-log.${String(first['asset_id'])}.md`,
+          },
+        ],
       },
     });
     expect(

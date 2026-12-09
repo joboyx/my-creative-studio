@@ -360,7 +360,7 @@ export const deliverPlatform: ToolRun = async (given) => {
   const target = deliveryTarget(
     input.projectDir,
     preflight.state,
-    { folder: platformsFolder(platforms), deliverable, ext: '.mp4' },
+    { folder: platformsFolder(platforms), deliverable, ext: '.mp4', platforms },
     source.record.id,
   );
   if ('refused' in target) return target;

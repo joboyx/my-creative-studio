@@ -241,12 +241,15 @@ function applyKnown(draft: RunState, event: KnownEvent): void {
       if (preview_hash !== undefined) draft.previewHashes[asset] ??= preview_hash;
       if (slot !== undefined) (draft.slots[slot] ??= []).push(asset);
       if (deliver === undefined) return;
-      if (supersedes !== undefined) {
+      // A log from before the list holds one object (legacy form).
+      const replaced =
+        supersedes === undefined ? [] : Array.isArray(supersedes) ? supersedes : [supersedes];
+      for (const moved of replaced) {
         const earlier = draft.deliveries.find(
-          (entry) => entry.asset === supersedes.asset && entry.superseded === undefined,
+          (entry) => entry.asset === moved.asset && entry.superseded === undefined,
         );
         if (earlier !== undefined) {
-          earlier.superseded = { by: asset, path: supersedes.path, at: event.at };
+          earlier.superseded = { by: asset, path: moved.path, at: event.at };
         }
       }
       draft.deliveries.push({ asset, ...deliver, at: event.at });

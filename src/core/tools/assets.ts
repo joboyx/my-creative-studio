@@ -75,9 +75,9 @@ export interface NewAsset {
    */
   deliver?: { platform: string; deliverable: string; platforms?: string[] };
   /**
-   * The earlier delivery this delivered file replaced, and where its file was moved.
+   * The earlier deliveries this delivered file replaced, and where each file was moved.
    */
-  supersedes?: { asset: string; path: string };
+  supersedes?: { asset: string; path: string }[];
 }
 
 /**

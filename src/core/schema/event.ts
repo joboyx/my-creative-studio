@@ -135,6 +135,9 @@ const gateName = z
 const fraction = z.number().min(0).max(1);
 const usd = z.number().nonnegative();
 
+// An earlier delivery that a delivered file replaced, and where the studio moved its file.
+const supersededDelivery = z.object({ asset: assetId, path: z.string().min(1) });
+
 /**
  * A craft layer a lesson can be written to: the project (`.my-creative-studio/craft/`) or the
  * studio home (`<home>/craft/`). The shipped notes change only by pull request.
@@ -249,12 +252,14 @@ export const eventData = {
       .regex(/^sha256:[0-9a-f]{64}$/)
       .optional(),
     /*
-     * On a delivered file that replaces an earlier delivery of the same deliverable (a later
-     * version the user passed at the final gate): the asset of that earlier delivery, and the
-     * path the studio moved its file to (`deliver/superseded/<deliverable>.<asset><ext>`). An
-     * optional field within format v1: a reader from before it shows both deliveries.
+     * On a delivered file that replaces earlier deliveries of the same deliverable (a later
+     * version the user passed at the final gate): for each, the asset of that earlier delivery
+     * and the path the studio moved its file to (`deliver/superseded/<deliverable>.<asset><ext>`).
+     * One file can replace several, as one file for `reels,shorts` replaces a file for `reels`
+     * and one for `shorts`. A log from before the list holds one object (legacy form, still
+     * read). An optional field within format v1: a reader from before it shows both deliveries.
      */
-    supersedes: z.object({ asset: assetId, path: z.string().min(1) }).optional(),
+    supersedes: z.union([z.array(supersededDelivery).min(1), supersededDelivery]).optional(),
   }),
   'asset.status': z.object({ asset: assetId, status: assetStatus }),
   'version.add': z.object({

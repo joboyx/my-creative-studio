@@ -9,7 +9,12 @@ import {
   checkSourceDelivery,
   shippingHash,
 } from '../core/rules/delivery.js';
-import { type RunState, currentDeliveries, deliveredPath } from '../core/run-state.js';
+import {
+  type RunState,
+  currentDeliveries,
+  deliveredPath,
+  servedPlatforms,
+} from '../core/run-state.js';
 import { copyAssetFile } from '../core/tools/assets.js';
 import { ToolFailure, type ToolRunInput } from '../core/tools/contract.js';
 import { DELIVERABLE_NAME } from '../core/versions.js';
@@ -71,33 +76,72 @@ export function checkDeliverableName(deliverable: string): void {
 }
 
 /**
- * Decides where a delivery goes: `deliver/<folder>/<deliverable><ext>`, or a refusal. A free
- * path is the target. A taken one is replaced only by a later version of the same deliverable
- * that the user passed at the final gate, or by a rights log of a changed delivered set
- * (`checkRedelivery`); then `supersedes` names the earlier delivery, whose file the runtime moves
- * to `deliver/superseded/` before it writes the new one. Any other taken path is refused with
- * `already_delivered`. `source` is the asset that ships, undefined for the rights log.
+ * Decides where a delivery goes: `deliver/<folder>/<deliverable><ext>`, or a refusal. The new
+ * file serves `platforms` (one file for several presets), else `folder` alone. Its name is taken
+ * when a file is at the target, and also when a current delivery of the same deliverable in
+ * another folder serves one of those platforms: one platform never gets two current files. A
+ * taken name is freed only when each such earlier delivery may be replaced: by a later version
+ * of the same deliverable that the user passed at the final gate, or by a rights log of a
+ * changed delivered set (`checkRedelivery`); then `supersedes` lists them, and the runtime moves
+ * each file to `deliver/superseded/` before it writes the new one. Any other taken name is
+ * refused with `already_delivered`. `source` is the asset that ships, undefined for the rights
+ * log.
  */
 export function deliveryTarget(
   projectDir: string,
   state: RunState,
-  where: { folder: string; deliverable: string; ext: string },
+  where: { folder: string; deliverable: string; ext: string; platforms?: readonly string[] },
   source: string | undefined,
-): { target: string; supersedes?: string } | Refused {
+): { target: string; supersedes?: { asset: string; delivered: string }[] } | Refused {
   const { folder, deliverable, ext } = where;
   checkDeliverableName(deliverable);
   const target = deliveredPath({ platform: folder, deliverable }, ext);
-  if (!existsSync(join(projectDir, target))) return { target };
   const records = new Map(readAssets(projectDir).map((record) => [record.id, record]));
-  const earlier = currentDeliveries(state).find(
-    (entry) => deliveredPath(entry, extname(records.get(entry.asset)?.path ?? '')) === target,
-  );
-  const decision = checkRedelivery(state, {
+  const parentsOf = (asset: string) => records.get(asset)?.parents ?? [];
+  const served = new Set(where.platforms ?? [folder]);
+  /*
+   * A file in the same folder under another extension (an SRT next to a VTT) is a file of its
+   * own; a file in another folder that serves one of these platforms is not.
+   */
+  const earlier = currentDeliveries(state)
+    .map((entry) => ({
+      entry,
+      delivered: deliveredPath(entry, extname(records.get(entry.asset)?.path ?? '')),
+    }))
+    .filter(
+      ({ entry, delivered }) =>
+        delivered === target ||
+        (entry.deliverable === deliverable &&
+          entry.platform !== folder &&
+          servedPlatforms(entry).some((platform) => served.has(platform))),
+    );
+  const taken = existsSync(join(projectDir, target));
+  if (taken && !earlier.some(({ delivered }) => delivered === target)) {
+    const decision = checkRedelivery(state, { target, earlier: undefined, source, parentsOf });
+    if (!decision.ok) return refused(decision.code, decision.message);
+  }
+  for (const { entry, delivered } of earlier) {
+    const decision = checkRedelivery(state, {
+      target: delivered,
+      earlier: entry,
+      source,
+      parentsOf,
+    });
+    if (decision.ok) continue;
+    const elsewhere = earlier.filter((other) => other.delivered !== target);
+    if (elsewhere.length === 0) return refused(decision.code, decision.message);
+    const folders = elsewhere.map((other) => `deliver/${other.entry.platform}/`).join(' and ');
+    const sets = elsewhere
+      .map((other) => `--platform ${servedPlatforms(other.entry).join(',')}`)
+      .join(' or ');
+    return refused(
+      decision.code,
+      `${decision.message} The new file for ${[...served].join(', ')} would serve a platform that the current ${deliverable} file in ${folders} serves already, so it counts as a delivery over that file. To deliver this file: deliver with the same platform set as that file (${sets}), or with a --platform set that does not overlap it.`,
+    );
+  }
+  if (earlier.length === 0) return { target };
+  return {
     target,
-    earlier,
-    source,
-    parentsOf: (asset) => records.get(asset)?.parents ?? [],
-  });
-  if (!decision.ok) return refused(decision.code, decision.message);
-  return earlier === undefined ? { target } : { target, supersedes: earlier.asset };
+    supersedes: earlier.map(({ entry, delivered }) => ({ asset: entry.asset, delivered })),
+  };
 }

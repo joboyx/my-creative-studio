@@ -2,7 +2,7 @@
 # The selection craft in sub/pick-moments.md is adapted from OpenMontage
 # skills/pipelines/clip-factory/script-director.md and scene-director.md (AGPL-3.0); modified.
 name: clips
-summary: Cut a long talk or film into short vertical clips with word-highlight captions, delivered per platform
+summary: Cut a long talk or film into short vertical clips with word-highlight captions, one delivered file per clip for its platforms
 inputs: [video]
 outputs: ['video:9x16']
 size: standard
@@ -16,6 +16,7 @@ capabilities:
   - video.measure
   - captions.plan
   - video.captions
+  - audio.mix
   - deliver.platform
 craft:
   - principles/story-and-hooks
@@ -28,7 +29,7 @@ proven: 0 real runs
 
 # Clips from a long video
 
-Turn one long video with speech (a talk, an interview, a lecture, a film) into short 9:16 clips with burned-in captions, one file per clip and platform in `deliver/<platform>/`. Local tools only: the run costs $0.
+Turn one long video with speech (a talk, an interview, a lecture, a film) into short 9:16 clips with burned-in captions, one file per clip for all the chosen platforms (`deliver/reels+shorts+tiktok/<clip>.mp4`). Local tools only: the run costs $0.
 
 Read [SKILL.md](../skills/my-creative-studio/SKILL.md) first: it holds the rules, the output contract and the refusal codes. `mycs workflow show clips` prints this file with its sub-workflows; the steps below name each one where it starts (the files are in [sub/](sub/)). Every command runs in the project folder. Replace each `<…>` with the value that a command printed or the user said; never make up an id.
 
@@ -213,7 +214,7 @@ Run the sub-workflow **review-rounds** ([sub/review-rounds.md](sub/review-rounds
 
 ### 6. Deliver and end (W6)
 
-Run the sub-workflow **platform-delivery** ([sub/platform-delivery.md](sub/platform-delivery.md)): `deliver.platform` once per clip and platform, then `mycs end`.
+Run the sub-workflow **platform-delivery** ([sub/platform-delivery.md](sub/platform-delivery.md)): `deliver.platform` once per clip, with all the chosen platforms in one `--platform` (`tiktok,reels,shorts`), then `mycs end`. Delivery copies the approved clip when it meets the spec and encodes only what is off spec. Deliver per platform only when the specs conflict; do not ask the user about a copy per platform.
 
 ### 7. Wrap (W7)
 
@@ -227,3 +228,4 @@ Run the sub-workflow **wrap** ([sub/wrap.md](sub/wrap.md)): show the wrap report
 - **Crop.** The clip is the largest 9:16 window of the source's picture (inside any black bands), centred at `crop_x`. For a speaker left of centre, `crop_x` is about the x of the face divided by the frame width (for example 0.35).
 - A wide shot with two speakers or slides does not fit in 9:16. Tell the user, and propose to drop the moment or to centre on the one who speaks.
 - A source with black bars around the picture (letterbox, pillarbox or windowbox) needs nothing from you: `video.cut` finds the picture inside the bars, crops to it, records the box in its settings, and its `no_bars` check fails if a bar is left. A small picture inside wide bars gets soft when it is scaled up to 1080×1920; say so at the plan gate.
+- **Cuts inside a clip, or a muted word.** `video.cut` keeps one stretch with its own sound. When a clip joins several parts of the source (a motion composition that skips a pause) or mutes a swear, bake its sound before the render: `mycs run audio.mix --spec work/<row id>-sound.json`, with the parts as `segments` and the words as `mutes` (`mycs craft show techniques/mixing-and-ducking`, "Baked clip sound"). Its `edges` and `mutes` checks must pass. Play the WAV at volume 1; never fade or mute with a per-frame `<Audio volume>`, which steps and starts late.

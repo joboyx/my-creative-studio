@@ -1,10 +1,15 @@
 import { TEST_CERTIFICATE_NOTICE, signedWithTestCertificate } from './c2pa.js';
 import { roundUsd, usdText } from './money.js';
-import { promiseItems } from './review.js';
+import { type PromiseItem, promiseItems, versionOf } from './review.js';
 import { fileRights } from './rights.js';
-import { ACCEPT_NOT_RUN } from './rules/delivery.js';
+import { ACCEPT_NOT_RUN, liveChecks } from './rules/delivery.js';
 import { isPassingAnswer } from './rules/gates.js';
-import { type RunState, currentDeliveries, deliveryFilePath } from './run-state.js';
+import {
+  type RunState,
+  currentDeliveries,
+  deliveryFilePath,
+  servedPlatforms,
+} from './run-state.js';
 import type { AssetRecord } from './schema/asset.js';
 import type {
   CheckVerdict,
@@ -26,7 +31,26 @@ import type {
  */
 
 /**
- * One promised deliverable against its delivered file.
+ * One delivered file of a promised deliverable.
+ */
+export interface WrapPromiseFile {
+  /**
+   * The project path of the file.
+   */
+  path: string;
+  /**
+   * The promised platforms it serves; empty when the brief names none.
+   */
+  platforms: string[];
+  /**
+   * The measured length of the file, or null when it was not measured.
+   */
+  delivered_s: number | null;
+}
+
+/**
+ * One promised deliverable with its platforms, against its delivered files: one file can serve
+ * several platforms (`deliver.platform --platform tiktok,reels,shorts`).
  */
 export interface WrapPromiseItem {
   /**
@@ -38,22 +62,46 @@ export interface WrapPromiseItem {
    */
   title: string;
   /**
-   * The platform of the brief, or null when the brief names none.
+   * The platforms of the brief it is promised for; empty when the brief names none.
    */
-  platform: string | null;
+  platforms: string[];
   /**
    * The planned length in seconds, or null when the plan does not name the deliverable (a legacy
    * plan of shots, see `promiseItems`).
    */
   promised_s: number | null;
   /**
-   * The measured length of the delivered file, or null when it is missing or was not measured.
+   * The current delivered files of the deliverable for its platforms, each once.
    */
-  delivered_s: number | null;
+  files: WrapPromiseFile[];
   /**
-   * The project path of the delivered file, or null when nothing was delivered for it.
+   * True when every promised platform has a file (any file when the brief names no platform).
    */
-  delivered: string | null;
+  delivered: boolean;
+  /**
+   * The promised platforms no file serves.
+   */
+  missing: string[];
+}
+
+/**
+ * The reviewer's work, read from the `reviewed` checks of the run.
+ */
+export interface ReviewerWork {
+  /**
+   * The review rounds: the most versions (or takes) of one deliverable (or slot) that got a
+   * `reviewed` check. A version that a finding sent back and its fix reviewed again are two
+   * rounds.
+   */
+  rounds: number;
+  /**
+   * The `reviewed` checks that failed at some point: the reviewer's findings.
+   */
+  findings: number;
+  /**
+   * The findings fixed later: the check passes now, or a later version passes it.
+   */
+  fixed: number;
 }
 
 /**
@@ -139,9 +187,14 @@ export interface WrapFile {
    */
   deliverable: string;
   /**
-   * The platform preset, or the folder of a file with no preset.
+   * The `deliver/` folder: the platform preset, the presets of `platforms` joined with `+`, or
+   * the folder of a file with no preset.
    */
   platform: string;
+  /**
+   * The platform presets the file serves (`platform` alone for a file of one preset or folder).
+   */
+  platforms: string[];
   /**
    * The project path of the file (`deliver/<platform>/<deliverable><ext>`, or its path under
    * `deliver/superseded/` when a later delivery replaced it).
@@ -254,7 +307,9 @@ export interface WrapReport {
   seconds: number | null;
   /**
    * The promise locked at W1 and the plan approved at the storyboard gate, against what was
-   * delivered. `items` is empty when no plan was approved.
+   * delivered: one item per deliverable with its platforms. `items` is empty when no plan was
+   * approved. `delivered` and `missing` count deliverables: a deliverable with a platform that no
+   * file serves is missing.
    */
   promise: {
     locked: {
@@ -273,13 +328,20 @@ export interface WrapReport {
   /**
    * The checks per latest verdict, the checks that failed on the way and were fixed (passed
    * when recorded again, or on a later version of the same deliverable), and whether the user
-   * accepted checks that did not run.
+   * accepted checks that did not run. `information_only` holds the part of each count that
+   * blocks nothing: checks on an asset that does not ship (a source, a transcript that is not
+   * picked) or that was rejected.
    */
-  checks: Record<CheckVerdict, number> & { fixed: number; accepted_not_run: boolean };
+  checks: Record<CheckVerdict, number> & {
+    information_only: Record<CheckVerdict, number>;
+    fixed: number;
+    accepted_not_run: boolean;
+  };
   /**
    * The review rounds at the final gate (each answer that sends it back with notes or a reject
    * ends one, and so does the answer that passes it; an `accept-not-run` right after an approve
-   * is the same round), the notes and their answers, and the versions per deliverable.
+   * is the same round), the notes and their answers, the versions per deliverable, and the
+   * reviewer's work recorded as `reviewed` checks (`reviewerWork`).
    */
   review: {
     rounds: number;
@@ -287,6 +349,7 @@ export interface WrapReport {
     answered: number;
     addressed: number;
     versions: Record<string, number>;
+    reviewer: ReviewerWork;
   };
   /**
    * The spend: the budget, the reserved worst cases and the settled amounts, in total and per
@@ -425,6 +488,16 @@ function spendOf(state: RunState): WrapReport['spend'] {
   };
 }
 
+// The checks per latest verdict that block nothing: the ones `liveChecks` leaves out.
+function informationOnly(state: RunState): Record<CheckVerdict, number> {
+  const live = new Set(liveChecks(state).map((check) => check.id));
+  const counts: Record<CheckVerdict, number> = { pass: 0, fail: 0, not_run: 0 };
+  for (const check of Object.values(state.checks)) {
+    if (!live.has(check.id)) counts[check.verdict] += 1;
+  }
+  return counts;
+}
+
 function countVerdicts(state: RunState, asset: string): Record<CheckVerdict, number> {
   const counts: Record<CheckVerdict, number> = { pass: 0, fail: 0, not_run: 0 };
   for (const check of Object.values(state.checks)) {
@@ -503,6 +576,82 @@ function reviewRounds(state: RunState): number {
   return rounds;
 }
 
+/*
+ * The reviewer's work from the `reviewed` checks (see `ReviewerWork`). A reviewed asset counts
+ * for the deliverable it is a version of, or the slot it is a take of, else for itself.
+ */
+function reviewerWork(
+  state: RunState,
+  events: readonly StudioEvent[],
+  failed: Map<string, string>,
+  fixed: Set<string>,
+): ReviewerWork {
+  const groupOf = (asset: string): string => {
+    const version = versionOf(state, asset);
+    if (version !== null) return `deliverable:${version.deliverable}`;
+    const slot = Object.entries(state.slots).find(([, takes]) => takes.includes(asset));
+    return slot === undefined ? `asset:${asset}` : `slot:${slot[0]}`;
+  };
+  const reviewed = new Map<string, Set<string>>();
+  const findings = new Set<string>();
+  for (const event of events) {
+    if (event.type !== 'check') continue;
+    const data = event.data as { id: string; kind: string; verdict: string; asset?: string };
+    // A reviewer check that did not run is no review.
+    if (data.kind !== 'reviewed' || data.verdict === 'not_run') continue;
+    if (failed.has(data.id)) findings.add(data.id);
+    if (data.asset === undefined) continue;
+    const group = groupOf(data.asset);
+    reviewed.set(group, (reviewed.get(group) ?? new Set()).add(data.asset));
+  }
+  return {
+    rounds: Math.max(0, ...[...reviewed.values()].map((assets) => assets.size)),
+    findings: findings.size,
+    fixed: [...findings].filter((id) => fixed.has(id)).length,
+  };
+}
+
+/*
+ * The promise items grouped per deliverable: its platforms, and each current file once with the
+ * platforms it serves.
+ */
+function promiseByDeliverable(
+  items: readonly PromiseItem[],
+  pathOf: (asset: string) => string | null,
+): WrapPromiseItem[] {
+  const grouped = new Map<string, WrapPromiseItem>();
+  for (const item of items) {
+    const entry = grouped.get(item.deliverable) ?? {
+      deliverable: item.deliverable,
+      title: item.title,
+      platforms: [],
+      promised_s: item.promisedS,
+      files: [],
+      delivered: true,
+      missing: [],
+    };
+    grouped.set(item.deliverable, entry);
+    if (item.platform !== null) entry.platforms.push(item.platform);
+    const path = item.delivery === null ? null : pathOf(item.delivery.asset);
+    if (path === null) {
+      entry.delivered = false;
+      if (item.platform !== null) entry.missing.push(item.platform);
+      continue;
+    }
+    const file = entry.files.find((known) => known.path === path);
+    if (file === undefined) {
+      entry.files.push({
+        path,
+        platforms: item.platform === null ? [] : [item.platform],
+        delivered_s: item.deliveredS,
+      });
+    } else if (item.platform !== null) {
+      file.platforms.push(item.platform);
+    }
+  }
+  return [...grouped.values()];
+}
+
 /**
  * `count` and the noun for it, singular for one: `1 note`, `2 notes`.
  */
@@ -572,6 +721,7 @@ export function wrapReport(input: WrapInput): WrapReport {
     return {
       deliverable: entry.deliverable,
       platform: entry.platform,
+      platforms: servedPlatforms(entry),
       path: deliveryFilePath(entry, ext),
       superseded_by: entry.superseded?.by ?? null,
       asset: entry.asset,
@@ -588,6 +738,10 @@ export function wrapReport(input: WrapInput): WrapReport {
     const licence = licenceOf(record);
     licences.set(licence, (licences.get(licence) ?? 0) + 1);
   }
+  const promised = promiseByDeliverable(
+    items,
+    (asset) => delivered.find((file) => file.asset === asset)?.path ?? null,
+  );
   const notes = Object.values(state.notes);
   const lock = state.promise;
   return {
@@ -612,22 +766,13 @@ export function wrapReport(input: WrapInput): WrapReport {
             },
       swaps: state.promiseSwaps,
       planned: state.plan !== null,
-      items: items.map((item) => ({
-        deliverable: item.deliverable,
-        title: item.title,
-        platform: item.platform,
-        promised_s: item.promisedS,
-        delivered_s: item.deliveredS,
-        delivered:
-          item.delivery === null
-            ? null
-            : (delivered.find((file) => file.asset === item.delivery?.asset)?.path ?? null),
-      })),
-      delivered: items.filter((item) => item.delivery !== null).length,
-      missing: items.filter((item) => item.delivery === null).length,
+      items: promised,
+      delivered: promised.filter((item) => item.delivered).length,
+      missing: promised.filter((item) => !item.delivered).length,
     },
     checks: {
       ...state.checkCounts,
+      information_only: informationOnly(state),
       fixed: fixed.size,
       accepted_not_run: state.resolvedGates.some(
         (gate) => gate.gate === 'final' && gate.answer === ACCEPT_NOT_RUN,
@@ -641,6 +786,7 @@ export function wrapReport(input: WrapInput): WrapReport {
       versions: Object.fromEntries(
         Object.entries(state.versions).map(([deliverable, list]) => [deliverable, list.length]),
       ),
+      reviewer: reviewerWork(state, events, failed, fixed),
     },
     spend: spendOf(state),
     stages: stagesOf(events, closedAt),
@@ -685,6 +831,11 @@ export function durationText(total: number): string {
   return `${s} s`;
 }
 
+// ` (n information only)` after a count, or nothing when none of it is information only.
+function informationOnlyText(count: number): string {
+  return count === 0 ? '' : ` (${count} information only)`;
+}
+
 function cell(text: string): string {
   return text.replaceAll('|', '\\|').replaceAll('\n', ' ');
 }
@@ -695,6 +846,34 @@ function table(head: string[], rows: string[][]): string[] {
     `| ${head.map(() => '---').join(' | ')} |`,
     ...rows.map((row) => `| ${row.map(cell).join(' | ')} |`),
   ];
+}
+
+/**
+ * The delivered files of a promised deliverable as one line: the file and its length, each file
+ * with its platforms when there is more than one, and the platforms still missing; `missing`
+ * when nothing was delivered.
+ */
+export function promiseFilesText(item: WrapPromiseItem): string {
+  if (item.files.length === 0) return 'missing';
+  const files = item.files.map(
+    (file) =>
+      `${file.path}${file.delivered_s === null ? '' : ` (${file.delivered_s} s)`}` +
+      (item.files.length > 1 && file.platforms.length > 0
+        ? ` for ${file.platforms.join(', ')}`
+        : ''),
+  );
+  return (
+    files.join('; ') + (item.missing.length === 0 ? '' : `; missing for ${item.missing.join(', ')}`)
+  );
+}
+
+/**
+ * The reviewer's part of the review line, or an empty string when no `reviewed` check was
+ * recorded: `4 reviewer rounds with 8 findings (8 fixed)`.
+ */
+export function reviewerText(reviewer: ReviewerWork): string {
+  if (reviewer.rounds === 0) return '';
+  return `${counted(reviewer.rounds, 'reviewer round')} with ${counted(reviewer.findings, 'finding')} (${reviewer.fixed} fixed)`;
 }
 
 /**
@@ -723,14 +902,12 @@ export function wrapMarkdown(report: WrapReport): string {
   } else {
     lines.push(
       ...table(
-        ['Deliverable', 'Platform', 'Promised', 'Delivered'],
+        ['Deliverable', 'Platforms', 'Promised', 'Delivered'],
         report.promise.items.map((item) => [
           item.title,
-          item.platform ?? 'any',
+          item.platforms.length === 0 ? 'any' : item.platforms.join(', '),
           item.promised_s === null ? 'not in the plan' : `${item.promised_s} s`,
-          item.delivered === null
-            ? 'missing'
-            : `${item.delivered}${item.delivered_s === null ? '' : ` (${item.delivered_s} s)`}`,
+          promiseFilesText(item),
         ]),
       ),
       '',
@@ -745,10 +922,10 @@ export function wrapMarkdown(report: WrapReport): string {
   lines.push(
     '## Checks and review',
     '',
-    `Checks: ${checks.pass} pass, ${checks.fail} fail, ${checks.not_run} not run; ${checks.fixed} fixed after a failure` +
+    `Checks: ${checks.pass} pass, ${checks.fail} fail${informationOnlyText(checks.information_only.fail)}, ${checks.not_run} not run${informationOnlyText(checks.information_only.not_run)}; ${checks.fixed} fixed after a failure` +
       (checks.accepted_not_run ? '; the user accepted the checks that did not run.' : '.'),
     '',
-    `Review: ${counted(review.rounds, 'round')}, ${counted(review.notes, 'note')} (${review.answered} answered, ${review.addressed} addressed in a later version).` +
+    `Review: ${review.reviewer.rounds === 0 ? '' : `${reviewerText(review.reviewer)}; `}${counted(review.rounds, 'final gate round')}, ${counted(review.notes, 'note')} (${review.answered} answered, ${review.addressed} addressed in a later version).` +
       (Object.keys(review.versions).length === 0
         ? ''
         : ` Versions: ${Object.entries(review.versions)

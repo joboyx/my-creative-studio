@@ -157,11 +157,18 @@ export interface ToolRunOutput {
   /**
    * Also copy the output to `deliver/<platform>/<deliverable>.<ext>`, the final file for a
    * platform, and mark it delivered in its `asset.add`, so its checks block delivery. The copy
-   * never replaces a file. `supersedes` names the earlier delivery at that path that the delivery
-   * rules let this one replace (`deliveryTarget`): the runtime moves its file to
-   * `deliver/superseded/` first, and records the move in the `asset.add`.
+   * never replaces a file. `supersedes` lists the earlier deliveries that the delivery rules let
+   * this one replace (`deliveryTarget`), each with its delivered path (the same path, or another
+   * folder that serves one of the same platforms): the runtime moves each file to
+   * `deliver/superseded/` first, and records the moves in the `asset.add`. `platforms` lists the
+   * presets one file serves when it serves more than one; `platform` is then their folder.
    */
-  deliver?: { platform: string; deliverable: string; supersedes?: string };
+  deliver?: {
+    platform: string;
+    deliverable: string;
+    platforms?: string[];
+    supersedes?: { asset: string; delivered: string }[];
+  };
   /**
    * How a generated file was made, for the record's `made`: provider, model, prompt and seed.
    */
@@ -329,10 +336,10 @@ export interface ToolContract {
    */
   delivered?: string;
   /**
-   * The earlier delivery this one replaced, when it replaced one: its asset and the path its file
-   * was moved to (`deliver/superseded/<deliverable>.<asset><ext>`).
+   * The earlier deliveries this one replaced, when it replaced any: for each, its asset and the
+   * path its file was moved to (`deliver/superseded/<deliverable>.<asset><ext>`).
    */
-  superseded?: { asset: string; path: string };
+  superseded?: { asset: string; path: string }[];
   /**
    * The money of a paid call: its id, the reserved worst case, the settled amount and where that
    * amount comes from.

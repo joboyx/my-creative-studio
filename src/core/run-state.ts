@@ -390,9 +390,17 @@ export interface DeliveryEntry {
    */
   asset: string;
   /**
-   * The platform preset it was made for, such as `reels`.
+   * The `deliver/` folder of the file: the platform preset it was made for, such as `reels`, the
+   * presets of `platforms` joined with `+` (`reels+shorts+tiktok`), or the folder of a file with
+   * no preset (`master`, `subtitles`, `rights`).
    */
   platform: string;
+  /**
+   * The platform presets the one file serves, when it serves more than one (their specs are the
+   * same, so `deliver.platform --platform tiktok,reels,shorts` writes one file). Absent for a
+   * file of one preset or folder: it serves `platform` (see `servedPlatforms`).
+   */
+  platforms?: string[];
   /**
    * The deliverable it is the final file of.
    */
@@ -421,6 +429,22 @@ export const RIGHTS_LOG_PLATFORM = 'rights';
  */
 export function currentDeliveries(state: Pick<RunState, 'deliveries'>): DeliveryEntry[] {
   return state.deliveries.filter((entry) => entry.superseded === undefined);
+}
+
+/**
+ * The platforms one delivered file serves: its `platforms`, or its `platform` alone.
+ */
+export function servedPlatforms(entry: Pick<DeliveryEntry, 'platform' | 'platforms'>): string[] {
+  return entry.platforms ?? [entry.platform];
+}
+
+/**
+ * The `deliver/` folder of one file that serves several platform presets: their names in
+ * alphabetical order joined with `+` (`reels+shorts+tiktok`), so the same set always names the
+ * same folder, whatever order the agent gave it in. One preset is its own folder.
+ */
+export function platformsFolder(platforms: readonly string[]): string {
+  return [...new Set(platforms)].sort().join('+');
 }
 
 /**

@@ -948,6 +948,14 @@
                     "deliverable": {
                       "type": "string",
                       "minLength": 1
+                    },
+                    "platforms": {
+                      "minItems": 2,
+                      "type": "array",
+                      "items": {
+                        "type": "string",
+                        "minLength": 1
+                      }
                     }
                   },
                   "required": [
@@ -964,20 +972,45 @@
                   "pattern": "^sha256:[0-9a-f]{64}$"
                 },
                 "supersedes": {
-                  "type": "object",
-                  "properties": {
-                    "asset": {
-                      "type": "string",
-                      "pattern": "^as_[0-9A-Za-z]+$"
+                  "anyOf": [
+                    {
+                      "minItems": 1,
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "asset": {
+                            "type": "string",
+                            "pattern": "^as_[0-9A-Za-z]+$"
+                          },
+                          "path": {
+                            "type": "string",
+                            "minLength": 1
+                          }
+                        },
+                        "required": [
+                          "asset",
+                          "path"
+                        ]
+                      }
                     },
-                    "path": {
-                      "type": "string",
-                      "minLength": 1
+                    {
+                      "type": "object",
+                      "properties": {
+                        "asset": {
+                          "type": "string",
+                          "pattern": "^as_[0-9A-Za-z]+$"
+                        },
+                        "path": {
+                          "type": "string",
+                          "minLength": 1
+                        }
+                      },
+                      "required": [
+                        "asset",
+                        "path"
+                      ]
                     }
-                  },
-                  "required": [
-                    "asset",
-                    "path"
                   ]
                 }
               },

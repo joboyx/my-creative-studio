@@ -29,7 +29,7 @@ sources:
 
 ## Order
 
-1. Before the final gate, make the subtitles of each cut: `mycs run subtitles.make --source <transcript> --video <cut> --format srt --deliverable cut-9x16-subtitles`. Subtitles must match the cut's timeline: transcribe the cut itself, not its sources. The file is a version of its own deliverable (not the cut's, where it would become the cut's latest version), so the user reads its exact text at the final gate; that file is what ships. The transcript's own checks (how much of its source has speech) stay information only.
+1. Before the final gate, make the subtitles of each cut: `mycs run subtitles.make --source <transcript> --video <cut> --format srt --deliverable cut-9x16-subtitles`. Subtitles must match the cut's timeline: transcribe the cut itself, not its sources. The file is a version of its own deliverable (not the cut's, where it would become the cut's latest version), so the user reads its exact text at the final gate; that file is what ships. The transcript's own checks (whether its words end inside its source) stay information only.
 2. The final gate passes. The pass covers only the versions, takes and picks of the run, so the source of each delivery must be one of them at that answer: pick a file that is none of them, such as a zip or a still you added, before you open the gate (`mycs asset status <asset_id> pick`). Every other input, such as the `--video` of subtitles, must be in the run at that answer too.
 3. The master: `mycs run deliver.file --kind video --source <version> --deliverable cut-16x9`.
 4. The platform files: `mycs run deliver.platform`.
@@ -38,9 +38,11 @@ sources:
 
 ## A newer version after delivery
 
-When the user gives a note after a file was delivered, make the next version, take it through review, and let the user pass the final gate again on the run as it is now. Then run the same delivery command with the new version as `--source` and the same `--deliverable`. The tool moves the earlier file to `deliver/superseded/<deliverable>.<delivery asset id>.<ext>` (it never deletes it), records the move in the new file's `asset.add` (`supersedes`), writes the new file under the old name, and prints `"superseded":{"asset","path"}`. Never move, rename or delete a file in `deliver/` yourself.
+When the user gives a note after a file was delivered, make the next version, take it through review, and let the user pass the final gate again on the run as it is now. Then run the same delivery command with the new version as `--source` and the same `--deliverable`. The tool moves the earlier file to `deliver/superseded/<deliverable>.<delivery asset id>.<ext>` (it never deletes it), records the move in the new file's `asset.add` (`supersedes`), writes the new file under the old name, and prints `"superseded":[{"asset","path"}]`. Never move, rename or delete a file in `deliver/` yourself.
 
-Only a later version of the same deliverable that the user passed at the final gate replaces a delivered file. The same version again, an older version, a version of another deliverable, a file that is no version, a version the user did not pass (also when the final gate is `auto`), or a file in `deliver/` that no delivery of the run made is refused with `already_delivered`; the message names the step that unblocks it.
+A `deliver.platform` run for another set of presets counts as a delivery over every current file of the same deliverable that serves one of those presets: a later passed version for `tiktok,reels,shorts` supersedes the file in `deliver/reels/`, so each platform has one current file. A set that shares no preset with a current file (`reels`, then `shorts,tiktok`) is a delivery of its own.
+
+Only a later version of the same deliverable that the user passed at the final gate replaces a delivered file. The same version again (also for an overlapping preset set), an older version, a version of another deliverable, a file that is no version, a version the user did not pass (also when the final gate is `auto`), or a file in `deliver/` that no delivery of the run made is refused with `already_delivered`; the message names the step that unblocks it.
 
 ## Sources the run made from code
 

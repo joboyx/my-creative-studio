@@ -44,6 +44,11 @@ export interface CompositionMeta {
    * The length in frames.
    */
   duration_in_frames: number;
+  /**
+   * The composition's `defaultProps` ({} when it has none), which the props file is merged over.
+   * Not recorded: the record keeps the assets they name as parents.
+   */
+  defaultProps: Record<string, unknown>;
 }
 
 /**
@@ -157,14 +162,25 @@ export function readProps(
   return parsed as Record<string, unknown>;
 }
 
-/*
+/**
  * Every string in a props value, at any depth of its arrays and objects.
  */
-function propStrings(value: unknown): string[] {
+export function propStrings(value: unknown): string[] {
   if (typeof value === 'string') return [value];
   if (Array.isArray(value)) return value.flatMap(propStrings);
   if (typeof value === 'object' && value !== null) return Object.values(value).flatMap(propStrings);
   return [];
+}
+
+/**
+ * Whether a props string has the shape of an asset reference: an asset path
+ * (`assets/<tool>/<asset id>.<ext>`), a version path (`renders/<deliverable>/v<N>.<ext>`) or a
+ * bare asset id.
+ */
+export function assetShaped(text: string): boolean {
+  return (
+    text.startsWith('assets/') || text.startsWith('renders/') || assetId.safeParse(text).success
+  );
 }
 
 /**
@@ -173,12 +189,13 @@ function propStrings(value: unknown): string[] {
  * the path of a version (`renders/<deliverable>/v<N>.<ext>`) or a bare asset id. They become the
  * parents of the motion asset, so its rights come from them and the rights log can trace a
  * delivered render back to its sources. A string that has the shape of an asset path or id but
- * names no asset of the project throws a ToolFailure, since the render would load nothing there.
+ * names no asset of the project throws a ToolFailure that names `where` the props come from
+ * (such as `--props work/props.json`), since the render would load nothing there.
  */
 export function propsAssets(
   projectDir: string,
   props: Record<string, unknown> | undefined,
-  propsPath: string | undefined,
+  where: string,
 ): string[] {
   if (props === undefined) return [];
   const records = readAssets(projectDir);
@@ -198,16 +215,39 @@ export function propsAssets(
       found.add(named);
       continue;
     }
-    const shaped =
-      text.startsWith('assets/') || text.startsWith('renders/') || assetId.safeParse(text).success;
-    if (shaped) {
+    if (assetShaped(text)) {
       throw new ToolFailure(
-        `--props ${propsPath ?? ''} names ${text}, which is not an asset of this project`,
+        `${where} names ${text}, which is not an asset of this project`,
         'name each media file by the path or asset_id of an asset record (mycs asset add <file> brings a file in, mycs run <tool> prints the path of what it made, a version is renders/<deliverable>/v<N>.<ext>)',
       );
     }
   }
   return [...found];
+}
+
+/**
+ * The assets of the props a composition plays with (`played`: the props file over its default
+ * props, top-level key by key, as Remotion merges them): those the props file `given` names (`propsAssets`), then those of
+ * the props that come from the default props, so a file that plays from the defaults is a
+ * parent of the output too. `where` names the props file for an error; a default prop that
+ * names no asset fails as one of `composition`'s default props.
+ */
+export function playedAssets(
+  projectDir: string,
+  given: Record<string, unknown> | undefined,
+  played: Record<string, unknown>,
+  where: string,
+  composition: string,
+): string[] {
+  const fromDefaults = Object.fromEntries(
+    Object.entries(played).filter(([key]) => given === undefined || !(key in given)),
+  );
+  return [
+    ...new Set([
+      ...propsAssets(projectDir, given, where),
+      ...propsAssets(projectDir, fromDefaults, `the default props of composition "${composition}"`),
+    ]),
+  ];
 }
 
 /**
@@ -318,5 +358,6 @@ export async function readComposition(
     height: whole('height'),
     fps: whole('fps'),
     duration_in_frames: whole('durationInFrames'),
+    defaultProps: (entry['defaultProps'] ?? {}) as Record<string, unknown>,
   };
 }

@@ -11,6 +11,7 @@ import {
   deliverablesInPlanOrder,
   deliveryBlockers,
   deliveryFilePath,
+  servedPlatforms,
   isKnownEvent,
   usdText,
 } from '../../../src/core/pure.js';
@@ -382,7 +383,8 @@ export interface DeliveredRow {
    */
   deliverable: string;
   /**
-   * The platform preset, such as `reels`.
+   * The platform presets it serves, such as `reels`, or `tiktok, reels, shorts` for one file
+   * that serves three.
    */
   platform: string;
   /**
@@ -415,7 +417,7 @@ export function deliveredRows(state: RunState, assets: readonly AssetRecord[]): 
     const ext = /\.[^./]+$/.exec(record?.path ?? '')?.[0] ?? '';
     return {
       deliverable: entry.deliverable,
-      platform: entry.platform,
+      platform: servedPlatforms(entry).join(', '),
       path: deliveryFilePath(entry, ext),
       superseded: entry.superseded !== undefined,
       checks: checks.filter((check) => check.asset === entry.asset),
@@ -432,7 +434,9 @@ export function checkSubject(state: RunState, check: CheckResult): string {
   const asset = check.asset;
   if (asset === undefined) return 'the run';
   const delivered = state.deliveries.find((entry) => entry.asset === asset);
-  if (delivered !== undefined) return `${delivered.deliverable} for ${delivered.platform}`;
+  if (delivered !== undefined) {
+    return `${delivered.deliverable} for ${servedPlatforms(delivered).join(', ')}`;
+  }
   for (const [deliverable, versions] of Object.entries(state.versions)) {
     const version = versions.findLast((entry) => entry.asset === asset);
     if (version !== undefined) return `${deliverable} v${version.version}`;

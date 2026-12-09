@@ -302,9 +302,11 @@ const deliver: BenchRow = {
       return platformFile(
         context.input(context[path], {}, { source: { file: context.samples.vertical } }),
         preset,
-        'reels',
+        ['reels'],
         'bench',
         path === 'gpu' ? 'auto' : 'software',
+        // The row measures the encode, also for a sample that meets the spec.
+        false,
       );
     }),
 };

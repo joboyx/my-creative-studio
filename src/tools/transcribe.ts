@@ -47,11 +47,12 @@ export const SPEECH_MODELS = [
 ] as const;
 
 /**
- * The share of the source that the transcript segments must cover for the `covers-source` check
- * to pass. Speech with normal pauses covers far more; a source with little speech (music, a
- * silent film) fails, so the agent learns the transcript has little to cut or caption.
+ * The share of the source under which the `covers-source` evidence says the source has little
+ * speech. Speech with normal pauses covers far more; a source with little speech (music,
+ * gameplay, a silent film) still passes, and the note tells the agent the transcript has little
+ * to cut or caption.
  */
-export const MIN_SPEECH_COVERAGE = 0.5;
+export const LOW_SPEECH_COVERAGE = 0.5;
 
 /*
  * The last word may end a little after the decoded audio, from the rounding of word times to
@@ -143,9 +144,9 @@ export function makeTranscribe(
 }
 
 /**
- * The `covers-source` check: it passes when the last word ends within the source duration and
- * the segments cover at least `MIN_SPEECH_COVERAGE` of the source. The value is the covered
- * share.
+ * The `covers-source` check: it passes when the transcript has words and the last word ends
+ * within the source duration. The value is the share of the source the segments cover; a share
+ * under `LOW_SPEECH_COVERAGE` does not fail, but the evidence says the source has little speech.
  */
 export function coversSource(text: Transcript): ToolCheckResult {
   const duration = text.duration_s;
@@ -155,16 +156,17 @@ export function coversSource(text: Transcript): ToolCheckResult {
   const coverage = coveredSeconds(text) / duration;
   const inside = lastEnd !== undefined && lastEnd <= duration + END_TOLERANCE_S;
   const percent = `${Math.round(coverage * 100)}%`;
+  const little =
+    coverage < LOW_SPEECH_COVERAGE ? '; little speech, so little to cut or caption' : '';
   return {
     name: 'covers-source',
     metric: 'speech_coverage',
     value: Math.round(coverage * 100) / 100,
-    threshold: MIN_SPEECH_COVERAGE,
-    verdict: inside && coverage >= MIN_SPEECH_COVERAGE ? 'pass' : 'fail',
+    verdict: inside ? 'pass' : 'fail',
     evidence:
       lastEnd === undefined
         ? `no words in ${duration} s of source`
-        : `last word ends at ${lastEnd} s of ${duration} s; segments cover ${percent} of the source`,
+        : `last word ends at ${lastEnd} s of ${duration} s; segments cover ${percent} of the source${little}`,
   };
 }
 

@@ -64,7 +64,7 @@ The sub-workflow **motion**: `mycs motion init <name>`, write the compositions, 
 
 ## Post (W4)
 
-`motion.render` when the user is happy with the preview: it records the version with its checks (`duration`, `size`, `black_frames`, `audio`). A frame at a beat change can show a half-drawn state: make a contact sheet of the render (`mycs run frames.contact --source <version_id> --count 8`) and look at it.
+`motion.render` when the user is happy with the preview: it records the version with its checks (`duration`, `size`, `black_frames`, `audio`, `sound-source`; with no sound file in the props, the last passes on a silent render and fails on one with sound). A frame at a beat change can show a half-drawn state: make a contact sheet of the render (`mycs run frames.contact --source <version_id> --count 8`) and look at it.
 
 ## Review (W5, standard and full only)
 

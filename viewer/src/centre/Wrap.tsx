@@ -6,6 +6,7 @@ import {
   type WrapFile,
   type WrapReport,
   durationText,
+  reviewerText,
   usdText,
 } from '../../../src/core/pure.js';
 import { NOT_IN_SNAPSHOT, inSnapshot } from '../data/mode.js';
@@ -61,6 +62,7 @@ function TextTile(props: { url: string; name: string }) {
  */
 function FileCard({ file, record }: { file: WrapFile; record: AssetRecord | undefined }) {
   const shown = record !== undefined && inSnapshot(record.id);
+  const platforms = file.platforms.join(', ');
   let media: ReactNode = (
     <span className="meta">{record === undefined ? 'no file' : NOT_IN_SNAPSHOT}</span>
   );
@@ -72,11 +74,11 @@ function FileCard({ file, record }: { file: WrapFile; record: AssetRecord | unde
         muted
         playsInline
         controls
-        aria-label={`${file.deliverable} for ${file.platform}`}
+        aria-label={`${file.deliverable} for ${platforms}`}
       />
     );
   } else if (shown && record.type === 'image') {
-    media = <img src={mediaUrl(record)} alt={`${file.deliverable} for ${file.platform}`} />;
+    media = <img src={mediaUrl(record)} alt={`${file.deliverable} for ${platforms}`} />;
   } else if (shown && record.type === 'text') {
     media = <TextTile url={mediaUrl(record)} name={file.path.split('/').at(-1) ?? file.path} />;
   } else if (shown) {
@@ -89,7 +91,7 @@ function FileCard({ file, record }: { file: WrapFile; record: AssetRecord | unde
       <div className="wposter">{media}</div>
       <div className="wfmeta">
         <span>
-          <b>{file.deliverable}</b> <span className="meta">for {file.platform}</span>
+          <b>{file.deliverable}</b> <span className="meta">for {platforms}</span>
         </span>
         <span className="path num">{superseded ? <s>{file.path}</s> : file.path}</span>
         <span className="wchips">
@@ -139,6 +141,22 @@ function verdicts(counts: Record<CheckVerdict, number>): string {
   return `${counts.pass} pass · ${counts.fail} fail · ${counts.not_run} not run`;
 }
 
+// ` (n information only)` after a count, as the wrap file writes it, or nothing when none of it is.
+function informationOnly(count: number): string {
+  return count === 0 ? '' : ` (${count} information only)`;
+}
+
+// The failed and not-run checks of the run, each with the part that blocks nothing.
+function openChecks(checks: WrapReport['checks']): string {
+  return `${checks.fail} fail${informationOnly(checks.information_only.fail)} · ${checks.not_run} not run${informationOnly(checks.information_only.not_run)}`;
+}
+
+// The tone of the checks number: only the checks that block count.
+function checksTone(checks: WrapReport['checks']): string {
+  if (checks.fail > checks.information_only.fail) return 'risk';
+  return checks.not_run > checks.information_only.not_run ? 'warn' : 'ok';
+}
+
 /**
  * The wrap report of a run (W7) in document mode: promised against delivered, checks and review
  * rounds, spend per provider, time per stage, tools with their devices and encoders, rights, the
@@ -165,15 +183,13 @@ export function WrapView({
         >
           {promise.planned ? `${promise.missing} missing` : 'no approved plan'}
         </Stat>
-        <Stat
-          label="Checks"
-          value={`${checks.pass} pass`}
-          tone={checks.fail > 0 ? 'risk' : checks.not_run > 0 ? 'warn' : 'ok'}
-        >
-          {checks.fail} fail · {checks.not_run} not run
+        <Stat label="Checks" value={`${checks.pass} pass`} tone={checksTone(checks)}>
+          {openChecks(checks)}
         </Stat>
         <Stat label="Review" value={`${review.rounds} ${review.rounds === 1 ? 'round' : 'rounds'}`}>
           {review.notes} {review.notes === 1 ? 'note' : 'notes'}
+          {review.reviewer.rounds > 0 &&
+            ` · reviewer ${review.reviewer.rounds} ${review.reviewer.rounds === 1 ? 'round' : 'rounds'}, ${review.reviewer.findings} ${review.reviewer.findings === 1 ? 'finding' : 'findings'}`}
         </Stat>
         <Stat label="Spend" value={spend === null ? '—' : usdText(spend.settled_usd)}>
           {spend === null
@@ -224,25 +240,34 @@ export function WrapView({
             </thead>
             <tbody>
               {promise.items.map((item) => (
-                <tr key={`${item.deliverable}-${item.platform ?? 'any'}`}>
+                <tr key={item.deliverable}>
                   <td>
-                    {item.title} <span className="meta">{item.platform ?? 'any platform'}</span>
+                    {item.title}{' '}
+                    <span className="meta">
+                      {item.platforms.length === 0 ? 'any platform' : item.platforms.join(', ')}
+                    </span>
                   </td>
                   <td className="num">
                     {item.promised_s === null ? 'not in the plan' : `${item.promised_s} s`}
                   </td>
                   <td>
-                    {item.delivered === null ? (
-                      <span className="chip" data-tone="risk">
-                        missing
-                      </span>
-                    ) : (
-                      <>
+                    {item.files.map((file) => (
+                      <span key={file.path}>
                         <span className="chip" data-tone="ok">
-                          {item.delivered_s === null ? 'delivered' : `${item.delivered_s} s`}
+                          {file.delivered_s === null ? 'delivered' : `${file.delivered_s} s`}
                         </span>
-                        <span className="path num">{item.delivered}</span>
-                      </>
+                        <span className="path num">{file.path}</span>
+                        {item.files.length > 1 && file.platforms.length > 0 && (
+                          <span className="meta"> for {file.platforms.join(', ')}</span>
+                        )}
+                      </span>
+                    ))}
+                    {!item.delivered && (
+                      <span className="chip" data-tone="risk">
+                        {item.missing.length === 0 || item.files.length === 0
+                          ? 'missing'
+                          : `missing for ${item.missing.join(', ')}`}
+                      </span>
                     )}
                   </td>
                 </tr>
@@ -254,9 +279,10 @@ export function WrapView({
       <Part
         title="Checks and review"
         testId="wrap-checks"
-        summary={`${verdicts(checks)} · ${review.rounds} ${review.rounds === 1 ? 'round' : 'rounds'}`}
+        summary={`${checks.pass} pass · ${openChecks(checks)} · ${review.rounds} ${review.rounds === 1 ? 'round' : 'rounds'}`}
       >
         <p className="pad wrapline">
+          {review.reviewer.rounds > 0 && `${reviewerText(review.reviewer)}. `}
           {checks.fixed} fixed after a failure
           {checks.accepted_not_run && ' · you accepted the checks that did not run'}. Notes:{' '}
           {review.notes} ({review.answered} answered, {review.addressed} addressed in a later

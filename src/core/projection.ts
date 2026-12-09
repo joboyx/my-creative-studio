@@ -16,6 +16,7 @@ import {
   type RunState,
   type SpendCall,
   emptyRunState,
+  servedPlatforms,
 } from './run-state.js';
 import {
   type AnswerChannel,
@@ -240,12 +241,15 @@ function applyKnown(draft: RunState, event: KnownEvent): void {
       if (preview_hash !== undefined) draft.previewHashes[asset] ??= preview_hash;
       if (slot !== undefined) (draft.slots[slot] ??= []).push(asset);
       if (deliver === undefined) return;
-      if (supersedes !== undefined) {
+      // A log from before the list holds one object (legacy form).
+      const replaced =
+        supersedes === undefined ? [] : Array.isArray(supersedes) ? supersedes : [supersedes];
+      for (const moved of replaced) {
         const earlier = draft.deliveries.find(
-          (entry) => entry.asset === supersedes.asset && entry.superseded === undefined,
+          (entry) => entry.asset === moved.asset && entry.superseded === undefined,
         );
         if (earlier !== undefined) {
-          earlier.superseded = { by: asset, path: supersedes.path, at: event.at };
+          earlier.superseded = { by: asset, path: moved.path, at: event.at };
         }
       }
       draft.deliveries.push({ asset, ...deliver, at: event.at });
@@ -428,7 +432,7 @@ function assetName(state: RunState, asset: string): string | null {
   const delivery = state.deliveries.find((entry) => entry.asset === asset);
   return delivery === undefined
     ? null
-    : `the ${delivery.deliverable} file for ${delivery.platform}`;
+    : `the ${delivery.deliverable} file for ${servedPlatforms(delivery).join(', ')}`;
 }
 
 /*
@@ -449,7 +453,7 @@ function namedText(event: KnownEvent, before: RunState): string | null {
     case 'asset.add': {
       const { slot, deliver } = event.data;
       if (deliver !== undefined) {
-        return `${deliver.deliverable} delivered for ${deliver.platform}`;
+        return `${deliver.deliverable} delivered for ${servedPlatforms(deliver).join(', ')}`;
       }
       if (slot === undefined) return 'Added a file to the run';
       return `${slot} take ${(before.slots[slot]?.length ?? 0) + 1} added`;
@@ -549,8 +553,9 @@ function feedText(event: KnownEvent, before: RunState): string | null {
     }
     case 'asset.add':
       if (event.data.deliver !== undefined) {
-        const { platform, deliverable } = event.data.deliver;
-        return `Asset ${event.data.asset} delivered as ${deliverable} for ${platform}`;
+        const { deliverable } = event.data.deliver;
+        const platforms = servedPlatforms(event.data.deliver).join(', ');
+        return `Asset ${event.data.asset} delivered as ${deliverable} for ${platforms}`;
       }
       return event.data.slot === undefined
         ? `Asset ${event.data.asset} added`

@@ -6,7 +6,13 @@
 import { readFileSync } from 'node:fs';
 import { isAbsolute, join } from 'node:path';
 import { z } from 'zod';
-import { type MixSpec, type MixTrack, ROLE_GAIN_DB, mixSpec } from '../../core/schema/mix.js';
+import {
+  EDGE_FADE_MS,
+  type MixSpec,
+  type MixTrack,
+  ROLE_GAIN_DB,
+  mixSpec,
+} from '../../core/schema/mix.js';
 import { findAsset } from '../../core/tools/assets.js';
 import { type ToolRun, ToolFailure } from '../../core/tools/contract.js';
 import { probeMedia, runMedia } from '../ffmpeg.js';
@@ -19,6 +25,16 @@ import {
   PEAK_MARGIN_DB,
 } from './clean.js';
 import { type DuckingDepth, VOICE_GATE_DB, duckingCheck, duckingDepth } from './compare.js';
+import {
+  type Join,
+  type MuteDepth,
+  type MuteRange,
+  edgesCheck,
+  joinSteps,
+  muteDepths,
+  muteExpression,
+  mutesCheck,
+} from './edges.js';
 import {
   WINDOW_S,
   clippingCheck,
@@ -73,6 +89,26 @@ export interface PlacedTrack extends MixTrack {
    * The gain that levels it to `TRACK_LUFS` plus its own gain, in dB.
    */
   level: number;
+  /**
+   * The parts of the asset the track plays, in samples at `AUDIO_RATE`, and the fade at each of
+   * their edges in samples: set when the track has segments or mutes, which are cut and muted at
+   * sample precision.
+   */
+  cut?: { parts: CutPart[]; fade: number };
+}
+
+/**
+ * One part of an asset that a cut track plays, in samples at `AUDIO_RATE`.
+ */
+export interface CutPart {
+  /**
+   * The first sample it plays.
+   */
+  start: number;
+  /**
+   * The sample after the last one it plays.
+   */
+  end: number;
 }
 
 /**
@@ -179,11 +215,115 @@ export function duckExpression(
  * mix length.
  */
 export function trackChain(track: PlacedTrack, length: number): string {
-  const steps = [
+  return [
     `atrim=start=${track.from}${track.to === undefined ? '' : `:end=${track.to}`}`,
     'asetpts=PTS-STARTPTS',
     `aformat=sample_rates=${AUDIO_RATE}:channel_layouts=stereo`,
+    ...trackTail(track, length),
+  ].join(',');
+}
+
+/**
+ * The fade of one part of a cut track, in samples: the track's edge fade, at most half the part.
+ */
+function partFade(part: CutPart, fade: number): number {
+  return Math.min(fade, Math.floor((part.end - part.start) / 2));
+}
+
+/**
+ * The filter graph of a cut track (`index` is its input): the asset at the mix rate, each part
+ * trimmed at its samples, its mutes applied (a gain per sample, `muteExpression`) and its edges
+ * faded (`afade` by samples), the parts joined end to end, then the track's level, fades, delay
+ * and padding as in `trackChain`. Ends in `[t<index>]`.
+ */
+export function cutGraph(
+  track: PlacedTrack & { cut: NonNullable<PlacedTrack['cut']> },
+  index: number,
+  length: number,
+): string {
+  const { parts, fade } = track.cut;
+  const label = (kind: string, part: number) => `[c${index}${kind}${part}]`;
+  const graph = [
+    `[${index}:a:0]aformat=sample_rates=${AUDIO_RATE}:channel_layouts=stereo,` +
+      `asplit=${parts.length}${parts.map((_, k) => label('p', k)).join('')}`,
   ];
+  parts.forEach((part, k) => {
+    const chain = [`atrim=start_sample=${part.start}:end_sample=${part.end}`];
+    const mutes = (track.mutes ?? []).filter(
+      (mute) =>
+        (mute.from - mute.ramp_ms / 1000) * AUDIO_RATE < part.end &&
+        (mute.to + mute.ramp_ms / 1000) * AUDIO_RATE > part.start,
+    );
+    // The time `t` of the expression is still the asset's: the timestamps start again after it.
+    if (mutes.length > 0) {
+      chain.push(`aeval=exprs='val(ch)*${muteExpression(mutes, AUDIO_RATE)}':c=same`);
+    }
+    chain.push('asetpts=PTS-STARTPTS');
+    const samples = partFade(part, fade);
+    if (samples > 0) {
+      chain.push(
+        `afade=t=in:ns=${samples}`,
+        `afade=t=out:ss=${part.end - part.start - samples}:ns=${samples}`,
+      );
+    }
+    graph.push(`${label('p', k)}${chain.join(',')}${label('q', k)}`);
+  });
+  graph.push(
+    `${parts.map((_, k) => label('q', k)).join('')}concat=n=${parts.length}:v=0:a=1,` +
+      `${trackTail(track, length).join(',')}[t${index}]`,
+  );
+  return graph.join(';');
+}
+
+/**
+ * Where the joins of the cut tracks and their mutes land on the mix, in samples: a join is the
+ * first sample of every part but the first, with the fades on its two sides; a mute is mapped
+ * into each part it reaches. Joins and mutes past the mix length are left out.
+ */
+export function cutMarks(
+  tracks: readonly PlacedTrack[],
+  length: number,
+): { joins: Join[]; mutes: MuteRange[] } {
+  const joins: Join[] = [];
+  const mutes: MuteRange[] = [];
+  const end = Math.round(length * AUDIO_RATE);
+  for (const track of tracks) {
+    if (track.cut === undefined) continue;
+    const { parts, fade } = track.cut;
+    // `adelay` places the track in whole milliseconds.
+    let offset = (Math.round(track.at * 1000) * AUDIO_RATE) / 1000;
+    parts.forEach((part, k) => {
+      const previous = parts[k - 1];
+      if (previous !== undefined && offset < end) {
+        joins.push({
+          at: offset,
+          fadeBefore: partFade(previous, fade),
+          fadeAfter: partFade(part, fade),
+        });
+      }
+      for (const mute of track.mutes ?? []) {
+        const from = Math.max(Math.round(mute.from * AUDIO_RATE), part.start);
+        const to = Math.min(Math.round(mute.to * AUDIO_RATE), part.end);
+        if (to > from && offset + from - part.start < end) {
+          mutes.push({
+            start: offset + from - part.start,
+            end: Math.min(end, offset + to - part.start),
+            db: mute.db,
+          });
+        }
+      }
+      offset += part.end - part.start;
+    });
+  }
+  return { joins, mutes };
+}
+
+/*
+ * The steps of a track after the part it plays: the loop, its level, its fades, the delay to its
+ * start and the padding to the mix length.
+ */
+function trackTail(track: PlacedTrack, length: number): string[] {
+  const steps: string[] = [];
   if (track.loop) {
     steps.push(
       `aloop=loop=-1:size=${Math.round(track.segment * AUDIO_RATE)}`,
@@ -202,7 +342,7 @@ export function trackChain(track: PlacedTrack, length: number): string {
   const delay = Math.round(track.at * 1000);
   if (delay > 0) steps.push(`adelay=${delay}:all=1`);
   steps.push(`apad=whole_dur=${length}`, `atrim=end=${length}`);
-  return steps.join(',');
+  return steps;
 }
 
 /**
@@ -221,8 +361,10 @@ export function mixGraph(
   const used = tracks.flatMap((track, index) =>
     only === undefined || track.role === only ? [{ track, index }] : [],
   );
-  const parts = used.map(
-    ({ track, index }) => `[${index}:a:0]${trackChain(track, length)}[t${index}]`,
+  const parts = used.map(({ track, index }) =>
+    track.cut === undefined
+      ? `[${index}:a:0]${trackChain(track, length)}[t${index}]`
+      : cutGraph({ ...track, cut: track.cut }, index, length),
   );
   const bus = (role: string): string | undefined => {
     const labels = used.flatMap(({ track, index }) => (track.role === role ? [`[t${index}]`] : []));
@@ -253,6 +395,32 @@ export function mixGraph(
 }
 
 /*
+ * The parts of a track with segments or mutes in samples, with its edge fade: the segments with
+ * `edge_fade_ms` (`EDGE_FADE_MS` when absent), or the one part from `from` to `end` with no fade.
+ * Undefined for a track with neither, which plays through `trackChain`.
+ */
+function cutOf(track: MixTrack, end: number): PlacedTrack['cut'] {
+  if (track.segments === undefined && track.mutes === undefined) return undefined;
+  const sample = (seconds: number) => Math.round(seconds * AUDIO_RATE);
+  const parts = (track.segments ?? [{ from: track.from, to: end }]).map((part) => ({
+    start: sample(part.from),
+    end: sample(part.to),
+  }));
+  const fadeMs = track.segments === undefined ? 0 : (track.edge_fade_ms ?? EDGE_FADE_MS);
+  return { parts, fade: sample(fadeMs / 1000) };
+}
+
+/*
+ * The filters that keep only what a track plays, to measure its loudness: its segments (whole
+ * audio frames, close enough for a level), else `from` to `end`.
+ */
+function playedChain(track: MixTrack, end: number): string {
+  if (track.segments === undefined) return `atrim=start=${track.from}:end=${end}`;
+  const parts = track.segments.map(({ from, to }) => `between(t,${from},${to})`);
+  return `aselect='${parts.join('+')}',asetpts=N/SR/TB`;
+}
+
+/*
  * Finds each track's asset, measures it, and sets its level and the length of the part it plays.
  */
 async function placeTracks(projectDir: string, spec: MixSpec): Promise<PlacedTrack[]> {
@@ -277,18 +445,26 @@ async function placeTracks(projectDir: string, spec: MixSpec): Promise<PlacedTra
       throw new ToolFailure(`${track.asset} has no audio stream`, 'pass an asset with sound');
     }
     const end = Math.min(track.to ?? info.duration_s, info.duration_s);
-    const segment = round3(end - track.from);
+    const late = track.segments?.find((part) => part.to > info.duration_s + 0.001);
+    if (late !== undefined) {
+      throw new ToolFailure(
+        `track ${track.asset} has a segment to ${late.to} s, past its end at ${round3(info.duration_s)} s`,
+        'end every segment inside the asset',
+      );
+    }
+    const cut = cutOf(track, end);
+    const segment = round3(
+      cut === undefined
+        ? end - track.from
+        : cut.parts.reduce((sum, part) => sum + part.end - part.start, 0) / AUDIO_RATE,
+    );
     if (segment <= 0) {
       throw new ToolFailure(
         `track ${track.asset} plays nothing: from ${track.from} s is past its end at ${round3(info.duration_s)} s`,
         'set from inside the asset',
       );
     }
-    const report = await measureLoudness(
-      file,
-      `I=${TRACK_LUFS}`,
-      `atrim=start=${track.from}:end=${end}`,
-    );
+    const report = await measureLoudness(file, `I=${TRACK_LUFS}`, playedChain(track, end));
     const measured = Number(report?.['input_i']);
     // A track too short or too quiet to measure (a click) keeps its own level.
     const levelling = Number.isFinite(measured) ? TRACK_LUFS - measured : 0;
@@ -298,6 +474,7 @@ async function placeTracks(projectDir: string, spec: MixSpec): Promise<PlacedTra
       segment,
       plays: segment,
       level: round3(levelling + (track.gain_db ?? ROLE_GAIN_DB[track.role])),
+      ...(cut === undefined ? {} : { cut }),
     });
   }
   return placed;
@@ -339,8 +516,10 @@ async function render(
  * levelled to one loudness and moved by its gain, fades, looped beds, the music ducked under the
  * speech of the voice bus by `duck.depth_db` with attack and release ramps, then the whole mix
  * brought to the spec's loudness under its true-peak ceiling (two passes), as a 48 kHz stereo
- * 16-bit WAV. Checks the loudness, the true peak, clipped samples, the length, the measured
- * ducking depth and dead air.
+ * 16-bit WAV. A track's segments are joined and faded, and its mutes applied, at sample
+ * precision (the baked sound of a clip with cuts and muted words). Checks the loudness, the true
+ * peak, clipped samples, the length, the measured ducking depth, dead air, each join against
+ * the bed around it (`edges`) and each mute from its first sample (`mutes`).
  */
 export const audioMix: ToolRun = async (input) => {
   const given = String(input.values['spec']);
@@ -404,6 +583,29 @@ export const audioMix: ToolRun = async (input) => {
       attack + release,
     );
   }
+  const marks = cutMarks(tracks, length);
+  const steps = joinSteps(await decodeMono(file, AUDIO_RATE), AUDIO_RATE, marks.joins);
+  let mutes: MuteDepth[] = [];
+  if (marks.mutes.length > 0) {
+    // The muted tracks alone, with their mutes and without: other tracks would fill the dip.
+    const muted = tracks.filter((track) => (track.mutes ?? []).length > 0);
+    const bus = async (list: PlacedTrack[], name: string) => {
+      const path = join(input.outDir, name);
+      await render(list, mixGraph(list, length, undefined), [
+        ...['-ac', '1', '-ar', String(AUDIO_RATE), '-c:a', 'pcm_f32le', path],
+      ]);
+      return decodeMono(path, AUDIO_RATE);
+    };
+    mutes = muteDepths(
+      await bus(muted, 'muted.wav'),
+      await bus(
+        muted.map((track) => ({ ...track, mutes: [] })),
+        'unmuted.wav',
+      ),
+      AUDIO_RATE,
+      marks.mutes,
+    );
+  }
   return {
     file,
     checks: [
@@ -415,6 +617,8 @@ export const audioMix: ToolRun = async (input) => {
         ? { name: 'ducking', verdict: 'not_run', evidence: 'ducking is off (depth_db 0)' }
         : duckingCheck(depth, spec.duck.depth_db),
       deadAirCheck(levels, DEAD_AIR.db, DEAD_AIR.minS),
+      edgesCheck(steps),
+      mutesCheck(mutes),
     ],
     parents: [...new Set(tracks.map((track) => track.asset))],
     settings: {
@@ -423,6 +627,13 @@ export const audioMix: ToolRun = async (input) => {
         asset: track.asset,
         role: track.role,
         level_db: track.level,
+        ...(track.segments === undefined
+          ? {}
+          : {
+              segments: track.segments.length,
+              edge_fade_ms: track.edge_fade_ms ?? EDGE_FADE_MS,
+            }),
+        ...(track.mutes === undefined ? {} : { mutes: track.mutes.length }),
       })),
       speech_regions: regions.length,
       ...(depth === undefined ? {} : { ducking_measured_db: depth.depth_db }),

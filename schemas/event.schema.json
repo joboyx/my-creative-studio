@@ -948,6 +948,14 @@
                     "deliverable": {
                       "type": "string",
                       "minLength": 1
+                    },
+                    "platforms": {
+                      "minItems": 2,
+                      "type": "array",
+                      "items": {
+                        "type": "string",
+                        "minLength": 1
+                      }
                     }
                   },
                   "required": [

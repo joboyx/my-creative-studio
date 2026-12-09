@@ -25,4 +25,4 @@ sources:
 
 ## Check
 
-`covers-source` passes when the words reach the end of the source. Read the transcript where a cut or a caption depends on a word: names, numbers and words next to music are the usual errors. Give `--language` when you know it; detection reads only the first 30 s of speech.
+`covers-source` passes when the transcript has words and the last word ends inside the source; a word past the end means the times are wrong. Its value is the share of the source the speech covers. Under 50% the evidence says the source has little speech (gameplay, music, a short clip window): the check still passes, but there is little to cut or caption, so pick clip moments from the picture and the sound, not only the words. Read the transcript where a cut or a caption depends on a word: names, numbers and words next to music are the usual errors. Give `--language` when you know it; detection reads only the first 30 s of speech.

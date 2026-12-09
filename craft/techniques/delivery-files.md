@@ -29,7 +29,7 @@ sources:
 
 ## Order
 
-1. Before the final gate, make the subtitles of each cut: `mycs run subtitles.make --source <transcript> --video <cut> --format srt --deliverable cut-9x16-subtitles`. Subtitles must match the cut's timeline: transcribe the cut itself, not its sources. The file is a version of its own deliverable (not the cut's, where it would become the cut's latest version), so the user reads its exact text at the final gate; that file is what ships. The transcript's own checks (how much of its source has speech) stay information only.
+1. Before the final gate, make the subtitles of each cut: `mycs run subtitles.make --source <transcript> --video <cut> --format srt --deliverable cut-9x16-subtitles`. Subtitles must match the cut's timeline: transcribe the cut itself, not its sources. The file is a version of its own deliverable (not the cut's, where it would become the cut's latest version), so the user reads its exact text at the final gate; that file is what ships. The transcript's own checks (whether its words end inside its source) stay information only.
 2. The final gate passes. The pass covers only the versions, takes and picks of the run, so the source of each delivery must be one of them at that answer: pick a file that is none of them, such as a zip or a still you added, before you open the gate (`mycs asset status <asset_id> pick`). Every other input, such as the `--video` of subtitles, must be in the run at that answer too.
 3. The master: `mycs run deliver.file --kind video --source <version> --deliverable cut-16x9`.
 4. The platform files: `mycs run deliver.platform`.

@@ -712,7 +712,7 @@ describe('mycs run deliver.file', SLOW, () => {
     const video = add(pattern());
     writeFileSync(join(project, 'sources', 'transcript.json'), JSON.stringify(TRANSCRIPT));
     const transcript = add('sources/transcript.json', 'text');
-    // A transcript of a talk with little speech fails its coverage check; it blocks nothing.
+    // A failed coverage check of a transcript that is not picked blocks nothing.
     cli.ok(
       ...['check', 'record', '--asset', transcript, '--kind', 'measured'],
       ...['--name', 'covers-source', '--verdict', 'fail'],

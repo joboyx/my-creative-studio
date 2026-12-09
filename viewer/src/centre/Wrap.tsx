@@ -141,6 +141,22 @@ function verdicts(counts: Record<CheckVerdict, number>): string {
   return `${counts.pass} pass · ${counts.fail} fail · ${counts.not_run} not run`;
 }
 
+// ` (n information only)` after a count, as the wrap file writes it, or nothing when none of it is.
+function informationOnly(count: number): string {
+  return count === 0 ? '' : ` (${count} information only)`;
+}
+
+// The failed and not-run checks of the run, each with the part that blocks nothing.
+function openChecks(checks: WrapReport['checks']): string {
+  return `${checks.fail} fail${informationOnly(checks.information_only.fail)} · ${checks.not_run} not run${informationOnly(checks.information_only.not_run)}`;
+}
+
+// The tone of the checks number: only the checks that block count.
+function checksTone(checks: WrapReport['checks']): string {
+  if (checks.fail > checks.information_only.fail) return 'risk';
+  return checks.not_run > checks.information_only.not_run ? 'warn' : 'ok';
+}
+
 /**
  * The wrap report of a run (W7) in document mode: promised against delivered, checks and review
  * rounds, spend per provider, time per stage, tools with their devices and encoders, rights, the
@@ -167,12 +183,8 @@ export function WrapView({
         >
           {promise.planned ? `${promise.missing} missing` : 'no approved plan'}
         </Stat>
-        <Stat
-          label="Checks"
-          value={`${checks.pass} pass`}
-          tone={checks.fail > 0 ? 'risk' : checks.not_run > 0 ? 'warn' : 'ok'}
-        >
-          {checks.fail} fail · {checks.not_run} not run
+        <Stat label="Checks" value={`${checks.pass} pass`} tone={checksTone(checks)}>
+          {openChecks(checks)}
         </Stat>
         <Stat label="Review" value={`${review.rounds} ${review.rounds === 1 ? 'round' : 'rounds'}`}>
           {review.notes} {review.notes === 1 ? 'note' : 'notes'}
@@ -267,7 +279,7 @@ export function WrapView({
       <Part
         title="Checks and review"
         testId="wrap-checks"
-        summary={`${verdicts(checks)} · ${review.rounds} ${review.rounds === 1 ? 'round' : 'rounds'}`}
+        summary={`${checks.pass} pass · ${openChecks(checks)} · ${review.rounds} ${review.rounds === 1 ? 'round' : 'rounds'}`}
       >
         <p className="pad wrapline">
           {review.reviewer.rounds > 0 && `${reviewerText(review.reviewer)}. `}

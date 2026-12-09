@@ -228,6 +228,10 @@ test('an ended run opens at its wrap report, also from the library', async ({ pa
   expect(markdown).toContain('# Wrap: Lecture clips');
   // One delivered file reads in the singular, in the file as on the page.
   expect(markdown).toContain('1 delivered file, 0 AI-made.');
+  // The checks of the rejected first take of clip 2 block nothing, in the file as on the page.
+  expect(markdown).toContain(
+    'Checks: 24 pass, 1 fail (1 information only), 2 not run (1 information only);',
+  );
 
   await page.goto(studio.url);
 
@@ -235,7 +239,7 @@ test('an ended run opens at its wrap report, also from the library', async ({ pa
   await expect(wrap).toBeVisible();
   await expect(wrap.getByTestId('wrap-promise')).toContainText('1 delivered · 2 missing');
   await expect(wrap.getByTestId('wrap-checks')).toContainText(
-    '24 pass · 1 fail · 2 not run · 3 rounds',
+    '24 pass · 1 fail (1 information only) · 2 not run (1 information only) · 3 rounds',
   );
   await expect(wrap.getByTestId('wrap-spend')).toContainText(
     'settled $0.00 · reserved $0.00 · budget $10.00',
@@ -255,7 +259,11 @@ test('an ended run opens at its wrap report, also from the library', async ({ pa
     'Time',
   ]);
   await expect(numbers.nth(0)).toHaveText('1 of 32 missing');
-  await expect(numbers.nth(1)).toHaveText('24 pass1 fail · 2 not run');
+  await expect(numbers.nth(1)).toHaveText(
+    '24 pass1 fail (1 information only) · 2 not run (1 information only)',
+  );
+  // Only the blocking checks set the tone: the one fail is information only, a not-run blocks.
+  await expect(wrap.locator('.wstat').nth(1)).toHaveAttribute('data-tone', 'warn');
   // The final gate rounds lead; the reviewer's rounds come from its reviewed checks.
   await expect(numbers.nth(2)).toHaveText('3 rounds2 notes · reviewer 1 round, 0 findings');
   await expect(wrap.getByTestId('wrap-checks')).toContainText(

@@ -159,7 +159,9 @@ describe('renderConcurrency', () => {
         : { code: 1, stdout: '' },
   });
 
-  it('uses half the performance cores on Apple Silicon, else half the cores, at least 1', () => {
+  it('uses half the performance cores on Apple Silicon, else half the cores, from 1 up to 8', () => {
+    expect(renderConcurrency(machine('linux', 'x64'), 32)).toBe(8);
+    expect(renderConcurrency(machine('darwin', 'arm64', '24\n'), 32)).toBe(8);
     expect(renderConcurrency(machine('darwin', 'arm64', '5\n'), 15)).toBe(2);
     expect(renderConcurrency(machine('darwin', 'arm64', '1\n'), 8)).toBe(1);
     expect(renderConcurrency(machine('darwin', 'arm64'), 8)).toBe(4);

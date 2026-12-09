@@ -258,6 +258,49 @@ describe('wrapReport', () => {
     });
   });
 
+  it('names the failed and not-run checks that block nothing apart from the ones that block', () => {
+    const check = (
+      second: number,
+      id: string,
+      asset: string,
+      name: string,
+      verdict: 'pass' | 'fail' | 'not_run',
+    ) => ev('check', { id, asset, kind: 'measured', name, verdict }, at(second));
+    const events: KnownEvent[] = [
+      ev(
+        'run.start',
+        { title: 'Stream clips', size: 'quick', budget_usd: 0, gates: 'autopilot' },
+        { by: 'user', ...at(0) },
+      ),
+      ev('asset.add', { asset: 'as_src' }, { by: 'studio', ...at(1) }),
+      ev('asset.add', { asset: 'as_text' }, { by: 'studio', ...at(2) }),
+      // Information only: a transcript that is not picked, and a source.
+      check(3, 'ck_text', 'as_text', 'covers-source', 'fail'),
+      check(4, 'ck_src', 'as_src', 'audio', 'not_run'),
+      ev('asset.add', { asset: 'as_v1' }, { by: 'studio', ...at(5) }),
+      ev('version.add', { deliverable: 'clip-1', version: 1, asset: 'as_v1' }, at(6)),
+      check(7, 'ck_v1', 'as_v1', 'duration', 'fail'),
+      ev('asset.add', { asset: 'as_cut' }, { by: 'studio', ...at(8) }),
+      ev('version.add', { deliverable: 'clip-2', version: 1, asset: 'as_cut' }, at(9)),
+      check(10, 'ck_cut', 'as_cut', 'loudness', 'fail'),
+      check(11, 'ck_cut_ok', 'as_cut', 'duration', 'pass'),
+      // A rejected version ships nowhere, so its failed check blocks nothing either.
+      ev('asset.status', { asset: 'as_cut', status: 'rejected' }, { by: 'user', ...at(12) }),
+    ];
+
+    const report = wrapReport({ state: fold(events), events, assets: [] });
+
+    expect(report.checks).toMatchObject({
+      pass: 1,
+      fail: 3,
+      not_run: 1,
+      information_only: { pass: 1, fail: 2, not_run: 1 },
+    });
+    expect(wrapMarkdown(report)).toContain(
+      'Checks: 1 pass, 3 fail (2 information only), 1 not run (1 information only); 0 fixed after a failure.',
+    );
+  });
+
   it('counts one round when the user approves at once, and none before the final gate', () => {
     const start = ev(
       'run.start',

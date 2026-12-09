@@ -154,7 +154,6 @@ describe('mycs run speech.transcribe', SLOW, () => {
           name: 'covers-source',
           metric: 'speech_coverage',
           value: 0.88,
-          threshold: 0.5,
           verdict: 'pass',
           evidence: 'last word ends at 5.8 s of 6 s; segments cover 88% of the source',
         },
@@ -251,12 +250,6 @@ describe('mycs run speech.transcribe', SLOW, () => {
       value: 1,
       evidence: 'last word ends at 6.5 s of 6 s; segments cover 100% of the source',
     },
-    {
-      case: 'too little speech',
-      segments: [{ start: 0, end: 1, text: 'Hello.', words: [word('Hello.', 0, 1)] }],
-      value: 0.17,
-      evidence: 'last word ends at 1 s of 6 s; segments cover 17% of the source',
-    },
     { case: 'no words', segments: [], value: 0, evidence: 'no words in 6 s of source' },
   ])('fails the coverage check for $case', ({ segments, value, evidence }) => {
     const source = addSource('talk.wav');
@@ -270,6 +263,30 @@ describe('mycs run speech.transcribe', SLOW, () => {
       value,
       verdict: 'fail',
       evidence,
+    });
+  });
+
+  it('passes the coverage check of a clip with little speech and says so in the evidence', () => {
+    const source = addSource('gameplay.wav');
+    // A gameplay clip: one shout near the end of 6 s, so the words cover 17% of the source.
+    helperReturns({
+      ...TALK,
+      segments: [{ start: 4.8, end: 5.8, text: 'Go!', words: [word('Go!', 4.8, 5.8)] }],
+    });
+
+    const contract = fake.ok('run', 'speech.transcribe', '--source', source);
+
+    expect(contract['checks']).toEqual([expect.objectContaining({ verdict: 'pass' })]);
+    expect(readEvents(project).at(-1)?.data).toEqual({
+      id: expect.stringMatching(/^ck_/),
+      asset: contract['asset_id'],
+      kind: 'measured',
+      name: 'covers-source',
+      metric: 'speech_coverage',
+      value: 0.17,
+      verdict: 'pass',
+      evidence:
+        'last word ends at 5.8 s of 6 s; segments cover 17% of the source; little speech, so little to cut or caption',
     });
   });
 

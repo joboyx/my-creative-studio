@@ -2,7 +2,7 @@ import { TEST_CERTIFICATE_NOTICE, signedWithTestCertificate } from './c2pa.js';
 import { roundUsd, usdText } from './money.js';
 import { promiseItems } from './review.js';
 import { fileRights } from './rights.js';
-import { ACCEPT_NOT_RUN } from './rules/delivery.js';
+import { ACCEPT_NOT_RUN, liveChecks } from './rules/delivery.js';
 import { isPassingAnswer } from './rules/gates.js';
 import { type RunState, currentDeliveries, deliveryFilePath } from './run-state.js';
 import type { AssetRecord } from './schema/asset.js';
@@ -273,9 +273,15 @@ export interface WrapReport {
   /**
    * The checks per latest verdict, the checks that failed on the way and were fixed (passed
    * when recorded again, or on a later version of the same deliverable), and whether the user
-   * accepted checks that did not run.
+   * accepted checks that did not run. `information_only` holds the part of each count that
+   * blocks nothing: checks on an asset that does not ship (a source, a transcript that is not
+   * picked) or that was rejected.
    */
-  checks: Record<CheckVerdict, number> & { fixed: number; accepted_not_run: boolean };
+  checks: Record<CheckVerdict, number> & {
+    information_only: Record<CheckVerdict, number>;
+    fixed: number;
+    accepted_not_run: boolean;
+  };
   /**
    * The review rounds at the final gate (each answer that sends it back with notes or a reject
    * ends one, and so does the answer that passes it; an `accept-not-run` right after an approve
@@ -423,6 +429,16 @@ function spendOf(state: RunState): WrapReport['spend'] {
     open_usd: state.spend.reservedUsd,
     providers: list,
   };
+}
+
+// The checks per latest verdict that block nothing: the ones `liveChecks` leaves out.
+function informationOnly(state: RunState): Record<CheckVerdict, number> {
+  const live = new Set(liveChecks(state).map((check) => check.id));
+  const counts: Record<CheckVerdict, number> = { pass: 0, fail: 0, not_run: 0 };
+  for (const check of Object.values(state.checks)) {
+    if (!live.has(check.id)) counts[check.verdict] += 1;
+  }
+  return counts;
 }
 
 function countVerdicts(state: RunState, asset: string): Record<CheckVerdict, number> {
@@ -628,6 +644,7 @@ export function wrapReport(input: WrapInput): WrapReport {
     },
     checks: {
       ...state.checkCounts,
+      information_only: informationOnly(state),
       fixed: fixed.size,
       accepted_not_run: state.resolvedGates.some(
         (gate) => gate.gate === 'final' && gate.answer === ACCEPT_NOT_RUN,
@@ -683,6 +700,11 @@ export function durationText(total: number): string {
   if (h > 0) return `${h} h ${String(m).padStart(2, '0')} min`;
   if (m > 0) return `${m} min ${String(s).padStart(2, '0')} s`;
   return `${s} s`;
+}
+
+// ` (n information only)` after a count, or nothing when none of it is information only.
+function informationOnlyText(count: number): string {
+  return count === 0 ? '' : ` (${count} information only)`;
 }
 
 function cell(text: string): string {
@@ -745,7 +767,7 @@ export function wrapMarkdown(report: WrapReport): string {
   lines.push(
     '## Checks and review',
     '',
-    `Checks: ${checks.pass} pass, ${checks.fail} fail, ${checks.not_run} not run; ${checks.fixed} fixed after a failure` +
+    `Checks: ${checks.pass} pass, ${checks.fail} fail${informationOnlyText(checks.information_only.fail)}, ${checks.not_run} not run${informationOnlyText(checks.information_only.not_run)}; ${checks.fixed} fixed after a failure` +
       (checks.accepted_not_run ? '; the user accepted the checks that did not run.' : '.'),
     '',
     `Review: ${counted(review.rounds, 'round')}, ${counted(review.notes, 'note')} (${review.answered} answered, ${review.addressed} addressed in a later version).` +

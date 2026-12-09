@@ -2,7 +2,7 @@
   "$schema": "../../schemas/registry.schema.json",
   "id": "audio.clean",
   "capability": "audio.clean",
-  "description": "Clean the sound of an audio or video asset: a high-pass filter, FFT denoise with noise tracking, then two-pass loudness to a target under a true-peak ceiling; writes a 48 kHz 16-bit WAV. Checks loudness, true peak, clipped samples, the length against the source, the noise floor under the speech before and after (noise) and the speech it kept (speech_kept).",
+  "description": "Clean the sound of an audio or video asset: a high-pass filter, FFT denoise with noise tracking, then two-pass loudness to a target under a true-peak ceiling; writes a 48 kHz 16-bit WAV. Checks loudness, true peak, clipped samples, the length against the source, the noise floor under the speech before and after (noise; not run with denoise 0, a loudness-only clean) and the speech it kept (speech_kept).",
   "inputs": {
     "source": {
       "type": "asset",

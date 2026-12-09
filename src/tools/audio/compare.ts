@@ -38,7 +38,8 @@ export function speechNoise(levels: readonly number[]): SpeechNoise {
 
 /**
  * How much the clean may lower the distance between speech and noise before its `noise` check
- * fails, in dB: a clean that does not denoise (`--denoise 0`) keeps it within this.
+ * fails, in dB. A clean that does not denoise (`--denoise 0`) does not run the check: its
+ * loudness pass raises the quiet windows with the loud ones.
  */
 export const NOISE_SLACK_DB = 0.5;
 

@@ -7,6 +7,7 @@ import { type ToolRun, ToolFailure, type ToolRunInput } from '../../core/tools/c
 import { probeMedia, runMedia } from '../ffmpeg.js';
 import { numberValue } from '../inputs.js';
 import { loudnessFilter } from '../loudness.js';
+import { notRun } from '../measure.js';
 import { noiseCheck, speechKeptCheck, speechNoise } from './compare.js';
 import {
   clippingCheck,
@@ -76,7 +77,8 @@ export function cleanChain(highpass: number, denoise: number): string {
  * `audio.clean`: denoises the sound of an audio or video asset and brings it to a target
  * loudness under a true-peak ceiling (two passes), as a 48 kHz 16-bit WAV. Checks the loudness,
  * the true peak, clipped samples, the length against the source, how far the speech stands above
- * the noise floor before and after (`noise`), and the speech it kept (`speech_kept`).
+ * the noise floor before and after (`noise`; not run with `denoise` 0, a loudness-only clean),
+ * and the speech it kept (`speech_kept`).
  */
 export const audioClean: ToolRun = async (input) => {
   const source = audioInput(input, 'source', 'audio.clean');
@@ -120,7 +122,11 @@ export const audioClean: ToolRun = async (input) => {
       truePeakCeilingCheck(levels.loudness, ceiling),
       clippingCheck(levels),
       durationMatchCheck(made.duration_s, info.duration_s, DURATION_TOLERANCE_S, 'the source'),
-      noiseCheck(noiseBefore, noiseAfter),
+      // Loudness alone (a limiter on a loud window) raises the floor with the speech; no denoise
+      // means no noise promise to measure.
+      denoise === 0
+        ? notRun('noise', 'denoise is off (denoise 0): this clean only sets the loudness')
+        : noiseCheck(noiseBefore, noiseAfter),
       speechKeptCheck(before, after),
     ],
     settings: {

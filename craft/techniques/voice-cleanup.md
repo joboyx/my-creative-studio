@@ -24,7 +24,7 @@ Clean a recorded voice before it goes into a mix: a quiet hiss under a voice bec
 
 ## Checks
 
-- `noise`: how far the speech stands above the noise floor after the clean against before; it must not drop by more than 0.5 dB.
+- `noise`: how far the speech stands above the noise floor after the clean against before; it must not drop by more than 0.5 dB. With `--denoise 0` (loudness and limiter only, for example on a loud clip window) it does not run: the loudness pass lifts the quiet windows with the loud ones, so the floor rises by design.
 - `speech_kept`: the share of speech windows that are still speech after the clean; under 0.9 means the denoise ate quiet words, so lower `--denoise`.
 - `loudness`, `true_peak`, `clipping` and `duration` as for every audio output.
 

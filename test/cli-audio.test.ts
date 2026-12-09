@@ -2,7 +2,7 @@ import { execFileSync } from 'node:child_process';
 import { readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { beatsFile, readAssets } from '../src/core/index.js';
+import { type KnownEvent, beatsFile, readAssets, readEvents } from '../src/core/index.js';
 import { FAKE_TOOL_BUNDLE, cliRunner } from './cli/bundle.js';
 import { SLOW } from './slow.js';
 import { makeTempDir, removeTempDir } from './temp-dir.js';
@@ -103,6 +103,32 @@ describe('audio.clean', SLOW, () => {
     expect(readAssets(project).at(-1)?.made.settings).toMatchObject({
       filters: 'highpass=f=80,afftdn=nr=12:nf=-50:tn=1',
     });
+  });
+
+  it('does not run the noise check of a loudness-only clean (denoise 0) and names why', () => {
+    quickRun();
+    const voice = addAudio('voice.wav', VOICE(4));
+
+    const result = cli.json(
+      ...['run', 'audio.clean', '--source', voice],
+      ...['--denoise', '0', '--highpass', '0', '--lufs', '-12'],
+    );
+
+    expect(result.status).toBe(0);
+    expect(checksOf(result.json)).toEqual({
+      loudness: 'pass',
+      true_peak: 'pass',
+      clipping: 'pass',
+      duration: 'pass',
+      noise: 'not_run',
+      speech_kept: 'pass',
+    });
+    const checks = (readEvents(project) as KnownEvent[]).filter((e) => e.type === 'check');
+    expect(checks.find((e) => e.data.name === 'noise')?.data).toMatchObject({
+      verdict: 'not_run',
+      evidence: 'denoise is off (denoise 0): this clean only sets the loudness',
+    });
+    expect(readAssets(project).at(-1)?.made.settings).toMatchObject({ filters: 'anull' });
   });
 
   it('refuses an image source with exit 1 and names what it needs', () => {

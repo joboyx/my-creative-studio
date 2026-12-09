@@ -120,6 +120,7 @@ describe('every program the code starts is a declared requirement', () => {
       'npm',
       'nvidia-smi',
       'say',
+      'sysctl',
       'taskkill',
       'uv',
       'xmllint',

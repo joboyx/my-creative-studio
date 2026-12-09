@@ -7,6 +7,7 @@ import { encodersCacheFile, type VideoEncoders } from '../../src/core/accel.js';
 import {
   type MachineProfile,
   poolLimit,
+  renderConcurrency,
   throughputKnee,
   writeProfile,
 } from '../../src/core/machine-profile.js';
@@ -142,6 +143,30 @@ describe('poolLimit', () => {
       jobs: 1,
       from: 'the setting jobs',
     });
+  });
+});
+
+describe('renderConcurrency', () => {
+  // A machine whose sysctl prints `performance` (exit 0), or fails when it is undefined.
+  const machine = (platform: NodeJS.Platform, arch: string, performance?: string) => ({
+    platform,
+    arch,
+    run: (command: string, args: string[]) =>
+      command === 'sysctl' &&
+      args.join(' ') === '-n hw.perflevel0.logicalcpu' &&
+      performance !== undefined
+        ? { code: 0, stdout: performance }
+        : { code: 1, stdout: '' },
+  });
+
+  it('uses half the performance cores on Apple Silicon, else half the cores, from 1 up to 8', () => {
+    expect(renderConcurrency(machine('linux', 'x64'), 32)).toBe(8);
+    expect(renderConcurrency(machine('darwin', 'arm64', '24\n'), 32)).toBe(8);
+    expect(renderConcurrency(machine('darwin', 'arm64', '5\n'), 15)).toBe(2);
+    expect(renderConcurrency(machine('darwin', 'arm64', '1\n'), 8)).toBe(1);
+    expect(renderConcurrency(machine('darwin', 'arm64'), 8)).toBe(4);
+    expect(renderConcurrency(machine('linux', 'x64', '5\n'), 16)).toBe(8);
+    expect(renderConcurrency(machine('linux', 'x64'), 1)).toBe(1);
   });
 });
 

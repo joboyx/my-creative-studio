@@ -1,7 +1,8 @@
-import { cpus } from 'node:os';
+import { availableParallelism, cpus } from 'node:os';
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { z } from 'zod';
+import type { DeviceFacts } from './devices.js';
 
 /**
  * One measured row of `mycs bench`: a heavy step on the GPU path and on the forced CPU path.
@@ -144,4 +145,29 @@ export function poolLimit(
     return { jobs: setting, from: 'the setting jobs' };
   }
   return machine;
+}
+
+/**
+ * How many frames a Remotion render draws side by side (its `concurrency`): half the performance
+ * cores on Apple Silicon (`sysctl -n hw.perflevel0.logicalcpu`), else half of `cores`; at least 1
+ * and at most 8. Remotion's own default is half of all cores up to 8, which on Apple Silicon
+ * counts the efficiency cores too and leaves no CPU for the encoder or a second job. The cap of 8
+ * keeps a large machine at or below that default, so the frame memory never grows past it.
+ */
+export function renderConcurrency(
+  facts: DeviceFacts,
+  cores: number = availableParallelism(),
+): number {
+  if (facts.platform === 'darwin' && facts.arch === 'arm64') {
+    const read = facts.run('sysctl', ['-n', 'hw.perflevel0.logicalcpu']);
+    const performance = Number.parseInt(read.stdout, 10);
+    // An older macOS has no perflevel keys; it counts as any other machine.
+    if (read.code === 0 && performance > 0) return halfUpTo8(performance);
+  }
+  return halfUpTo8(cores);
+}
+
+// Half of a core count, at least 1 and at most 8 (Remotion's own upper bound).
+function halfUpTo8(count: number): number {
+  return Math.min(8, Math.max(1, Math.floor(count / 2)));
 }

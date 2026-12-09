@@ -12,9 +12,17 @@ import {
   speechNoise,
   stemsSumCheck,
 } from '../../src/tools/audio/compare.js';
+import {
+  edgesCheck,
+  joinSteps,
+  muteDepths,
+  muteExpression,
+  mutesCheck,
+} from '../../src/tools/audio/edges.js';
 import { parseLevels, percentile, windowLevels } from '../../src/tools/audio/levels.js';
 import {
   type PlacedTrack,
+  cutMarks,
   duckExpression,
   mixLength,
   speechRegions,
@@ -150,10 +158,102 @@ describe('audio.mix graph', () => {
     ]);
   });
 
+  it('places the joins and the mutes of a cut track on the mix, in samples', () => {
+    const cut = track({
+      at: 1,
+      segment: 2,
+      plays: 2,
+      mutes: [{ from: 2.5, to: 2.8, db: -35, ramp_ms: 20 }],
+      cut: {
+        parts: [
+          { start: 24_000, end: 72_000 },
+          { start: 96_000, end: 144_000 },
+        ],
+        fade: 1440,
+      },
+    });
+
+    expect(cutMarks([cut], 5)).toEqual({
+      joins: [{ at: 96_000, fadeBefore: 1440, fadeAfter: 1440 }],
+      mutes: [{ start: 120_000, end: 134_400, db: -35 }],
+    });
+  });
+
+  it('writes a mute at its gain from its first sample, the ramps outside it', () => {
+    expect(muteExpression([{ from: 1, to: 1.5, db: -100, ramp_ms: 20 }], 48_000)).toBe(
+      '(1-0.999990000*clip(min((t-0.980000000)/0.02,(1.520000000-t)/0.02),0,1))',
+    );
+  });
+
   it('writes the duck envelope: 12 dB is a dip of 0.749, with attack and release ramps', () => {
     expect(duckExpression([{ start: 2, end: 5 }], 12, 0.05, 0.4)).toBe(
       '1-0.749*(min(clip((t-1.95)/0.05,0,1),clip((5.4-t)/0.4,0,1)))',
     );
+  });
+});
+
+describe('cut edges and mutes', () => {
+  const RATE = 48_000;
+  // A steady noise bed of `amplitude`, the same on every run.
+  const noise = (length: number, amplitude: number) => {
+    let seed = 7;
+    return Float32Array.from({ length }, () => {
+      seed = (seed * 1_103_515_245 + 12_345) % 2_147_483_648;
+      return amplitude * (seed / 1_073_741_824 - 1);
+    });
+  };
+  // A loud bed for 0.5 s, then a bed 20 dB quieter, joined at sample 24000.
+  const loudThenQuiet = () => {
+    const samples = noise(RATE, 0.3);
+    for (let i = 24_000; i < RATE; i++) samples[i] = (samples[i] ?? 0) / 10;
+    return samples;
+  };
+
+  it('fails a hard cut from a loud bed to a quiet one, naming the step', () => {
+    const steps = joinSteps(loudThenQuiet(), RATE, [{ at: 24_000, fadeBefore: 0, fadeAfter: 0 }]);
+
+    expect(steps[0]?.full).toMatchObject({ step_db: 20, pass: false });
+    expect(edgesCheck(steps)).toMatchObject({
+      verdict: 'fail',
+      value: 1,
+      evidence: expect.stringMatching(/^join at 0\.5 s: full band: .*\(step 20 dB; /),
+    });
+  });
+
+  it('passes the same join with a 30 ms fade out and in: both sides dip into the fade', () => {
+    const samples = loudThenQuiet();
+    for (let i = 0; i < 1440; i++) {
+      samples[24_000 - 1 - i] = ((samples[24_000 - 1 - i] ?? 0) * i) / 1440;
+      samples[24_000 + i] = ((samples[24_000 + i] ?? 0) * i) / 1440;
+    }
+
+    const steps = joinSteps(samples, RATE, [{ at: 24_000, fadeBefore: 1440, fadeAfter: 1440 }]);
+
+    expect(steps[0]?.full.pass).toBe(true);
+    expect(steps[0]?.high.pass).toBe(true);
+    expect(edgesCheck(steps)).toMatchObject({ verdict: 'pass', value: 0 });
+  });
+
+  it('fails a mute that only starts to ramp down at its first sample', () => {
+    const dry = noise(RATE, 0.3);
+    const muted = (rampStart: number) =>
+      dry.map((value, i) => {
+        const depth = Math.min(1, Math.max(0, (i - rampStart) / 960));
+        return i < 36_000 ? value * (1 - (1 - 1e-5) * depth) : value;
+      });
+    const range = { start: 24_000, end: 36_000, db: -100 };
+
+    const [onTime] = muteDepths(muted(23_040), dry, RATE, [range]);
+    const [late] = muteDepths(muted(24_000), dry, RATE, [range]);
+
+    expect(mutesCheck([onTime!])).toMatchObject({ verdict: 'pass' });
+    expect(late?.over_at_s).toBe(0.5);
+    expect(mutesCheck([late!])).toMatchObject({
+      verdict: 'fail',
+      evidence: expect.stringMatching(
+        /^0\.5–0\.75 s at -100 dB: first 10 ms .* over its target at 0\.5 s$/,
+      ),
+    });
   });
 });
 

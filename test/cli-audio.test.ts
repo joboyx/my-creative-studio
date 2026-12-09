@@ -190,6 +190,8 @@ describe('audio.mix', SLOW, () => {
       duration: 'pass',
       ducking: 'pass',
       silence: 'pass',
+      edges: 'pass',
+      mutes: 'pass',
     });
     expect(result.json?.['parents']).toEqual([voice, bed]);
     const settings = readAssets(project).at(-1)?.made.settings as Record<string, unknown>;
@@ -197,6 +199,84 @@ describe('audio.mix', SLOW, () => {
     // The 0.4 s pauses are shorter than the attack and release (0.45 s), so the bed stays down
     // through all six "words": one region, no pumping.
     expect(settings['speech_regions']).toBe(1);
+  });
+
+  /*
+   * A loud steady bed: a 201 Hz tone with light hiss. The segments 0.5–1.5 s and 2.3–3.3 s join
+   * mid-cycle (the tone is at 0 at 1.5 s and near its peak at 2.3 s), so a hard cut clicks.
+   */
+  const BED = 'aevalsrc=0.5*sin(2*PI*201*t)+0.01*(random(0)-0.5):d=4:s=48000';
+  const SEGMENTS = [
+    { from: 0.5, to: 1.5 },
+    { from: 2.3, to: 3.3 },
+  ];
+
+  function bakeSpec(name: string, bed: string, track: Record<string, unknown>): void {
+    writeFileSync(
+      join(project, name),
+      JSON.stringify({ lufs: -14, tracks: [{ asset: bed, role: 'voice', ...track }] }),
+    );
+  }
+
+  // The samples of a WAV the run made, as mono floats.
+  function samplesOf(result: { json?: Record<string, unknown> }): Float32Array {
+    const file = join(project, String(result.json?.['path']));
+    const out = execFileSync(
+      'ffmpeg',
+      ['-v', 'error', '-i', file, '-ac', '1', '-f', 'f32le', '-'],
+      {
+        maxBuffer: 64 * 1024 * 1024,
+      },
+    );
+    return new Float32Array(out.buffer, out.byteOffset, out.length / 4);
+  }
+
+  const peakOf = (samples: Float32Array, from: number, to: number) =>
+    samples.slice(from, to).reduce((peak, value) => Math.max(peak, Math.abs(value)), 0);
+
+  it('bakes the joined segments with faded edges and a mute silent from its first sample', () => {
+    quickRun();
+    const bed = addAudio('bed.wav', BED);
+    // The mute covers 2.5–2.8 s of the asset: 1.2–1.5 s of the joined sound.
+    bakeSpec('bake.json', bed, { segments: SEGMENTS, mutes: [{ from: 2.5, to: 2.8 }] });
+
+    const result = cli.json('run', 'audio.mix', '--spec', 'bake.json');
+
+    expect(result.status).toBe(0);
+    expect(checksOf(result.json)).toMatchObject({
+      loudness: 'pass',
+      duration: 'pass',
+      edges: 'pass',
+      mutes: 'pass',
+    });
+    const samples = samplesOf(result);
+    expect(samples.length).toBe(96_000);
+    // Silent from the first sample of the range (16-bit: no sample over -80 dBFS) …
+    expect(peakOf(samples, 57_600, 72_000)).toBeLessThan(1e-4);
+    // … loud before its 20 ms ramp, and the fade reaches silence at the join.
+    expect(peakOf(samples, 50_000, 56_000)).toBeGreaterThan(0.3);
+    expect(peakOf(samples, 47_990, 48_010)).toBeLessThan(0.01);
+    expect(readAssets(project).at(-1)?.made.settings).toMatchObject({
+      tracks: [{ asset: bed, segments: 2, edge_fade_ms: 30, mutes: 1 }],
+    });
+  });
+
+  it('fails the edges check on a hard cut over a loud bed, naming the join', () => {
+    quickRun();
+    const bed = addAudio('bed.wav', BED);
+    bakeSpec('hard.json', bed, { segments: SEGMENTS, edge_fade_ms: 0 });
+
+    const result = cli.json('run', 'audio.mix', '--spec', 'hard.json');
+
+    expect(result.status).toBe(0);
+    const edges = (readEvents(project) as KnownEvent[]).find(
+      (event) => event.type === 'check' && event.data.name === 'edges',
+    );
+    expect(edges?.data).toMatchObject({
+      verdict: 'fail',
+      value: 1,
+      evidence: expect.stringMatching(/^join at 1 s: high band: /),
+    });
   });
 
   it('fails with exit 1 and names each problem of a spec that does not parse', () => {

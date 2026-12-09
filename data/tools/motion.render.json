@@ -30,7 +30,8 @@
     { "name": "duration", "kind": "measured" },
     { "name": "size", "kind": "measured" },
     { "name": "black_frames", "kind": "measured" },
-    { "name": "audio", "kind": "measured" }
+    { "name": "audio", "kind": "measured" },
+    { "name": "sound-source", "kind": "measured" }
   ],
   "cost_usd": 0,
   "requires": ["ffmpeg", "ffprobe", "remotion"],

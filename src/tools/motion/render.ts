@@ -19,6 +19,7 @@ import {
   RENDER_ENTRY,
   motionCode,
   motionRights,
+  playedAssets,
   propsAssets,
   readProps,
   sourceHash,
@@ -38,7 +39,7 @@ interface SelectedComposition {
   /**
    * The props the composition renders with: the input props over its `defaultProps`.
    */
-  props?: Record<string, unknown>;
+  props: Record<string, unknown>;
 }
 
 /**
@@ -154,8 +155,9 @@ export function durationCheck(measured: number, composition: SelectedComposition
  * feeds expect one). Checks the file: duration within one frame of the composition, frame size
  * equal to the composition's, no black stretch (the `social-9x16` black thresholds), audio
  * present, and the sound is that of the files the props name (`soundSourceCheck`). Every asset
- * the props name is a parent of the render (`propsAssets`), so the rights log traces a delivered
- * render to its sources; a render with none is the code's own work (`motionRights`).
+ * of the props the composition renders with (the props file over its default props) is a parent
+ * of the render (`playedAssets`), so the rights log traces a delivered render to its sources; a
+ * render with none is the code's own work (`motionRights`).
  */
 export const motionRender: ToolRun = async (input) => {
   const deliverable = String(input.values['deliverable']);
@@ -169,7 +171,9 @@ export const motionRender: ToolRun = async (input) => {
   requireMotion(cacheDir, 'render');
   const code = motionCode(input.projectDir, String(input.values['code']));
   const props = readProps(input.projectDir, value(input, 'props'));
-  const parents = propsAssets(input.projectDir, props, value(input, 'props'));
+  const where = `--props ${value(input, 'props') ?? ''}`;
+  // The assets the props file names; a wrong path fails here, before the bundle.
+  const named = propsAssets(input.projectDir, props, where);
   const id = String(input.values['composition']);
   const limits = socialThresholds(input.settings);
   const bundler = await loadMotionPackage<Bundler>(cacheDir, '@remotion/bundler');
@@ -200,6 +204,7 @@ export const motionRender: ToolRun = async (input) => {
       'pass --composition with an id from src/compositions.tsx',
     );
   });
+  const parents = playedAssets(input.projectDir, props, composition.props, where, id);
   const out = join(input.outDir, 'motion.mp4');
   const media = await serveProjectMedia(input.projectDir);
   const render = (encode: Record<string, unknown>) => {
@@ -274,6 +279,8 @@ export const motionRender: ToolRun = async (input) => {
     projectDir: input.projectDir,
     file: out,
     made,
+    loudness: analysis.loudness,
+    named,
     parents,
     given: props,
     played: composition.props,

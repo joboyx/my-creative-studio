@@ -10,6 +10,7 @@ import {
   bundleOptions,
   motionCode,
   motionRights,
+  playedAssets,
   propsAssets,
   readComposition,
   readProps,
@@ -31,7 +32,8 @@ export interface MotionFrameConfig {
    */
   composition: string;
   /**
-   * The input props of the composition, or null for its `defaultProps`.
+   * The input props of the composition, merged over its `defaultProps`; null for the defaults
+   * alone.
    */
   props: Record<string, unknown> | null;
 }
@@ -85,7 +87,8 @@ function Preview() {
   return h(Player, {
     ref: player,
     component: entry.component,
-    inputProps: config.props ?? entry.defaultProps,
+    // The props file over the default props, as Remotion merges them for the render.
+    inputProps: { ...entry.defaultProps, ...config.props },
     durationInFrames: entry.durationInFrames,
     fps: entry.fps,
     compositionWidth: entry.width,
@@ -113,10 +116,11 @@ function value(input: ToolRunInput, name: string): string | undefined {
  * Remotion Player for the studio page, in about a second, and records the bundle as the next
  * version of `deliverable`. The review room plays it at once in a sandboxed frame, before any
  * render; notes pin on it as on a video. The record keeps the code path, the composition, its
- * size, frame rate and length, the props and the source hash; every asset the props name is a
- * parent of the record (`propsAssets`), and with none the code's own work (`motionRights`). It
- * renders no frame and records no
- * check: `motion.render` makes the video and checks it.
+ * size, frame rate and length, the props and the source hash. The Player plays the props file
+ * over the composition's default props, as the render does, and every asset of those merged props
+ * is a parent of the record (`playedAssets`); with none it is the code's own work
+ * (`motionRights`). It renders no frame and records no check: `motion.render` makes the video and
+ * checks it.
  */
 export const motionPreview: ToolRun = async (input) => {
   const deliverable = String(input.values['deliverable']);
@@ -130,9 +134,13 @@ export const motionPreview: ToolRun = async (input) => {
   requireMotion(cacheDir, 'preview');
   const code = motionCode(input.projectDir, String(input.values['code']));
   const props = readProps(input.projectDir, value(input, 'props'));
-  const parents = propsAssets(input.projectDir, props, value(input, 'props'));
+  const where = `--props ${value(input, 'props') ?? ''}`;
+  // The props file alone first, so a wrong path fails before the build.
+  propsAssets(input.projectDir, props, where);
   const composition = String(input.values['composition']);
   const meta = await readComposition(cacheDir, code, composition, input.outDir);
+  const played = { ...meta.defaultProps, ...props };
+  const parents = playedAssets(input.projectDir, props, played, where, composition);
 
   const entry = join(input.outDir, 'preview-entry.mjs');
   writeFileSync(entry, previewEntry(join(code.dir, COMPOSITIONS_FILE)));

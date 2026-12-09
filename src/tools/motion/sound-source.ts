@@ -2,15 +2,16 @@ import { join } from 'node:path';
 import { readAssets } from '../../core/log.js';
 import type { ToolCheckResult } from '../../core/tools/contract.js';
 import { decodeMono, percentile } from '../audio/levels.js';
-import { type MediaInfo, probeMedia } from '../ffmpeg.js';
+import { type Loudness, type MediaInfo, probeMedia } from '../ffmpeg.js';
 import { notRun, round3 } from '../measure.js';
 import { assetShaped, propStrings } from './code.js';
 
 /*
  * The `sound-source` check of `motion.render`: does the render play the sound of the files its
- * props name? A composition can play other sound than its props say, for example when Remotion
- * merges the props file over the composition's `defaultProps` and the props file leaves out the
- * key that names the sound: the defaults' file plays, and the records name only the props' files.
+ * props name? A composition can play other sound than its props file says, for example when
+ * Remotion merges the props file over the composition's `defaultProps` and the props file leaves
+ * out the key that names the sound: the defaults' file plays instead of the props file's. Or the
+ * code plays a sound file that no props entry names.
  */
 
 /**
@@ -188,10 +189,9 @@ async function soundFiles(
  * an asset: media that plays but that the props file does not name.
  */
 function mediaFromDefaults(
-  played: Record<string, unknown> | undefined,
+  played: Record<string, unknown>,
   given: Record<string, unknown>,
 ): string[] {
-  if (played === undefined) return [];
   return Object.keys(played).filter(
     (key) => !(key in given) && propStrings(played[key]).some(assetShaped),
   );
@@ -214,7 +214,15 @@ export interface SoundSourceInput {
    */
   made: MediaInfo;
   /**
+   * The loudness of the rendered file, undefined when it has no audio stream.
+   */
+  loudness: Loudness | undefined;
+  /**
    * The assets the props file names (`propsAssets`), by asset id.
+   */
+  named: readonly string[];
+  /**
+   * The assets of the props the composition rendered with (`playedAssets`), by asset id.
    */
   parents: readonly string[];
   /**
@@ -223,23 +231,41 @@ export interface SoundSourceInput {
   given: Record<string, unknown> | undefined;
   /**
    * The props the composition rendered with, as Remotion's `selectComposition` returns them
-   * (the props file over the composition's default props), when the renderer reports them.
+   * (the props file over the composition's default props).
    */
-  played: Record<string, unknown> | undefined;
+  played: Record<string, unknown>;
 }
 
 /**
- * The `sound-source` check of a render: the render plays the sound of the files its props file
- * names. The value is the median of `stretchMatches` against the best of those files, and it
- * passes at `SOUND_MATCH_MIN` or more. A failure names the props the composition took from its
- * default props that name media. Not run when the props name no file with sound, or when the
- * render is silent.
+ * The `sound-source` check of a render: the render plays the sound of the files its props name.
+ * When the props the composition rendered with name no file with sound, it passes on a silent
+ * render and fails on one with sound, since that sound comes from a file no props entry names.
+ * Else the value is the median of `stretchMatches` against the best of the sound files the props
+ * file names (all the sound files of the merged props when the props file names none), and it
+ * passes at `SOUND_MATCH_MIN` or more; a failure names the props the composition took from its
+ * default props that name media. Not run when the render has no audio stream or is silent while
+ * the props name a sound file.
  */
 export async function soundSourceCheck(input: SoundSourceInput): Promise<ToolCheckResult> {
-  const sounds = input.given === undefined ? [] : await soundFiles(input.projectDir, input.parents);
-  if (sounds.length === 0) {
-    return notRun('sound-source', 'the props name no file with sound, so there is none to match');
+  const all = await soundFiles(input.projectDir, input.parents);
+  if (all.length === 0) {
+    const lufs = input.loudness?.integrated_lufs;
+    return lufs === undefined || lufs === '-inf'
+      ? {
+          name: 'sound-source',
+          verdict: 'pass',
+          evidence: 'no sound file in the props; the render is silent',
+        }
+      : {
+          name: 'sound-source',
+          verdict: 'fail',
+          evidence: `a sound plays (${lufs} LUFS) that no props entry names: the props name no file with sound. Bring the sound in with mycs asset add and name it in the props by its asset path`,
+        };
   }
+  // The props file's own sound files when it names any: a sound that the default props add
+  // must not hide a render that lost the sound the props file asks for.
+  const own = all.filter((sound) => input.named.includes(sound.asset));
+  const sounds = own.length > 0 ? own : all;
   if (input.made.audio === undefined) {
     return notRun('sound-source', 'the render has no audio stream to match');
   }
@@ -263,7 +289,8 @@ export async function soundSourceCheck(input: SoundSourceInput): Promise<ToolChe
   const { asset, median, matched, total } = best!;
   const of = sounds.length > 1 ? `, the best of the ${sounds.length} sound files of the props` : '';
   const pass = median >= SOUND_MATCH_MIN;
-  const defaults = pass ? [] : mediaFromDefaults(input.played, input.given!);
+  const defaults =
+    pass || input.given === undefined ? [] : mediaFromDefaults(input.played, input.given);
   const cause =
     defaults.length === 0
       ? ''

@@ -5,7 +5,7 @@ import { fileURLToPath } from 'node:url';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { readAssets, readEvents } from '../src/core/index.js';
 import { REMOTION_VERSION, motionStatus } from '../src/tools/motion/cache.js';
-import { cliRunner } from './cli/bundle.js';
+import { approveFinal, cliRunner } from './cli/bundle.js';
 import { seedMachineEncoder } from './cli/media.js';
 import { SLOW } from './slow.js';
 import { makeTempDir, removeTempDir } from './temp-dir.js';
@@ -89,8 +89,8 @@ function addStill(name: string, licence: string): Record<string, unknown> {
  * Writes a fake motion cache: the packages a render needs, where `@remotion/bundler` returns its
  * folder and `@remotion/renderer` makes the composition's size and length as a test video with
  * ffmpeg. `FAKE_RENDER` in the environment changes what it makes: `short` drops the last second,
- * `silent` leaves out the audio track, `black` draws black frames, `hw-fails` fails a render
- * that requires hardware acceleration. `FAKE_RENDER_LOG` names a file that gets the encode
+ * `silent` leaves out the audio track, `black` draws black frames, `tone` plays a tone that no
+ * props entry names, `hw-fails` fails a render that requires hardware acceleration. `FAKE_RENDER_LOG` names a file that gets the encode
  * options of each render call. `FAKE_DEFAULT_PROPS` holds the composition's default props as
  * JSON. The render plays the sound that the props (over the defaults) name in `sound`, else in
  * `window`, else silence.
@@ -150,7 +150,8 @@ export async function renderMedia({ outputLocation, composition: c, onProgress, 
   // Loaded from the media base first: spawnSync below blocks the media server in this process.
   const played = { ...defaultProps, ...inputProps };
   const sound = played.sound ?? played.window;
-  let input = ['-f', 'lavfi', '-i', 'anullsrc=r=48000:cl=stereo'];
+  // A tone stands for a sound file the code plays that no props entry names.
+  let input = ['-f', 'lavfi', '-i', mode === 'tone' ? 'sine=frequency=440:sample_rate=48000' : 'anullsrc=r=48000:cl=stereo'];
   if (sound !== undefined) {
     const response = await fetch(envVariables.MYCS_MEDIA_BASE + sound);
     if (!response.ok) throw new Error('could not load ' + sound + ': ' + response.status);
@@ -303,6 +304,30 @@ describe('mycs run motion.preview', SLOW, () => {
     );
   });
 
+  it('records an asset that the default props name and the props file leaves out as a parent', () => {
+    start();
+    const still = addStill('still.png', 'public-domain');
+    const compositions = join(project, 'work/motion/title-card/src/compositions.tsx');
+    const code = readFileSync(compositions, 'utf8');
+    const defaults = 'defaultProps: { ...titleCardDefaults },';
+    expect(code).toContain(defaults);
+    writeFileSync(
+      compositions,
+      code.replace(
+        defaults,
+        `defaultProps: { ...titleCardDefaults, logo: ${JSON.stringify(still['path'])} },`,
+      ),
+    );
+    writeFileSync(join(project, 'work', 'props.json'), JSON.stringify({ title: 'Maps that lied' }));
+
+    const preview = cli.ok(...PREVIEW, '--props', 'work/props.json');
+
+    expect(preview['parents']).toEqual([still['asset_id']]);
+    expect(readAssets(project).find((r) => r.id === preview['asset_id'])?.rights.licence).toBe(
+      'public-domain',
+    );
+  });
+
   it('names the ids when the composition does not exist', () => {
     start();
     const result = cli.text(...PREVIEW.slice(0, 4), '--composition', 'Outro', '--deliverable', 'x');
@@ -382,7 +407,7 @@ describe('mycs run motion.render (fake renderer)', SLOW, () => {
       ['size', 'pass'],
       ['black_frames', 'pass'],
       ['audio', 'pass'],
-      ['sound-source', 'not_run'],
+      ['sound-source', 'pass'],
     ]);
     const record = readAssets(project).find((asset) => asset.id === contract['asset_id'])!;
     expect(record.made.settings).toMatchObject({
@@ -465,7 +490,7 @@ describe('mycs run motion.render (fake renderer)', SLOW, () => {
       }),
     );
     const checks = result['checks'] as { name: string; verdict: string }[];
-    expect(checks.filter((check) => check.verdict === 'fail').map((check) => check.name)).toEqual([
+    expect(checks.filter((check) => check.verdict !== 'pass').map((check) => check.name)).toEqual([
       failed,
     ]);
   });
@@ -550,14 +575,61 @@ describe('mycs run motion.render (fake renderer)', SLOW, () => {
     );
   });
 
-  it('does not run the sound-source check when the props name no file with sound', () => {
+  it('passes the sound-source check of a silent render whose props name no file with sound', () => {
     start();
     cache = fakeCache();
     const contract = render(cli, '--props', 'work/motion/title-card/props.json');
-    expect(soundCheck(contract['asset_id'])).toMatchObject({
-      verdict: 'not_run',
-      evidence: 'the props name no file with sound, so there is none to match',
+    expect(soundCheck(contract['asset_id'])).toEqual({
+      id: expect.any(String) as string,
+      asset: contract['asset_id'],
+      kind: 'measured',
+      name: 'sound-source',
+      verdict: 'pass',
+      evidence: 'no sound file in the props; the render is silent',
     });
+  });
+
+  it('fails the sound-source check when a sound plays that no props entry names', () => {
+    start();
+    cache = fakeCache();
+    const contract = render(
+      cliRunner({
+        project: () => project,
+        home: () => home,
+        env: () => ({ MYCS_REMOTION_DIR: cache, FAKE_RENDER: 'tone' }),
+      }),
+      '--props',
+      'work/motion/title-card/props.json',
+    );
+    const sound = soundCheck(contract['asset_id']);
+    expect(sound.verdict).toBe('fail');
+    expect(sound.evidence).toMatch(
+      /^a sound plays \(-?[\d.]+ LUFS\) that no props entry names: the props name no file with sound\. /,
+    );
+  });
+
+  it('records an asset that the default props name and the props file leaves out as a parent, with its licence', () => {
+    start();
+    cache = fakeCache();
+    const still = addStill('still.png', 'public-domain');
+    writeFileSync(join(project, 'work', 'props.json'), JSON.stringify({ title: 'Maps that lied' }));
+
+    const contract = render(
+      cliRunner({
+        project: () => project,
+        home: () => home,
+        env: () => ({
+          MYCS_REMOTION_DIR: cache,
+          FAKE_DEFAULT_PROPS: JSON.stringify({ title: 'Default', background: still['path'] }),
+        }),
+      }),
+      '--props',
+      'work/props.json',
+    );
+
+    expect(contract['parents']).toEqual([still['asset_id']]);
+    const record = readAssets(project).find((asset) => asset.id === contract['asset_id'])!;
+    expect(record.rights.licence).toBe('public-domain');
   });
 
   it('serves the project files of asset records to the render, and no other file', () => {
@@ -603,22 +675,11 @@ describe('mycs run motion.render (fake renderer)', SLOW, () => {
     expect(record.rights.licence).toBe('public-domain AND CC0-1.0');
   });
 
-  /**
-   * Passes the final gate as a user does, with `accept-not-run`: the title card's props name no
-   * sound file, so its `sound-source` check did not run, and delivery waits for the user to
-   * accept that.
-   */
-  function acceptFinal(made: string): void {
-    cli.ok('asset', 'status', made, 'pick');
-    cli.ok('gate', 'open', 'final', '--title', 'Deliver these files?');
-    cli.ok('gate', 'resolve', 'final', 'accept-not-run', '--by', 'user');
-  }
-
   it('passes the rights log of a delivered render made from code alone, as the run own work', () => {
     start();
     cache = fakeCache();
     const made = render(cli)['asset_id'] as string;
-    acceptFinal(made);
+    approveFinal(cli, made);
     cli.ok(
       ...['run', 'deliver.file', '--kind', 'video', '--source', made],
       ...['--deliverable', 'title-card'],
@@ -660,7 +721,7 @@ describe('mycs run motion.render (fake renderer)', SLOW, () => {
       JSON.stringify({ background: still['path'], logo: logo['asset_id'] }),
     );
     const made = render(cli, '--props', 'work/props.json')['asset_id'] as string;
-    acceptFinal(made);
+    approveFinal(cli, made);
     cli.ok(
       ...['run', 'deliver.file', '--kind', 'video', '--source', made],
       ...['--deliverable', 'title-card'],
@@ -737,7 +798,7 @@ describe.skipIf(!canRender)('mycs run motion.render (real Remotion)', SLOW, () =
       ['size', 'pass'],
       ['black_frames', 'pass'],
       ['audio', 'pass'],
-      ['sound-source', 'not_run'],
+      ['sound-source', 'pass'],
     ]);
     const size = readEvents(project).find(
       (event) => event.type === 'check' && (event.data as { name?: string }).name === 'size',

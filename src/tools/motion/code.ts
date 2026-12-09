@@ -157,14 +157,25 @@ export function readProps(
   return parsed as Record<string, unknown>;
 }
 
-/*
+/**
  * Every string in a props value, at any depth of its arrays and objects.
  */
-function propStrings(value: unknown): string[] {
+export function propStrings(value: unknown): string[] {
   if (typeof value === 'string') return [value];
   if (Array.isArray(value)) return value.flatMap(propStrings);
   if (typeof value === 'object' && value !== null) return Object.values(value).flatMap(propStrings);
   return [];
+}
+
+/**
+ * Whether a props string has the shape of an asset reference: an asset path
+ * (`assets/<tool>/<asset id>.<ext>`), a version path (`renders/<deliverable>/v<N>.<ext>`) or a
+ * bare asset id.
+ */
+export function assetShaped(text: string): boolean {
+  return (
+    text.startsWith('assets/') || text.startsWith('renders/') || assetId.safeParse(text).success
+  );
 }
 
 /**
@@ -198,9 +209,7 @@ export function propsAssets(
       found.add(named);
       continue;
     }
-    const shaped =
-      text.startsWith('assets/') || text.startsWith('renders/') || assetId.safeParse(text).success;
-    if (shaped) {
+    if (assetShaped(text)) {
       throw new ToolFailure(
         `--props ${propsPath ?? ''} names ${text}, which is not an asset of this project`,
         'name each media file by the path or asset_id of an asset record (mycs asset add <file> brings a file in, mycs run <tool> prints the path of what it made, a version is renders/<deliverable>/v<N>.<ext>)',

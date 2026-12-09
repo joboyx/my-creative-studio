@@ -24,6 +24,7 @@ import {
   sourceHash,
 } from './code.js';
 import { MEDIA_BASE_ENV, serveProjectMedia } from './media.js';
+import { soundSourceCheck } from './sound-source.js';
 
 /**
  * A composition as Remotion's renderer selects it, as far as `motion.render` reads it.
@@ -34,6 +35,10 @@ interface SelectedComposition {
   height: number;
   fps: number;
   durationInFrames: number;
+  /**
+   * The props the composition renders with: the input props over its `defaultProps`.
+   */
+  props?: Record<string, unknown>;
 }
 
 /**
@@ -148,9 +153,9 @@ export function durationCheck(measured: number, composition: SelectedComposition
  * with an AAC track (silent when the composition has no audio, since
  * feeds expect one). Checks the file: duration within one frame of the composition, frame size
  * equal to the composition's, no black stretch (the `social-9x16` black thresholds), audio
- * present. Every asset the props name is a parent of the render (`propsAssets`), so the rights
- * log traces a delivered render to its sources; a render with none is the code's own work
- * (`motionRights`).
+ * present, and the sound is that of the files the props name (`soundSourceCheck`). Every asset
+ * the props name is a parent of the render (`propsAssets`), so the rights log traces a delivered
+ * render to its sources; a render with none is the code's own work (`motionRights`).
  */
 export const motionRender: ToolRun = async (input) => {
   const deliverable = String(input.values['deliverable']);
@@ -265,6 +270,14 @@ export const motionRender: ToolRun = async (input) => {
   const analysis = await analyzeMedia(out, made, limits);
   const size = `${composition.width}x${composition.height}`;
   const found = made.video === undefined ? undefined : `${made.video.width}x${made.video.height}`;
+  const sound = await soundSourceCheck({
+    projectDir: input.projectDir,
+    file: out,
+    made,
+    parents,
+    given: props,
+    played: composition.props,
+  });
   const checks: ToolCheckResult[] = [
     durationCheck(made.duration_s, composition),
     found === undefined
@@ -287,6 +300,7 @@ export const motionRender: ToolRun = async (input) => {
             ? { evidence: 'a silent track: the composition has no sound' }
             : {}),
         },
+    sound,
   ];
   const source = sourceHash(code.dir);
   return {

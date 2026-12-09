@@ -627,6 +627,8 @@ export const MACHINE_COMMANDS: Readonly<Record<string, string>> = {
     'part of the NVIDIA driver: it only tells whether the machine has an NVIDIA GPU (the Model device line)',
   taskkill: 'part of Windows: it stops a helper and the processes it started',
   say: 'part of macOS: mycs bench speaks its speech-to-text sample with it',
+  sysctl:
+    'part of macOS: motion.render reads the performance core count with it, to size its concurrency',
 };
 
 /**

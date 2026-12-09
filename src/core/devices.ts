@@ -88,17 +88,25 @@ export function isDeviceChoice(value: string): value is (typeof DEVICE_CHOICES)[
 let machineDevices: Device[] | undefined;
 
 /**
- * The devices of the machine this process runs on (see `detectDevices`), read once per process.
+ * The facts of the machine this process runs on: its platform and architecture, and a `run` that
+ * starts a command with a 10 s time limit.
  */
-export function devicesHere(): Device[] {
-  machineDevices ??= detectDevices({
+export function hostFacts(): DeviceFacts {
+  return {
     platform: process.platform,
     arch: process.arch,
     run(command, args) {
       const result = spawnSync(command, args, { encoding: 'utf8', timeout: 10_000 });
       return { code: result.status, stdout: result.stdout ?? '' };
     },
-  });
+  };
+}
+
+/**
+ * The devices of the machine this process runs on (see `detectDevices`), read once per process.
+ */
+export function devicesHere(): Device[] {
+  machineDevices ??= detectDevices(hostFacts());
   return machineDevices;
 }
 

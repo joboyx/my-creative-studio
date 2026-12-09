@@ -3,6 +3,8 @@
 import { availableParallelism } from 'node:os';
 import { join } from 'node:path';
 import { chooseH264 } from '../../core/accel.js';
+import { hostFacts } from '../../core/devices.js';
+import { renderConcurrency } from '../../core/machine-profile.js';
 import {
   type ToolCheckResult,
   ToolFailure,
@@ -68,6 +70,12 @@ const HARDWARE_BITS_PER_PIXEL = 0.13;
  * CPU without it.
  */
 const HARDWARE_GL = 'angle';
+
+/**
+ * The most memory Remotion's compositor keeps for decoded OffthreadVideo frames: 2 GiB. With no
+ * cap the compositor of a render with video in it grew to about 10 GB.
+ */
+export const RENDER_FRAME_CACHE_BYTES = 2 * 1024 ** 3;
 
 /**
  * The Remotion options of a hardware render, or undefined when Remotion cannot encode with
@@ -197,6 +205,7 @@ export const motionRender: ToolRun = async (input) => {
   });
   const out = join(input.outDir, 'motion.mp4');
   const media = await serveProjectMedia(input.projectDir);
+  const concurrency = renderConcurrency(hostFacts());
   const render = (encode: Record<string, unknown>) => {
     let reported = -1;
     return remotionStep(cacheDir, () =>
@@ -209,6 +218,8 @@ export const motionRender: ToolRun = async (input) => {
         ...encode,
         pixelFormat: 'yuv420p',
         enforceAudioTrack: true,
+        concurrency,
+        offthreadVideoCacheSizeInBytes: RENDER_FRAME_CACHE_BYTES,
         outputLocation: out,
         overwrite: true,
         logLevel: 'error',

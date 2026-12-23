@@ -29,7 +29,7 @@ jobs:
     # A run takes about 15 to 20 minutes; a hang fails here, not at the 6-hour default.
     timeout-minutes: 40
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           # npm run history needs the merge base with main.
           fetch-depth: 0

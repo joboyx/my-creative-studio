@@ -68,15 +68,14 @@ jobs:
       fail-fast: false
       matrix:
         include:
+          # No macOS here: GitHub often has no free macOS runner, and a job that never gets one
+          # would block every merge and release. macos.yml runs the macOS checks and blocks
+          # nothing (test/release.test.ts fails when a macOS runner comes back to this file).
+          #
           # The browser page tests (check:all) run on Ubuntu only. They drive Chromium against a
-          # local mycs server and do not depend on the OS, and on macOS they made the job the
-          # longest of the run (about 20 minutes). macOS still runs the fast gate, which holds
-          # the tests that run only on macOS (Apple Silicon speech to text, VideoToolbox, swiftc,
-          # Metal).
+          # local mycs server and do not depend on the OS.
           - os: ubuntu-latest
             gate: check:all
-          - os: macos-latest
-            gate: check
           # The page tests start bin/mycs, a POSIX shell launcher, so Windows runs the fast gate.
           - os: windows-latest
             gate: check
@@ -107,9 +106,9 @@ jobs:
       # The same gate as locally: `npm run check`, and with `check:all` the page tests after it.
       - run: npm run ${{ matrix.gate }}
 
-  # The one-command install from a fresh clone, as a user runs it: install.sh on macOS and Linux,
-  # install.ps1 on Windows, then mycs setup and mycs doctor through the installed command, then
-  # the installer again, which must change nothing.
+  # The one-command install from a fresh clone, as a user runs it: install.sh on Linux (and on
+  # macOS in macos.yml), install.ps1 on Windows, then mycs setup and mycs doctor through the
+  # installed command, then the installer again, which must change nothing.
   install:
     name: install (${{ matrix.os }})
     needs: tested
@@ -118,7 +117,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, macos-latest, windows-latest]
+        os: [ubuntu-latest, windows-latest]
     runs-on: ${{ matrix.os }}
     timeout-minutes: 20
     steps:
@@ -134,21 +133,7 @@ jobs:
       - uses: astral-sh/setup-uv@v7
       - name: Install with install.sh, then mycs setup and mycs doctor
         if: runner.os != 'Windows'
-        shell: bash
-        run: |
-          set -euo pipefail
-          ./install.sh --skills-dir "$RUNNER_TEMP/skills"
-          mycs="$HOME/.local/bin/mycs"
-          "$mycs" setup --yes
-          "$mycs" doctor
-          log="$RUNNER_TEMP/second.log"
-          ./install.sh --skills-dir "$RUNNER_TEMP/skills" >"$log" 2>&1 || { cat "$log"; exit 1; }
-          cat "$log"
-          grep -q 'already links to' "$log"
-          if grep -E '^my-creative-studio: (linked|installing|building)' "$log"; then
-            echo 'the second run changed something' >&2
-            exit 1
-          fi
+        run: bash .github/scripts/check-install.sh
       - name: Install with install.ps1, then mycs setup and mycs doctor
         if: runner.os == 'Windows'
         shell: pwsh

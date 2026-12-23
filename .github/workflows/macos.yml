@@ -1,0 +1,57 @@
+# The macOS checks. Optional: they report on a pull request and block no merge and no release.
+#
+# GitHub often has no free macOS runner. The job then waits 15 minutes and is cancelled before its
+# first step ("The job was not acquired by Runner of type hosted even after multiple attempts").
+# That says nothing about the code. A job that ran and failed does: fix it before the merge.
+#
+# The merge needs `npm run check` to pass on a real Mac for a code change (AGENTS.md, Definition of
+# done), on this runner or on a developer's Mac. It is one job, so a change asks for one runner.
+name: macOS (optional)
+
+on:
+  pull_request:
+  # Run it on any branch from the Actions tab or with `gh workflow run macos.yml --ref <branch>`.
+  workflow_dispatch:
+
+# The job only reads the repo.
+permissions:
+  contents: read
+
+# A new push to a pull request cancels its older run.
+concurrency:
+  group: macos-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  macos:
+    name: macOS (optional)
+    runs-on: macos-latest
+    # A run takes about 15 to 20 minutes; a hang fails here, not at the 6-hour default.
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          # npm run history needs the merge base with main.
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - name: Install ffmpeg
+        uses: ./.github/actions/ffmpeg
+        timeout-minutes: 10
+      # mycs doctor and the tests that run Python helpers need uv.
+      - uses: astral-sh/setup-uv@v7
+      # In its own clone, so the install starts with no node_modules and no dist.
+      - name: Install with install.sh, then mycs setup and mycs doctor
+        run: |
+          git clone --quiet . "$RUNNER_TEMP/clone"
+          cd "$RUNNER_TEMP/clone"
+          bash .github/scripts/check-install.sh
+      # The fast gate, which holds the tests that run only on macOS (Apple Silicon speech to text,
+      # VideoToolbox, swiftc, Metal). It runs also when the install failed, to report both.
+      - if: ${{ !cancelled() }}
+        run: npm ci
+        timeout-minutes: 10
+      - if: ${{ !cancelled() }}
+        run: npm run check

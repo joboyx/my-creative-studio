@@ -105,6 +105,15 @@ describe('the release workflows', () => {
     );
   });
 
+  it('waits for no macOS runner before a merge or a release', () => {
+    // GitHub often has no free macOS runner, so the macOS checks are in macos.yml, which nothing
+    // here needs.
+    expect([...ci.values()].flat().filter((line) => line.includes('macos-latest'))).toEqual([]);
+    const macos = jobs(readRepo('.github/workflows/macos.yml'));
+    expect(field(macos.get('macos')!, 'runs-on')).toBe('macos-latest');
+    expect(macos.get('macos')).toContain('run: npm run check');
+  });
+
   it('calls release.yml after the gate, with the secrets the deploy key push needs', () => {
     const release = ci.get('release')!;
     expect(needsOf(release)).toEqual(['release-gate']);

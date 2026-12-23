@@ -27,7 +27,7 @@ This repo is the my-creative-studio agent skill and its Node CLI (`my-creative-s
 
 - `npm run setup`: makes a fresh clone or worktree ready (`npm ci`, build, Playwright Chromium, the `.claude/skills` link); safe to run again. `npm run setup:check` only reports what is ready and the fix for the rest (exit 1 when a required item is missing).
 - `npm run check`: the fast gate (commit history rules, typecheck, lint, format check, build, tests), with no browser. Run it before each commit.
-- `npm run check:all`: `npm run check`, then `npm run test:e2e`. This is the gate CI runs on Ubuntu (`.github/workflows/ci.yml`; macOS runs `npm run check`, since the page tests do not depend on the OS and were the slowest job there; Windows runs `npm run check`, since the page tests start the POSIX launcher `bin/mycs`; CI also installs from a fresh clone with `install.sh` or `install.ps1` on each); run it before you push a change to the studio page.
+- `npm run check:all`: `npm run check`, then `npm run test:e2e`. This is the gate CI runs on Ubuntu (`.github/workflows/ci.yml`; Windows runs `npm run check`, since the page tests start the POSIX launcher `bin/mycs`; the optional `.github/workflows/macos.yml` runs `npm run check` on macOS, since the page tests do not depend on the OS; CI also installs from a fresh clone with `install.sh` or `install.ps1` on each); run it before you push a change to the studio page.
 - `powershell -ExecutionPolicy Bypass -File install.ps1`: the Windows twin of `install.sh`. It runs `npm ci` and `npm run build` itself (the skill launcher needs bash; it reads `BUILD_INPUTS` from the launcher), writes a `mycs.cmd` into a user bin folder and adds that folder to the user PATH, and links the skill as a directory junction (`test/install-ps1.test.ts`, on Windows only).
 - `npm test`: the tests. They build the bundle first and run it as a user would, then run `npm run test:perf`: the timed tests of `test/perf/` (the time `mycs status --json`, `--version` and the fast list commands add to a bare Node start at 10k events), alone so the other tests do not slow them, against the current `dist/`. The design bar (added p50 under 60 ms, p95 under 80 ms) holds on a local run only, so `npm run check` holds it before every push; the CI runners are shared virtual machines, so every CI job (macOS, Ubuntu, Windows) runs the same tests with a wider regression limit that a lost fast path fails, in up to 3 rounds (one round that meets the limit passes; a failure lists every round).
 - `npm run build`: bundles the CLI to `dist/mycs.mjs` and builds the studio page to `dist/viewer/`.
@@ -46,6 +46,8 @@ Repo skills live in `.agents/skills/`; `.claude/skills` links to it. They are fo
 ## Definition of done
 
 A change is done when `npm run check` passes locally (`npm run check:all` for a studio page change), CI is green on its pull request, the change was run on the real path (the built CLI through `bin/mycs`, as an agent would; the `mycs-verify` skill), and the pull request is merged into `main` with a merge commit (never squashed).
+
+The macOS check on a pull request (`.github/workflows/macos.yml`) is optional, because GitHub often has no free macOS runner. When it is cancelled before its first step, ignore it: do not wait and do not run it again. When it ran and failed, fix the cause before the merge. A code change (anything but Markdown text) still needs `npm run check` to pass on a real Mac before the merge: your own Mac, or a green macOS check.
 
 ## CLI contract
 
@@ -162,4 +164,4 @@ Every merge to `main` whose checks pass is released by CI. Nobody pushes a relea
 - Release notes: `scripts/release-notes.mjs`, the commit subjects since the previous tag, grouped by type.
 - The release is the source archive GitHub makes (mycs installs from a clone); below 1.0.0 it is a GitHub pre-release.
 - The `chore(release):` push needs the deploy key that the `main` ruleset lets bypass it: secret `RELEASE_DEPLOY_KEY` of the `release` environment, which only `main` may use. Without it, a release that only adds a tag works and a version bump is refused.
-- `test/release.test.ts` fails when a check job leaves the gate, the release workflow gets a trigger, or the scripts change behaviour.
+- `test/release.test.ts` fails when a check job leaves the gate, a macOS runner comes back into `ci.yml`, the release workflow gets a trigger, or the scripts change behaviour.

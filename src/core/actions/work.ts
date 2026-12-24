@@ -33,8 +33,9 @@ export function startHandWork(
 }
 
 /**
- * Ends a piece of work. Always accepted while it has no end yet, also while a gate waits and on a
- * paused, stopped or ended run. Throws an InputError when the run has no such open work.
+ * Ends a piece of work done by hand. Always accepted while it has no end yet, also while a gate
+ * waits and on a paused, stopped or ended run. Throws an InputError when the run has no such open
+ * work, and for the work of a running tool (it has an owner), which ends its own.
  */
 export function endHandWork(
   context: WriterContext,
@@ -42,19 +43,21 @@ export function endHandWork(
 ): WriteResult<'work.end'> {
   const { run, ...data } = input;
   return withLogLock(context.projectDir, () => {
-    const open = new Set<string>();
+    // The open work, and whether a running tool holds it.
+    const open = new Map<string, boolean>();
     for (const event of readEvents(context.projectDir)) {
       if (!isKnownEvent(event) || event.run !== run) continue;
-      if (event.type === 'work.start') open.add(event.data.work);
+      if (event.type === 'work.start') open.set(event.data.work, event.data.owner !== undefined);
       if (event.type === 'work.end') open.delete(event.data.work);
     }
-    if (!open.has(data.work)) {
-      throw new InputError(
-        `work "${data.work}" is not open in run ${run}`,
-        open.size === 0
-          ? 'no work is open: start some with mycs work start <words>'
-          : `open work: ${[...open].join(', ')}`,
-      );
+    if (open.get(data.work) !== false) {
+      const byHand = [...open].filter(([, held]) => !held).map(([work]) => work);
+      const hint = open.has(data.work)
+        ? 'a running tool does this work and ends it by itself'
+        : byHand.length === 0
+          ? 'no work by hand is open: start some with mycs work start <words>'
+          : `open work: ${byHand.join(', ')}`;
+      throw new InputError(`work "${data.work}" is not open in run ${run}`, hint);
     }
     return writeEvent(context, { run, by: 'agent', type: 'work.end', data });
   });

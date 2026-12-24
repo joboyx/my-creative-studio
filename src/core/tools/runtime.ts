@@ -128,10 +128,10 @@ export async function runTool(
   const made: { asset?: string } = {};
   try {
     const result = await produce(context, request, { base, paid, held, made });
-    endToolWork(context, request.run, { work, ...made, ...endOf(result) });
+    endToolWork(context, request.run, { work, ...made, ...endOf(result, made.asset) });
     return result;
   } catch (error) {
-    const reason = error instanceof Error ? error.message : String(error);
+    const reason = plainOptions(error instanceof Error ? error.message : String(error));
     endToolWork(context, request.run, { work, ...made, outcome: 'failed', reason });
     throw error;
   }
@@ -164,15 +164,48 @@ function startToolWork(context: WriterContext, request: ToolRunRequest): string 
 }
 
 /*
- * How a tool run that returned ended. A gate or a stop that came while it ran holds its output:
- * nothing went wrong with the work, so it is dropped, not failed.
+ * The refusals that a tool can meet after its start with nothing wrong in its work: it waits for
+ * the user or for another step. Each with its reason in words for the user, since the message of a
+ * refusal tells the agent which command to run.
+ */
+const HELD_BACK: Readonly<Record<string, string>> = {
+  gate_open: 'a question waits for your answer',
+  run_stopped: 'the job was stopped',
+  final_missing: 'it waits for your final approval',
+  final_stale: 'something changed after your final approval, so it needs a new one',
+  already_delivered: 'a delivered file has this name already',
+  delivery_blocked: 'a check or a rejected file holds the delivery back',
+};
+
+/*
+ * How a tool run that returned ended: a refusal of `HELD_BACK` is dropped work, not failed work.
+ * `asset` is what it made: a delivery that is blocked with a file in hand made a bad file.
  */
 function endOf(
   result: ToolContract | Refused,
+  asset: string | undefined,
 ): Pick<EventDataOf<'work.end'>, 'outcome' | 'reason'> {
   if (!('refused' in result)) return { outcome: 'done' };
-  const overtaken = result.code === 'gate_open' || result.code === 'run_stopped';
-  return { outcome: overtaken ? 'dropped' : 'failed', reason: result.message };
+  if (result.code === 'delivery_blocked' && asset !== undefined) {
+    return { outcome: 'failed', reason: 'the file it made did not pass its checks' };
+  }
+  const held = HELD_BACK[result.code];
+  if (held !== undefined) return { outcome: 'dropped', reason: held };
+  const changed = result.code === 'asset_changed';
+  return {
+    outcome: 'failed',
+    reason: changed ? 'a file changed on disk after it was recorded' : 'a studio rule refused it',
+  };
+}
+
+/*
+ * An error text with the command options as plain words: `--crop-x 2 is not between 0 and 1` reads
+ * `crop x 2 is not between 0 and 1`.
+ */
+function plainOptions(text: string): string {
+  return text.replace(/(?<![\w-])--([a-z][a-z0-9-]*)/g, (_, name: string) =>
+    name.replaceAll('-', ' '),
+  );
 }
 
 /*

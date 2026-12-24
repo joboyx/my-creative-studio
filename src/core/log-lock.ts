@@ -108,8 +108,12 @@ export function withLogLock<T>(projectDir: string, fn: () => T): T {
   }
   held.add(file);
   try {
-    writeSync(fd, `${JSON.stringify({ pid: process.pid, at: new Date().toISOString() })}\n`);
-    closeSync(fd);
+    try {
+      writeSync(fd, `${JSON.stringify({ pid: process.pid, at: new Date().toISOString() })}\n`);
+    } finally {
+      // Also after a write that a full disk refused: a server that tries again must not run out.
+      closeSync(fd);
+    }
     return fn();
   } finally {
     held.delete(file);

@@ -2,7 +2,7 @@ import { spawn } from 'node:child_process';
 import { existsSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { appendEvent, fold, readEvents } from '../src/core/index.js';
+import { appendEvent, fold, processOwner, readEvents } from '../src/core/index.js';
 import { FAKE_TOOL_BUNDLE, cliRunner } from './cli/bundle.js';
 import { SLOW } from './slow.js';
 import { makeTempDir, removeTempDir } from './temp-dir.js';
@@ -93,6 +93,33 @@ describe('mycs work', SLOW, () => {
       });
     }
     expect(readEvents(project)).toHaveLength(before);
+  });
+
+  it('does not end the work of a running tool, and does not offer its id', () => {
+    const byHand = cli.ok('work', 'start', 'Drawing the cover')['work'] as string;
+    const tool = 'wk_tool';
+    appendEvent(project, {
+      run,
+      by: 'studio',
+      type: 'work.start',
+      data: { work: tool, tool: 'video.cut', title: 'Cutting the video', owner: processOwner() },
+    });
+    const error = (id: string) => {
+      const result = cli.text('work', 'end', id);
+      expect(result.status).toBe(1);
+      return JSON.parse(result.stderr) as unknown;
+    };
+
+    expect(error(tool)).toEqual({
+      error: `work "${tool}" is not open in run ${run}`,
+      hint: 'a running tool does this work and ends it by itself',
+    });
+    expect(error('wk_unknown')).toMatchObject({ hint: `open work: ${byHand}` });
+    cli.ok('work', 'end', byHand);
+    expect(error('wk_unknown')).toMatchObject({
+      hint: 'no work by hand is open: start some with mycs work start <words>',
+    });
+    expect(Object.keys(state().work)).toEqual([tool]);
   });
 
   it('refuses new work on a stopped and on an ended run, and still ends the open work', () => {

@@ -1,7 +1,7 @@
 import { extname } from 'node:path';
 import { playablePath } from '../playable.js';
 import type { AssetRecord } from '../schema/asset.js';
-import type { StudioEvent } from '../schema/event.js';
+import type { EventDataOf, StudioEvent } from '../schema/event.js';
 import { fold } from '../projection.js';
 import { isFreeRun } from '../rules/gates.js';
 import { sourceIds } from '../sources.js';
@@ -226,6 +226,19 @@ function withoutOwner(event: StudioEvent): StudioEvent {
 }
 
 /*
+ * The end of a tool's work without its reason: that is the text of an error, which can be the
+ * provider's, as in the spend events that a snapshot without internals leaves out. The outcome
+ * stays, so the page still says that it failed.
+ */
+function withoutToolReason(event: StudioEvent, toolWork: ReadonlySet<string>): StudioEvent {
+  if (event.type !== 'work.end') return event;
+  const data = { ...(event.data as EventDataOf<'work.end'>) };
+  if (!toolWork.has(data.work)) return event;
+  delete data.reason;
+  return { ...event, data } as StudioEvent;
+}
+
+/*
  * The record without its internals: no prompt, no tool settings (they can hold paths and prompt
  * text), cost 0 (the page hides it), and no local path in its source.
  */
@@ -275,8 +288,8 @@ export function mediaPath(record: AssetRecord): string {
 
 /**
  * Builds the `run.json` of one run and the list of its media files. Without internals it leaves
- * out spend and budget events and share pushes, prompts, tool settings, costs and local file
- * paths. Work that was under way is always left out, since a copy cannot say that something runs
+ * out spend and budget events and share pushes, prompts, tool settings, the errors of tools, costs
+ * and local file paths. Work that was under way is always left out, since a copy cannot say that something runs
  * now, and so are the processes. Every asset path points at its media copy (`media/<hash><ext>`).
  */
 export function buildRunJson(input: RunJsonInput): { json: RunJson; media: SnapshotMedia[] } {
@@ -293,9 +306,16 @@ export function buildRunJson(input: RunJsonInput): { json: RunJson; media: Snaps
     )
     .map(withoutOwner);
   const free = isFreeRun(state);
+  const toolWork = new Set(
+    own.flatMap((event) => {
+      if (event.type !== 'work.start') return [];
+      const { work, tool } = event.data as EventDataOf<'work.start'>;
+      return tool === undefined ? [] : [work];
+    }),
+  );
   const events = input.internals
     ? kept
-    : kept.map((event) => stripEvent(event, input.localDirs, free));
+    : kept.map((event) => stripEvent(withoutToolReason(event, toolWork), input.localDirs, free));
   const ids = runAssetIds(own, input.assets);
   const records = input.assets.filter((asset) => ids.has(asset.id));
   const sources = input.includeSources ? new Set<string>() : sourceIds(own, records);

@@ -10,6 +10,9 @@ import { makeTempDir, removeTempDir } from '../temp-dir.js';
  */
 const refusals = { open: 0, rm: 0 };
 
+// A full disk: the lock file is made, and the write into it fails. `fd` is the last lock opened.
+const disk = { full: false, fd: -1 };
+
 vi.mock('node:fs', async (importOriginal) => {
   const real = await importOriginal<typeof import('node:fs')>();
   const refuse = (syscall: string, path: unknown) =>
@@ -23,7 +26,15 @@ vi.mock('node:fs', async (importOriginal) => {
         refusals.open -= 1;
         throw refuse('open', args[0]);
       }
-      return real.openSync(...args);
+      const fd = real.openSync(...args);
+      if (String(args[0]).endsWith('log.lock')) disk.fd = fd;
+      return fd;
+    },
+    writeSync: (fd: number, text: string) => {
+      if (disk.full && fd === disk.fd) {
+        throw Object.assign(new Error('ENOSPC: no space left on device'), { code: 'ENOSPC' });
+      }
+      return real.writeSync(fd, text);
     },
     rmSync: (...args: Parameters<typeof real.rmSync>) => {
       if (String(args[0]).endsWith('log.lock') && refusals.rm > 0) {
@@ -46,6 +57,7 @@ beforeEach(() => {
   project = makeTempDir('mycs-log-lock-');
   refusals.open = 0;
   refusals.rm = 0;
+  disk.full = false;
 });
 
 afterEach(() => {
@@ -71,5 +83,16 @@ describe('withLogLock', () => {
 
     expect(() => withLogLock(project, fn)).toThrow(/EPERM/);
     expect(fn).not.toHaveBeenCalled();
+  });
+
+  it('on a full disk: throws the error, and leaves no open file and no lock behind', () => {
+    disk.full = true;
+
+    expect(() => withLogLock(project, () => 'ran')).toThrow(/ENOSPC/);
+    expect(() => fs.fstatSync(disk.fd)).toThrow(/EBADF/);
+    expect(fs.existsSync(join(project, LOG_LOCK_FILE))).toBe(false);
+
+    disk.full = false;
+    expect(withLogLock(project, () => 'ran')).toBe('ran');
   });
 });

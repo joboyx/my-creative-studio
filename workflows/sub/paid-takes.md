@@ -11,7 +11,7 @@ craft:
 
 # Paid takes
 
-Every paid generation goes through this part: the price at W1, the user's pass at `concept-and-budget`, the locked promise, then takes in W3. Read SKILL.md step 6 (paid generation) and `mycs craft show W1` first. A `quick` run makes no paid call (`size_quick`).
+Every paid generation goes through this part: the price at W1, the user's pass at `concept-and-budget`, the locked promise, then takes in W3. Read SKILL.md step 6 (paid generation) and `mycs craft show W1` first. A `quick` run makes no paid call (`size_quick`), and a run at $0 makes none either (`over_budget`): tell the user the price, then relay the budget they give (`mycs budget set <usd> --by user`) before you open the gate below.
 
 ## W1: price and promise
 

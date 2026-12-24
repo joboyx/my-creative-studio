@@ -82,5 +82,5 @@ The sub-workflow **wrap**: the wrap report, then the lessons. An aspect that los
 
 ## Sizes
 
-- **Quick** (default): the matrix, the cuts, delivery. The user checks the files at the final gate.
+- **Quick** (default): the matrix, the cuts, delivery. The files are on the page, and on a free run the final gate passes at once, unless the user set it to ask.
 - **Standard**: adds the independent review; use it for more than 10 variants or a paid media buy.

@@ -28,7 +28,7 @@ Rough cut, then fine cut: picture, sound, colour, captions, graphics. Ends with:
 - **Caption timing:** each line on screen with its words, at least 0.8 s, in the safe zone, off the face.
 - **Slideshow risk:** shot sizes and lengths vary; generated stills are not all slow zooms.
 - **Mix:** speech clear over music, no clicks at cuts, no jumps in level (the final level comes at delivery).
-- **Promise:** the version still matches what the user approved (length, format, motion, model).
+- **Promise:** the version still matches the brief and the plan, and what the user approved when a gate asked (length, format, motion, model).
 
 ## Review it
 

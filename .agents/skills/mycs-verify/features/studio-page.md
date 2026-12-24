@@ -7,6 +7,7 @@ The studio page lets the user watch a run and steer it in a browser. `mycs serve
 Server:
 
 - `serve-start` prints `{"url"}` and writes `.my-creative-studio/serve.json` `{url,pid,started_at}`; a second `mycs serve` for the same project prints `{"url","reused":true}` and exits 0.
+- `serve-host`: with no `--host`, the server listens on `serve_host` of the home settings (a project value is ignored with a warning), else on `127.0.0.1`. When that address is not on this machine now (its VPN is off), it starts on `127.0.0.1` and prints one `warning` line on stderr; a `--host` that is not there is exit 1.
 - `serve-stop` on SIGINT or SIGTERM removes `serve.json`.
 - `api-bootstrap` `GET /api/bootstrap` → `{project,runs,events,assets,workflows,version,quiet_minutes}`; `quiet_minutes` is the setting (15 when not set), `workflows` holds the `layout` of each `workflows/*.md` header, shipped and from the studio home (see [skill-and-workflows.md](./skill-and-workflows.md)).
 - `api-stream` `GET /api/stream`: server-sent events, `event` messages (id = event log line index) and `asset` messages (no id; every asset record is sent on connect); `Last-Event-ID` (or `?lastEventId=`) resumes after that line; a heartbeat comment every 15 s.
@@ -61,8 +62,8 @@ Page tests:
 
 ## How to get to it (user POV)
 
-- `mycs serve [--host <address>] [--port <n>]` in the project folder (default `127.0.0.1`, port 0 = a free port); the user opens the URL it prints. Ctrl+C stops it.
 - The page opens the newest run; `#/?run=<id>` opens one run, and `#/?run=<id>&view=results` one of its tabs. The **Under the hood** tab opens the stages, documents, media, feed and details.
+- `mycs serve [--host <address>] [--port <n>]` in the project folder (default `serve_host` of the home settings, else `127.0.0.1`; port 0 = a free port); the user opens the URL it prints. Ctrl+C stops it.
 
 ## Driving it with drive.mjs
 

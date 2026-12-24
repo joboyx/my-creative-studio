@@ -113,6 +113,7 @@ describe('loadSettings', () => {
       gates: { preset: 'autopilot', overrides: { 'concept-and-budget': 'auto' } },
       spend_caps: { example: 500 },
       budget_usd: 900,
+      serve_host: '192.0.2.7',
       checks: { loudness: '-14 LUFS' },
     });
 
@@ -134,6 +135,7 @@ describe('loadSettings', () => {
       { file: projectFile, key: 'gates' },
       { file: projectFile, key: 'spend_caps' },
       { file: projectFile, key: 'budget_usd' },
+      { file: projectFile, key: 'serve_host' },
     ]);
   });
 

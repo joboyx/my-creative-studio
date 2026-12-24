@@ -24,7 +24,13 @@ import {
   LOUDNESS_TOLERANCE_LU,
   PEAK_MARGIN_DB,
 } from './clean.js';
-import { type DuckingDepth, VOICE_GATE_DB, duckingCheck, duckingDepth } from './compare.js';
+import {
+  type DuckingDepth,
+  NOTHING_TO_DUCK,
+  VOICE_GATE_DB,
+  duckingCheck,
+  duckingDepth,
+} from './compare.js';
 import {
   type Join,
   type MuteDepth,
@@ -340,7 +346,9 @@ function trackTail(track: PlacedTrack, length: number): string[] {
     steps.push(`afade=t=out:st=${round3(track.plays - out)}:d=${out}`);
   }
   const delay = Math.round(track.at * 1000);
-  if (delay > 0) steps.push(`adelay=${delay}:all=1`);
+  // The times are counted again from the samples: after `adelay`, a part cut from the middle of a
+  // file can keep times that make the last `atrim` drop it (ffmpeg 9).
+  if (delay > 0) steps.push(`adelay=${delay}:all=1`, 'asetpts=N/SR/TB');
   steps.push(`apad=whole_dur=${length}`, `atrim=end=${length}`);
   return steps;
 }
@@ -613,9 +621,9 @@ export const audioMix: ToolRun = async (input) => {
       truePeakCeilingCheck(levels.loudness, spec.true_peak),
       clippingCheck(levels),
       durationMatchCheck(made.duration_s, length, DURATION_TOLERANCE_S, 'the mix length'),
-      hasVoice && hasMusic && spec.duck.depth_db === 0
-        ? { name: 'ducking', verdict: 'not_run', evidence: 'ducking is off (depth_db 0)' }
-        : duckingCheck(depth, spec.duck.depth_db),
+      ducks
+        ? duckingCheck(depth, spec.duck.depth_db)
+        : { name: 'ducking', verdict: 'pass', evidence: NOTHING_TO_DUCK },
       deadAirCheck(levels, DEAD_AIR.db, DEAD_AIR.minS),
       edgesCheck(steps),
       mutesCheck(mutes),

@@ -37,10 +37,13 @@ describe('published settings schema', () => {
       share: { target: 'dir', path: '/srv/shares' },
       hooks: { 'gate.open': 'notify-me', '*': 'log-event' },
       hook_timeout_s: 5,
+      serve_host: '192.0.2.7',
     };
 
     expect(validate(settings)).toBe(true);
     expect(validate({ ...settings, budget: 20 })).toBe(false);
+    expect(validate({ ...settings, serve_host: 'studio' })).toBe(false);
+    expect(validate({ ...settings, serve_host: '2001:db8::7' })).toBe(true);
     expect(validate({ hooks: { 'gate.opne': 'notify-me' } })).toBe(false);
   });
 });

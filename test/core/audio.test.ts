@@ -142,6 +142,7 @@ describe('audio.mix graph', () => {
         'afade=t=in:st=0:d=1',
         'afade=t=out:st=6:d=2',
         'adelay=2000:all=1',
+        'asetpts=N/SR/TB',
         'apad=whole_dur=10',
         'atrim=end=10',
       ].join(','),
@@ -281,8 +282,11 @@ describe('ducking depth', () => {
     expect(duckingCheck(depth, 12)).toMatchObject({ verdict: 'fail' });
   });
 
-  it('does not run without music under speech', () => {
+  it('does not run when no speech was found, and passes with no music under speech', () => {
+    const noOverlap = { depth_db: null, gap_dip_db: 0, speech_windows: 0, gap_windows: 10 };
+
     expect(duckingCheck(undefined, 12)).toMatchObject({ verdict: 'not_run' });
+    expect(duckingCheck(noOverlap, 12)).toMatchObject({ verdict: 'pass' });
   });
 });
 

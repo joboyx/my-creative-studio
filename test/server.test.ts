@@ -93,11 +93,15 @@ async function startServe(
   dir: string,
   home: string,
   args: string[] = [],
-): Promise<{ url: string; child: ChildProcess }> {
+): Promise<{ url: string; child: ChildProcess; warnings: () => string }> {
   const child = spawn(process.execPath, [bundle, 'serve', '--project', dir, ...args], {
     env: { ...process.env, MY_CREATIVE_STUDIO_HOME: home },
   });
   cleanups.push(() => stopServe(child));
+  let errors = '';
+  child.stderr?.on('data', (chunk: Buffer) => {
+    errors += chunk.toString();
+  });
   const line = await new Promise<string>((done, fail) => {
     let out = '';
     child.stdout?.on('data', (chunk: Buffer) => {
@@ -106,7 +110,7 @@ async function startServe(
     });
     child.on('exit', (code) => fail(new Error(`mycs serve exited with ${code}: ${out}`)));
   });
-  return { url: (JSON.parse(line) as { url: string }).url, child };
+  return { url: (JSON.parse(line) as { url: string }).url, child, warnings: () => errors };
 }
 
 function stopServe(child: ChildProcess): Promise<void> {
@@ -761,6 +765,54 @@ describe('browser guard', SLOW, () => {
       expect(readEvents(studio.dir)).toHaveLength(2);
     },
   );
+});
+
+describe('the address from the home settings', SLOW, () => {
+  // An address of the documentation range (RFC 5737), which no machine has.
+  const goneAddress = '192.0.2.7';
+
+  function projectWithHost(address: string): { dir: string; home: string } {
+    const dir = tempDir('mycs-serve-');
+    const home = tempDir('mycs-serve-home-');
+    initProject(dir);
+    writeFileSync(join(home, 'settings.json'), JSON.stringify({ serve_host: address }));
+    return { dir, home };
+  }
+
+  it.skipIf(lanAddress === undefined)('serves on serve_host, and --host wins over it', async () => {
+    const { dir, home } = projectWithHost(lanAddress ?? '');
+    const other = projectWithHost(lanAddress ?? '');
+
+    const fromSettings = await startServe(dir, home);
+    const fromFlag = await startServe(other.dir, other.home, ['--host', '127.0.0.1']);
+
+    expect(new URL(fromSettings.url).hostname).toBe(lanAddress);
+    expect((await http(fromSettings.url, '/api/bootstrap')).status).toBe(200);
+    expect(new URL(fromFlag.url).hostname).toBe('127.0.0.1');
+  });
+
+  it('serves this machine only, with a warning, while serve_host is not its address', async () => {
+    const { dir, home } = projectWithHost(goneAddress);
+
+    const { url, warnings } = await startServe(dir, home);
+
+    expect(new URL(url).hostname).toBe('127.0.0.1');
+    expect((await http(url, '/api/bootstrap')).status).toBe(200);
+    expect(warnings()).toContain(`serve_host ${goneAddress} is not an address of this machine now`);
+  });
+
+  it('fails when an address given with --host is not on this machine', () => {
+    const { dir, home } = projectWithHost('127.0.0.1');
+
+    const result = spawnSync(
+      process.execPath,
+      [bundle, 'serve', '--project', dir, '--host', goneAddress],
+      { env: { ...process.env, MY_CREATIVE_STUDIO_HOME: home }, encoding: 'utf8', timeout: 20_000 },
+    );
+
+    expect(result.status).toBe(1);
+    expect(result.stderr).toContain(goneAddress);
+  });
 });
 
 describe('html block frame', SLOW, () => {

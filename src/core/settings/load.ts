@@ -21,7 +21,8 @@ export const SETTINGS_FILE = 'settings.json';
  * - keys that can run commands or send files off the machine (`share` can name a command, a
  *   folder or a bucket; `upload` posts files to a platform in the user's name);
  * - keys that decide who decides or how much may be spent (`gates`, `spend_caps`, `budget_usd`);
- * - the key that signs files in the user's name (`c2pa_signing`).
+ * - the key that signs files in the user's name (`c2pa_signing`);
+ * - the key that decides who can reach the studio page (`serve_host`).
  */
 export const HOME_ONLY_KEYS = [
   'hooks',
@@ -33,6 +34,7 @@ export const HOME_ONLY_KEYS = [
   'gates',
   'spend_caps',
   'budget_usd',
+  'serve_host',
 ] as const;
 
 /**

@@ -2,6 +2,7 @@
   "id": "test.fake",
   "capability": "test.fake",
   "description": "A fake tool for the tests: writes a label and the size of its source as text.",
+  "doing": "Writing the label",
   "inputs": {
     "source": { "type": "asset", "required": true, "help": "the asset to read" },
     "label": { "type": "string", "default": "take", "help": "the text to write" },

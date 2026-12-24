@@ -2,6 +2,7 @@
   "id": "frames.contact",
   "capability": "frames.contact",
   "description": "Make a PNG contact sheet of frames taken at even steps through a video, or of the middle frame of each shot of a scene.detect shot list (up to 24, in order, 4 per row), to look at before a looked check.",
+  "doing": "Taking sample frames",
   "inputs": {
     "source": { "type": "asset", "required": true, "help": "the video to sample" },
     "count": { "type": "number", "default": 3, "help": "how many frames, 1 to 12" },

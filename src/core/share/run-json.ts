@@ -215,6 +215,17 @@ function stripEvent(event: StudioEvent, localDirs: readonly string[], free: bool
 }
 
 /*
+ * The event with no trace of the process that held it: a process id and a machine hash say
+ * nothing to a reader of a snapshot, also when it keeps the internals.
+ */
+function withoutOwner(event: StudioEvent): StudioEvent {
+  if (event.type !== 'work.start' && event.type !== 'spend.reserve') return event;
+  const data = { ...(event.data as { owner?: unknown }) };
+  delete data.owner;
+  return { ...event, data } as StudioEvent;
+}
+
+/*
  * The record without its internals: no prompt, no tool settings (they can hold paths and prompt
  * text), cost 0 (the page hides it), and no local path in its source.
  */
@@ -265,14 +276,22 @@ export function mediaPath(record: AssetRecord): string {
 /**
  * Builds the `run.json` of one run and the list of its media files. Without internals it leaves
  * out spend and budget events and share pushes, prompts, tool settings, costs and local file
- * paths. Every asset path points at its media copy (`media/<hash><ext>`).
+ * paths. Work that was under way is always left out, since a copy cannot say that something runs
+ * now, and so are the processes. Every asset path points at its media copy (`media/<hash><ext>`).
  */
 export function buildRunJson(input: RunJsonInput): { json: RunJson; media: SnapshotMedia[] } {
   const own = input.events.filter((event) => event.run === input.run);
-  const kept = own.filter(
-    (event) => event.type !== 'share.push' && (input.internals || !COST_TYPES.has(event.type)),
-  );
   const state = fold(own);
+  const underWay = (event: StudioEvent) =>
+    event.type === 'work.start' && (event.data as { work: string }).work in state.work;
+  const kept = own
+    .filter(
+      (event) =>
+        event.type !== 'share.push' &&
+        !underWay(event) &&
+        (input.internals || !COST_TYPES.has(event.type)),
+    )
+    .map(withoutOwner);
   const free = isFreeRun(state);
   const events = input.internals
     ? kept

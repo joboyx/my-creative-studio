@@ -7,7 +7,7 @@ import { hostFacts } from '../src/core/devices.js';
 import { readAssets, readEvents } from '../src/core/index.js';
 import { renderConcurrency } from '../src/core/machine-profile.js';
 import { REMOTION_VERSION, motionStatus } from '../src/tools/motion/cache.js';
-import { WITH_BUDGET, approveFinal, cliRunner } from './cli/bundle.js';
+import { WITH_BUDGET, approveFinal, cliRunner, outputEvents } from './cli/bundle.js';
 import { seedMachineEncoder } from './cli/media.js';
 import { SLOW } from './slow.js';
 import { makeTempDir, removeTempDir } from './temp-dir.js';
@@ -345,13 +345,13 @@ describe('mycs run motion.preview', SLOW, () => {
     start();
     const titleCard = join(project, 'work/motion/title-card/src/TitleCard.tsx');
     writeFileSync(titleCard, `${readFileSync(titleCard, 'utf8')}\nexport const broken = ;\n`);
-    const before = readEvents(project).length;
+    const before = outputEvents(project).length;
     const result = cli.text(...PREVIEW);
     expect(result.status).toBe(1);
     expect(error(result.stderr).error).toMatch(
       /^the motion code in work\/motion\/title-card does not build: .* at src\/TitleCard\.tsx:\d+:\d+$/,
     );
-    expect(readEvents(project)).toHaveLength(before);
+    expect(outputEvents(project)).toHaveLength(before);
   });
 
   it('takes code only from a folder inside work/', () => {

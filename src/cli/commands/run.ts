@@ -6,6 +6,7 @@ import { DEFAULT_PRESET } from '../../core/rules/gates.js';
 import { gatePreset, size } from '../../core/schema/event.js';
 import type { Author, GatePreset, Size } from '../../core/schema/event.js';
 import { settleDangling } from '../../core/spend-calls.js';
+import { closeDeadWork } from '../../core/work.js';
 import { append, projectContext } from '../context.js';
 import { byOption, example } from '../help.js';
 import { parseUsd, printJson } from '../output.js';
@@ -87,6 +88,7 @@ export function register(program: Command): Command {
        * those first (at their reserved worst case), so no run starts with money held by nobody.
        */
       const settled = settleDangling(context);
+      closeDeadWork(context);
       // The lock keeps two parallel starts from taking the same run id.
       const run = withLogLock(context.projectDir, () => {
         const runs = readEvents(context.projectDir)

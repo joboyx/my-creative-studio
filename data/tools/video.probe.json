@@ -2,6 +2,7 @@
   "id": "video.probe",
   "capability": "video.measure",
   "description": "Measure a video against the social-9x16 profile; writes a JSON report whose checks hold each value and threshold.",
+  "doing": "Measuring the video",
   "inputs": {
     "source": { "type": "asset", "required": true, "help": "the video to measure" }
   },

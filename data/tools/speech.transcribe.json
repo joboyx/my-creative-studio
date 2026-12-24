@@ -3,6 +3,7 @@
   "id": "speech.transcribe",
   "capability": "speech.transcribe",
   "description": "Speech to text with word times, through uv: MLX Whisper on an Apple GPU, faster-whisper on an NVIDIA GPU or the CPU; writes a transcript JSON {language, duration_s, segments[{start, end, text, words[{start, end, word, prob}]}]}. The asset settings name the backend, device and model used. The first run downloads the model once.",
+  "doing": "Transcribing the speech",
   "inputs": {
     "source": {
       "type": "asset",

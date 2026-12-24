@@ -515,6 +515,73 @@ export type LessonState = EventDataOf<'lesson.add'> & {
 };
 
 /**
+ * A piece of work that is under way: the `work.start` data (work, tool, title, part, owner) and
+ * when it started.
+ */
+export type WorkState = EventDataOf<'work.start'> & {
+  /**
+   * When it started.
+   */
+  at: string;
+};
+
+/**
+ * A piece of work that failed, or whose process ended without a word.
+ */
+export type BrokenWork = Omit<WorkState, 'owner'> & {
+  /**
+   * How it ended.
+   */
+  outcome: 'failed' | 'lost';
+  /**
+   * Why, in a few words.
+   */
+  reason?: string;
+  /**
+   * When it ended.
+   */
+  endedAt: string;
+  /**
+   * True once newer work or a newer file for the same part came (for work with no part, newer
+   * work with none): it is then history, and says nothing about the part now.
+   */
+  settled: boolean;
+};
+
+/**
+ * An early result the agent showed: the `output.show` data (an asset or a text, part, title).
+ */
+export type ShownOutput = EventDataOf<'output.show'> & {
+  /**
+   * When it was shown.
+   */
+  at: string;
+  /**
+   * The 0-based index of its event in the run, to order it against the files.
+   */
+  index: number;
+};
+
+/**
+ * What a piece of work is, in one plain line: its words, and `for <part>` unless they name the
+ * part already. `name` is what the reader calls the part.
+ */
+export function workText({ title, part }: Pick<WorkState, 'title' | 'part'>, name = part): string {
+  const words = title ?? 'Work';
+  return name === undefined || words.toLowerCase().includes(name.toLowerCase())
+    ? words
+    : `${words} for ${name}`;
+}
+
+/**
+ * How a broken piece of work ended, to follow its `workText`.
+ */
+export function brokenText({ outcome, reason }: Pick<BrokenWork, 'outcome' | 'reason'>): string {
+  const how = outcome === 'lost' ? 'stopped' : 'failed';
+  return reason === undefined ? how : `${how}: ${reason}`;
+}
+
+/**
  * The state of a run, computed from its events only.
  */
 export interface RunState {
@@ -642,6 +709,18 @@ export interface RunState {
    */
   lessons: LessonState[];
   /**
+   * The work under way, by work id, in the order it started. Empty once the run ended or stopped.
+   */
+  work: Record<string, WorkState>;
+  /**
+   * The work that failed or whose process died while the run went on, oldest first.
+   */
+  brokenWork: BrokenWork[];
+  /**
+   * The early results the agent showed, oldest first.
+   */
+  shown: ShownOutput[];
+  /**
    * The feed, oldest first.
    */
   feed: FeedItem[];
@@ -712,6 +791,9 @@ export function emptyRunState(): RunState {
     plan: null,
     docs: {},
     lessons: [],
+    work: {},
+    brokenWork: [],
+    shown: [],
     feed: [],
     paused: false,
     pausedBy: null,

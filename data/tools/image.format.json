@@ -3,6 +3,7 @@
   "id": "image.format",
   "capability": "image.format",
   "description": "Write an image as one member of a format set: a named format (web.jpg, web.webp, web.png, youtube.jpg, print.png, print.jpg) or png, jpg or webp, at a quality of 1 to 100, stepping the quality down to 50 while the file is over --max-kb. A JPEG is laid on --background, since it has no transparency. WebP needs an ffmpeg with libwebp.",
+  "doing": "Converting the picture",
   "inputs": {
     "source": { "type": "asset", "required": true, "help": "the image to write" },
     "format": {

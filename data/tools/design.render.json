@@ -3,6 +3,7 @@
   "id": "design.render",
   "capability": "image.design",
   "description": "Draw a layout spec (JSON, schemas/design.schema.json) to a PNG with resvg and the shipped IBM Plex Sans: a canvas of a named size (youtube.thumbnail, instagram.post, instagram.story, instagram.carousel, poster.portrait …) or WxH, then image, shape and text layers in order. Text wraps in its box and shrinks to min_size to fit (auto-fit). A carousel spec has slides: render each with --slide n into its own slot. Checks on the rendered pixels: size, text fits, text in the safe area, and the WCAG contrast of each text against what is around its letters.",
+  "doing": "Drawing the picture",
   "inputs": {
     "spec": {
       "type": "string",

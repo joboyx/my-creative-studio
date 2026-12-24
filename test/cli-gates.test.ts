@@ -2,7 +2,7 @@ import { existsSync, readdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { type KnownEvent, appendEvent, readAssets, readEvents } from '../src/core/index.js';
-import { FAKE_TOOL_BUNDLE, cliRunner } from './cli/bundle.js';
+import { FAKE_TOOL_BUNDLE, cliRunner, outputEvents } from './cli/bundle.js';
 import { talk } from './cli/media.js';
 import { SLOW } from './slow.js';
 import { makeTempDir, removeTempDir } from './temp-dir.js';
@@ -248,7 +248,9 @@ describe('a gate that waits for the user', SLOW, () => {
       readEvents(project)
         .slice(events)
         .map((event) => event.type),
-    ).toEqual(['gate.open']);
+    ).toEqual(['work.start', 'gate.open', 'work.end']);
+    // Nothing went wrong with the work: the gate holds what it made.
+    expect(readEvents(project).at(-1)?.data).toMatchObject({ outcome: 'dropped' });
   });
 });
 
@@ -331,7 +333,7 @@ describe('the final gate before delivery and the end', SLOW, () => {
     cli.ok('gate', 'resolve', 'final', 'accept-not-run', '--by', 'user');
     // After the user's pass, the agent adds a version the user never saw.
     cli.ok('version', 'add', 'clip-1', '--asset', source);
-    const before = readEvents(project).length;
+    const before = outputEvents(project).length;
 
     const results = [
       cli.json(
@@ -356,7 +358,7 @@ describe('the final gate before delivery and the end', SLOW, () => {
         },
       });
     }
-    expect(readEvents(project)).toHaveLength(before);
+    expect(outputEvents(project)).toHaveLength(before);
     expect(readdirSync(join(project, 'deliver'))).toEqual([]);
 
     cli.ok('gate', 'open', 'final', '--title', 'Deliver clip-1 v2?');

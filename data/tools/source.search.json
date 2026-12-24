@@ -3,6 +3,7 @@
   "id": "source.search",
   "capability": "source.search",
   "description": "Search public archives for footage or stills and write the results, each with its licence record (licence, licence URL, author, page, credit line): JSON {query, kind, archives, skipped, results[]}. NASA Image and Video Library and Wikimedia Commons need no key; Pexels and Pixabay only with PEXELS_API_KEY or PIXABAY_API_KEY.",
+  "doing": "Searching the archives",
   "inputs": {
     "query": {
       "type": "string",

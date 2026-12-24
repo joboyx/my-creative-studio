@@ -3,6 +3,7 @@
   "id": "captions.burn",
   "capability": "video.captions",
   "description": "Draw a caption plan onto its clip (the spoken word highlighted) and record the result as the next version of a deliverable, renders/<deliverable>/v<N>.mp4.",
+  "doing": "Rendering the captions",
   "inputs": {
     "clip": { "type": "asset", "required": true, "help": "the clip the plan was made for" },
     "plan": { "type": "asset", "required": true, "help": "the caption plan (captions.make)" },

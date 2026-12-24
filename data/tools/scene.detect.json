@@ -3,6 +3,7 @@
   "id": "scene.detect",
   "capability": "scene.detect",
   "description": "Find the hard cuts of a video with ffmpeg's scene score and write its shot list: JSON {source, duration_s, threshold, shots[{index, start, end, score}]}. Soft transitions (crossfades, dips) are not cuts. frames.contact --shots makes a sheet with one frame per shot.",
+  "doing": "Finding the shots",
   "inputs": {
     "source": { "type": "asset", "required": true, "help": "the video to split into shots" },
     "threshold": {

@@ -2,6 +2,7 @@
   "id": "speech.design",
   "capability": "speech.design",
   "description": "Design a new voice from a description with a paid voice design model and save it to the provider account (mycs models speech.design lists the models and prices). The output is a preview of the voice; its voice_id in the asset settings goes to speech.generate --voice. The call is reserved at its worst-case cost first and settled after.",
+  "doing": "Designing the voice",
   "inputs": {
     "model": {
       "type": "string",

@@ -3,6 +3,7 @@
   "id": "captions.make",
   "capability": "captions.plan",
   "description": "Make a caption plan for a clip from the transcript of its source: short lines on the clip timeline with word times, measured to fit the safe zone. captions.burn draws it.",
+  "doing": "Planning the captions",
   "inputs": {
     "clip": { "type": "asset", "required": true, "help": "the clip to caption" },
     "transcript": {

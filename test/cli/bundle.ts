@@ -1,6 +1,15 @@
 import { spawn, spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { expect } from 'vitest';
+import { type StudioEvent, readEvents } from '../../src/core/index.js';
+
+/**
+ * The events of a project without `work.start` and `work.end`, which every tool run writes, also
+ * one that fails: what a run made or changed.
+ */
+export function outputEvents(project: string): StudioEvent[] {
+  return readEvents(project).filter(({ type }) => type !== 'work.start' && type !== 'work.end');
+}
 
 /**
  * The `mycs run start` options of a job the user gave a budget: with the Checkpoints preset, the

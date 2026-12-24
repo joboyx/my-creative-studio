@@ -3,6 +3,7 @@
   "id": "motion.render",
   "capability": "motion.render",
   "description": "Render a Remotion composition of a motion project (mycs motion init) to an H.264 video with an AAC track, and record it as the next version of a deliverable, renders/<deliverable>/v<N>.mp4. Takes about as long as the video plays, plus the bundle.",
+  "doing": "Rendering the animation",
   "inputs": {
     "code": {
       "type": "string",

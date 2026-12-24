@@ -30,7 +30,7 @@ my-creative-studio gives the agent the structure of a real production. A run goe
 ## Features
 
 - **Studio stages and gates.** Eight stages from brief to wrap. Gate presets decide where the run waits for you: Steer asks at every gate, Checkpoints (the default) at the concept and budget, the storyboard of paid work and the final review of a job with a budget, and at none of a free job, and Autopilot at none.
-- **Live studio page.** `mycs serve` starts a page that shows the run as it happens, on a desktop or a phone. It opens on Now: where the job is, how each part does and what waits on you. You answer gates, compare versions, and pin review notes to a time in a video.
+- **Live studio page.** `mycs serve` starts a page that shows the run as it happens, on a desktop or a phone. It opens on Now: where the job is, what is being worked on and for how long, how each part does and what waits on you. It says so when a tool fails or dies, and shows early results before a part is finished. You answer gates, compare versions, and pin review notes to a time in a video.
 - **Rules the agent cannot get around.** A user decision without your answer exits with code 3 (`needs_user`). A delivery is refused while a check fails. When the final gate asks, your pass covers only what you saw: a new version or check after it means you pass again.
 - **Typed tools with checks.** Cut, reframe, caption, zoom, assemble, clean and mix audio, separate stems, find beats, crop and lay out stills, render motion (Remotion) and 3D (Blender). Each tool records its output and its checks, such as loudness, safe area, contrast and black frames.
 - **Paid generation with a budget.** Image, video, speech, music, sound effects, talking heads, lip-sync and dubbing through fal, Replicate, OpenAI, ElevenLabs and Google. A run starts at $0, where every paid call is refused, until you give it a budget; then you approve the concept and budget before the first paid call. Each call reserves its worst-case cost first, and `spend_caps` limits each provider per run.
@@ -100,7 +100,7 @@ The agent follows [`SKILL.md`](skills/my-creative-studio/SKILL.md) and [`workflo
 
 Only you change who decides or how much may be spent: the gate preset, a gate's mode and the budget. The agent gets exit 3 (`needs_user`) when it tries these without your answer. While a gate waits for you, the agent cannot go past it, deliver or end the run (`gate_open`), and it cannot deliver or end before you pass a final gate that asks (`final_missing`). Your pass covers only what you saw: a new version, take, pick or check result after it means you pass the final gate again (`final_stale`). Only you stop a run, and a stop is final.
 
-`mycs --help` lists every command and the run loop; each command's `--help` has an example. `mycs workflow list` lists the workflows.
+`mycs --help` lists every command and the run loop; each command's `--help` has an example. `mycs workflow list` lists the workflows. `mycs work start` and `mycs work end` record work the agent does by hand, and `mycs show` puts an early result on the page.
 
 ### Motion, stills and 3D
 
@@ -183,6 +183,7 @@ Settings live in `settings.json` files, in two layers. The studio home file appl
 | `intermediates`      | `h264`                        | `prores` writes ProRes intermediates with an H.264 preview: one lossy encode, at delivery.                                                                                       |
 | `keep_intermediates` | `false`                       | `true` keeps the ProRes intermediates after `mycs end`.                                                                                                                          |
 | `jobs`               | the machine limit             | The most encodes and renders that `mycs batch` runs side by side.                                                                                                                |
+| `quiet_minutes`      | `15`                          | The minutes with nothing new after which the page says for how long a run is quiet, and which tool still runs; `0` turns it off.                                                 |
 
 ## Claude Code mod
 

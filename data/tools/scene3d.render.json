@@ -3,6 +3,7 @@
   "id": "scene3d.render",
   "capability": "scene3d.render",
   "description": "Render the scene of a scene3d.build asset to an H.264 video in a headless Blender: a turntable (the objects turn once while camera and lights stay) or the scene's own camera path (--mode camera). Eevee by default; a scene with no camera gets a three-quarter view. Checks the frame count, the size and black stretches. Takes seconds per frame on Eevee, longer on Cycles.",
+  "doing": "Rendering the 3D video",
   "inputs": {
     "scene": {
       "type": "asset",

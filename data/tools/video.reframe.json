@@ -3,6 +3,7 @@
   "id": "video.reframe",
   "capability": "video.reframe",
   "description": "Reframe a video to 9:16, 1:1 or 4:5 (1080 wide, H.264 and AAC) with a crop window that follows the main subject: the largest face, else a person, else the most eye-catching area (Apple Vision on Apple silicon, through a Swift helper compiled once with swiftc; else OpenCV through uv, downloaded on the first run). The path is smoothed, restarts at hard cuts and keeps the subject in the safe zone. The asset settings name the subject finder used.",
+  "doing": "Reframing the video",
   "inputs": {
     "source": {
       "type": "asset",

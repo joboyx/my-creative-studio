@@ -6,6 +6,7 @@ import { STUDIO_DIR } from '../core/project-folder.js';
 import type { WriterContext } from '../core/writer.js';
 import { createApp } from './app.js';
 import { LogTail } from './tail.js';
+import { watchWork } from './work-watch.js';
 
 /**
  * The record of the running page server of a project, relative to the project folder.
@@ -75,8 +76,9 @@ export async function runningServer(projectDir: string): Promise<string | undefi
 }
 
 /**
- * Starts the page server of one project, follows its logs and writes `serve.json`. Returns the
- * URL and a function that stops the server and removes `serve.json`.
+ * Starts the page server of one project, follows its logs, closes work whose process died
+ * (`watchWork`) and writes `serve.json`. Returns the URL and a function that stops the server and
+ * removes `serve.json`.
  */
 export async function startServer(options: StartOptions): Promise<{ url: string; stop(): void }> {
   // The app needs the served origin, which is known only after listen picks the port; no request
@@ -95,6 +97,7 @@ export async function startServer(options: StartOptions): Promise<{ url: string;
   const app = createApp({ ...options, url, tail });
   handle = (request) => app.fetch(request);
   tail.start();
+  const stopWatch = watchWork(options, tail);
   const file = join(options.projectDir, SERVE_FILE);
   const record: ServeRecord = { url, pid: process.pid, started_at: new Date().toISOString() };
   writeFileSync(file, `${JSON.stringify(record)}\n`);
@@ -102,6 +105,7 @@ export async function startServer(options: StartOptions): Promise<{ url: string;
     url,
     stop: () => {
       rmSync(file, { force: true });
+      stopWatch();
       tail.stop();
       server.close();
     },

@@ -3,6 +3,7 @@
   "id": "scene3d.still",
   "capability": "scene3d.render",
   "description": "Render one frame of the scene of a scene3d.build asset to a PNG in a headless Blender (the scene's first frame unless --frame), Eevee by default; a scene with no camera gets a three-quarter view. Checks the size and that the picture is not black.",
+  "doing": "Rendering the 3D picture",
   "inputs": {
     "scene": {
       "type": "asset",

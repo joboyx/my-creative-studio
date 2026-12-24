@@ -3,6 +3,7 @@
   "id": "audio.beats",
   "capability": "audio.beats",
   "description": "Find the beats, downbeats and tempo of a music asset with librosa (through uv) and write them as a beats JSON asset (tempo_bpm, beats, downbeats, strength), so cuts can land on the beat. Checks that there are enough beats at a music tempo (beats) and that they are steady (steady).",
+  "doing": "Finding the beats",
   "inputs": {
     "source": {
       "type": "asset",

@@ -2,6 +2,7 @@
   "id": "avatar.generate",
   "capability": "avatar.generate",
   "description": "Make a talking-head video from a portrait image and a voice track with a paid model (mycs models avatar.generate lists the models, their inputs and prices). The video runs as long as the audio, and the cost follows that length. Checks the length against the audio, a face in the frames, and the offset between the mouth and the sound (the face checks run OpenCV through uv). The call is reserved at its worst-case cost first and settled after.",
+  "doing": "Generating the talking head",
   "inputs": {
     "model": {
       "type": "string",

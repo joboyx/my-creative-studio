@@ -18,6 +18,8 @@ const call = fc.constantFrom('c1', 'c2', 'c3');
 const asset = fc.constantFrom('as_a', 'as_b', 'as_c');
 const usd = fc.integer({ min: 0, max: 10_000 }).map((cents) => cents / 100);
 const by = fc.constantFrom('agent', 'user', 'studio');
+const work = fc.constantFrom('wk_1', 'wk_2', 'wk_3');
+const part = fc.constantFrom('main', 'square', 'shot1');
 
 const anyEvent: fc.Arbitrary<() => StudioEvent> = fc.oneof(
   fc
@@ -109,6 +111,26 @@ const anyEvent: fc.Arbitrary<() => StudioEvent> = fc.oneof(
   fc
     .record({ note: fc.constantFrom('nt_1', 'nt_2'), text: fc.string() })
     .map((data) => () => ev('note.answer', data)),
+  fc
+    .record(
+      { work, tool: fc.constant('video.cut'), title: fc.string({ minLength: 1 }), part },
+      { requiredKeys: ['work'] },
+    )
+    .map((data) => () => ev('work.start', { ...data, owner: { pid: 4242, host: 'abc123' } })),
+  fc
+    .record(
+      {
+        work,
+        outcome: fc.constantFrom('done', 'failed', 'dropped', 'lost'),
+        reason: fc.string({ minLength: 1 }),
+      },
+      { requiredKeys: ['work', 'outcome'] },
+    )
+    .map((data) => () => ev('work.end', data)),
+  fc
+    .record({ asset, part }, { requiredKeys: ['asset'] })
+    .map((data) => () => ev('output.show', data)),
+  part.map((id) => () => ev('output.show', { text: 'A hook', part: id })),
   fc.constant(() => unknownEv('shot.plan', { shots: 2 })),
 );
 

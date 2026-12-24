@@ -3,6 +3,7 @@
   "id": "image.crop",
   "capability": "image.crop",
   "description": "Crop an image to one size of a crop set: a named size (youtube.thumbnail, instagram.post, instagram.square, instagram.story, instagram.carousel, x.post, linkedin.post, web.og, poster.portrait) or WxH. The source fills the size, and the window puts the subject (a cutout) or the focus point in the size's safe area. Writes an RGBA PNG; run one per member of the set, each in its own slot.",
+  "doing": "Cropping the picture",
   "inputs": {
     "source": { "type": "asset", "required": true, "help": "the image to crop" },
     "size": {

@@ -4,6 +4,7 @@ import { versionOf } from './review.js';
 import { finalBinding } from './rules/delivery.js';
 import { AUTO, NOTES, expireFreePasses, isPassingAnswer } from './rules/gates.js';
 import {
+  type BrokenWork,
   type DocState,
   type FeedItem,
   type LockedPlan,
@@ -15,8 +16,11 @@ import {
   type ResolvedGate,
   type RunState,
   type SpendCall,
+  type WorkState,
+  brokenText,
   emptyRunState,
   servedPlatforms,
+  workText,
 } from './run-state.js';
 import {
   type AnswerChannel,
@@ -164,15 +168,18 @@ function applyKnown(draft: RunState, event: KnownEvent): void {
       draft.stopped = true;
       // A stopped run waits for nobody, as an ended one: its open gates close unanswered.
       draft.openGates = [];
+      draft.work = {};
       return;
     case 'run.end':
       draft.ended = true;
       /*
        * An ended run waits for nobody. The CLI refuses the end while a gate waits, but a log
        * written before that rule can hold an open gate and an end: the gate closes unanswered
-       * (it is in neither list), so no page or status offers an answer on an ended run.
+       * (it is in neither list), so no page or status offers an answer on an ended run. Work
+       * that is still open closes too: an ended run never shows live work.
        */
       draft.openGates = [];
+      draft.work = {};
       return;
     case 'gate.open': {
       const open: OpenGate = { ...event.data, at: event.at, stage: draft.stage };
@@ -240,8 +247,12 @@ function applyKnown(draft: RunState, event: KnownEvent): void {
       // The first hash of an asset holds: a later asset.add cannot name another file.
       if (hash !== undefined) draft.assetHashes[asset] ??= hash;
       if (preview_hash !== undefined) draft.previewHashes[asset] ??= preview_hash;
-      if (slot !== undefined) (draft.slots[slot] ??= []).push(asset);
+      if (slot !== undefined) {
+        (draft.slots[slot] ??= []).push(asset);
+        settleBroken(draft, slot);
+      }
       if (deliver === undefined) return;
+      settleBroken(draft, deliver.deliverable);
       // A log from before the list holds one object (legacy form).
       const replaced =
         supersedes === undefined ? [] : Array.isArray(supersedes) ? supersedes : [supersedes];
@@ -262,6 +273,7 @@ function applyKnown(draft: RunState, event: KnownEvent): void {
     case 'version.add': {
       const { deliverable, version, asset } = event.data;
       (draft.versions[deliverable] ??= []).push({ version, asset, at: event.at });
+      settleBroken(draft, deliverable);
       return;
     }
     case 'check':
@@ -331,7 +343,36 @@ function applyKnown(draft: RunState, event: KnownEvent): void {
         }
       }
       return;
+    case 'work.start':
+      // A tool that only informs can still run on an ended or stopped run, which shows no live work.
+      if (draft.ended || draft.stopped) return;
+      draft.work[event.data.work] = { ...event.data, at: event.at };
+      settleBroken(draft, event.data.part);
+      return;
+    case 'work.end': {
+      const { work, outcome, reason } = event.data;
+      const open = draft.work[work];
+      // The end of work that the run's own end or stop closed.
+      if (open === undefined) return;
+      delete draft.work[work];
+      if (outcome !== 'failed' && outcome !== 'lost') return;
+      const broken: BrokenWork = { ...open, outcome, endedAt: event.at, settled: false };
+      delete (broken as Partial<WorkState>).owner;
+      if (reason !== undefined) broken.reason = reason;
+      draft.brokenWork.push(broken);
+      return;
+    }
+    case 'output.show':
+      draft.shown.push({ ...event.data, at: event.at, index });
+      return;
   }
+}
+
+/*
+ * Newer work or a newer file for a part came: what broke before it says nothing about the part now.
+ */
+function settleBroken(draft: RunState, part: string | undefined): void {
+  for (const broken of draft.brokenWork) if (broken.part === part) broken.settled = true;
 }
 
 /*
@@ -508,7 +549,8 @@ function withReason(text: string, reason: string | undefined): string {
 
 /*
  * The feed shows what a person follows: what the agent says, gates, user actions, stage changes,
- * warnings, spend, shares, and asset and check summaries. Composed blocks have their own views.
+ * warnings, spend, shares, work that broke, early results, and asset and check summaries. Composed
+ * blocks have their own views, and so does the work under way (the Now view).
  */
 function feedText(event: KnownEvent, before: RunState): string | null {
   switch (event.type) {
@@ -600,7 +642,20 @@ function feedText(event: KnownEvent, before: RunState): string | null {
       return `Upload of ${event.data.asset} to ${event.data.platform} (${event.data.privacy}) started`;
     case 'upload.done':
       return `Uploaded ${event.data.asset} to ${event.data.platform}: ${event.data.url}`;
+    case 'work.end': {
+      const { work, outcome, reason } = event.data;
+      const open = before.work[work];
+      if (open === undefined || (outcome !== 'failed' && outcome !== 'lost')) return null;
+      return `${workText(open)} ${brokenText({ outcome, reason })}`;
+    }
+    case 'output.show': {
+      const { part, title } = event.data;
+      const what = 'text' in event.data ? event.data.text : event.data.asset;
+      const head = `Early result${part === undefined ? '' : ` for ${part}`}`;
+      return `${head}: ${title === undefined ? what : `${title} (${what})`}`;
+    }
     case 'doc.put':
+    case 'work.start':
       return null;
   }
 }

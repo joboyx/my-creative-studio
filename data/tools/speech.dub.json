@@ -2,6 +2,7 @@
   "id": "speech.dub",
   "capability": "speech.dub",
   "description": "Dub the speech of an audio or video asset into another language with a paid dubbing model (mycs models speech.dub lists the models and prices). The output is the dubbed audio. The call is reserved at its worst-case cost (per started minute of the source) first and settled after.",
+  "doing": "Dubbing the speech",
   "inputs": {
     "model": {
       "type": "string",

@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { test as base } from '@playwright/test';
-import { expect, serve, watchProblems } from './studio.js';
+import { expect, openHood, serve, watchProblems } from './studio.js';
 
 /*
  * The edit track of an assembled version in the review room: a run made with the built CLI, as
@@ -103,7 +103,7 @@ test('an assembled version shows its edit track, and a clip moves the playhead t
   problems,
 }) => {
   expect(problems).toEqual([]);
-  await page.goto(edit.url);
+  await openHood(page, edit.url);
   const room = page.getByTestId('review-room');
   const track = room.getByTestId('edit-track');
   await expect(track.getByRole('button')).toHaveText(['Field notes', 'Test pattern', 'Blue still']);

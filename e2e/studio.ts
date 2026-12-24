@@ -278,6 +278,15 @@ export const test = base.extend<{ studio: Studio }, { media: string }>({
 });
 
 /**
+ * Opens a run page under the hood: the stages, the document and media modes, the feed and the
+ * details. An address with no view opens on Now.
+ */
+export async function openHood(page: Page, url: string): Promise<void> {
+  await page.goto(url);
+  await page.getByRole('button', { name: 'Under the hood' }).click();
+}
+
+/**
  * Collects the page errors, console errors and CSP violations of a page and of each of its
  * frames, from now on. A test expects the returned list to stay empty.
  */

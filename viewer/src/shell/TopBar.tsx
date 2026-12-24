@@ -29,8 +29,18 @@ export function ThemePicker(props: {
 }
 
 /**
- * The top bar: project and run, the run picker, the run state, the palette button and the spend
- * ring.
+ * The two pages of a run: Now, and the full workbench under the hood.
+ */
+export type PageTab = 'now' | 'hood';
+
+const TABS: readonly [PageTab, string][] = [
+  ['now', 'Now'],
+  ['hood', 'Under the hood'],
+];
+
+/**
+ * The top bar: project and run, the run picker, the run state, the two pages of the run, the
+ * palette button and the spend ring.
  */
 export function TopBar(props: {
   project: string;
@@ -45,6 +55,8 @@ export function TopBar(props: {
   onRun: (run: string) => void;
   onPalette: () => void;
   onTheme: (theme: ThemeChoice) => void;
+  tab: PageTab;
+  onTab: (tab: PageTab) => void;
 }) {
   const { project, runs, run, title, chip, replaying, spend, paletteKey } = props;
   return (
@@ -78,6 +90,18 @@ export function TopBar(props: {
           replay
         </span>
       )}
+      <nav className="tabs" aria-label="Pages of the run">
+        {TABS.map(([tab, name]) => (
+          <button
+            key={tab}
+            type="button"
+            aria-current={props.tab === tab ? 'page' : undefined}
+            onClick={() => props.onTab(tab)}
+          >
+            {name}
+          </button>
+        ))}
+      </nav>
       <span className="grow" />
       <button
         type="button"

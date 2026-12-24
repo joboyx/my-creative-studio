@@ -1,5 +1,5 @@
 import { ArrowLeft, Command as CommandIcon, ImageOff, Search } from 'lucide-react';
-import { type RefObject, useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import {
   LIBRARY_STATES,
   type LibraryAsset,
@@ -19,7 +19,7 @@ import {
 import { type DataStore, useLive } from '../data/live.js';
 import { clockText } from '../model/run-view.js';
 import { MAC, SINGLE_KEYS, keyLabel } from '../shell/commands.js';
-import { useCommandKeys, useStored } from '../shell/hooks.js';
+import { useCommandKeys, useSeen, useStored } from '../shell/hooks.js';
 import { Palette } from '../shell/Palette.js';
 import { EmptyIcon } from '../shell/parts.js';
 import { ThemePicker } from '../shell/TopBar.js';
@@ -49,28 +49,6 @@ function localDay(at: string): string {
 function sinceDay(days: number | null): string | undefined {
   if (days === null) return undefined;
   return new Date(Date.now() - days * 86_400_000).toISOString().slice(0, 10);
-}
-
-/*
- * True once the element has come near the screen, so a card loads its poster only when it can
- * be seen.
- */
-function useSeen<T extends Element>(): [RefObject<T | null>, boolean] {
-  const ref = useRef<T>(null);
-  const [seen, setSeen] = useState(false);
-  useEffect(() => {
-    const node = ref.current;
-    if (node === null || seen) return;
-    const observer = new IntersectionObserver(
-      (entries) => {
-        if (entries.some((entry) => entry.isIntersecting)) setSeen(true);
-      },
-      { rootMargin: '200px' },
-    );
-    observer.observe(node);
-    return () => observer.disconnect();
-  }, [seen]);
-  return [ref, seen];
 }
 
 function Poster({ entry }: { entry: LibraryRun }) {

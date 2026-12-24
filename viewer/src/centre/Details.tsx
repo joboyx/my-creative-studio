@@ -139,12 +139,14 @@ export function SelectionDetails(props: {
       <div className="isec">
         <span className="lbl">Made from</span>
         <div className="lin">
-          {madeFrom(selection.asset, props.assets).map((asset) => (
-            <div key={asset.id} data-testid={`made-from-${asset.id}`}>
-              {asset.made.tool} · {asset.path}
-              {!inSnapshot(asset.id) && <span className="meta"> · {NOT_IN_SNAPSHOT}</span>}
-            </div>
-          ))}
+          {madeFrom(selection.asset, new Map(props.assets.map((asset) => [asset.id, asset]))).map(
+            (asset) => (
+              <div key={asset.id} data-testid={`made-from-${asset.id}`}>
+                {asset.made.tool} · {asset.path}
+                {!inSnapshot(asset.id) && <span className="meta"> · {NOT_IN_SNAPSHOT}</span>}
+              </div>
+            ),
+          )}
         </div>
       </div>
       {sheet !== undefined && (

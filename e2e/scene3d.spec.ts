@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { test as base } from '@playwright/test';
-import { expect, serve, watchProblems } from './studio.js';
+import { expect, openHood, serve, watchProblems } from './studio.js';
 
 /*
  * A 3D run made with the built CLI as an agent makes one: scene3d.build with the test's fake
@@ -77,7 +77,7 @@ test('a GLB version shows in the 3D view, loaded on demand, and the turntable as
 }) => {
   const loaded: string[] = [];
   page.on('request', (request) => loaded.push(new URL(request.url()).pathname));
-  await page.goto(scene.url);
+  await openHood(page, scene.url);
   const room = page.getByTestId('review-room');
   // The newest version, the turntable, plays as a video; the 3D view is not loaded for it.
   const video = room.getByTestId('review-player').locator('video');

@@ -26,6 +26,8 @@ import {
   stateChip,
   stepPosition,
 } from '../model/run-view.js';
+import { NowView } from '../now/NowView.js';
+import { useNow } from '../now/useNow.js';
 import { pinnedNotesText, roundNoteCount } from '../review/model.js';
 import { useReview } from '../review/useReview.js';
 import { THEME_CHOICES, THEME_LABEL, setThemeChoice, useThemeChoice } from '../theme/theme.js';
@@ -39,7 +41,7 @@ import { Inspector } from './Inspector.js';
 import { Palette, StopConfirm } from './Palette.js';
 import { StageList } from './StageList.js';
 import { EmptyIcon } from './parts.js';
-import { ThemePicker, TopBar } from './TopBar.js';
+import { type PageTab, ThemePicker, TopBar } from './TopBar.js';
 
 const PALETTE_KEY = keyLabel('mod+k', MAC);
 const SAFE_ZONES = 'mycs:safe-zones';
@@ -53,7 +55,8 @@ export type RunViewName = 'review' | 'wrap';
 
 /**
  * The studio page: loads the project, then shows the run named in the address (or the newest
- * run) in the workbench, at the view the address names. Switching runs starts the run view fresh.
+ * run): on Now, or under the hood at the view the address names. Switching runs starts the run
+ * view fresh.
  * `onLibrary` opens the library; a snapshot has none.
  */
 export function Workbench(props: {
@@ -199,6 +202,15 @@ function RunView(props: {
       : props.view === 'wrap'
         ? { stage: 'W7', mode: 'document' }
         : null;
+  const [tab, setTab] = useState<PageTab>(opened === null ? 'now' : 'hood');
+  const onNow = tab === 'now';
+  const showHood = () => setTab('hood');
+  // Now shows the run as it is, so opening it ends a replay.
+  const showNow = () => {
+    setPosition(null);
+    setSheetOpen(false);
+    setTab('now');
+  };
   const [stagePick, setStagePick] = useState<Stage | null>(opened?.stage ?? null);
   const [modePick, setModePick] = useState<{ stage: Stage; mode: CentreMode } | null>(opened);
   const [inspectorOn, setInspectorOn] = useState(true);
@@ -305,24 +317,30 @@ function RunView(props: {
   // Review notes pinned this round and not sent: the dock offers to send them from any view.
   const pinnedNotes = roundNoteCount(state);
   const sendPinned = () => void answerGate('final', 'notes', pinnedNotesText(pinnedNotes));
+  const openStage = (entry: Stage, view: CentreMode) => {
+    showHood();
+    setStagePick(entry);
+    setModePick({ stage: entry, mode: view });
+  };
   const review = useReview({
     state,
     narrow,
-    shown: stage === 'W5' && mode === 'media',
+    shown: !onNow && stage === 'W5' && mode === 'media',
     replaying,
     answerBlocked: offline ?? (gateAction.pending ? 'An answer is on its way' : undefined),
-    openRoom: () => {
-      setStagePick('W5');
-      setModePick({ stage: 'W5', mode: 'media' });
-    },
+    openRoom: () => openStage('W5', 'media'),
     sendNotes: sendPinned,
   });
+  const now = useNow({ state: live, events, assets: data.assets, shown: onNow, showNow, showHood });
   const over =
     readOnly ??
     offline ??
     (live.ended ? 'The run has ended' : live.stopped ? 'The run is stopped' : undefined);
 
+  // These act on the screens under the hood: on Now they would change something out of sight.
+  const hoodOnly = onNow ? 'Show under the hood first' : undefined;
   const commands: Command[] = [
+    ...now.commands,
     {
       id: 'gate.answer',
       group: 'Gate',
@@ -362,6 +380,7 @@ function RunView(props: {
       title: 'Next event',
       key: 'j',
       repeats: true,
+      unavailable: hoodOnly,
       run: () => step(1),
     },
     {
@@ -370,13 +389,14 @@ function RunView(props: {
       title: 'Previous event',
       key: 'k',
       repeats: true,
+      unavailable: hoodOnly,
       run: () => step(-1),
     },
     {
       id: 'feed.live',
       group: 'Commands',
       title: 'Back to the live run',
-      unavailable: replaying ? undefined : 'The page shows the live run',
+      unavailable: hoodOnly ?? (replaying ? undefined : 'The page shows the live run'),
       run: () => setPosition(null),
     },
     {
@@ -384,6 +404,7 @@ function RunView(props: {
       group: 'Commands',
       title: 'Open or close the feed',
       key: 'f',
+      unavailable: hoodOnly,
       run: () => setFeedOpen((open) => !open),
     },
     {
@@ -391,6 +412,7 @@ function RunView(props: {
       group: 'Commands',
       title: 'Show as document',
       key: 'd',
+      unavailable: hoodOnly,
       run: () => setModePick({ stage, mode: 'document' }),
     },
     {
@@ -398,6 +420,7 @@ function RunView(props: {
       group: 'Commands',
       title: 'Show as media',
       key: 'm',
+      unavailable: hoodOnly,
       run: () => setModePick({ stage, mode: 'media' }),
     },
     {
@@ -406,7 +429,7 @@ function RunView(props: {
       title: 'Show the next take',
       key: 'l',
       repeats: true,
-      unavailable: noTakes,
+      unavailable: hoodOnly ?? noTakes,
       run: () => stepTake(1),
     },
     {
@@ -415,14 +438,14 @@ function RunView(props: {
       title: 'Show the previous take',
       key: 'h',
       repeats: true,
-      unavailable: noTakes,
+      unavailable: hoodOnly ?? noTakes,
       run: () => stepTake(-1),
     },
     {
       id: 'media.safe-zones',
       group: 'Commands',
       title: safeZones === 'on' ? 'Hide safe zones on takes' : 'Show safe zones on takes',
-      unavailable: noVideo,
+      unavailable: hoodOnly ?? noVideo,
       run: toggleSafeZones,
     },
     {
@@ -432,6 +455,7 @@ function RunView(props: {
         stageOnly === 'on'
           ? 'Show the takes of the whole run'
           : 'Show the takes of this stage only',
+      unavailable: hoodOnly,
       run: toggleStageOnly,
     },
     {
@@ -439,6 +463,7 @@ function RunView(props: {
       group: 'Commands',
       title: 'Show or hide details',
       key: 'i',
+      unavailable: hoodOnly,
       run: toggleDetails,
     },
     {
@@ -446,7 +471,7 @@ function RunView(props: {
       group: 'Commands',
       title: 'Mark events read',
       key: 'e',
-      unavailable: since.count === 0 ? 'No new events' : undefined,
+      unavailable: hoodOnly ?? (since.count === 0 ? 'No new events' : undefined),
       run: () => {
         const last = events.at(-1);
         if (last !== undefined) setSeen(last.id);
@@ -457,6 +482,7 @@ function RunView(props: {
       group: 'Commands',
       title: 'Go to the stage list',
       key: 'w',
+      unavailable: hoodOnly,
       run: () => stagesRef.current?.querySelector<HTMLElement>('.sg.sel')?.focus(),
     },
     {
@@ -467,6 +493,7 @@ function RunView(props: {
       run: () => {
         if (sheetOpen) setSheetOpen(false);
         else if (notesOpen) setNotesOpen(false);
+        else if (onNow) now.control.setPart(null);
         else if (replaying) setPosition(null);
         else setSelection(null);
       },
@@ -518,16 +545,16 @@ function RunView(props: {
       id: 'wrap.open',
       group: 'Commands',
       title: 'Show the wrap report',
-      run: () => {
-        setStagePick('W7');
-        setModePick({ stage: 'W7', mode: 'document' });
-      },
+      run: () => openStage('W7', 'document'),
     },
     ...STAGES.map(({ stage: entry, name }): Command => ({
       id: `stage.${entry}`,
       group: 'Stages',
       title: `Go to ${entry} ${name}`,
-      run: () => setStagePick(entry),
+      run: () => {
+        showHood();
+        setStagePick(entry);
+      },
     })),
     ...(runs.length > 1
       ? runs.map((entry): Command => ({
@@ -591,6 +618,8 @@ function RunView(props: {
         onRun={props.onRun}
         onPalette={() => setPaletteOpen(true)}
         onTheme={setThemeChoice}
+        tab={tab}
+        onTab={(next) => (next === 'now' ? showNow() : showHood())}
       />
       <GoneStrip connection={connection} data={data} />
       {controlAction.message !== null && (
@@ -630,158 +659,178 @@ function RunView(props: {
           onAnswer={answer}
         />
       )}
-      {/*
-       * The now line: the newest feed line, in the place the dock takes when a gate opens, so the
-       * page under it never moves.
-       */}
-      <div className="latest" data-testid="latest">
-        <span className="lbl">Latest</span>
-        {/* Keyed by its text, so a new latest line fades in. */}
-        <span key={when}>{when}</span>
-      </div>
-      {replaying && (
-        <div className="strip replay" data-testid="replay">
-          <strong>
-            Replay · event {position} of {events.length}
-          </strong>
-          <span className="grow">The page shows the run as it was then.</span>
-          <button type="button" className="btn sm" onClick={() => setPosition(null)}>
-            Back to live <span className="kbd">Esc</span>
-          </button>
-        </div>
-      )}
-      {since.count > 0 && (
-        <div className="strip since" data-testid="since">
-          <span>
-            <strong>
-              {since.count} {since.count === 1 ? 'event' : 'events'} since you last looked
-            </strong>
-            {since.lastBy !== null && since.lastAt !== null && (
-              <>
-                {' '}
-                · last by {since.lastBy === 'user'
-                  ? 'you'
-                  : `the ${authorName(since.lastBy)}`} at {clockText(since.lastAt)}
-              </>
-            )}
-          </span>
-          <button
-            type="button"
-            className="btn sm"
-            aria-keyshortcuts="E"
-            onClick={() => setSeen(events.at(-1)!.id)}
-          >
-            Mark read <span className="kbd">E</span>
-          </button>
-        </div>
-      )}
-      <div className="panes">
-        <StageList
-          marks={marks}
-          selected={stage}
-          waitingGate={gate?.gate ?? null}
-          paletteKey={PALETTE_KEY}
-          listRef={stagesRef}
-          onSelect={(entry) => setStagePick(entry)}
+      {onNow ? (
+        <NowView
+          control={now.control}
+          state={live}
+          assets={data.assets}
+          gate={gate}
+          controls={readOnly === undefined ? controls : null}
+          onReview={(deliverable, version) => {
+            // The review room takes over, so the part is not open again on the way back.
+            now.control.setPart(null);
+            review.control.show(deliverable, version);
+            openStage('W5', 'media');
+          }}
+          onGate={() => openStage(live.openGates[0]?.stage ?? stage, 'document')}
         />
-        <main className="centre">
-          <div className="chead">
-            <h2>
-              <span className="code">{mark.stage}</span> {mark.name}
-            </h2>
-            <span className="chip shape">
-              {mode === 'media' && layout !== null ? layout : mode}
-            </span>
-            <span className="grow" />
-            <div className="seg" role="group" aria-label="Centre mode">
-              <button
-                type="button"
-                className={mode === 'document' ? 'on' : ''}
-                aria-pressed={mode === 'document'}
-                aria-keyshortcuts="D"
-                onClick={() => setModePick({ stage, mode: 'document' })}
-              >
-                Document <span className="kbd">D</span>
-              </button>
-              <button
-                type="button"
-                className={mode === 'media' ? 'on' : ''}
-                aria-pressed={mode === 'media'}
-                aria-keyshortcuts="M"
-                onClick={() => setModePick({ stage, mode: 'media' })}
-              >
-                Media <span className="kbd">M</span>
+      ) : (
+        <>
+          {/*
+           * The now line: the newest feed line, in the place the dock takes when a gate opens, so the
+           * page under it never moves.
+           */}
+          <div className="latest" data-testid="latest">
+            <span className="lbl">Latest</span>
+            {/* Keyed by its text, so a new latest line fades in. */}
+            <span key={when}>{when}</span>
+          </div>
+          {replaying && (
+            <div className="strip replay" data-testid="replay">
+              <strong>
+                Replay · event {position} of {events.length}
+              </strong>
+              <span className="grow">The page shows the run as it was then.</span>
+              <button type="button" className="btn sm" onClick={() => setPosition(null)}>
+                Back to live <span className="kbd">Esc</span>
               </button>
             </div>
-            <button
-              type="button"
-              className="btn ghost sm"
-              title="Show or hide details"
-              aria-label="Show or hide details"
-              aria-keyshortcuts="I"
-              onClick={toggleDetails}
-            >
-              <PanelRight size={14} aria-hidden="true" />
-              <span className="wd">Details</span> <span className="kbd">I</span>
-            </button>
-          </div>
-          <div className="cbody" data-testid="centre">
-            <Centre
+          )}
+          {since.count > 0 && (
+            <div className="strip since" data-testid="since">
+              <span>
+                <strong>
+                  {since.count} {since.count === 1 ? 'event' : 'events'} since you last looked
+                </strong>
+                {since.lastBy !== null && since.lastAt !== null && (
+                  <>
+                    {' '}
+                    · last by {since.lastBy === 'user'
+                      ? 'you'
+                      : `the ${authorName(since.lastBy)}`}{' '}
+                    at {clockText(since.lastAt)}
+                  </>
+                )}
+              </span>
+              <button
+                type="button"
+                className="btn sm"
+                aria-keyshortcuts="E"
+                onClick={() => setSeen(events.at(-1)!.id)}
+              >
+                Mark read <span className="kbd">E</span>
+              </button>
+            </div>
+          )}
+          <div className="panes">
+            <StageList
+              marks={marks}
+              selected={stage}
+              waitingGate={gate?.gate ?? null}
+              paletteKey={PALETTE_KEY}
+              listRef={stagesRef}
+              onSelect={(entry) => setStagePick(entry)}
+            />
+            <main className="centre">
+              <div className="chead">
+                <h2>
+                  <span className="code">{mark.stage}</span> {mark.name}
+                </h2>
+                <span className="chip shape">
+                  {mode === 'media' && layout !== null ? layout : mode}
+                </span>
+                <span className="grow" />
+                <div className="seg" role="group" aria-label="Centre mode">
+                  <button
+                    type="button"
+                    className={mode === 'document' ? 'on' : ''}
+                    aria-pressed={mode === 'document'}
+                    aria-keyshortcuts="D"
+                    onClick={() => setModePick({ stage, mode: 'document' })}
+                  >
+                    Document <span className="kbd">D</span>
+                  </button>
+                  <button
+                    type="button"
+                    className={mode === 'media' ? 'on' : ''}
+                    aria-pressed={mode === 'media'}
+                    aria-keyshortcuts="M"
+                    onClick={() => setModePick({ stage, mode: 'media' })}
+                  >
+                    Media <span className="kbd">M</span>
+                  </button>
+                </div>
+                <button
+                  type="button"
+                  className="btn ghost sm"
+                  title="Show or hide details"
+                  aria-label="Show or hide details"
+                  aria-keyshortcuts="I"
+                  onClick={toggleDetails}
+                >
+                  <PanelRight size={14} aria-hidden="true" />
+                  <span className="wd">Details</span> <span className="kbd">I</span>
+                </button>
+              </div>
+              <div className="cbody" data-testid="centre">
+                <Centre
+                  state={state}
+                  events={shown}
+                  assets={data.assets}
+                  stage={stage}
+                  mode={mode}
+                  layout={layout}
+                  replaying={replaying}
+                  selection={selection}
+                  select={(next) => {
+                    setSelection(next);
+                    // On a phone a take goes on stage; its details open only on request (I).
+                    if (next?.kind === 'block' && narrow) setSheetOpen(true);
+                  }}
+                  safeZones={safeZones === 'on'}
+                  toggleSafeZones={toggleSafeZones}
+                  stageOnly={stageOnly === 'on'}
+                  toggleStageOnly={toggleStageOnly}
+                  openStage={(entry) => {
+                    setStagePick(entry);
+                    setModePick({ stage: entry, mode: 'document' });
+                  }}
+                  answer={answerGate}
+                  answering={gateAction}
+                  offline={offline}
+                  review={review.control}
+                  wrap={replaying ? undefined : data.wrap}
+                />
+              </div>
+            </main>
+            <Inspector
               state={state}
               events={shown}
-              assets={data.assets}
-              stage={stage}
-              mode={mode}
+              mark={mark}
               layout={layout}
-              replaying={replaying}
               selection={selection}
-              select={(next) => {
-                setSelection(next);
-                // On a phone a take goes on stage; its details open only on request (I).
-                if (next?.kind === 'block' && narrow) setSheetOpen(true);
-              }}
-              safeZones={safeZones === 'on'}
-              toggleSafeZones={toggleSafeZones}
-              stageOnly={stageOnly === 'on'}
-              toggleStageOnly={toggleStageOnly}
-              openStage={(entry) => {
-                setStagePick(entry);
-                setModePick({ stage: entry, mode: 'document' });
-              }}
-              answer={answerGate}
-              answering={gateAction}
-              offline={offline}
+              assets={data.assets}
               review={review.control}
-              wrap={replaying ? undefined : data.wrap}
+              onClose={() => setSheetOpen(false)}
             />
           </div>
-        </main>
-        <Inspector
-          state={state}
-          events={shown}
-          mark={mark}
-          layout={layout}
-          selection={selection}
-          assets={data.assets}
-          review={review.control}
-          onClose={() => setSheetOpen(false)}
-        />
-      </div>
-      <FeedDrawer
-        feed={live.feed}
-        shownLines={state.feed.length}
-        events={events}
-        position={position}
-        open={feedOpen}
-        when={when}
-        controls={readOnly === undefined ? controls : null}
-        onToggle={() => setFeedOpen((open) => !open)}
-        onScrub={setPosition}
-        onLine={(line) => {
-          const next = positionOfFeedLine(events, line);
-          setPosition(next === null || next >= events.length ? null : next);
-        }}
-      />
+          <FeedDrawer
+            feed={live.feed}
+            shownLines={state.feed.length}
+            events={events}
+            position={position}
+            open={feedOpen}
+            when={when}
+            controls={readOnly === undefined ? controls : null}
+            onToggle={() => setFeedOpen((open) => !open)}
+            onScrub={setPosition}
+            onLine={(line) => {
+              const next = positionOfFeedLine(events, line);
+              setPosition(next === null || next >= events.length ? null : next);
+            }}
+          />
+        </>
+      )}
       <Palette open={paletteOpen} commands={commands} mac={MAC} onOpenChange={setPaletteOpen} />
       <StopConfirm open={stopOpen} onOpenChange={setStopOpen} onStop={() => control('stop')} />
     </div>

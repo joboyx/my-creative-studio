@@ -343,6 +343,31 @@
   .runpick:hover {
     border-color: var(--line-2);
   }
+  .tabs {
+    display: flex;
+    flex: none;
+    gap: 2px;
+  }
+  .tabs button {
+    all: unset;
+    height: 30px;
+    padding: 0 11px;
+    border-radius: var(--r-sm);
+    font: 500 var(--fs-ui) / 30px var(--f-body);
+    color: var(--ink-3);
+    white-space: nowrap;
+    cursor: pointer;
+  }
+  .tabs button:hover {
+    color: var(--ink);
+  }
+  .tabs button[aria-current] {
+    background: var(--accent-soft);
+    color: var(--ink);
+  }
+  .tabs button:focus-visible {
+    box-shadow: var(--focus-ring);
+  }
   .cmdk-btn {
     display: inline-flex;
     align-items: center;
@@ -2230,6 +2255,20 @@
     }
   }
   @media (max-width: 620px) {
+    /* On a phone the two pages take a line of their own under the project and the run. */
+    .top:has(> .tabs) {
+      flex-wrap: wrap;
+      height: auto;
+      padding-block: 7px 6px;
+    }
+    .top > .tabs {
+      order: 1;
+      flex-basis: 100%;
+    }
+    .top > .tabs button {
+      flex: 1;
+      text-align: center;
+    }
     .top {
       gap: 8px;
       padding: 0 10px 0 12px;

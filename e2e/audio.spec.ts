@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { test as base } from '@playwright/test';
-import { expect, freshHome, serve, test as clips, watchProblems } from './studio.js';
+import { expect, freshHome, openHood, serve, test as clips, watchProblems } from './studio.js';
 
 /*
  * The audio views of the board, on a run made with the CLI as an agent makes one: a cleaned voice
@@ -113,7 +113,7 @@ test('audio takes show as waveforms that play, stems grouped with mute and solo,
   problems,
 }, testInfo) => {
   expect(problems).toEqual([]);
-  await page.goto(audio.url);
+  await openHood(page, audio.url);
   const centre = page.getByTestId('centre');
   await expect(centre).toContainText('4 slots · 6 takes');
 
@@ -160,7 +160,7 @@ test('a pause before a take has loaded stops it with no page error', async ({
   audio,
   problems,
 }) => {
-  await page.goto(audio.url);
+  await openHood(page, audio.url);
   const mix = page.getByTestId(`take-${audio.mix}`);
   const wave = mix.getByTestId('waveform');
   await wave.scrollIntoViewIfNeeded();
@@ -211,7 +211,7 @@ test('on an audio board the stage takes the room, so no empty band sits under th
   audio,
   isMobile,
 }) => {
-  await page.goto(audio.url);
+  await openHood(page, audio.url);
   await expect(page.getByTestId('centre')).toContainText('4 slots · 6 takes');
   // The stems card makes the strip tall; the waveforms have drawn their peaks.
   await expect(page.getByTestId(`stems-${audio.bed}`).getByTestId('waveform')).toHaveCount(3);
@@ -230,7 +230,7 @@ clips('a run with no audio never downloads the audio views', async ({ page, stud
   page.on('request', (request) => {
     if (request.resourceType() === 'script') scripts.push(request.url());
   });
-  await page.goto(studio.url);
+  await openHood(page, studio.url);
   await page
     .getByTestId('stages')
     .getByRole('button', { name: /^Production/ })

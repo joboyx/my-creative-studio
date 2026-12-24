@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { type BeatsFile, beatsFile } from '../../../src/core/pure.js';
+import { useSeen } from '../shell/hooks.js';
 import { play } from '../shell/media.js';
 
 /*
@@ -69,23 +70,6 @@ async function loadBeats(url: string): Promise<BeatsFile | null> {
 }
 
 /*
- * True once the element has been on screen.
- */
-function useSeen(ref: React.RefObject<HTMLElement | null>): boolean {
-  const [seen, setSeen] = useState(false);
-  useEffect(() => {
-    const element = ref.current;
-    if (element === null || seen) return;
-    const observer = new IntersectionObserver((entries) => {
-      if (entries.some((entry) => entry.isIntersecting)) setSeen(true);
-    });
-    observer.observe(element);
-    return () => observer.disconnect();
-  }, [ref, seen]);
-  return seen;
-}
-
-/*
  * Draws the bars, the played part in the accent colour, and the beat ticks (downbeats taller).
  */
 function draw(
@@ -148,10 +132,9 @@ export function Waveform(props: {
   audioRef?: (audio: HTMLAudioElement | null) => void;
   compact?: boolean;
 }) {
-  const box = useRef<HTMLDivElement>(null);
+  const [box, seen] = useSeen<HTMLDivElement>();
   const canvas = useRef<HTMLCanvasElement>(null);
   const audio = useRef<HTMLAudioElement | null>(null);
-  const seen = useSeen(box);
   const [peaks, setPeaks] = useState<number[] | null>(null);
   const [beats, setBeats] = useState<BeatsFile | null>(null);
   const [playing, setPlaying] = useState(false);

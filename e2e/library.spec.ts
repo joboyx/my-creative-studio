@@ -2,7 +2,7 @@ import { execFileSync } from 'node:child_process';
 import { readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import type { Page } from '@playwright/test';
-import { type Studio, expect, test } from './studio.js';
+import { type Studio, expect, openHood, test } from './studio.js';
 
 /*
  * The library page (`#/library`) and the wrap report (W7) against the recorded clips run, at a
@@ -233,7 +233,7 @@ test('an ended run opens at its wrap report, also from the library', async ({ pa
     'Checks: 24 pass, 1 fail (1 information only), 2 not run (1 information only);',
   );
 
-  await page.goto(studio.url);
+  await openHood(page, studio.url);
 
   const wrap = page.getByTestId('wrap');
   await expect(wrap).toBeVisible();

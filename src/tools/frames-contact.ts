@@ -1,6 +1,7 @@
 import { mkdirSync, readFileSync } from 'node:fs';
 import { type ShotList, shotList } from './scene-detect.js';
 import { join } from 'node:path';
+import { sheetGrid } from '../core/contact-sheet.js';
 import { ToolFailure, type ToolRun } from '../core/tools/contract.js';
 import { analysisDecode } from './encode.js';
 import { probeMedia, runMedia } from './ffmpeg.js';
@@ -10,11 +11,6 @@ import { numberValue, sourceFile } from './inputs.js';
  * Each frame of the sheet fits in a square of this many pixels, keeping its aspect.
  */
 const TILE_BOX = 640;
-
-/**
- * The most frames on one row of the sheet.
- */
-const COLUMNS = 4;
 
 /**
  * The most frames on one sheet.
@@ -41,8 +37,7 @@ export function sheetLayout(
     width >= height
       ? { w: TILE_BOX, h: even((TILE_BOX * height) / width) }
       : { w: even((TILE_BOX * width) / height), h: TILE_BOX };
-  const columns = Math.min(count, COLUMNS);
-  return { tile, columns, rows: Math.ceil(count / columns) };
+  return { tile, ...sheetGrid(count) };
 }
 
 /**

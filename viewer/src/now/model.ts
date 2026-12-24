@@ -250,10 +250,10 @@ function headlineOf(
   const gate = state.openGates[0];
   if (state.paused) {
     const who = state.pausedBy === 'user' && !guest ? 'You paused the job.' : 'The job is paused.';
+    // Only the user's pause holds the free work too.
+    const held = state.pausedBy === 'user' ? 'Nothing new is made' : 'No paid work starts';
     const next =
-      gate === undefined
-        ? 'Nothing new is made until it goes on.'
-        : `A question is open: ${gate.title}`;
+      gate === undefined ? `${held} until it goes on.` : `A question is open: ${gate.title}`;
     return { phase: 'paused', headline: `Paused. ${progress}`, sub: `${who} ${next}` };
   }
   if (gate !== undefined) {

@@ -48,14 +48,15 @@ export function versionOf(state: RunState, asset: string): VersionRef | null {
 }
 
 /**
- * The versions a file was made from: the file itself when it is a version, else the nearest
- * version on each line of its parents, through the takes between them (a crop, then a JPEG).
+ * The version a file stands for: the file itself when it is a version, else the nearest version on
+ * the lines of its parents, through the takes between them (a crop, then a JPEG). Null for a file
+ * made from no version, or from versions of several works (a mix), which is a work of its own.
  */
-export function versionsBehind(
+export function versionBehind(
   state: RunState,
   asset: string,
   parentsOf: (asset: string) => readonly string[],
-): (VersionRef & { asset: string })[] {
+): (VersionRef & { asset: string }) | null {
   const found: (VersionRef & { asset: string })[] = [];
   const seen = new Set<string>();
   const visit = (id: string) => {
@@ -66,7 +67,8 @@ export function versionsBehind(
     else found.push({ ...version, asset: id });
   };
   visit(asset);
-  return found;
+  if (new Set(found.map(({ deliverable }) => deliverable)).size !== 1) return null;
+  return found.reduce((newest, ref) => (ref.version > newest.version ? ref : newest));
 }
 
 /**
@@ -104,9 +106,9 @@ export function outdatedDeliveries(
   parentsOf: (asset: string) => readonly string[],
 ): OutdatedDelivery[] {
   return currentDeliveries(state).flatMap((entry) => {
-    // A file made from several works (a montage) does not say which of them it stands for.
-    const [behind, ...others] = parentsOf(entry.asset).flatMap((parent) =>
-      versionsBehind(state, parent, parentsOf),
+    // Subtitles also have the video they go with as a parent, so they name two works.
+    const [behind, ...others] = parentsOf(entry.asset).flatMap(
+      (parent) => versionBehind(state, parent, parentsOf) ?? [],
     );
     if (behind === undefined || others.length > 0) return [];
     const { deliverable, version } = behind;

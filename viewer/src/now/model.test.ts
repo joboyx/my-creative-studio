@@ -564,10 +564,19 @@ describe('what waits on the user', () => {
     });
   });
 
+  it('says that only paid work waits when the studio paused the job', () => {
+    const paused = job();
+    paused.log.add('run.pause', 'studio', { reason: 'over budget' });
+    expect(paused.now().sub).toBe('The job is paused. No paid work starts until it goes on.');
+  });
+
   it('says that the job is paused, and why, in the news', () => {
     const paused = job();
     paused.log.add('run.pause', 'user', { reason: 'lunch' });
-    expect(paused.now()).toMatchObject({ phase: 'paused' });
+    expect(paused.now()).toMatchObject({
+      phase: 'paused',
+      sub: 'You paused the job. Nothing new is made until it goes on.',
+    });
     expect(newsTexts(paused.now())[0]).toBe('You paused the job: lunch');
   });
 

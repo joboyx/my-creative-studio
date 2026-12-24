@@ -1012,6 +1012,8 @@ describe('redelivery of a later approved version', SLOW, () => {
       [0, 'deliver/images/poster.jpg'],
       [0, 'deliver/images/poster-post.jpg'],
     ]);
+    // The feed names no folder as a platform.
+    expect(JSON.stringify(cli.ok('status', '--json'))).not.toContain('for images');
     expect(second.map(({ json }) => json?.['superseded'])).toEqual(
       first.map(({ json }) => [expect.objectContaining({ asset: json?.['asset_id'] })]),
     );

@@ -64,6 +64,14 @@ describe('agent-authored changes of who decides or how much may be spent', () =>
     }
   });
 
+  it('let the pause of the user take over from the one of the studio, since it holds more', () => {
+    const studio = [...approvedRun(), ev('run.pause', {}, { by: 'studio' })];
+    const user = ev('run.pause', {}, { by: 'user' });
+
+    expect(fold([...studio, user])).toMatchObject({ paused: true, pausedBy: 'user' });
+    expect(fold([...studio, user, ev('run.pause', {}, { by: 'studio' })]).pausedBy).toBe('user');
+  });
+
   it('let the agent resume its own pause', () => {
     const state = fold([...approvedRun(), ev('run.pause', {}), ev('run.resume', {})]);
 

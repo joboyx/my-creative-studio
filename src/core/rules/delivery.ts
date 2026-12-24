@@ -1,4 +1,4 @@
-import { versionsBehind } from '../review.js';
+import { versionBehind } from '../review.js';
 import {
   type CheckResult,
   type DeliveryEntry,
@@ -509,7 +509,7 @@ export interface Redelivery {
  * studio ships a newer approved version after a review round, so the answer is yes in two cases:
  *
  * - The source is a later version of the same deliverable as the earlier file's source, or a file
- *   made from one (its crop, its JPEG; see `versionsBehind`), and the user passed that version at
+ *   made from one (its crop, its JPEG; see `versionBehind`), and the user passed that version at
  *   the final gate: it is in the binding of the pass that covers the run now. A free run whose
  *   final gate is `auto` needs no pass.
  * - The rights log, when the current deliveries are not the ones the earlier log lists (its
@@ -546,21 +546,23 @@ export function checkRedelivery(state: RunState, redelivery: Redelivery): Redeli
       'deliver the rights log again only after a delivery changed',
     );
   }
-  const before = parentsOf(earlier.asset).flatMap((asset) =>
-    versionsBehind(state, asset, parentsOf),
-  );
-  const sources = versionsBehind(state, source, parentsOf);
-  const made =
-    sources.find((ref) => before.some((old) => old.deliverable === ref.deliverable)) ?? sources[0];
-  if (made === undefined) {
+  const made = versionBehind(state, source, parentsOf);
+  if (made === null) {
     return refuse(
       `${source} is no version of a deliverable`,
       `record it as a version (mycs version add <deliverable> --asset ${source}), let the user pass it at the final gate, then deliver again, ${otherName}`,
     );
   }
-  const versions = before
-    .filter((ref) => ref.deliverable === made.deliverable)
-    .map((ref) => ref.version);
+  if (state.assets[made.asset] === 'rejected') {
+    return refuse(
+      `${made.deliverable} v${made.version}, which ${source} was made from, is rejected`,
+      'make the next version, then deliver that one or a file made from it',
+    );
+  }
+  const versions = parentsOf(earlier.asset).flatMap((asset) => {
+    const old = versionBehind(state, asset, parentsOf);
+    return old?.deliverable === made.deliverable ? [old.version] : [];
+  });
   if (versions.length === 0) {
     return refuse(
       `it is the file of another deliverable, not of ${made.deliverable}`,

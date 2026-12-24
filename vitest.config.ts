@@ -14,6 +14,10 @@ export default defineConfig({
           exclude: ['test/perf/**', '**/node_modules/**'],
           // The CLI tests run the built bundle, so build it first; a stale bundle would test old code.
           globalSetup: ['test/global-setup.ts'],
+          // GitHub's slower Windows runners start a process so slowly that a test with a few git
+          // calls takes over the 5 s default. Suites that start many processes set SLOW
+          // (test/slow.ts).
+          testTimeout: process.platform === 'win32' ? 30_000 : 5_000,
           // No test sees a real provider key (see the file).
           setupFiles: ['test/no-provider-keys.ts'],
         },

@@ -368,7 +368,7 @@ function applyKnown(draft: RunState, event: KnownEvent): void {
       // A tool that only informs can still run on an ended or stopped run, which shows no live work.
       if (draft.ended || draft.stopped) return;
       draft.work[event.data.work] = { ...event.data, at: event.at };
-      settleBroken(draft, event.data.part);
+      settleBroken(draft, event.data.part, event.data.tool);
       return;
     case 'work.end': {
       const { work, outcome, reason } = event.data;
@@ -392,9 +392,14 @@ function applyKnown(draft: RunState, event: KnownEvent): void {
 
 /*
  * Newer work or a newer file for a part came: what broke before it says nothing about the part now.
+ * A failure with no part is also settled by a newer run of the same `tool`, whatever its part: the
+ * retry often names the part that the failed call left out.
  */
-function settleBroken(draft: RunState, part: string | undefined): void {
-  for (const broken of draft.brokenWork) if (broken.part === part) broken.settled = true;
+function settleBroken(draft: RunState, part: string | undefined, tool?: string): void {
+  for (const broken of draft.brokenWork) {
+    const retried = tool !== undefined && broken.part === undefined && broken.tool === tool;
+    if (broken.part === part || retried) broken.settled = true;
+  }
 }
 
 /*

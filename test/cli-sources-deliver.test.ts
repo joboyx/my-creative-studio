@@ -449,6 +449,11 @@ describe('mycs run deliver.file', SLOW, () => {
 
     expect(result).toMatchObject({ status: 3, json: { refused: true, code: 'final_missing' } });
     expect(existsSync(join(project, 'deliver', 'master'))).toBe(false);
+    // It waits for the user: nothing went wrong, so the page shows no failure.
+    expect(readEvents(project).at(-1)).toMatchObject({
+      type: 'work.end',
+      data: { outcome: 'dropped' },
+    });
   });
 
   it('refuses a rejected source with delivery_blocked', () => {

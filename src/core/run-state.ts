@@ -545,7 +545,8 @@ export type BrokenWork = Omit<WorkState, 'owner'> & {
   endedAt: string;
   /**
    * True once newer work or a newer file for the same part came (for work with no part, newer
-   * work with none): it is then history, and says nothing about the part now.
+   * work with none, or a newer run of the same tool): it is then history, and says nothing about
+   * the part now.
    */
   settled: boolean;
 };

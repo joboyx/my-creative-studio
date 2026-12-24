@@ -1,4 +1,5 @@
 import { spawnSync } from 'node:child_process';
+import { writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import {
@@ -16,7 +17,7 @@ import {
   readEvents,
   writeEvent,
 } from '../../src/core/index.js';
-import { toolEntry } from '../../src/core/schema/registry.js';
+import { type ToolEntry, toolEntry } from '../../src/core/schema/registry.js';
 import { rememberSecret } from '../../src/core/secrets.js';
 import { type ToolRun, ToolFailure } from '../../src/core/tools/contract.js';
 import { runTool } from '../../src/core/tools/runtime.js';
@@ -94,6 +95,21 @@ describe('the work of a run', () => {
     expect(
       unsettled(ev('version.add', { deliverable: 'clip-03', version: 1, asset: 'as_3' })),
     ).toEqual(['clip-01', 'clip-02']);
+  });
+
+  it('settles a failure with no part once the same tool runs again, with or without a part', () => {
+    const cut = { tool: 'video.cut' };
+    const broken = [...run, start('wk_a', cut), failed('wk_a')];
+    const settled = (...more: KnownEvent[]) => fold([...broken, ...more]).brokenWork[0]?.settled;
+
+    expect(settled()).toBe(false);
+    expect(settled(start('wk_b', { tool: 'audio.mix', part: 'clip-02' }))).toBe(false);
+    expect(settled(start('wk_b', { part: 'clip-02' }))).toBe(false);
+    expect(settled(start('wk_b', { ...cut, part: 'clip-02' }))).toBe(true);
+    // A failure that names its part waits for that part.
+    const named = [...run, start('wk_a', { ...cut, part: 'clip-01' }), failed('wk_a')];
+    const other = fold([...named, start('wk_b', { ...cut, part: 'clip-02' })]);
+    expect(other.brokenWork[0]?.settled).toBe(false);
   });
 
   it('closes at the end and at the stop of the run, and a late end changes nothing', () => {
@@ -211,7 +227,7 @@ describe('in a project', SLOW, () => {
   const written = () => readEvents(context.projectDir).slice(approvedRun().length);
 
   describe('a tool run', () => {
-    const run = (tool: ToolRun, slot = 'clip-01') =>
+    const run = (tool: ToolRun, slot = 'clip-01', checks: ToolEntry['checks'] = []) =>
       runTool(context, {
         run: 'r1',
         tool: {
@@ -223,7 +239,7 @@ describe('in a project', SLOW, () => {
             inputs: {},
             output: 'video',
             deterministic: true,
-            checks: [],
+            checks,
             cost_usd: 0,
             requires: [],
             example: 'mycs run test.render',
@@ -275,6 +291,62 @@ describe('in a project', SLOW, () => {
       expect(result).toMatchObject({ refused: true, code: 'run_stopped' });
       expect(written().map((event) => event.type)).toEqual(['work.start', 'run.stop', 'work.end']);
       expect(written().at(-1)?.data).toMatchObject({ outcome: 'dropped' });
+    });
+
+    it.each([
+      ['final_missing', 'dropped', 'it waits for your final approval'],
+      [
+        'final_stale',
+        'dropped',
+        'something changed after your final approval, so it needs a new one',
+      ],
+      ['already_delivered', 'dropped', 'a delivered file has this name already'],
+      ['delivery_blocked', 'dropped', 'a check or a rejected file holds the delivery back'],
+      ['asset_changed', 'failed', 'a file changed on disk after it was recorded'],
+    ])(
+      'refused by the tool with %s ends as %s, in words for the user',
+      async (code, outcome, reason) => {
+        const refusal = { refused: true, code, message: 'Run mycs gate open final.' } as const;
+
+        expect(await run(() => Promise.resolve(refusal))).toEqual(refusal);
+
+        expect(written().at(-1)?.data).toMatchObject({ outcome, reason });
+      },
+    );
+
+    it('that made a file which fails its checks has failed, and names the file', async () => {
+      const result = await run(
+        ({ outDir }) => {
+          const file = join(outDir, 'out.mp4');
+          writeFileSync(file, 'video');
+          return Promise.resolve({
+            file,
+            checks: [{ name: 'size', verdict: 'fail', evidence: 'too small' }],
+            deliver: { platform: 'reels', deliverable: 'clip-01' },
+          });
+        },
+        'clip-01',
+        [{ name: 'size', kind: 'measured' }],
+      );
+
+      expect(result).toMatchObject({ refused: true, code: 'delivery_blocked' });
+      expect(written().at(-1)?.data).toMatchObject({
+        outcome: 'failed',
+        reason: 'the file it made did not pass its checks',
+        asset: expect.stringMatching(/^as_/),
+      });
+    });
+
+    it('says a wrong option in plain words in its end, and as it is in the error', async () => {
+      const message = '--crop-x 2 is not between 0 and 1';
+
+      await expect(
+        run(() => Promise.reject(new ToolFailure(message, 'pass less'))),
+      ).rejects.toThrow(message);
+
+      expect(written().at(-1)?.data).toMatchObject({
+        reason: 'crop x 2 is not between 0 and 1',
+      });
     });
 
     it('refused before the tool starts writes neither', async () => {

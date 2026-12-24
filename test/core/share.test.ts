@@ -302,6 +302,29 @@ describe('snapshot run.json', () => {
     }
   });
 
+  it('keeps the error text of a tool only with the internals, and always says that it failed', () => {
+    const p = project();
+    for (const { by, type, data } of [
+      ev('work.start', { work: 'wk_tool', tool: 'video.generate', title: 'Making the clip' }),
+      ev('work.end', {
+        work: 'wk_tool',
+        outcome: 'failed',
+        reason: 'provider text: plan 7 is due',
+      }),
+      ev('work.start', { work: 'wk_hand', title: 'Drawing the cover' }),
+      ev('work.end', { work: 'wk_hand', outcome: 'failed', reason: 'The font has no such letter' }),
+    ]) {
+      appendEvent(p.dir, { run: 'r1', by, type, data } as Parameters<typeof appendEvent>[1]);
+    }
+    const byHand = { work: 'wk_hand', outcome: 'failed', reason: 'The font has no such letter' };
+    const brokenOf = (internals: boolean) =>
+      fold(snapshotOf(p, internals).json.events, 'r1').brokenWork;
+
+    expect(JSON.stringify(snapshotOf(p, false).json)).not.toContain('provider text');
+    expect(brokenOf(false)).toMatchObject([{ work: 'wk_tool', outcome: 'failed' }, byHand]);
+    expect(brokenOf(true)).toMatchObject([{ reason: 'provider text: plan 7 is due' }, byHand]);
+  });
+
   it('names each media file by its content hash, so two assets with one content share a file', () => {
     const p = project();
 

@@ -1,6 +1,7 @@
 import { statSync, watch } from 'node:fs';
 import { join } from 'node:path';
 import type { Command } from 'commander';
+import { reopenForNote } from '../../core/actions/note.js';
 import { startListening } from '../../core/listeners.js';
 import { EVENTS_FILE, readEvents } from '../../core/log.js';
 import { STUDIO_DIR } from '../../core/project-folder.js';
@@ -100,21 +101,27 @@ interface Waiting {
 
 /*
  * Waits for the user's notes on a run that ended. A note opens the run again, and the wait goes on
- * until the user has been quiet for `NOTES_QUIET_MS`, so a burst of notes comes back together.
+ * until the user has been quiet for `NOTES_QUIET_MS`, so a burst of notes comes back together. A
+ * note from before the end did not open the run, so the wait does it before it returns the notes:
+ * the agent can act on them.
  */
 function waitForNotes(context: RunContext, read: () => RunLog): Waiting {
+  const given = (state: RunState, notes: OpenNote[]): WaitResult => {
+    if (state.ended) reopenForNote(context, context.run);
+    return { status: 'notes', notes };
+  };
   return {
     settled: () => {
       const { events, state } = read();
       if (state.stopped) return stoppedResult(context, events);
       const { notes, newestAt } = openNotes(state);
       if (newestAt === null || Date.now() - Date.parse(newestAt) < NOTES_QUIET_MS) return null;
-      return { status: 'notes', notes };
+      return given(state, notes);
     },
     atTimeout: () => {
       const { state } = read();
       const { notes } = openNotes(state);
-      if (notes.length > 0) return { status: 'notes', notes };
+      if (notes.length > 0) return given(state, notes);
       return state.ended ? { status: 'ended' } : resolvedResult(state);
     },
   };

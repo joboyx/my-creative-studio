@@ -6,7 +6,7 @@ craft: [stages/w7-wrap]
 
 # Wrap
 
-Run after `mycs end` exit 0. Read `mycs craft show W7` first. The run has ended, so this step needs no `mycs stage`: the report is what the user sees from it.
+Answer every open note before you run `mycs end` (`mycs note list --open --json` lists none). Run this step after `mycs end` exit 0. Read `mycs craft show W7` first. The run has ended, so this step needs no `mycs stage`: the report is what the user sees from it.
 
 ```sh
 mycs wrap --json
@@ -27,5 +27,5 @@ The finished files wait for the user in **Results** on the studio page. Tell the
 mycs wait --timeout 86400
 ```
 
-- `"status":"notes"`: the user wants a change, and their note opened the job again. Make the next version, answer each note (`mycs note reply <note> "<what changed>" --addressed-in <version>`), run `mycs end` again and start the wait again. The steps are in the review-rounds sub-workflow, "Notes after the end".
+- `"status":"notes"`: the user wants a change, and their note opened the job again (also a note you left open at the end). Make the next version, answer each note (`mycs note reply <note> "<what changed>" --addressed-in <version>`), run `mycs end` again and start the wait again. The steps are in the review-rounds sub-workflow, "Notes after the end".
 - `"status":"ended"`: nobody wrote. Start it again while your session lasts.

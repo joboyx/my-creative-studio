@@ -7,8 +7,9 @@ import {
 } from '../../core/intermediates.js';
 import type { Author } from '../../core/schema/event.js';
 import { readWrap, wrapPaths } from '../../core/wrap-files.js';
-import { runContext, unwrap } from '../context.js';
+import { runContext, runState, unwrap } from '../context.js';
 import { byOption, example } from '../help.js';
+import { openNotesField } from '../note-list.js';
 import { printEvent } from '../output.js';
 
 /**
@@ -65,12 +66,14 @@ export function register(program: Command): void {
       const intermediates = kept
         ? { kept: true, ...sizeOf(runIntermediates(context.projectDir, context.run)) }
         : { kept: false, ...removeIntermediates(context.projectDir, context.run) };
-      // The end also prints where the wrap report is and how many lessons it proposes.
+      // The end also prints where the wrap report is, how many lessons it proposes, and the notes
+      // of the user that nobody answered.
       const report = readWrap(context.projectDir, context.run);
       printEvent(event, {
         intermediates,
         wrap: wrapPaths(context.run),
         proposed_lessons: report.lessons.proposed.length,
+        ...openNotesField(runState(context)),
       });
     });
     example(

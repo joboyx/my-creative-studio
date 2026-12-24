@@ -3,6 +3,7 @@ import {
   closeSync,
   constants,
   copyFileSync,
+  existsSync,
   mkdirSync,
   openSync,
   readSync,
@@ -115,13 +116,16 @@ export function hashFd(fd: number): string {
  * what may ship. For each asset of the run with a record, the file (and the preview the page
  * plays in its place, when the run recorded one) must have the hash from the event log
  * (`expected`, see `shippingHash`; `previews` holds the logged preview hashes). A file changed on
- * disk, or gone, is refused with `asset_changed`.
+ * disk, or gone, is refused with `asset_changed`. Only a ProRes intermediate that `mycs end`
+ * removed (`ended`, see `RunState.endedIntermediates`) may be gone: its preview, which the user
+ * sees, then stands for it.
  */
 export function checkRunFiles(
   projectDir: string,
   assets: readonly string[],
   expected: (record: AssetRecord) => string,
   previews: Readonly<Record<string, string>>,
+  ended: readonly string[],
 ): Extract<AssetFileDecision, { ok: false }> | null {
   const records = new Map(readAssets(projectDir).map((record) => [record.id, record]));
   for (const id of assets) {
@@ -129,9 +133,10 @@ export function checkRunFiles(
     if (record === undefined) continue;
     const want = expected(record);
     const now = hashOrGone(join(projectDir, record.path));
-    if (now !== want || record.hash !== want) return assetChanged(record, now, want);
     const preview = previews[id];
     const playable = playablePath(record);
+    const removed = now === GONE && playable !== record.path && ended.includes(id);
+    if ((now !== want && !removed) || record.hash !== want) return assetChanged(record, now, want);
     if (preview !== undefined && playable !== record.path) {
       const shown = hashOrGone(join(projectDir, playable));
       if (shown !== preview) return assetChanged({ ...record, path: playable }, shown, preview);
@@ -153,17 +158,62 @@ export function checkFinalFiles(
     Object.keys(state.assets),
     (record) => shippingHash(state, record.id, record.hash),
     state.previewHashes,
+    state.endedIntermediates,
   );
 }
+
+const GONE = 'none (the file is gone)';
 
 // A recorded file that is gone does not match its hash: the step asks for it back.
 function hashOrGone(path: string): string {
   try {
     return hashFile(path);
   } catch (error) {
-    if ((error as NodeJS.ErrnoException).code === 'ENOENT') return 'none (the file is gone)';
+    if ((error as NodeJS.ErrnoException).code === 'ENOENT') return GONE;
     throw error;
   }
+}
+
+/*
+ * What to say to a step that reads the own file of a ProRes intermediate that is gone, or null
+ * when the file is there. `mycs end` removes such a file and keeps its preview, which is too light
+ * to work from or to ship.
+ */
+function removedIntermediate(
+  projectDir: string,
+  record: AssetRecord,
+): { problem: string; fix: string } | null {
+  if (playablePath(record) === record.path || existsSync(join(projectDir, record.path))) {
+    return null;
+  }
+  return {
+    problem: `The ProRes file of ${record.id} (${record.path}) is gone: mycs end removes these files and keeps only their light previews`,
+    fix: `render it again (mycs run ${record.made.tool}, with the settings in its asset record) and use the new asset`,
+  };
+}
+
+/**
+ * The `asset_changed` refusal of a step that reads the file of `record`, a ProRes intermediate that
+ * is gone: it says to render the file again. Null when the file is there.
+ */
+export function checkIntermediate(
+  projectDir: string,
+  record: AssetRecord,
+): Extract<AssetFileDecision, { ok: false }> | null {
+  const removed = removedIntermediate(projectDir, record);
+  if (removed === null) return null;
+  const message = `${removed.problem}. To unblock: ${removed.fix}.`;
+  return { ok: false, code: 'asset_changed', message };
+}
+
+/**
+ * The absolute path of the file of an asset that a step reads. Throws a ToolFailure that says to
+ * render the file again when it is a ProRes intermediate that is gone.
+ */
+export function assetFile(projectDir: string, record: AssetRecord): string {
+  const removed = removedIntermediate(projectDir, record);
+  if (removed !== null) throw new ToolFailure(removed.problem, removed.fix);
+  return join(projectDir, record.path);
 }
 
 /**
@@ -179,7 +229,8 @@ export type AssetFileDecision =
  * `expected`, the hash from the event log (see `shippingHash`). A delivery and an upload then
  * read only the copy, so a file swapped or edited in the project after this check never ships; a
  * file changed before it, or a record rewritten to match one, is refused with `asset_changed`. A
- * symlink is followed and its bytes are copied, so the hash covers what is read.
+ * symlink is followed and its bytes are copied, so the hash covers what is read. A ProRes
+ * intermediate that is gone is refused with the step that brings it back (`checkIntermediate`).
  * A disk too full for the copy throws a ToolFailure that names the space it needs and how to move
  * the temp folder.
  *
@@ -195,6 +246,8 @@ export function copyAssetFile(
   expected: string,
   dir: string,
 ): AssetFileDecision {
+  const removed = checkIntermediate(projectDir, record);
+  if (removed !== null) return removed;
   const copy = privateCopy(join(projectDir, record.path), dir, record.id);
   if (copy.hash === expected && record.hash === expected) return { ok: true, file: copy.file };
   return assetChanged(record, copy.hash, expected);

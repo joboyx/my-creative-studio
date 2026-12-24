@@ -98,6 +98,130 @@ test('a finished job opens on Results: every file as a card, one open to play, a
   await shot(page, testInfo, 'results-many');
 });
 
+test('a phone goes from file to file on the player, and back to the card that is open', async ({
+  page,
+  studio,
+  isMobile,
+}, testInfo) => {
+  addClipsJob(studio, 50);
+  await page.goto(studio.url);
+  const open = page.getByTestId('result-open');
+  const title = open.getByRole('heading');
+  const moves = page.getByRole('group', { name: 'Move between the files' });
+  await page.getByTestId('result-clip-07').click();
+  await expect(title).toHaveText('07 Harbour moment 7');
+  if (!isMobile) {
+    // The cards are beside the player.
+    await expect(moves).toBeHidden();
+    await shot(page, testInfo, 'phone-next');
+    return;
+  }
+
+  const next = moves.getByRole('button', { name: 'Next' });
+  await next.click();
+  await expect(title).toHaveText('08 Harbour moment 8');
+  await expect.poll(() => current(player(page))).toBeGreaterThan(0);
+  await expect.poll(() => inWindow(page, page.getByTestId('review-player'))).toBe(true);
+  expect(await inWindow(page, moves)).toBe(true);
+  expect(await overflow(page, 'results')).toBe(0);
+  await expect(moves).toContainText('8 of 50');
+  await shot(page, testInfo, 'phone-next');
+
+  // The keyboard: the button keeps the focus, also at the last file, and the palette has the moves.
+  await expect(next).toBeFocused();
+  await page.keyboard.press('Enter');
+  await expect(title).toHaveText('09 Harbour moment 9');
+  const run = async (command: string) => {
+    await page.keyboard.press('ControlOrMeta+k');
+    await page.keyboard.type(command);
+    await page.keyboard.press('Enter');
+  };
+  await run('Play the previous file');
+  await expect(title).toHaveText('08 Harbour moment 8');
+  await expect.poll(() => inWindow(page, page.getByTestId('review-player'))).toBe(true);
+
+  const card = page.getByTestId('result-clip-08');
+  expect(await inWindow(page, card)).toBe(false);
+  await moves.getByRole('button', { name: 'All files' }).click();
+  await expect.poll(() => inWindow(page, card)).toBe(true);
+  await expect(card).toBeFocused();
+
+  await page.getByTestId('result-clip-50').click();
+  await expect(next).toHaveAttribute('aria-disabled', 'true');
+  await run('Show all files');
+  await expect.poll(() => inWindow(page, page.getByTestId('result-clip-50'))).toBe(true);
+});
+
+test('a half-written note stays on its version and its time while a new version comes', async ({
+  page,
+  studio,
+}, testInfo) => {
+  studio.mycs('run', 'start', '--title', 'Harbour film', '--size', 'quick');
+  addVersion(studio, 'film', 'null');
+  const v1 = last(studio, 'version.add')!.data['asset'];
+  await page.goto(`${studio.url}/#/?view=results`);
+  const open = page.getByTestId('result-open');
+  const version = (name: string) => open.getByRole('button', { name, exact: true });
+  const note = page.getByLabel('What should change?');
+  await expect(page.getByTestId('review-timeline')).toHaveAttribute(
+    'aria-valuemax',
+    /^(1|1\.\d+)$/,
+  );
+  await page.getByTestId('review-timeline').focus();
+  await page.keyboard.press('ArrowRight');
+  await note.fill('Hold this pic');
+  await expect(open).toContainText('newest version');
+
+  addVersion(studio, 'film', 'negate');
+
+  const offer = open.getByRole('button', { name: 'Show v2' });
+  await expect(offer).toBeVisible();
+  await expect(open).toContainText('older version');
+  await expect(version('v1')).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.getByTestId('note-where')).toHaveText('at 0:00.5');
+  await expect(note).toHaveValue('Hold this pic');
+  expect(await overflow(page, 'results')).toBe(0);
+  await offer.scrollIntoViewIfNeeded();
+  await shot(page, testInfo, 'new-version-while-writing');
+
+  await note.fill('Hold this picture longer');
+  await page.getByRole('button', { name: 'Send note' }).click();
+  await expect
+    .poll(() => last(studio, 'note.add')?.data)
+    .toMatchObject({ asset: v1, at_s: 0.5, text: 'Hold this picture longer' });
+  // The form is empty again, so the page goes on to the newest version.
+  await expect(version('v2')).toHaveAttribute('aria-pressed', 'true');
+
+  await note.fill('Brighter');
+  addVersion(studio, 'film', 'hflip');
+  await open.getByRole('button', { name: 'Show v3' }).click();
+  await expect(version('v3')).toHaveAttribute('aria-pressed', 'true');
+  await expect(note).toHaveValue('Brighter');
+  await expect(open.getByRole('button', { name: 'Show v3' })).toHaveCount(0);
+});
+
+test('a note while the agent works says so, and that the agent has it once a wait gave it', async ({
+  page,
+  studio,
+}, testInfo) => {
+  studio.mycs('run', 'start', '--title', 'Harbour film', '--size', 'quick');
+  addVersion(studio, 'film', 'null');
+  await page.goto(`${studio.url}/#/?view=results`);
+  await page.getByLabel('What should change?').fill('Make it louder');
+  await page.getByRole('button', { name: 'Send note' }).click();
+
+  const line = page.getByTestId('agent-line');
+  await expect(line).toHaveText(
+    'Your agent is still working. It reads your note at its next step.',
+  );
+  await line.scrollIntoViewIfNeeded();
+  await shot(page, testInfo, 'note-agent-working');
+
+  studio.mycs('wait', '--timeout', '1');
+
+  await expect(line).toContainText('Your agent has it.');
+});
+
 test('a job that goes on opens on Now, and names a tab in its address', async ({
   page,
   studio,

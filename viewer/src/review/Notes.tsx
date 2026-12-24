@@ -30,7 +30,7 @@ export function Composer(props: {
    */
   onFocus?: () => void;
   /**
-   * Tells whether the form holds text.
+   * Hears whether the form holds text, also that it is gone with its text.
    */
   onText?: (has: boolean) => void;
   children?: ReactNode;
@@ -43,6 +43,11 @@ export function Composer(props: {
   };
   const field = useRef<HTMLTextAreaElement>(null);
   const opens = props.onCancel !== undefined;
+  const hear = useRef(props.onText);
+  useEffect(() => {
+    hear.current = props.onText;
+  });
+  useEffect(() => () => hear.current?.(false), []);
   useEffect(() => {
     if (opens) field.current?.focus();
   }, [opens]);

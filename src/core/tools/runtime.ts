@@ -18,7 +18,7 @@ import { releaseCall, reserveCall, settleCall } from '../spend-calls.js';
 import { addVersion } from '../versions.js';
 import { closeDeadWork, endToolWork } from '../work.js';
 import { type Refused, type WriterContext, refused, writeEvent } from '../writer.js';
-import { addAsset, derivedRights, findAsset, valid } from './assets.js';
+import { addAsset, checkIntermediate, derivedRights, findAsset, valid } from './assets.js';
 import {
   type ContractCheck,
   PaidCallError,
@@ -77,7 +77,8 @@ export interface ToolRunRequest {
  * recorded, not copied, and the run is refused with `delivery_blocked`). While a gate waits for
  * the user, and on a stopped run, only a tool that informs runs (`checkToolHold`, else
  * `gate_open`; `checkStoppedTool`, else `run_stopped`), checked before the
- * tool starts and again before its first write. A tool that throws or
+ * tool starts and again before its first write. An input whose ProRes file `mycs end` removed is
+ * refused with `asset_changed` (`checkIntermediate`). A tool that throws or
  * refuses records no output; the error goes to the caller. A run that got as far as the tool also
  * writes a `work.start` and, however it ends, a `work.end`, so the page can say what is being
  * worked on; a run refused before that writes neither. Returns the tool contract, or a refusal
@@ -98,6 +99,10 @@ export async function runTool(
   };
   const before = held();
   if (before !== null) return before;
+  for (const record of Object.values(request.assets)) {
+    const removed = checkIntermediate(context.projectDir, record);
+    if (removed !== null) return refused(removed.code, removed.message);
+  }
   closeDeadWork(context);
   const assets = Object.fromEntries(
     Object.entries(request.assets).map(([name, record]) => [

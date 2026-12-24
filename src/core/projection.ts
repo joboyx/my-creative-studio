@@ -1,13 +1,12 @@
 import { sumSpend, usdText } from './money.js';
 import { AGENT_RUN_TERMS, hasAuthority } from './rules/authority.js';
-import { versionOf } from './review.js';
+import { openUserNotes, versionOf } from './review.js';
 import { finalBinding } from './rules/delivery.js';
 import {
   AUTO,
   NOTES,
   expireFreePasses,
   expireReopenedPasses,
-  isFreeRun,
   isPassingAnswer,
 } from './rules/gates.js';
 import {
@@ -156,11 +155,11 @@ function derive(draft: RunState): void {
 }
 
 /*
- * A `run.reopen` counts only on a run that ended, for a note the run has. A stop is final, so a
- * stopped run never goes on.
+ * A `run.reopen` counts only on a run that ended, for a note of the user that waits for its answer.
+ * A stop is final, so a stopped run never goes on.
  */
 function canReopen(state: RunState, note: string): boolean {
-  return state.ended && !state.stopped && state.notes[note] !== undefined;
+  return state.ended && !state.stopped && openUserNotes(state).some((open) => open.note === note);
 }
 
 function applyKnown(draft: RunState, event: KnownEvent): void {
@@ -205,7 +204,7 @@ function applyKnown(draft: RunState, event: KnownEvent): void {
       return;
     case 'run.end':
       draft.ended = true;
-      draft.endedFree = isFreeRun(draft);
+      draft.endedIntermediates = Object.keys(draft.previewHashes);
       draft.reopened = null;
       /*
        * An ended run waits for nobody. The CLI refuses the end while a gate waits, but a log

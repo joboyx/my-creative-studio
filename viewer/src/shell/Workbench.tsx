@@ -358,6 +358,7 @@ function RunView(props: {
   const results = useResults({
     files: model.results,
     shown: tab === 'results',
+    narrow,
     noNotes: readOnly,
     showResults,
   });
@@ -713,6 +714,7 @@ function RunView(props: {
             offline === null ? null : 'The studio server is not answering: your note waits here.'
           }
           onSent={review.control.pinned}
+          narrow={narrow}
           onNow={showNow}
         />
       )}

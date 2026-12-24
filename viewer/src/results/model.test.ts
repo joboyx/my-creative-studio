@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import type { AssetType } from '../../../src/core/pure.js';
+import type { AssetRecord, AssetType } from '../../../src/core/pure.js';
 import { Job } from '../now/job-fixture.js';
-import { openNoteIds, platformsOf, resultNotes, resultsText } from './model.js';
+import { downloadsOf, openNoteIds, platformsOf, resultNotes, resultsText } from './model.js';
 
 const text = (job: Job) => {
   const model = job.now();
@@ -95,6 +95,58 @@ describe('the finished files of a job', () => {
         .now()
         .results.map((file) => file.newest.asset),
     ).toEqual(before);
+  });
+});
+
+describe('the files to keep of a version', () => {
+  const PREVIEW = 'assets/video/as_clip-01_v1.preview.mp4';
+  const prores = {
+    path: 'assets/video/as_clip-01_v1.mov',
+    made: { tool: 'video.cut', settings: { preview: PREVIEW }, deterministic: true },
+  };
+  const downloads = (job: Job, here: (asset: string) => boolean = () => true) => {
+    const [file] = job.now().results;
+    return downloadsOf(file!, file!.versions[0]!, (record) => here(record.id)).map(
+      ({ record, label, name }) => [record.id, label, name],
+    );
+  };
+  const cut = (more: Partial<AssetRecord> = {}) => {
+    const job = clips(1).version('clip-01', 1);
+    Object.assign(job.assets[0]!, { path: 'assets/video/as_clip-01_v1.mp4' }, more);
+    return job;
+  };
+  const deliver = (job: Job, platform: string) => {
+    job.deliver('clip-01', 'as_clip-01_v1', 'video', platform);
+    job.assets.at(-1)!.path += '.mp4';
+    return job;
+  };
+
+  it('are the file of the version, under its own ending', () => {
+    expect(downloads(cut())).toEqual([['as_clip-01_v1', 'Download', 'clip-01-v1.mp4']]);
+  });
+
+  it('say that only the light preview of a ProRes file is there, under the ending of the preview', () => {
+    const light = [['as_clip-01_v1', 'Download light preview', 'clip-01-v1-preview.mp4']];
+    expect(downloads(cut(prores))).toEqual(light);
+    // A shared copy has no tool settings; its media path names the preview.
+    expect(downloads(cut({ path: 'media/0a1b.preview.mp4' }))).toEqual(light);
+  });
+
+  it('are the delivered copy when there is one, and each by its platform when there are more', () => {
+    const one = deliver(cut(prores), 'reels');
+    expect(downloads(one)).toEqual([['as_clip-01_reels_out', 'Download', 'clip-01-v1.mp4']]);
+    expect(downloads(deliver(one, 'shorts'))).toEqual([
+      ['as_clip-01_reels_out', 'Download for reels', 'clip-01-v1-reels.mp4'],
+      ['as_clip-01_shorts_out', 'Download for shorts', 'clip-01-v1-shorts.mp4'],
+    ]);
+  });
+
+  it('are the version when a shared copy left the delivered file out, and none with no file', () => {
+    const job = deliver(cut(), 'reels');
+    expect(downloads(job, (asset) => asset === 'as_clip-01_v1')).toEqual([
+      ['as_clip-01_v1', 'Download', 'clip-01-v1.mp4'],
+    ]);
+    expect(downloads(job, () => false)).toEqual([]);
   });
 });
 

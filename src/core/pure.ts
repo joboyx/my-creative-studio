@@ -26,3 +26,4 @@ export * from './share/frame-path.js';
 export * from './review.js';
 export * from './wrap.js';
 export * from './library-view.js';
+export * from './playable.js';

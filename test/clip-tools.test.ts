@@ -210,6 +210,55 @@ describe('mycs run video.cut', SLOW, () => {
     expect(existsSync(join(project, preview))).toBe(true);
   });
 
+  it('opens the final gate again on a reopened job, and asks to render the removed ProRes file again', () => {
+    startRun();
+    writeFileSync(
+      join(project, '.my-creative-studio', 'settings.json'),
+      JSON.stringify({ intermediates: 'prores' }),
+    );
+    const source = addSource(talk());
+    const cut = (deliverable: string) => {
+      const made = cli.ok('run', 'video.cut', '--source', source, '--in', '0', '--out', '1');
+      const asset = made['asset_id'] as string;
+      cli.ok('version', 'add', deliverable, '--asset', asset);
+      return asset;
+    };
+    const first = cut('clip-1');
+    approveFinal(cli);
+    cli.ok('end');
+    cli.ok('note', 'add', 'Start later', '--asset', first, '--by', 'user');
+
+    const second = cut('clip-1');
+    approveFinal(cli);
+
+    const again = {
+      status: 3,
+      json: { code: 'asset_changed', message: expect.stringMatching(/render it again/) },
+    };
+    const deliver = (asset: string) =>
+      cli.json(
+        ...['run', 'deliver.platform', '--source', asset, '--platform', 'reels'],
+        ...['--deliverable', 'clip-1'],
+      );
+    expect(deliver(first)).toMatchObject(again);
+    expect(cli.json('run', 'video.probe', '--source', first)).toMatchObject(again);
+    expect(cli.json('version', 'add', 'clip-1', '--asset', first)).toMatchObject(again);
+    writeFileSync(
+      join(project, 'work', 'edit.json'),
+      JSON.stringify({
+        ...{ fps: 30, size: { width: 270, height: 480 } },
+        clips: [{ asset: first, in: 0, out: 1 }],
+      }),
+    );
+    const list = addSource('work/edit.json');
+    const assembled = cli.json(
+      ...['run', 'video.assemble', '--list', list, '--deliverable', 'film'],
+    );
+    expect(assembled).toMatchObject({ status: 1, stderr: expect.stringMatching(/mycs end/) });
+    expect(assembled.stderr).toContain('render it again');
+    expect(deliver(second)).toMatchObject({ status: 0 });
+  });
+
   it('moves the crop window with --crop-x, as a fraction of the source width', () => {
     startRun();
     // Left half red, right half blue.

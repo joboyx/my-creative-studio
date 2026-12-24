@@ -1,5 +1,5 @@
-import { join } from 'node:path';
 import { readAssets } from '../../core/log.js';
+import { assetFile } from '../../core/tools/assets.js';
 import type { ToolCheckResult } from '../../core/tools/contract.js';
 import { decodeMono, percentile } from '../audio/levels.js';
 import { type Loudness, type MediaInfo, probeMedia } from '../ffmpeg.js';
@@ -177,7 +177,7 @@ async function soundFiles(
   for (const asset of parents) {
     const record = records.get(asset);
     if (record === undefined || (record.type !== 'audio' && record.type !== 'video')) continue;
-    const file = join(projectDir, record.path);
+    const file = assetFile(projectDir, record);
     if ((await probeMedia(file)).audio !== undefined) sounds.push({ asset, file });
   }
   return sounds;

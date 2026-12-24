@@ -26,11 +26,23 @@ describe('who has the note', () => {
     expect(reach(reopened(), NOBODY, 0)).toBe('nobody');
   });
 
-  it('is the agent that waits, the one that took it, and the one that works again', () => {
+  it('is the agent that waits, and the one that took it', () => {
     expect(reach(reopened(), { listening: true, handed: [] })).toBe('has-it');
     expect(reach(reopened(), { listening: false, handed: ['n_6'] })).toBe('has-it');
-    expect(reach(reopened().enters({ stage: 'W5' }))).toBe('has-it');
-    expect(reach(reopened().starts('wk_1', { title: 'Cut it again' }), NOBODY, 500)).toBe('has-it');
+  });
+
+  it('is not yet the agent that works on: it reads the note at its next step', () => {
+    const going = () => new Job().version('clip-1', 1).note('as_clip-1_v1', 'Louder');
+    expect(reach(going())).toBe('working');
+    expect(reach(reopened().enters({ stage: 'W5' }))).toBe('working');
+    const tool = () => reopened().starts('wk_1', { title: 'Cut it again', tool: 'video.cut' });
+    expect(reach(tool(), NOBODY, 500)).toBe('working');
+    // A tool run is a step of the agent; the studio that finds a killed one is not.
+    expect(reach(tool().ends('wk_1', 'done'))).toBe('working');
+    expect(reach(tool().ends('wk_1', 'done'), NOBODY, 16)).toBe('nobody');
+    const killed = tool().ends('wk_1', 'lost');
+    expect(reach(killed, NOBODY, 0.5, 2)).toBe('working');
+    expect(reach(killed, NOBODY, 1.5, 2)).toBe('nobody');
   });
 
   it('is not the agent that took an earlier note only', () => {
@@ -40,9 +52,9 @@ describe('who has the note', () => {
 
   it('is nobody again once the working agent went quiet', () => {
     const job = reopened().enters({ stage: 'W5' });
-    expect(reach(job, NOBODY, 14)).toBe('has-it');
+    expect(reach(job, NOBODY, 14)).toBe('working');
     expect(reach(job, NOBODY, 16)).toBe('nobody');
-    expect(reach(job, NOBODY, 14, 0)).toBe('has-it');
+    expect(reach(job, NOBODY, 14, 0)).toBe('working');
   });
 
   it('waits for the answer while a question is open', () => {
@@ -50,6 +62,14 @@ describe('who has the note', () => {
     job.log.add('gate.open', 'agent', { gate: 'final', title: 'Ship it?', options: [] });
     expect(reach(job, { listening: true, handed: [] })).toBe('with-answer');
     expect(reach(job, NOBODY, 60)).toBe('nobody');
+    // An agent that took the note before the question has it already.
+    expect(reach(job, { listening: true, handed: ['n_6'] })).toBe('has-it');
+  });
+
+  it('waits for the user to resume a paused job, where a waiting agent hears no note', () => {
+    const job = new Job().version('clip-1', 1).note('as_clip-1_v1', 'Louder');
+    job.log.add('run.pause', 'user', {});
+    expect(reach(job, { listening: true, handed: [] })).toBe('with-resume');
   });
 
   it('is final on a stopped job, and nothing to say with no open note or no answer yet', () => {

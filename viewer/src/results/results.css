@@ -77,6 +77,38 @@
   text-decoration: none;
 }
 
+/* From file to file on a phone: the way back on the left, the moves under the thumb. */
+.rs-moves {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-2);
+}
+/* A finger needs a taller button than a mouse. */
+.rs-moves .btn {
+  height: 40px;
+  padding: 0 var(--sp-3);
+}
+.rs-moves .meta {
+  margin-right: auto;
+}
+.rs-moves [aria-disabled='true'] {
+  color: var(--ink-3);
+  cursor: default;
+}
+
+/* A version that came while the user writes about the one before it. */
+.rs-newer {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--sp-2);
+  padding: var(--sp-2) var(--sp-3);
+  border-radius: var(--r);
+  background: var(--decide-bg);
+  font-size: var(--fs-ui);
+}
+
 /* What became of the note. */
 .rs-agent {
   display: grid;
@@ -93,7 +125,7 @@
 .rs-agent:is([data-reach='nobody'], [data-reach='stopped']) {
   background: var(--warn-bg);
 }
-.rs-agent[data-reach='with-answer'] {
+.rs-agent:is([data-reach='with-answer'], [data-reach='with-resume']) {
   background: var(--decide-bg);
 }
 .rs-paste {

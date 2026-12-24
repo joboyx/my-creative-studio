@@ -4,7 +4,8 @@ import {
   type DeliveryEntry,
   type RunState,
   currentDeliveries,
-  isNoteOpen,
+  openUserNotes,
+  playablePath,
   servedPlatforms,
 } from '../../../src/core/pure.js';
 import { madeFrom } from '../centre/model.js';
@@ -202,12 +203,66 @@ export function platformsOf({ copies, newest }: ResultFile): string[] {
 }
 
 /**
+ * One file that the user can keep.
+ */
+export interface Download {
+  /**
+   * The record of the file that is sent.
+   */
+  record: AssetRecord;
+  /**
+   * The words of its button.
+   */
+  label: string;
+  /**
+   * Its file name: the finished file and the version, so two versions never mix up.
+   */
+  name: string;
+}
+
+/**
+ * Tells whether the page has only the light preview of a file: of a ProRes intermediate, which a
+ * shared copy knows by its path alone.
+ */
+function isLight(record: AssetRecord): boolean {
+  return playablePath(record) !== record.path || /\.preview\.\w+$/.test(record.path);
+}
+
+/**
+ * The files to keep of one version: its delivered copy when it has one, else the version itself.
+ * Each of several copies names its platforms. `isHere` tells whether the page can send the file of a record.
+ */
+export function downloadsOf(
+  file: ResultFile,
+  version: ResultVersion,
+  isHere: (record: AssetRecord) => boolean,
+): Download[] {
+  const copies = file.copies.flatMap(({ record, platforms, version: from }) =>
+    from === version && record !== undefined && isHere(record) ? [{ record, platforms }] : [],
+  );
+  const download = (record: AssetRecord, platforms: readonly string[]): Download => {
+    const light = isLight(record);
+    const name = [file.id, version.label.replace(/\W+/g, '-'), ...platforms];
+    // The page gets the preview in place of a ProRes file, so the ending is that of the preview.
+    const ending = /\.\w+$/.exec(playablePath(record))?.[0] ?? '';
+    return {
+      record,
+      label: `Download${light ? ' light preview' : ''}${platforms.length === 0 ? '' : ` for ${platforms.join(', ')}`}`,
+      name: `${name.join('-')}${light ? '-preview' : ''}${ending}`,
+    };
+  };
+  const own = version.record !== undefined && isHere(version.record) ? [version.record] : [];
+  if (copies.length > 1) {
+    return copies.map(({ record, platforms }) => download(record, platforms));
+  }
+  return (copies.length === 1 ? [copies[0]!.record] : own).map((record) => download(record, []));
+}
+
+/**
  * What waits for an answer: the notes of the user nobody has answered yet.
  */
 export function openNoteIds(state: RunState): string[] {
-  return Object.values(state.notes)
-    .filter((note) => note.by === 'user' && isNoteOpen(note))
-    .map((note) => note.note);
+  return openUserNotes(state).map((note) => note.note);
 }
 
 const LOOK: Partial<Record<AssetType, string>> = {

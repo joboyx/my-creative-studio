@@ -11,7 +11,13 @@ import { shownMedia } from '../review/motion.js';
 import { useSendNote } from '../review/useNotes.js';
 import { EmptyIcon } from '../shell/parts.js';
 import { AgentLine, type AgentLineProps } from './AgentLine.js';
-import { type ResultFile, type ResultVersion, platformsOf, resultNotes } from './model.js';
+import {
+  type ResultFile,
+  type ResultVersion,
+  downloadsOf,
+  platformsOf,
+  resultNotes,
+} from './model.js';
 import type { ResultsControl } from './useResults.js';
 import '../now/now.css';
 import './results.css';
@@ -69,6 +75,7 @@ function Card(props: {
   open: boolean;
   onOpen: () => void;
   onLoaded: (asset: string, loaded: Loaded) => void;
+  register: (element: HTMLElement | null) => void;
 }) {
   const { file, length } = props;
   const { asset, record } = file.newest;
@@ -78,6 +85,7 @@ function Card(props: {
   return (
     <li className="ntile">
       <button
+        ref={props.open ? props.register : undefined}
         type="button"
         data-testid={`result-${file.id}`}
         aria-current={props.open ? 'true' : undefined}
@@ -110,40 +118,45 @@ function fileUrl(record: AssetRecord | undefined): string | null {
 }
 
 /*
- * The name of a downloaded file: the file and its version, so two versions never mix up.
- */
-function downloadName(file: ResultFile, label: string, record: AssetRecord): string {
-  const ending = /\.\w+$/.exec(record.path)?.[0] ?? '';
-  return `${file.id}-${label.replace(/\W+/g, '-')}${ending}`;
-}
-
-/*
  * The shown version as a file to keep, and its copies for the platforms.
  */
 function Downloads({ file, version }: { file: ResultFile; version: ResultVersion }) {
-  const url = fileUrl(version.record);
-  const copies = file.copies.filter(
-    (copy) =>
-      copy.version === version && copy.record !== undefined && fileUrl(copy.record) !== null,
+  return downloadsOf(file, version, (record) => fileUrl(record) !== null).map(
+    ({ record, label, name }) => (
+      <a key={record.id} className="btn" href={fileUrl(record)!} download={name}>
+        {label}
+      </a>
+    ),
   );
+}
+
+/*
+ * The way from file to file on a phone, where the cards are far above the player. A button at the
+ * end of the list keeps the focus, so a keyboard user can turn back.
+ */
+function Moves({ control, file }: { control: ResultsControl; file: ResultFile }) {
+  const { files, step } = control;
+  const at = files.indexOf(file);
   return (
-    <>
-      {url !== null && (
-        <a className="btn" href={url} download={downloadName(file, version.label, version.record!)}>
-          Download
-        </a>
-      )}
-      {copies.map(({ record, platforms }) => (
-        <a
-          key={record!.id}
-          className="btn"
-          href={fileUrl(record)!}
-          download={downloadName(file, `${version.label}-${platforms.join('-')}`, record!)}
-        >
-          Download for {platforms.join(', ')}
-        </a>
-      ))}
-    </>
+    <div className="rs-moves" role="group" aria-label="Move between the files">
+      <button type="button" className="btn" onClick={control.showCard}>
+        All files
+      </button>
+      <span className="meta num">
+        {at + 1} of {files.length}
+      </span>
+      <button type="button" className="btn" aria-disabled={at === 0} onClick={() => step(-1)}>
+        Previous
+      </button>
+      <button
+        type="button"
+        className="btn"
+        aria-disabled={at === files.length - 1}
+        onClick={() => step(1)}
+      >
+        Next
+      </button>
+    </div>
   );
 }
 
@@ -184,6 +197,7 @@ function OpenFile(
       ref={(element) => control.registerPanel(element)}
       data-testid="result-open"
     >
+      {props.narrow && control.files.length > 1 && <Moves control={control} file={file} />}
       <Player
         key={version.asset}
         run={run}
@@ -234,6 +248,20 @@ function OpenFile(
         )}
         <Downloads file={file} version={version} />
       </div>
+      {control.newer !== null && (
+        <div className="rs-newer" role="status">
+          <span>
+            {control.newer.label} is ready. Your note is about {version.label}.
+          </span>
+          <button
+            type="button"
+            className="btn sm"
+            onClick={() => control.show(file.id, control.newer!.version)}
+          >
+            Show {control.newer.label}
+          </button>
+        </div>
+      )}
       {props.canNote && (
         <Composer
           key={file.id}
@@ -242,6 +270,7 @@ function OpenFile(
           pending={action.pending}
           message={action.message ?? props.offline}
           onFocus={control.pause}
+          onText={control.writing}
           onSend={async (text) => {
             const done = await send(version.asset, text, pin);
             if (done) setPlace((now) => ({ asset: now.asset, atS: now.atS }));
@@ -293,6 +322,10 @@ export interface ResultsViewProps extends AgentLineProps {
    * Hears the id of each note the server wrote.
    */
   onSent: (note: string) => void;
+  /**
+   * True on a phone, where the opened file is below the cards.
+   */
+  narrow: boolean;
   /**
    * Opens Now.
    */
@@ -360,6 +393,7 @@ export function ResultsView(props: ResultsViewProps) {
               open={entry === file}
               onOpen={() => control.open(entry.id)}
               onLoaded={onLoaded}
+              register={control.registerCard}
             />
           ))}
         </ul>

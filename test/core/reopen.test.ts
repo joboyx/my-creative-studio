@@ -11,6 +11,7 @@ import {
   readEvents,
   writeEvent,
 } from '../../src/core/index.js';
+import { reopenForNote } from '../../src/core/actions/note.js';
 import { wrapReport } from '../../src/core/wrap.js';
 import { makeTempDir, removeTempDir } from '../temp-dir.js';
 import { ev } from './builders.js';
@@ -51,6 +52,10 @@ describe('run.reopen in the log', () => {
     ['the agent wrote it', [end(), note(), ev('run.reopen', { note: 'nt_1' })]],
     ['the run was stopped', [ev('run.stop', {}, user), end(), note(), reopen()]],
     ['the run has no such note', [end(), reopen('nt_9')]],
+    [
+      'the note has its answer',
+      [note(), ev('note.answer', { note: 'nt_1', text: 'Done.' }), end(), reopen()],
+    ],
   ] as [string, KnownEvent[]][])('counts for nothing when %s', (_why, events) => {
     expect(fold([start(), ...made, ...events])).toMatchObject({ ended: true, reopened: null });
   });
@@ -68,6 +73,31 @@ describe('run.reopen in the log', () => {
     expect(passes([...free, note(), reopen()])).toEqual([true, true]);
     expect(passes([...free, raise, note(), reopen()])).toEqual([false, false]);
     expect(passes([...free, note(), raise, reopen()])).toEqual([false, false]);
+    // A second end does not make the free passes count again, nor does the next round of notes.
+    expect(passes([...free, raise, end(), note(), reopen()])).toEqual([false, false]);
+    expect(
+      passes([...free, raise, end(), note(), reopen(), end(), note('nt_2'), reopen('nt_2')]),
+    ).toEqual([false, false]);
+  });
+
+  it('asks as well when the budget of the ended run went to $0 and up again', () => {
+    const storyboard = ev('gate.resolve', { gate: 'storyboard', answer: 'auto' }, { by: 'studio' });
+    const lock = (provider: string) =>
+      ev('promise.lock', {
+        ...{ provider, model: 'any', length_s: 5, format: '9:16', motion: 'live action' },
+      });
+    const budget = (usd: number) => ev('budget.set', { usd }, user);
+    const passed = (...events: KnownEvent[]) =>
+      isGatePassed(
+        fold([
+          ...[start(5), lock('local'), storyboard, ...made, end(), ...events],
+          ...[lock('fal'), note(), reopen()],
+        ]),
+        'storyboard',
+      );
+
+    expect(passed(budget(0), budget(5), end())).toBe(false);
+    expect(passed(budget(8), end())).toBe(true);
   });
 
   it('leaves the time the job lay finished out of the report', () => {
@@ -127,6 +157,31 @@ describe('a note of the user', () => {
 
     expect(types()).not.toContain('run.reopen');
     expect(types().at(-1)).toBe('note.add');
+  });
+
+  it('opens the ended run it is older than, once, while it waits for its answer', () => {
+    const open = () => reopenForNote(context, 'r1');
+    given(start(), ...made, note());
+    expect(open()).toBe(false);
+    given(end());
+
+    expect(open()).toBe(true);
+    expect(open()).toBe(false);
+
+    expect(readEvents(context.projectDir).slice(-2)).toMatchObject([
+      { type: 'run.end' },
+      { type: 'run.reopen', by: 'user', data: { note: 'nt_1' } },
+    ]);
+  });
+
+  it.each([
+    ['every note has its answer', [ev('note.answer', { note: 'nt_1', text: 'Done.' }), end()]],
+    ['the run was stopped', [end(), ev('run.stop', {}, user)]],
+  ] as [string, KnownEvent[]][])('opens nothing when %s', (_why, events) => {
+    given(start(), ...made, note(), ...events);
+
+    expect(reopenForNote(context, 'r1')).toBe(false);
+    expect(types()).not.toContain('run.reopen');
   });
 
   it('is the only way: the agent is refused with needs_user', () => {

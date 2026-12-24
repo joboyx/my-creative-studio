@@ -50,7 +50,10 @@ function useListening(run: string): { listening: Listening | null; now: number }
         (listening) => {
           if (on) setKnown({ listening, now: Date.now() });
         },
-        () => {},
+        // The time still goes on, so an agent that went quiet does not stay "still working".
+        () => {
+          if (on) setKnown((last) => ({ ...last, now: Date.now() }));
+        },
       );
     ask();
     const timer = setInterval(ask, ASK_MS);
@@ -99,6 +102,16 @@ function Reach(props: AgentLineProps & { open: readonly string[] }) {
       {reach === 'with-answer' && (
         <p>
           <b>Your note is saved.</b> The agent gets it with your answer to the question above.
+        </p>
+      )}
+      {reach === 'with-resume' && (
+        <p>
+          <b>Your note is saved.</b> The agent gets it when you resume the job.
+        </p>
+      )}
+      {reach === 'working' && (
+        <p>
+          <b>Your agent is still working.</b> It reads your note at its next step.
         </p>
       )}
       {reach === 'stopped' && (

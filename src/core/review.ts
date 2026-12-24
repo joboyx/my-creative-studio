@@ -113,6 +113,15 @@ export function isNoteOpen(note: NoteState): boolean {
 }
 
 /**
+ * The notes of the user that wait for an answer, oldest first.
+ */
+export function openUserNotes(state: RunState): NoteState[] {
+  return Object.values(state.notes)
+    .filter((note) => note.by === 'user' && isNoteOpen(note))
+    .sort((a, b) => a.at.localeCompare(b.at));
+}
+
+/**
  * The notes of a run in the order a reviewer reads them: by round, then by the time in the asset
  * (a note with no time first), then by when they were added.
  */

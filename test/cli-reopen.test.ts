@@ -3,7 +3,7 @@ import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { listeningTo } from '../src/core/listeners.js';
 import { appendEvent, readEvents } from '../src/core/index.js';
-import { WITH_BUDGET, cliRunner } from './cli/bundle.js';
+import { WITH_BUDGET, approveFinal, cliRunner } from './cli/bundle.js';
 import { SLOW } from './slow.js';
 import { makeTempDir, removeTempDir } from './temp-dir.js';
 
@@ -119,13 +119,30 @@ describe('a note on an ended job', SLOW, () => {
   it('gives the notes that an ended run already had when the wait began', () => {
     const v1 = start();
     const note = pin(v1, 'Cut the cough');
-    cli.ok('end');
+    expect(cli.ok('end')).toMatchObject({ type: 'run.end', open_notes: [{ note }] });
     agedNotes();
 
     expect(cli.ok('wait', '--timeout', '20')).toMatchObject({
       status: 'notes',
       notes: [{ note }],
     });
+
+    // The note opened the run, so the agent can act on it.
+    expect(types().filter((type) => type === 'run.reopen')).toHaveLength(1);
+    cli.ok('stage', 'W5');
+    version('v2.txt');
+    cli.ok('note', 'reply', note, 'Done.', '--addressed-in', '2');
+    expect(cli.ok('end')).not.toHaveProperty('open_notes');
+    expect(cli.ok('wait', '--timeout', '1')).toEqual({ status: 'ended' });
+    expect(types().filter((type) => type === 'run.reopen')).toHaveLength(1);
+  });
+
+  it('gives such notes at the timeout too, on the run they opened', () => {
+    const note = pin(start(), 'Cut the cough');
+    cli.ok('end');
+
+    expect(cli.ok('wait', '--timeout', '1')).toMatchObject({ status: 'notes', notes: [{ note }] });
+    expect(cli.ok('status', '--json')).toMatchObject({ ended: false });
   });
 
   it('is saved on a stopped job, which stays stopped', () => {
@@ -152,12 +169,36 @@ describe('a note on an ended job', SLOW, () => {
     expect(cli.json('end')).toMatchObject({ status: 3, json: { code: 'final_stale' } });
     expect(
       cli.json(
-        ...['run', 'deliver.file', '--source', v2, '--kind', 'copy', '--deliverable', 'clip-1'],
-      ).status,
-    ).not.toBe(0);
+        ...['run', 'deliver.file', '--source', v2, '--kind', 'subtitles'],
+        ...['--deliverable', 'clip-1'],
+      ),
+    ).toMatchObject({ status: 3, json: { code: 'final_stale' } });
     cli.ok('gate', 'open', 'final', '--title', 'Ship clip-1 v2?');
     cli.ok('gate', 'resolve', 'final', 'approve', '--by', 'user');
     expect(cli.ok('end')).toMatchObject({ type: 'run.end' });
+  });
+
+  it('asks before the first paid call when a free job got a budget after its end', () => {
+    const reserve = () =>
+      cli.json('spend', 'reserve', '--provider', 'fal', '--model', 'video-1', '--usd', '1');
+    cli.ok('init');
+    cli.ok('run', 'start', '--title', 'Harbour promo', '--size', 'standard');
+    const v1 = version('v1.txt');
+    cli.ok(
+      ...['check', 'record', '--asset', v1, '--kind', 'reviewed', '--name', 'reviewer'],
+      ...['--verdict', 'pass'],
+    );
+    for (const gate of ['concept-and-budget', 'storyboard']) {
+      cli.ok('gate', 'open', gate, '--title', 'Go on?');
+    }
+    cli.ok('end');
+    cli.ok('budget', 'set', '5', '--by', 'user');
+    approveFinal(cli);
+    cli.ok('end');
+
+    pin(v1, 'Add a drone shot');
+
+    expect(reserve()).toMatchObject({ status: 3, json: { code: 'concept_gate_not_passed' } });
   });
 
   it('has no way in for the agent: a reopen it writes to the log counts for nothing', () => {

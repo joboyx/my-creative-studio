@@ -63,4 +63,4 @@ A note on a finished job opens it again. The `mycs wait` you left in the backgro
 mycs end
 ```
 
-Everything else stays as it was: the plan, the other files, the spend. On a job with a budget the final gate asks again for the new version.
+Everything else stays as it was: the plan, the other files, the spend. Only the ProRes files of a job with `"intermediates": "prores"` are gone (`mycs end` removes them): render again the one you need. On a job with a budget the final gate asks again for the new version.

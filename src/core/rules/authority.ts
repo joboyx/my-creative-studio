@@ -60,7 +60,7 @@ export const AUTHORITY_TYPES: ReadonlySet<EventInput['type']> = new Set([
  *   and asks. A rule in the CLI holds where a line in the skill can be missed. Unlike the other
  *   types, the projection still applies an agent stop that is already in a log: dropping it
  *   would reopen a stopped run.
- * - `run.reopen`: the user's own review note opens an ended run again (`addNote` writes both), so
+ * - `run.reopen`: the user's own review note opens an ended run again (`reopenForNote`), so
  *   the agent that ended a run never undoes the end.
  * - `gate.resolve` at a gate whose mode is `ask`. This also covers the approval again of the
  *   concept and budget after a promise swap, which is a `concept-and-budget` answer.

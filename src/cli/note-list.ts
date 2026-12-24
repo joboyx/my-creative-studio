@@ -1,4 +1,4 @@
-import { isNoteOpen, sortedNotes, versionOf } from '../core/review.js';
+import { isNoteOpen, openUserNotes, sortedNotes, versionOf } from '../core/review.js';
 import type { NoteState, RunState } from '../core/run-state.js';
 import { printJson } from './json-output.js';
 
@@ -96,9 +96,7 @@ export interface OpenNote {
  * The user's notes with no answer, oldest first, and the time of the newest one (null with none).
  */
 export function openNotes(state: RunState): { notes: OpenNote[]; newestAt: string | null } {
-  const open = Object.values(state.notes)
-    .filter((note) => note.by === 'user' && isNoteOpen(note))
-    .sort((a, b) => a.at.localeCompare(b.at));
+  const open = openUserNotes(state);
   return {
     notes: open.map((note) => {
       const pinned = note.asset === undefined ? null : versionOf(state, note.asset);

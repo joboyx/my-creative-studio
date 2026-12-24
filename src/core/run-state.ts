@@ -760,10 +760,16 @@ export interface RunState {
    */
   ended: boolean;
   /**
-   * True when the run was free at its latest `run.end`: a reopen then expires the automatic passes
-   * when the user gave the ended run a budget (see `expireFreePasses` in `rules/gates.ts`).
+   * True when the user raised the budget from $0 while the run was ended: the automatic passes of
+   * the gates that guard money then expire when the run opens again (see `expireFreePasses` in
+   * `rules/gates.ts`). Only that reopen clears it.
    */
-  endedFree: boolean;
+  expireAtReopen: boolean;
+  /**
+   * The assets with a light preview that the run held at its latest `run.end`: the ProRes
+   * intermediates whose own files `mycs end` removes. Empty before the first end.
+   */
+  endedIntermediates: string[];
   /**
    * The user's note that opened the run again after its latest end, or null on a run that is ended
    * or never ended.
@@ -829,7 +835,8 @@ export function emptyRunState(): RunState {
     pausedBy: null,
     stopped: false,
     ended: false,
-    endedFree: false,
+    expireAtReopen: false,
+    endedIntermediates: [],
     reopened: null,
     lastIndex: -1,
     lastEventId: null,

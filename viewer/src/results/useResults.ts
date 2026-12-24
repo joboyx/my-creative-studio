@@ -20,9 +20,26 @@ export interface ResultsControl {
    */
   version: ResultVersion | null;
   /**
+   * The newest version when it came while the note form held text, else null: the page keeps the
+   * version the note is about, and offers the new one.
+   */
+  newer: ResultVersion | null;
+  /**
+   * Hears whether the note form holds text.
+   */
+  writing: (has: boolean) => void;
+  /**
    * Opens a file at its newest version and plays it.
    */
   open: (id: string) => void;
+  /**
+   * Opens the file that is `by` places after the open one and plays it; past the ends, nothing.
+   */
+  step: (by: -1 | 1) => void;
+  /**
+   * Goes back to the card of the open file.
+   */
+  showCard: () => void;
   /**
    * Shows a version of a file; with `seekS`, the player jumps to that time once it loads.
    */
@@ -55,6 +72,20 @@ export interface ResultsControl {
    * The panel of the opened file registers itself, to be scrolled to.
    */
   registerPanel: (element: HTMLElement | null) => void;
+  /**
+   * The card of the open file registers itself, to be scrolled to.
+   */
+  registerCard: (element: HTMLElement | null) => void;
+}
+
+/*
+ * What stays on the page while the note form holds text: the version the note is about, and the
+ * version that was the newest when the user came to it.
+ */
+interface Held {
+  id: string;
+  version: ResultVersion;
+  newest: string;
 }
 
 /**
@@ -65,29 +96,58 @@ export function useResults(props: {
   files: readonly ResultFile[];
   shown: boolean;
   /**
+   * True on a phone, where the open file is below the cards.
+   */
+  narrow: boolean;
+  /**
    * Why no note can be written here, or undefined.
    */
   noNotes: string | undefined;
   showResults: () => void;
 }): { control: ResultsControl; commands: Command[] } {
-  const { files, shown } = props;
+  const { files, shown, narrow } = props;
   const [pick, setPick] = useState<{ id: string | null; version: number | null }>({
     id: null,
     version: null,
   });
+  const [held, setHeld] = useState<Held | null>(null);
   const [seekS, setSeekS] = useState<number | null>(null);
   const [starts, setStarts] = useState(false);
   const player = useRef<PlayerApi | null>(null);
   const panel = useRef<HTMLElement | null>(null);
+  const card = useRef<HTMLElement | null>(null);
   const file = files.find((entry) => entry.id === pick.id) ?? files[0] ?? null;
+  const at = file === null ? -1 : files.indexOf(file);
+  const versionOf = (of: ResultFile, version: number | null) =>
+    of.versions.find((entry) => entry.version === version) ?? of.newest;
+  const kept = held !== null && held.id === file?.id ? held : null;
   const version =
     file === null
       ? null
-      : (file.versions.find((entry) => entry.version === pick.version) ?? file.newest);
+      : kept === null
+        ? versionOf(file, pick.version)
+        : // A version that was rejected since then is no longer in the list.
+          (file.versions.find((entry) => entry.asset === kept.version.asset) ?? kept.version);
+  const newer =
+    kept !== null && file !== null && ![kept.newest, version?.asset].includes(file.newest.asset)
+      ? file.newest
+      : null;
+
+  const writing = (has: boolean) => {
+    if (!has) setHeld(null);
+    else if (kept === null && file !== null && version !== null) {
+      setPick({ id: file.id, version: pick.version });
+      setHeld({ id: file.id, version, newest: file.newest.asset });
+    }
+  };
 
   const show = (id: string, version: number | null, seek?: number) => {
     setStarts(false);
     setPick({ id, version });
+    // A note that is being written goes to the version the user turns to.
+    if (kept !== null && file !== null && id === file.id) {
+      setHeld({ id, version: versionOf(file, version), newest: file.newest.asset });
+    }
     setSeekS(seek ?? null);
   };
   const open = (id: string) => {
@@ -96,11 +156,20 @@ export function useResults(props: {
     // The player is there already, so it does not load again.
     if (onPlayer) player.current?.play();
     else setStarts(true);
-    panel.current?.scrollIntoView({ block: 'nearest' });
+    panel.current?.scrollIntoView({ block: narrow ? 'start' : 'nearest' });
+  };
+  const step = (by: -1 | 1) => {
+    const next = files[at + by];
+    if (next !== undefined) open(next.id);
+  };
+  const showCard = () => {
+    card.current?.scrollIntoView({ block: 'center' });
+    card.current?.focus({ preventScroll: true });
   };
   const here = () => {
     if (!shown) props.showResults();
   };
+  const noOther = files.length < 2 ? 'There is no other file' : undefined;
   const commands: Command[] = [
     {
       id: 'results.note',
@@ -111,6 +180,37 @@ export function useResults(props: {
         here();
         // After Results is on the page.
         requestAnimationFrame(() => panel.current?.querySelector('textarea')?.focus());
+      },
+    },
+    {
+      id: 'results.next',
+      group: 'Results',
+      title: 'Play the next file',
+      unavailable: noOther ?? (at === files.length - 1 ? 'This is the last file' : undefined),
+      run: () => {
+        here();
+        step(1);
+      },
+    },
+    {
+      id: 'results.previous',
+      group: 'Results',
+      title: 'Play the previous file',
+      unavailable: noOther ?? (at === 0 ? 'This is the first file' : undefined),
+      run: () => {
+        here();
+        step(-1);
+      },
+    },
+    {
+      id: 'results.all',
+      group: 'Results',
+      title: 'Show all files, at the open one',
+      unavailable: noOther,
+      run: () => {
+        here();
+        // After Results is on the page, and the palette gave the focus back.
+        requestAnimationFrame(showCard);
       },
     },
     ...files.map((entry): Command => ({
@@ -138,7 +238,11 @@ export function useResults(props: {
       files,
       file,
       version,
+      newer,
+      writing,
       open,
+      step,
+      showCard,
       show,
       seekS,
       seeked: () => setSeekS(null),
@@ -150,6 +254,9 @@ export function useResults(props: {
       pause: () => player.current?.pause(),
       registerPanel: (element) => {
         panel.current = element;
+      },
+      registerCard: (element) => {
+        card.current = element;
       },
     },
     commands,

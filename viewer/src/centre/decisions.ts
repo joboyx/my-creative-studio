@@ -8,6 +8,7 @@ import {
   type StudioEvent,
   isKnownEvent,
   isPassingAnswer,
+  rowLength,
   storyboardBody,
 } from '../../../src/core/pure.js';
 import { ACCEPT_LABEL } from '../model/run-view.js';
@@ -272,15 +273,21 @@ export interface RowChange {
 
 type Row = ReturnType<typeof storyboardBody.parse>['rows'][number];
 
+/**
+ * The times and the length of a plan row, or nothing for a row with no times.
+ */
+export function rowTimes(row: Row): string {
+  const length = rowLength(row);
+  if (length === null) return '';
+  return `${timeText(row.in_s!)}–${timeText(row.out_s!)} · ${length.toFixed(1)} s`;
+}
+
 const ROW_FIELDS: readonly [string, (row: Row) => string][] = [
-  [
-    'time',
-    (row) =>
-      `${timeText(row.in_s)}–${timeText(row.out_s)} · ${(row.out_s - row.in_s).toFixed(1)} s`,
-  ],
+  ['time', (row) => rowTimes(row) || 'no times'],
   ['title', (row) => row.title],
-  ['hook', (row) => row.hook],
-  ['why', (row) => row.why],
+  ['hook', (row) => row.hook ?? 'none'],
+  ['why', (row) => row.why ?? 'none'],
+  ['file', (row) => row.deliverable ?? 'none'],
   ['crop', (row) => (row.crop_x === undefined ? 'centre' : `x ${row.crop_x}`)],
 ];
 

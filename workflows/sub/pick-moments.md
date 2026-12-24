@@ -19,6 +19,14 @@ Pick from the transcript (sub-workflow `transcribe`), and check the picture with
 - **A good hook** lands in the first 1 to 3 s: a bold claim, a question, a surprising number, a conflict, or the result first. No greeting, no throat-clearing, no "as I said". If the strongest line comes 10 s in, start the moment on it.
 - **Reject** a moment with crosstalk or music over the speech (its captions fail), a moment the brief excludes, a moment shorter than 10 s or longer than the platform cap, and a moment that overlaps another pick.
 
+Reading and ranking is slow work by hand, so say it, and show the ranking before you write the plan: one line per moment with its time, its first words, a score from 1 to 10 and the reason, also for the ones you drop.
+
+```sh
+mycs work start "Ranking the moments"
+mycs doc put card moments --file work/moments.md --title "The moments, best first"
+mycs work end <work>
+```
+
 ## Length per platform
 
 | Platform | Aim for | Upper limit in this studio |

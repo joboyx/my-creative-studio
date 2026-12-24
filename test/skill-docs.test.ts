@@ -1,6 +1,6 @@
 import { spawnSync } from 'node:child_process';
-import { readFileSync, readdirSync } from 'node:fs';
-import { join, sep } from 'node:path';
+import { existsSync, readFileSync, readdirSync } from 'node:fs';
+import { join, posix, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import { BUNDLE } from './cli/bundle.js';
@@ -9,7 +9,7 @@ import { SLOW } from './slow.js';
 const HELP_DUMP = fileURLToPath(new URL('../dist/test/help.mjs', import.meta.url));
 
 /*
- * The agent docs (skills/my-creative-studio/SKILL.md, workflows/*.md, craft/**\/*.md, README.md) name mycs commands with
+ * The agent docs (skills/my-creative-studio/**\/*.md, workflows/*.md, craft/**\/*.md, README.md) name mycs commands with
  * their flags. An agent runs them as written, so each one must exist in the built CLI, and each
  * flag, flag value and argument with a fixed set of values must match the command's --help. This
  * reads every `mycs …` line of a code block and every inline `mycs …` span, and checks it against
@@ -25,8 +25,11 @@ function markdownIn(folder: string): string[] {
     .sort();
 }
 
+// The skill: SKILL.md and the files it tells the agent to read at some moments.
+const skillDocs = markdownIn('skills');
+
 // The docs that must name commands: the skill, the README and the workflows.
-const commandDocs = ['skills/my-creative-studio/SKILL.md', 'README.md', ...markdownIn('workflows')];
+const commandDocs = [...skillDocs, 'README.md', ...markdownIn('workflows')];
 
 // Every doc whose commands are checked; a craft note may name none.
 const docs = [...commandDocs, ...markdownIn('craft')];
@@ -254,5 +257,22 @@ describe('the sections of the skill', () => {
     const numbers = [...text.matchAll(/^## (\d+)\. /gm)].map((match) => Number(match[1]));
     expect(numbers.length).toBeGreaterThan(0);
     expect(numbers).toEqual(numbers.map((_, index) => index + 1));
+  });
+
+  it('name every reference file, and every link of the skill and the workflows leads to a file', () => {
+    const links = (doc: string) =>
+      [...readFileSync(join(repoRoot, doc), 'utf8').matchAll(/\]\(([^)#:]+\.md)\)/g)].map((match) =>
+        posix.join(posix.dirname(doc), match[1] as string),
+      );
+    const named = links('skills/my-creative-studio/SKILL.md');
+    const references = skillDocs.filter((doc) => doc.includes('/references/'));
+
+    expect(references.length).toBeGreaterThan(0);
+    expect(named).toEqual(expect.arrayContaining(references));
+    for (const doc of [...skillDocs, ...markdownIn('workflows')]) {
+      for (const link of links(doc)) {
+        expect(existsSync(join(repoRoot, link)), `${doc} links ${link}`).toBe(true);
+      }
+    }
   });
 });

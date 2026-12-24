@@ -10,6 +10,7 @@ import {
   currentDeliveries,
   deliverablesInPlanOrder,
   isKnownEvent,
+  rowLength,
   servedPlatforms,
   sheetGrid,
   storyboardBody,
@@ -141,6 +142,15 @@ export interface NowPart {
    * True for a picked file with no slot and no version, which no plan names.
    */
   loose: boolean;
+  /**
+   * The finished file a shot belongs to, when its plan row names one, else null.
+   */
+  file: string | null;
+  /**
+   * What the workflow of the job calls it, or null for a part that is no plan row or slot, and in
+   * a log that does not say.
+   */
+  noun: Noun | null;
   /**
    * Its short name in a grid: the number of a numbered series (`clip-01` is `01`), else null.
    */
@@ -339,9 +349,20 @@ interface Spec {
   title: string | null;
   startS: number | null;
   endS: number | null;
+  file: string | null;
+  /*
+   * True for a plan row, and for a slot of a job with no plan: a part as the workflow names it.
+   */
+  row: boolean;
 }
 
-const bare = (id: string): Spec => ({ id, title: null, startS: null, endS: null });
+const bare = (id: string, row = false): Spec => ({
+  ...{ id, row },
+  title: null,
+  startS: null,
+  endS: null,
+  file: null,
+});
 
 /*
  * An id in words: `hero-shot` reads `Hero shot`.
@@ -375,16 +396,18 @@ export const TYPE_NOUN: Partial<Record<AssetType, Noun>> = {
 };
 
 /*
- * What the parts are called: the word of their numbered ids, else the fallback.
+ * What the parts are called: the word of their numbered ids, else the word of the workflow when
+ * all are parts it names, else the fallback.
  */
 function nounOf(parts: readonly NowPart[], fallback: Noun): Noun {
   const series = seriesOf(parts.map((part) => part.id));
-  return series === null ? fallback : { one: series.word, many: `${series.word}s` };
+  if (series !== null) return { one: series.word, many: `${series.word}s` };
+  return (parts.every((part) => part.noun) ? parts[0]?.noun : null) ?? fallback;
 }
 
 /**
- * What finished files are called: the word of their numbered ids, else their media type when they
- * all share one, else files.
+ * What finished files are called: the word of their numbered ids or of the workflow, else their
+ * media type when they all share one, else files.
  */
 export function fileNounOf(files: readonly NowPart[]): Noun {
   return nounOf(files, typeNoun(files) ?? { one: 'file', many: 'files' });
@@ -513,12 +536,15 @@ function pickedAlone(
 
 /*
  * True when the shots of a plan belong to every file it names: one video in several sizes, or a
- * reel and a loop cut from it. Its longest file then holds most of the shots; several files with
- * shots of their own (three promos) are each much shorter than all the shots together.
+ * reel and a loop cut from it. Rows that name different files say that they do not. Else the
+ * times tell: the longest file then holds most of the shots, while several files with shots of
+ * their own (three promos) are each much shorter than all the shots together. Shots with no times
+ * and no file belong to all.
  */
 function sharesShots({ rows, deliverables = [] }: BlockBodyOf<'storyboard'>): boolean {
   if (deliverables.length === 1) return true;
-  const shots = rows.reduce((sum, row) => sum + row.out_s - row.in_s, 0);
+  if (new Set(rows.map((row) => row.deliverable)).size > 1) return false;
+  const shots = rows.reduce((sum, row) => sum + (rowLength(row) ?? 0), 0);
   return Math.max(...deliverables.map((file) => file.length_s)) > 0.75 * shots;
 }
 
@@ -538,20 +564,21 @@ function specsOf(
   const versioned = inOrder(deliverablesInPlanOrder(state).map(([id]) => id));
   const works = versioned.filter((id) => !isText(id));
   if (plans.length === 0) {
+    const slot = (id: string) => bare(id, true);
     const slots = inOrder(Object.keys(state.slots)).filter((id) => !versioned.includes(id));
     // A job that makes only text has only text files.
     const files = works.length > 0 || slots.length > 0 ? works : versioned;
     return files.length > 0
-      ? { files: files.map(bare), pieces: slots.map(bare), oneWork: false }
-      : { files: slots.map(bare), pieces: [], oneWork: false };
+      ? { files: files.map((id) => bare(id)), pieces: slots.map(slot), oneWork: false }
+      : { files: slots.map(slot), pieces: [], oneWork: false };
   }
   const files = new Map<string, Spec>();
   const pieces = new Map<string, Spec>();
   for (const plan of plans) {
     const into = plan.deliverables === undefined ? files : pieces;
     for (const { id, title } of plan.deliverables ?? []) files.set(id, { ...bare(id), title });
-    for (const { id, title, in_s, out_s } of plan.rows) {
-      into.set(id, { id, title, startS: in_s, endS: out_s });
+    for (const { id, title, in_s = null, out_s = null, deliverable = null } of plan.rows) {
+      into.set(id, { ...{ id, title, row: true }, startS: in_s, endS: out_s, file: deliverable });
     }
   }
   for (const id of files.keys()) pieces.delete(id);
@@ -733,6 +760,8 @@ export function partsOf(input: NowInput): Parts {
         id: spec.id,
         title: spec.title ?? words(spec.id),
         loose,
+        file: spec.file,
+        noun: spec.row ? state.partName : null,
         number: numbers?.[index] ?? null,
         startS: spec.startS,
         endS: spec.endS,
@@ -819,6 +848,7 @@ export function finishedParts(parts: Parts, input: NowInput): Parts {
     .map(([id, copies]) => {
       const none = {
         loose: false,
+        noun: null,
         number: null,
         outputs: [],
         current: null,

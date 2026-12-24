@@ -7,6 +7,7 @@ import { gatePreset, size } from '../../core/schema/event.js';
 import type { Author, GatePreset, Size } from '../../core/schema/event.js';
 import { settleDangling } from '../../core/spend-calls.js';
 import { closeDeadWork } from '../../core/work.js';
+import { shippedWorkflowDir, workflowWords } from '../../core/workflows.js';
 import { append, projectContext } from '../context.js';
 import { byOption, example } from '../help.js';
 import { parseUsd, printJson } from '../output.js';
@@ -76,12 +77,15 @@ export function register(program: Command): Command {
        */
       const picked = options.budget !== undefined || options.gates !== undefined;
       const by: Author = options.by === 'user' ? 'user' : picked ? 'agent' : 'studio';
+      const roots = { ...context, shipped: shippedWorkflowDir() };
+      const { part } = workflowWords(roots, options.workflow);
       const data = {
         title: options.title,
         size: options.size,
         budget_usd: budget,
         gates: options.gates ?? context.settings.gates?.preset ?? DEFAULT_PRESET,
         ...(options.workflow === undefined ? {} : { workflow: options.workflow }),
+        ...(part === undefined ? {} : { part_name: part }),
       };
       /*
        * A paid call whose process was killed or crashed leaves its reservation open; settle

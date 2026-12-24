@@ -1,4 +1,5 @@
-import { type ChildProcess, spawn } from 'node:child_process';
+import { type ChildProcess, execFileSync, spawn } from 'node:child_process';
+import { join } from 'node:path';
 import type { Page, TestInfo } from '@playwright/test';
 import { appendEvent } from '../src/core/log.js';
 import { processOwner } from '../src/core/process-owner.js';
@@ -200,4 +201,29 @@ test('an early result is the picture of its clip, and is in the news and under i
 
   await tile.click();
   await expect(page.getByRole('dialog')).toContainText('This is an early result');
+});
+
+test('the news of an early video shows its picture, and of a sound a link with no file name', async ({
+  page,
+  studio,
+}, testInfo) => {
+  goOn(studio);
+  const video = recordedAssets.find((asset) => asset.type === 'video')!.id;
+  const tone = join(studio.project, 'tone.wav');
+  execFileSync('ffmpeg', ['-v', 'error', '-f', 'lavfi', '-i', 'sine=d=1', tone]);
+  studio.mycs('asset', 'add', tone, '--licence', 'own', '--source', 'test');
+  const sound = studio.events().findLast((event) => event.type === 'asset.add')!.data['asset'];
+  studio.mycs('show', video, '--part', 'clip-3', '--title', 'First cut');
+  studio.mycs('show', String(sound), '--part', 'clip-3', '--title', 'The voice');
+  await page.goto(studio.url);
+
+  const lines = page.getByTestId('now-news').getByRole('listitem');
+  const voice = lines.filter({ hasText: 'The voice' });
+  await expect(voice.getByRole('link')).toHaveText('Open the file');
+  await expect(voice).not.toContainText('.wav');
+  const cut = lines.filter({ hasText: 'First cut' });
+  await cut.scrollIntoViewIfNeeded();
+  await expect(cut.getByRole('link', { name: 'Open the file' }).locator('video')).toBeVisible();
+  expect(await overflow(page)).toBe(0);
+  await shot(page, testInfo, 'early-files');
 });

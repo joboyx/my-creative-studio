@@ -100,7 +100,11 @@ function PromiseSection({ state, assets }: { state: RunState; assets: readonly A
                   </span>
                   <span className="meta num">
                     Promised: {item.deliverable},{' '}
-                    {item.promisedS === null ? 'not named in the plan' : seconds(item.promisedS)}
+                    {item.promisedS !== null
+                      ? seconds(item.promisedS)
+                      : item.planned
+                        ? 'in the plan'
+                        : 'not named in the plan'}
                     {item.platform === null ? '' : `, ${item.platform}`}
                   </span>
                   <span className="meta num">

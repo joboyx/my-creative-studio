@@ -58,6 +58,16 @@ export interface NowModel extends Parts {
    */
   strip: boolean;
   /**
+   * The shots of each finished file, when the plan gives several files shots of their own, then
+   * the shots of no one file; else empty.
+   */
+  groups: PieceGroup[];
+  /**
+   * The step the job is at in the words of its workflow, and what the user sees from it. Null when
+   * the log does not say and once nothing more is made.
+   */
+  now: RunState['step'];
+  /**
    * The steps of the job, with real counts.
    */
   steps: Step[];
@@ -80,9 +90,38 @@ export interface NowModel extends Parts {
   quietSince: string | null;
 }
 
+/**
+ * The shots of one finished file.
+ */
+export interface PieceGroup {
+  /**
+   * The file, or undefined for the shots that belong to no one file.
+   */
+  file: NowPart | undefined;
+  /**
+   * Its shots.
+   */
+  pieces: NowPart[];
+  /**
+   * True when they have real times that follow each other, so a time strip is true.
+   */
+  strip: boolean;
+}
+
+function groupsOf({ files, pieces }: Parts): PieceGroup[] {
+  const own = files.filter((file) => pieces.some((part) => part.file === file.id));
+  if (own.length < 2) return [];
+  return [...own, undefined].flatMap((file) => {
+    const list = pieces.filter((part) => part.file === (file?.id ?? null));
+    const strip = file !== undefined && hasRealTimes(list);
+    return list.length === 0 ? [] : [{ file, pieces: list, strip }];
+  });
+}
+
 /*
  * True when the shots follow each other in time with no overlap, so a strip of their lengths
- * tells the truth. Pictures share the times 0 to 1 and get none.
+ * tells the truth. Shots with no times get none. Legacy only: in a plan from before the times
+ * were optional, pictures share the times 0 to 1, and get none either.
  */
 function hasRealTimes(parts: readonly NowPart[]): boolean {
   return (
@@ -190,22 +229,26 @@ export function buildNow(input: NowInput, story = true): NowModel {
   const { state, events, guest = false } = input;
   const logged = partsOf(input);
   const parts = finishedParts(logged, input);
-  // The shots of a finished file that exists are in it, also when none has a file of its own. The
-  // log does not say which shots each of several works has, so those wait for the last of them.
+  // The shots of a finished file that exists are in it, also when none has a file of its own. When
+  // the plan does not say which shots each of several works has, those wait for the last of them.
   const inFiles = parts.oneWork
     ? hasFinishedFile(parts.files)
     : mainFiles(parts.files).every((part) => part.outputs.length > 0);
-  if (inFiles) {
-    parts.pieces = parts.pieces.map((part) =>
-      part.outputs.length > 0 ? part : { ...part, state: 'inside', stateText: 'No separate file' },
-    );
-  }
+  const inFile = ({ file }: NowPart) =>
+    file === null ? inFiles : hasFinishedFile(parts.files.filter((part) => part.id === file));
+  parts.pieces = parts.pieces.map((part) =>
+    part.outputs.length > 0 || !inFile(part)
+      ? part
+      : { ...part, state: 'inside', stateText: 'No separate file' },
+  );
   const head = headlineOf(state, parts, guest);
   return {
     ...parts,
     ...head,
     layout: parts.oneWork ? 'one' : 'many',
     strip: parts.oneWork && hasRealTimes(parts.pieces),
+    groups: groupsOf(parts),
+    now: state.ended || state.stopped ? null : state.step,
     steps: story ? buildSteps(input, logged) : [],
     news: story ? newsLines(input, logged) : [],
     lastOutputAt:

@@ -4,8 +4,10 @@ The skill folder `skills/my-creative-studio/` is what ships to users: the agent 
 
 ## Sub-features
 
-- `skill-docs`: every `mycs …` command in a code block or an inline code span of `skills/my-creative-studio/SKILL.md`, `workflows/*.md` and `README.md` exists in the built CLI, and its flags, flag values and argument values match its `--help` (`test/skill-docs.test.ts`).
+- `skill-docs`: every `mycs …` command in a code block or an inline code span of `skills/my-creative-studio/SKILL.md`, its `references/*.md`, `workflows/*.md` and `README.md` exists in the built CLI, and its flags, flag values and argument values match its `--help` (`test/skill-docs.test.ts`).
 - `workflow-layout`: `GET /api/bootstrap` has `"workflows":{"clips":{"layout":"batch"}}`; a home `workflows/<name>.md` adds or replaces one; a file with no header gives `{}`.
+- `workflow-words`: `run start --workflow clips` writes `"part_name":{"one":"clip","many":"clips"}` into `run.start`, and each `stage` writes the `name` and `expect` of its step into `stage.enter`; Now shows them ("Step now"). A home workflow with no `part` and `steps`, and a run with no workflow, write none and Now reads without them.
+- `plan-example`: every workflow has one plan as JSON that `doc put storyboard` accepts (`test/workflows.test.ts`).
 - `flow-help`: `mycs --help` ends with `Flow:`, the run loop as numbered steps from `mycs doctor` to `mycs end`.
 - `clips-run`: the clips workflow followed as written, by an agent with no other context, from `mycs doctor` to `mycs end`.
 - `skill-launcher`: `skills/my-creative-studio/scripts/mycs`, called through a symlink of the skill folder, installs and builds on the first run and when the lockfile or a source is newer than the install or the bundle, never on a second run with no change; stdout carries only the CLI's output (`test/skill-launcher.test.ts`). On the real path: copy the repo without `node_modules/` and `dist/` to a scratch folder, link its skill folder, and run `<link>/scripts/mycs doctor` twice: the first run prints `installing dependencies` and `building the CLI` on stderr, the second prints neither.

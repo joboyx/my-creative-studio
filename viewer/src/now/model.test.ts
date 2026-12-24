@@ -2,8 +2,10 @@ import { describe, expect, it } from 'vitest';
 import {
   type AssetRecord,
   type AssetType,
+  type BlockBodyOf,
   type CheckVerdict,
   type EventDataOf,
+  type PartName,
   type WorkOutcome,
   fold,
 } from '../../../src/core/pure.js';
@@ -21,13 +23,24 @@ class Job {
   readonly log = new LogBuilder();
   readonly assets: AssetRecord[] = [];
 
-  constructor(budget_usd = 0) {
+  constructor(budget_usd = 0, part_name?: PartName) {
     this.log.add('run.start', 'user', {
       title: 'Harbour job',
       size: 'standard',
       budget_usd,
       gates: 'checkpoints',
+      ...(part_name === undefined ? {} : { part_name }),
     });
+  }
+
+  enters(data: EventDataOf<'stage.enter'>) {
+    this.log.add('stage.enter', 'agent', data);
+    return this;
+  }
+
+  storyboard(body: BlockBodyOf<'storyboard'>) {
+    this.log.add('doc.put', 'agent', { block: 'storyboard', id: 'plan', body });
+    return this;
   }
 
   plan(
@@ -941,6 +954,132 @@ describe('an early result', () => {
   });
 });
 
+describe('the words of the workflow', () => {
+  const scene = { one: 'scene', many: 'scenes' };
+  const film = (part?: PartName) =>
+    new Job(0, part).storyboard({
+      rows: [
+        { id: 'harbour', title: 'The harbour', in_s: 0, out_s: 6 },
+        { id: 'chase', title: 'The boy runs', in_s: 6, out_s: 11 },
+      ],
+      deliverables: [{ id: 'film', title: 'The last ferry', length_s: 11 }],
+    });
+
+  it('name the parts whose ids have no word of their own', () => {
+    const model = film(scene).now();
+    expect(model.headline).toBe('2 scenes planned, none drafted yet');
+    expect(model.pieceNoun).toEqual(scene);
+    expect(step(model, 'plan')).toBe('2 scenes planned');
+    expect(film().now().pieceNoun).toEqual({ one: 'shot', many: 'shots' });
+  });
+
+  it('name the slots of a job with no plan, and never a finished file', () => {
+    const job = new Job(0, scene).take('harbour', 'as_one', 'image');
+    expect(job.now().fileNoun).toEqual(scene);
+    job.version('film', 1);
+    expect(job.now().fileNoun).toEqual({ one: 'video', many: 'videos' });
+    expect(job.now().pieceNoun).toEqual(scene);
+  });
+
+  it('give way to the word of numbered ids', () => {
+    const job = new Job(0, { one: 'cut', many: 'cuts' }).plan([
+      ['clip-01', 'The lighthouse', 10, 30],
+      ['clip-02', 'The storm', 300, 330],
+    ]);
+    expect(job.now().fileNoun).toEqual({ one: 'clip', many: 'clips' });
+  });
+
+  it('say which step the job is at and what the user sees from it, until the job is over', () => {
+    const words = { name: 'Make the scenes', expect: 'each scene as soon as it is made' };
+    const job = film(scene).enters({ stage: 'W3', ...words });
+    expect(job.now().now).toEqual(words);
+    expect(job.end().now().now).toBeNull();
+    expect(film().enters({ stage: 'W3' }).now().now).toBeNull();
+  });
+
+  it('put the reason for a step with nothing to show in the news', () => {
+    const job = film(scene)
+      .enters({ stage: 'W3', name: 'Make the scenes' })
+      .enters({ stage: 'W4', nothing_to_show: 'You sent the scenes yourself' });
+    expect(newsTexts(job.now())).toEqual([
+      'Nothing to show from “Make the scenes”: You sent the scenes yourself',
+    ]);
+  });
+});
+
+describe('parts with no times', () => {
+  it('are a set of pictures, each a file of its own, with no time line', () => {
+    const model = new Job(0, { one: 'picture', many: 'pictures' })
+      .storyboard({
+        rows: [
+          { id: 'poster', title: 'The poster' },
+          { id: 'post', title: 'The post' },
+        ],
+      })
+      .version('poster', 1, 'image')
+      .now();
+    expect(states(model)).toEqual([
+      ['poster', 'Drafted'],
+      ['post', 'Not started'],
+    ]);
+    expect(model.files.map((part) => [part.startS, part.endS])).toEqual([
+      [null, null],
+      [null, null],
+    ]);
+    expect(model.strip).toBe(false);
+    expect(model.headline).toBe('Making the pictures: 1 of 2 drafted');
+  });
+});
+
+describe('several finished files with parts of their own', () => {
+  const job = () =>
+    new Job().storyboard({
+      rows: [
+        { id: 'pool', title: 'The empty pool', in_s: 0, out_s: 8, deliverable: 'video' },
+        { id: 'dive', title: 'The dive', in_s: 8, out_s: 10, deliverable: 'video' },
+        { id: 'splash', title: 'The splash', deliverable: 'teaser' },
+        { id: 'logo', title: 'The logo' },
+      ],
+      deliverables: [
+        { id: 'video', title: 'Low Tide, the video', length_s: 10 },
+        { id: 'teaser', title: 'Low Tide, the teaser', length_s: 6 },
+      ],
+    });
+  const groups = (model: NowModel) =>
+    model.groups.map(({ file, pieces, strip }) => [file?.id, pieces.map((part) => part.id), strip]);
+
+  it('show the parts with their file, on a time line when they have times', () => {
+    const model = job().now();
+    expect(model.layout).toBe('many');
+    expect(groups(model)).toEqual([
+      ['video', ['pool', 'dive'], true],
+      ['teaser', ['splash'], false],
+      [undefined, ['logo'], false],
+    ]);
+  });
+
+  it('count a part as made once its own file is', () => {
+    const model = job().version('video', 1).now();
+    expect(model.pieces.map((part) => [part.id, part.state])).toEqual([
+      ['pool', 'inside'],
+      ['dive', 'inside'],
+      ['splash', 'todo'],
+      ['logo', 'todo'],
+    ]);
+  });
+
+  it('show in one list when the rows name no file, or all the same one', () => {
+    const rows = [{ id: 'pool', title: 'The empty pool' }];
+    const deliverables = [
+      { id: 'wide', title: 'Wide', length_s: 10 },
+      { id: 'tall', title: 'Tall', length_s: 10 },
+    ];
+    expect(new Job().storyboard({ rows, deliverables }).now().groups).toEqual([]);
+    const named = rows.map((row) => ({ ...row, deliverable: 'wide' }));
+    expect(new Job().storyboard({ rows: named, deliverables }).now().groups).toEqual([]);
+  });
+});
+
 describe('a finished run', () => {
   const finished = () =>
     new Job()
@@ -975,5 +1114,37 @@ describe('a finished run', () => {
     expect(model.files.some((part) => part.state === 'fix')).toBe(false);
     expect(model.steps.flatMap((entry) => entry.fixes)).toEqual([]);
     expect(model.steps.map((entry) => entry.id)).toEqual(['plan', 'files', 'review']);
+  });
+});
+
+describe('the plan examples of the shipped workflows', () => {
+  const texts = Object.entries(
+    import.meta.glob<string>('../../../workflows/*.md', {
+      query: '?raw',
+      import: 'default',
+      eager: true,
+    }),
+  ).flatMap(([path, text]) => {
+    const name = /([^/]+)\.md$/.exec(path)![1]!;
+    return name === 'README' ? [] : [{ name, text }];
+  });
+
+  it('are 15', () => {
+    expect(texts).toHaveLength(15);
+  });
+
+  it.each(texts)('call the parts of $name what its header calls them', ({ text }) => {
+    const [, one, many] = /^part: \[(.+), (.+)\]$/m.exec(text)!;
+    const plan = [...text.matchAll(/^```json\n([\s\S]*?)^```$/gm)].find((match) =>
+      match[1]!.includes('"rows"'),
+    )![1]!;
+    const body = JSON.parse(plan) as BlockBodyOf<'storyboard'>;
+    const model = new Job(0, { one: one!, many: many! }).storyboard(body).now();
+    expect(body.deliverables === undefined ? model.fileNoun : model.pieceNoun).toEqual({
+      one,
+      many,
+    });
+    const count = body.rows.length;
+    expect(model.headline).toContain(`${count} ${count === 1 ? one : many} planned, `);
   });
 });

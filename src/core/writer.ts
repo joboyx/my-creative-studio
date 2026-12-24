@@ -3,6 +3,7 @@ import { type EventInput, type EventInputOf, appendEvent, readEvents } from './l
 import { fold } from './projection.js';
 import { AUTHORITY_TYPES, checkAuthority } from './rules/authority.js';
 import { HOLD_TYPES, checkEventHold } from './rules/gate-hold.js';
+import { checkNothingShown } from './rules/nothing-shown.js';
 import { STOPPED_TYPES, checkStoppedRun } from './rules/stops.js';
 import type { EventOf, EventType } from './schema/event.js';
 import type { LoadedSettings } from './settings/schema.js';
@@ -71,8 +72,9 @@ let hooksStarted = false;
  * Returns the refusal the writer would give an event, or null when it may be written: a resume or
  * a gate on a stopped run (see `checkStoppedRun`) is refused with `run_stopped`, an
  * agent-authored event that needs the user (see `checkAuthority`) is refused with `needs_user`,
- * and an event that moves the run past a gate that waits for the user (see `checkEventHold`)
- * with `gate_open`. A step that copies a file before its event (`addAsset`, `addVersion`) calls
+ * an event that moves the run past a gate that waits for the user (see `checkEventHold`) with
+ * `gate_open`, and a later stage while nothing from the current one can be seen on the page (see
+ * `checkNothingShown`) with `nothing_shown`. A step that copies a file before its event (`addAsset`, `addVersion`) calls
  * it first, so a refusal leaves no file behind.
  */
 export function checkWrite(context: WriterContext, input: EventInput): Refused | null {
@@ -86,8 +88,11 @@ export function checkWrite(context: WriterContext, input: EventInput): Refused |
     const decision = checkAuthority(state, input);
     if (!decision.ok) return refused(decision.code, decision.message);
   }
-  const hold = checkEventHold(state, input);
-  return hold.ok ? null : refused(hold.code, hold.message);
+  // `stage.enter`, the one event the last rule can refuse, is also one a waiting gate can hold.
+  for (const decision of [checkEventHold(state, input), checkNothingShown(state, input)]) {
+    if (!decision.ok) return refused(decision.code, decision.message);
+  }
+  return null;
 }
 
 /**

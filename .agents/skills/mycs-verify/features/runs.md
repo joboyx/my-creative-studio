@@ -8,7 +8,7 @@ A user makes a project folder, starts a run in it, moves the run through the sta
 - `run-start` starts a run (`r1`, `r2`, …) with the preset and budget from the home settings.
 - `run-start-user` starts a run with a preset or budget that the user names (`--by user`).
 - `run-start-free`: with no `--budget` and no `budget_usd` in the home settings, the run starts at $0, a free job.
-- `stage` enters a stage.
+- `stage` enters a stage. The agent leaves a stage for a later one only when the user can see something from it (`nothing_shown`), or with `--nothing-to-show <why>`.
 - `say` writes a line to the run feed.
 - `work-start` and `work-end` record work done by hand; every `mycs run <tool>` writes the same two records by itself.
 - `show` puts an early result on the page: a file of the run or a text.
@@ -19,7 +19,7 @@ A user makes a project folder, starts a run in it, moves the run through the sta
 ## How to get to it (user POV)
 
 - `mycs init [dir]`, `mycs run start --title <t> --size quick|standard|full [--budget <usd> --gates <preset> --by user]`.
-- `mycs stage <W0…W7>`, `mycs say <text> [--why <reason>]`, `mycs doc put <block> <id> --file <path>`.
+- `mycs stage <W0…W7> [--nothing-to-show <why>]`, `mycs say <text> [--why <reason>]`, `mycs doc put <block> <id> --file <path>`.
 - `mycs work start <words> [--part <id>]`, `mycs work end <work> [--failed|--dropped] [--why <reason>]`, `mycs show <asset_id>|--text <words> [--part <id>] [--title <words>]`.
 - `mycs promise lock --provider … --model … --length … --format … --motion …`.
 - `mycs pause|resume|stop|end [--by user] [--reason <text>]`.
@@ -35,7 +35,7 @@ Preconditions:
 - **Start.** Run `run start --title "Launch cut" --size standard`. Stdout `{"run":"r1"}`; `status --json` shows `"budget":10` and the feed line `Run started: Launch cut (standard, budget $10.00, gates checkpoints)`.
 - **Start with a user budget.** Run `run start --title "Second cut" --size standard --budget 20 --by user`. Stdout `{"run":"r2"}`. The same command without `--by user` exits 3 with code `needs_user`.
 - **Start with no budget anywhere.** In a second `up` folder, take `budget_usd` out of `home/settings.json`, then run `run start --title "Free cut" --size standard`. Stdout `{"run":"r1"}`; `status --json` shows `"budget":0`, and the `run.start` line is by `studio`.
-- **Stage.** Run `stage W1`. Stdout has `"type":"stage.enter","stage":"W1"`; `status --json` has `"stage":"W1"`.
+- **Stage.** Run `stage W1`. Stdout has `"type":"stage.enter","stage":"W1"`; `status --json` has `"stage":"W1"`. Then `stage W2`: exit 3 `nothing_shown`, and the message names `mycs show` and `--nothing-to-show`. `show --text "Two ideas"`, then `stage W2` again: exit 0. `stage W3 --nothing-to-show "Only names changed"`: exit 0, the event has `nothing_to_show`, and What happened on Now has the reason.
 - **Feed.** Run `say "Two concepts are ready" --why "The brief is approved"`. Stdout has `"type":"say"`.
 - **Work by hand.** Run `work start "Writing the hooks" --part clip-01`. Stdout has `"type":"work.start"` and `"work":"wk_…"`; the event has no `owner`. `work end <work>` prints `"outcome":"done"`; the same again exits 1 `work "wk_…" is not open in run r1` with a hint; so does the id of a running tool, which ends its own work, and the hint never lists it. After `stop --by user`, `work start` exits 3 `run_stopped` (`run_closed` on an ended run), and `work end` of open work still exits 0.
 - **Early result.** Run `show --text "Hook: bread needs time" --part clip-01`. Stdout has `"type":"output.show"`. `show as_unknown` and `show` with nothing exit 1 with a hint.

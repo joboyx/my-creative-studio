@@ -5,20 +5,22 @@ import {
   type AssetRecord,
   type BlockBodyOf,
   type DocState,
+  type PartName,
   type RunState,
   briefBody,
   cardBody,
   checkBlockBody,
   conceptsBody,
   htmlBody,
+  rowLength,
   storyboardBody,
   usdText,
 } from '../../../src/core/pure.js';
 import { Rows } from '../shell/parts.js';
 import { frameSrc } from '../data/mode.js';
 import { clockText } from '../model/run-view.js';
-import { type BlockChange, rowChanges } from './decisions.js';
-import { mediaUrl, pickedConcept, timeText } from './model.js';
+import { type BlockChange, rowChanges, rowTimes } from './decisions.js';
+import { mediaUrl, pickedConcept } from './model.js';
 
 const BRIEF_FIELDS = [
   ['goal', 'Goal'],
@@ -96,23 +98,26 @@ function Concepts(props: {
   );
 }
 
-function Storyboard({ body }: { body: BlockBodyOf<'storyboard'> }) {
-  const total = body.rows.reduce((sum, row) => sum + row.out_s - row.in_s, 0);
+function Storyboard({ body, noun }: { body: BlockBodyOf<'storyboard'>; noun: PartName }) {
+  const total = body.rows.reduce((sum, row) => sum + (rowLength(row) ?? 0), 0);
   return (
     <div className="shots">
       <span className="meta num">
-        {body.rows.length} {body.rows.length === 1 ? 'clip' : 'clips'} · {total.toFixed(1)} s
+        {body.rows.length} {body.rows.length === 1 ? noun.one : noun.many}
+        {total > 0 && ` · ${total.toFixed(1)} s`}
       </span>
       {body.rows.map((row, index) => (
         <div key={row.id}>
           <b className="num">{index + 1}</b>
           <span>
             <strong>{row.title}</strong>
-            <span className="hook">{row.hook}</span>
-            <span className="meta">{row.why}</span>
+            {row.hook !== undefined && <span className="hook">{row.hook}</span>}
+            {row.why !== undefined && <span className="meta">{row.why}</span>}
           </span>
           <span className="meta num">
-            {timeText(row.in_s)}–{timeText(row.out_s)} · {(row.out_s - row.in_s).toFixed(1)} s
+            {[body.deliverables?.find((file) => file.id === row.deliverable)?.title, rowTimes(row)]
+              .filter(Boolean)
+              .join(' · ')}
           </span>
         </div>
       ))}
@@ -136,7 +141,9 @@ function typedView(doc: DocState, state: RunState, assets: readonly AssetRecord[
     }
     case 'storyboard': {
       const parsed = storyboardBody.safeParse(doc.body);
-      return parsed.success ? <Storyboard body={parsed.data} /> : null;
+      return parsed.success ? (
+        <Storyboard body={parsed.data} noun={state.partName ?? { one: 'clip', many: 'clips' }} />
+      ) : null;
     }
     case 'card': {
       const parsed = cardBody.safeParse(doc.body);

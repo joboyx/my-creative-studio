@@ -14,7 +14,7 @@ import { SNAPSHOT_MODE, inSnapshot } from '../data/mode.js';
 import { type GateView, dayClockText } from '../model/run-view.js';
 import { DetailLines } from '../shell/parts.js';
 import { PartPicture, PartPlayer, PartSound } from './PartMedia.js';
-import { StepFiles, StepList } from './StepList.js';
+import { NewsFile, StepList } from './StepList.js';
 import type { NowModel } from './model.js';
 import {
   type NowPart,
@@ -225,6 +225,7 @@ function PartDetail(props: {
       <div className="nwhat">
         {props.heading}
         <Status part={part} />
+        {/* Legacy only: a plan from before the times were optional gives a picture 0 to 1. */}
         {when !== null && part.endS !== 1 && <span className="meta num">{when}</span>}
       </div>
       {part.reason !== null && (
@@ -293,14 +294,32 @@ function TimeStrip(props: {
  * look at, so they show as a plain list.
  */
 function Pieces(props: { model: NowModel; selected: string | null; onOpen: (id: string) => void }) {
-  const { model } = props;
-  const { pieces, pieceNoun } = model;
+  const { pieces, strip, groups } = props.model;
+  if (groups.length === 0) return <Shots {...props} pieces={pieces} strip={strip} />;
+  return groups.map((group) => <Shots key={group.file?.id ?? ''} {...props} {...group} />);
+}
+
+/*
+ * The shots of one finished file, under its name, or all of them.
+ */
+function Shots(props: {
+  model: NowModel;
+  file?: NowPart | undefined;
+  pieces: readonly NowPart[];
+  strip: boolean;
+  selected: string | null;
+  onOpen: (id: string) => void;
+}) {
+  const { pieces, strip, file } = props;
+  const { pieceNoun } = props.model;
   if (pieces.length === 0) return null;
   return (
-    <section className="npieces" aria-label={`The ${pieceNoun.many}`}>
-      {model.strip && (
-        <TimeStrip label={`The ${pieceNoun.many} in time`} parts={pieces} {...props} />
-      )}
+    <section
+      className="npieces"
+      aria-label={`The ${pieceNoun.many}${file === undefined ? '' : ` of ${fullName(file)}`}`}
+    >
+      {file !== undefined && <h2>{fullName(file)}</h2>}
+      {strip && <TimeStrip label={`The ${pieceNoun.many} in time`} parts={pieces} {...props} />}
       {pieces.some((part) => canOpen(part) && part.state !== 'rejected') ? (
         <Grid
           label={`The ${pieceNoun.many}`}
@@ -314,7 +333,7 @@ function Pieces(props: { model: NowModel; selected: string | null; onOpen: (id: 
           {pieces.map((part) => (
             <li key={part.id}>
               <span>{part.title}</span>
-              {model.strip && <span className="meta num">{times(part)}</span>}
+              {strip && <span className="meta num">{times(part)}</span>}
               {(part.state === 'todo' || part.work !== null) && <Status part={part} />}
             </li>
           ))}
@@ -469,7 +488,7 @@ function News({ control }: { control: NowControl }) {
               {dayClockText(line.at)}
             </time>
             <p>{line.text}</p>
-            {line.record !== undefined && <StepFiles assets={[line.record]} />}
+            {line.record !== undefined && <NewsFile record={line.record} />}
           </li>
         ))}
       </ol>
@@ -526,6 +545,14 @@ export function NowView(props: {
             <span>{model.sub}</span>
             {running && model.lastOutputAt !== null && <LastOutput at={model.lastOutputAt} />}
           </p>
+          {model.now !== null && (
+            <p data-testid="now-current">
+              <span>
+                Step now: <b>{model.now.name}</b>
+              </span>
+              {model.now.expect !== undefined && <span>You will see: {model.now.expect}</span>}
+            </p>
+          )}
           {model.quietSince !== null && (
             <Quiet since={model.quietSince} work={model.work} limit={props.quietMinutes} />
           )}

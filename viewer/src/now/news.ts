@@ -83,13 +83,17 @@ interface Group {
   parts: Map<string, CheckResult['verdict'] | null>;
 }
 
-const SPOKEN: Partial<Record<FeedItem['kind'], (item: FeedItem, who: string) => string>> = {
+const SPOKEN: Partial<
+  Record<FeedItem['kind'], (item: FeedItem, who: string) => string | undefined>
+> = {
   say: (item) => item.named ?? item.text,
   warn: (item) => item.named ?? item.text,
   'run.pause': (item, who) => `${who} paused the job${item.text.replace(/^Paused/, '')}`,
   'run.resume': (_item, who) => `${who} resumed the job`,
   'run.stop': (item, who) => `${who} stopped the job${item.text.replace(/^Stopped/, '')}`,
   'run.end': () => 'The job is finished',
+  // Only a step that nothing came out of has a line of its own: the reason.
+  'stage.enter': (item) => item.why,
 };
 
 /*

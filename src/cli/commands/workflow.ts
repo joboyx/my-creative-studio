@@ -151,6 +151,8 @@ function yamlValue(value: string): string {
 export function headerText(header: WorkflowHeader): string {
   const lines = Object.entries(header).flatMap(([key, value]) => {
     if (value === undefined) return [];
+    // A step is a sentence and may hold a comma, so the steps go one on a line.
+    if (key === 'steps') return ['steps:', ...(header.steps ?? []).map((step) => `  - ${step}`)];
     if (Array.isArray(value)) return [`${key}: [${value.map(yamlValue).join(', ')}]`];
     return [`${key}: ${key === 'summary' || key === 'proven' ? value : yamlValue(value)}`];
   });
@@ -175,7 +177,8 @@ interface NewOptions {
 
 /*
  * The header and text of a new workflow: the --from workflow first, then the header of --file
- * (when it has one), then the flags. It always starts at 0 real runs.
+ * (when it has one), then the flags. The words of the page (`part` and `steps`) go with the text
+ * they tell, so a file brings its own or has none. It always starts at 0 real runs.
  */
 function newWorkflow(
   name: string,
@@ -199,6 +202,9 @@ function newWorkflow(
       throw new CliError(`no file ${options.file}`, 'write the steps to a Markdown file first');
     }
     const note = splitNote(readFileSync(path, 'utf8'));
+    // The part and the steps of --from tell its own text, which the file replaces.
+    delete base.part;
+    delete base.steps;
     if (note.header !== null) base = { ...base, ...parseHeader(note.header) };
     text = note.body;
   }

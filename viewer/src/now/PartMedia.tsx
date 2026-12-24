@@ -54,11 +54,14 @@ function showMiddle(video: HTMLVideoElement, durationS: number | null): void {
   }
 }
 
-/*
+/**
  * A frame of a video with no contact sheet; the file loads only when the tile can be seen, and a
  * few files at a time.
  */
-function VideoFrame(props: { view: PartView; onAspect: (aspect: number) => void }) {
+export function VideoFrame(props: {
+  view: Pick<PartView, 'record' | 'durationS'>;
+  onAspect: (aspect: number) => void;
+}) {
   const [ref, seen] = useSeen<HTMLSpanElement>();
   const [turn, setTurn] = useState(false);
   const endLoad = useRef(() => {});

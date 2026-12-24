@@ -14,10 +14,10 @@
 </p>
 
 <p align="center">
-  <a href="https://joboyx.github.io/my-creative-studio/media/reel.mp4"><img src="docs/media/hero.webp" width="960" alt="Animated loop from the showcase reel. The title reads: Your agent runs the studio. You make the calls. Then the studio page asks the user to pick a concept for the reel ($0, all local), with the caption: It asks. You decide. A rejected take shows a failed text_fits check, with the caption: Checks that block. A title card plays in the review room, with the caption: Motion from code. A 3D mycs mark turns, with the caption: 3D from a script."></a>
+  <a href="https://joboyx.github.io/my-creative-studio/media/reel.mp4"><img src="docs/media/hero.webp" width="960" alt="Animated loop from the demo reel. The prompt: cut this talk into 3 clips, is typed in 3D. Four giant letters, m, y, c and s, land on a black floor. Your agent finds 3 clips: the whole talk is a wall of frames, and three parts light up. Make: real takes play inside the m. You decide: the studio asks, Cut these 3 clips?, and a pointer clicks Approve. Check: version 9 fails and version 12 passes. Ship: three finished clips stand next to the s. The letters join into the mycs logo."></a>
 </p>
 
-<p align="center"><a href="https://joboyx.github.io/my-creative-studio/media/reel.mp4">▶ Watch the 84 s reel</a> (with music; plays in the browser). mycs made the reel itself, at $0, through its own gates.</p>
+<p align="center"><a href="https://joboyx.github.io/my-creative-studio/media/reel.mp4">▶ Watch the 50 s reel</a> (with sound; plays in the browser). It follows one real job: the clips, the refused version, the approval screen and the numbers all come from that run. The approval step is there when a job has a budget, or when you turn it on.</p>
 
 **Pre-release:** under active development; expect breaking changes until v1.
 
@@ -206,7 +206,7 @@ See [CONTRIBUTING.md](CONTRIBUTING.md) for setup, the checks and the pull reques
 
 - [OpenMontage](https://github.com/calesthio/OpenMontage) (AGPL-3.0): several tools and Python helpers are adapted from it. Each adapted file names its source at the top.
 - [IBM Plex Sans](https://github.com/IBM/plex) (SIL Open Font License 1.1): the caption and layout font.
-- The showcase reel uses ["No Cadillac" by Loyalty Freak Music](https://commons.wikimedia.org/wiki/File:Loyalty_Freak_Music_-_07_-_No_Cadillac.webm) (CC0, via Wikimedia Commons) and footage from NASA's "STEMonstrations: Chemistry in Space" (credit: NASA), used under the [NASA media guidelines](https://www.nasa.gov/nasa-brand-center/images-and-media/).
+- The demo reel uses ["Encryption" by JMHBM (Beat Mekanik)](https://freemusicarchive.org/music/beat-mekanik/single/encryption/), edited, under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/); sound effects from [sfx-kit](https://github.com/wyzowl/sfx-kit) and [SFXMint](https://sfxmint.com) (CC0); and footage from NASA's "STEMonstrations: Chemistry in Space" (credit: NASA), used under the [NASA media guidelines](https://www.nasa.gov/nasa-brand-center/images-and-media/). NASA does not endorse this project.
 
 The full list is in [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
 

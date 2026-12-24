@@ -261,6 +261,61 @@ describe('audio.mix', SLOW, () => {
     });
   });
 
+  it('plays each part of a file at its place in the mix', () => {
+    quickRun();
+    const tone = addAudio('tone.wav', 'sine=frequency=440:duration=10:sample_rate=48000');
+    writeFileSync(
+      join(project, 'parts.json'),
+      JSON.stringify({
+        length_s: 6,
+        tracks: [
+          { asset: tone, role: 'voice', at: 0, from: 1, to: 2 },
+          { asset: tone, role: 'voice', at: 2, from: 3, to: 4 },
+          { asset: tone, role: 'voice', at: 4, from: 7, to: 8 },
+        ],
+      }),
+    );
+
+    const result = cli.json('run', 'audio.mix', '--spec', 'parts.json');
+
+    expect(result.status).toBe(0);
+    const samples = samplesOf(result);
+    const loud = [0, 1, 2, 3, 4, 5].map(
+      (second) => peakOf(samples, (second + 0.2) * 48_000, (second + 0.8) * 48_000) > 0.05,
+    );
+    expect(loud).toEqual([true, false, true, false, true, false]);
+  });
+
+  it('passes the ducking check when no music plays under a voice', () => {
+    quickRun();
+    const voice = addAudio('voice.wav', VOICE(3));
+    const bed = addAudio('bed.wav', 'sine=frequency=440:duration=3:sample_rate=48000');
+    const mixOf = (name: string, spec: Record<string, unknown>) => {
+      writeFileSync(join(project, name), JSON.stringify(spec));
+      return checksOf(cli.json('run', 'audio.mix', '--spec', name).json);
+    };
+
+    const musicOnly = mixOf('music.json', { tracks: [{ asset: bed, role: 'music' }] });
+    const duckingOff = mixOf('off.json', {
+      tracks: [
+        { asset: voice, role: 'voice' },
+        { asset: bed, role: 'music' },
+      ],
+      duck: { depth_db: 0 },
+    });
+    const oneAfterTheOther = mixOf('after.json', {
+      length_s: 8,
+      tracks: [
+        { asset: voice, role: 'voice' },
+        { asset: bed, role: 'music', at: 4 },
+      ],
+    });
+
+    for (const checks of [musicOnly, duckingOff, oneAfterTheOther]) {
+      expect(checks).toMatchObject({ ducking: 'pass' });
+    }
+  });
+
   it('fails the edges check on a hard cut over a loud bed, naming the join', () => {
     quickRun();
     const bed = addAudio('bed.wav', BED);

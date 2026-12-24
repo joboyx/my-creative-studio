@@ -45,7 +45,7 @@ A voice-over mix is three layers: the voice on top, music under it, effects on t
 
 - The music dips by `depth_db` wherever the voice bus has speech, ramping down over `attack_ms` and up over `release_ms`. Pauses shorter than attack plus release are bridged, so the music does not pump between words.
 - 12 dB suits a busy bed; 6 to 8 dB a quiet one; 15 to 18 dB music with vocals or a strong lead (or use the `accompaniment` stem of `audio.separate`).
-- The `ducking` check measures the dip of the music before and after the duck, window by window: within 2 dB of the asked depth under speech, and back up away from speech.
+- The `ducking` check measures the dip of the music before and after the duck, window by window: within 2 dB of the asked depth under speech, and back up away from speech. With no music under a voice, or with `depth_db` 0, it passes: there is nothing to duck.
 - A release of 300 to 600 ms lets the music swell into the pause. Under 150 ms sounds like a gate.
 
 ## Baked clip sound: cuts and mutes

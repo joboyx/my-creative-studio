@@ -119,6 +119,12 @@ export const settingsSchema = z.strictObject({
     .describe(
       'The minutes with nothing new in a run that goes on after which the studio page says for how long it is quiet: 15 when not set; 0 never says it.',
     ),
+  serve_host: z
+    .union([z.ipv4(), z.ipv6()])
+    .optional()
+    .describe(
+      'The address mycs serve listens on when --host is not given: 127.0.0.1 (this machine only) when not set, or the address of this machine on a private network, so a phone on it can open the page. The page has no login: everyone who can reach the address can see and steer the run. Read from the home settings only.',
+    ),
 });
 
 /**

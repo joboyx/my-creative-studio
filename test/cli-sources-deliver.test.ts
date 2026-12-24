@@ -979,6 +979,69 @@ describe('redelivery of a later approved version', SLOW, () => {
     ).toBe(true);
   });
 
+  it('replaces the files made from a version, such as a JPEG and a crop, with those of the next one', () => {
+    startRun();
+    const deliverSet = (size: number) => {
+      const file = `sources/poster-${size}.png`;
+      const pattern = ['-f', 'lavfi', '-i', `testsrc2=size=${size}x1600`, '-frames:v', '1'];
+      execFileSync('ffmpeg', ['-v', 'error', ...pattern, join(project, file)]);
+      const asset = add(file, 'image');
+      cli.ok('version', 'add', 'poster', '--asset', asset);
+      const make = (tool: string, source: string, slot: string, ...options: string[]) =>
+        cli.ok('run', tool, '--source', source, '--slot', slot, ...options)['asset_id'] as string;
+      const web = make('image.format', asset, 'poster-web', '--format', 'web.jpg');
+      const crop = make('image.crop', asset, 'poster-post', '--size', 'instagram.post');
+      const post = make('image.format', crop, 'poster-post', '--format', 'web.jpg');
+      approveFinal(cli);
+      return [
+        ['poster', web],
+        ['poster-post', post],
+      ].map(([name, source]) =>
+        cli.json(
+          ...['run', 'deliver.file', '--kind', 'image', '--source', source!],
+          ...['--deliverable', name!],
+        ),
+      );
+    };
+    const first = deliverSet(1200);
+    expect(first.map((result) => result.status)).toEqual([0, 0]);
+
+    const second = deliverSet(1300);
+
+    expect(second.map(({ status, json }) => [status, json?.['delivered']])).toEqual([
+      [0, 'deliver/images/poster.jpg'],
+      [0, 'deliver/images/poster-post.jpg'],
+    ]);
+    expect(second.map(({ json }) => json?.['superseded'])).toEqual(
+      first.map(({ json }) => [expect.objectContaining({ asset: json?.['asset_id'] })]),
+    );
+  });
+
+  it('names at the end of a free run the delivered file that a newer version left behind', () => {
+    cli.ok('init');
+    cli.ok('run', 'start', '--title', 'Archive cut', '--size', 'quick');
+    const v1 = version('cut', 2);
+    const first = master(v1).json ?? {};
+    const v2 = version('cut', 3);
+    cli.ok('asset', 'status', v1, 'reject');
+
+    expect(cli.ok('end')).toMatchObject({
+      outdated_deliveries: [
+        {
+          asset: first['asset_id'],
+          delivered_as: 'cut',
+          deliverable: 'cut',
+          version: 1,
+          newest: 2,
+        },
+      ],
+    });
+
+    cli.ok('note', 'add', 'Send me the new cut', '--asset', v2, '--by', 'user');
+    expect(master(v2).status).toBe(0);
+    expect(cli.ok('end')).not.toHaveProperty('outdated_deliveries');
+  });
+
   it('refuses with already_delivered a file that no delivery of this run made', () => {
     startRun();
     const v1 = version('cut', 2);

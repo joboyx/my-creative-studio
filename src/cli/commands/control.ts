@@ -5,6 +5,8 @@ import {
   removeIntermediates,
   runIntermediates,
 } from '../../core/intermediates.js';
+import { readAssets } from '../../core/log.js';
+import { outdatedDeliveries } from '../../core/review.js';
 import type { Author } from '../../core/schema/event.js';
 import { readWrap, wrapPaths } from '../../core/wrap-files.js';
 import { runContext, runState, unwrap } from '../context.js';
@@ -66,14 +68,20 @@ export function register(program: Command): void {
       const intermediates = kept
         ? { kept: true, ...sizeOf(runIntermediates(context.projectDir, context.run)) }
         : { kept: false, ...removeIntermediates(context.projectDir, context.run) };
-      // The end also prints where the wrap report is, how many lessons it proposes, and the notes
-      // of the user that nobody answered.
+      // The end also prints where the wrap report is, how many lessons it proposes, the notes of
+      // the user that nobody answered, and the delivered files that a newer version left behind.
       const report = readWrap(context.projectDir, context.run);
+      const state = runState(context);
+      const parents = new Map(
+        readAssets(context.projectDir).map((record) => [record.id, record.parents]),
+      );
+      const outdated = outdatedDeliveries(state, (asset) => parents.get(asset) ?? []);
       printEvent(event, {
         intermediates,
         wrap: wrapPaths(context.run),
         proposed_lessons: report.lessons.proposed.length,
-        ...openNotesField(runState(context)),
+        ...openNotesField(state),
+        ...(outdated.length === 0 ? {} : { outdated_deliveries: outdated }),
       });
     });
     example(

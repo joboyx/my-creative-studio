@@ -48,6 +48,78 @@ export function versionOf(state: RunState, asset: string): VersionRef | null {
 }
 
 /**
+ * The versions a file was made from: the file itself when it is a version, else the nearest
+ * version on each line of its parents, through the takes between them (a crop, then a JPEG).
+ */
+export function versionsBehind(
+  state: RunState,
+  asset: string,
+  parentsOf: (asset: string) => readonly string[],
+): (VersionRef & { asset: string })[] {
+  const found: (VersionRef & { asset: string })[] = [];
+  const seen = new Set<string>();
+  const visit = (id: string) => {
+    if (seen.has(id)) return;
+    seen.add(id);
+    const version = versionOf(state, id);
+    if (version === null) parentsOf(id).forEach(visit);
+    else found.push({ ...version, asset: id });
+  };
+  visit(asset);
+  return found;
+}
+
+/**
+ * A delivered file that holds an older version than the newest one that is not rejected.
+ */
+export interface OutdatedDelivery {
+  /**
+   * The asset of the delivered file.
+   */
+  asset: string;
+  /**
+   * The name it was delivered under.
+   */
+  delivered_as: string;
+  /**
+   * The deliverable whose version it holds.
+   */
+  deliverable: string;
+  /**
+   * The version it holds.
+   */
+  version: number;
+  /**
+   * The newest version of that deliverable.
+   */
+  newest: number;
+}
+
+/**
+ * The current deliveries that a later version left behind: the user's note was answered with a
+ * new version, and the file in `deliver/` is still the earlier one.
+ */
+export function outdatedDeliveries(
+  state: RunState,
+  parentsOf: (asset: string) => readonly string[],
+): OutdatedDelivery[] {
+  return currentDeliveries(state).flatMap((entry) => {
+    // A file made from several works (a montage) does not say which of them it stands for.
+    const [behind, ...others] = parentsOf(entry.asset).flatMap((parent) =>
+      versionsBehind(state, parent, parentsOf),
+    );
+    if (behind === undefined || others.length > 0) return [];
+    const { deliverable, version } = behind;
+    const newest = state.versions[deliverable]?.findLast(
+      (made) => state.assets[made.asset] !== 'rejected',
+    )?.version;
+    return newest === undefined || newest <= version
+      ? []
+      : [{ asset: entry.asset, delivered_as: entry.deliverable, deliverable, version, newest }];
+  });
+}
+
+/**
  * Returns the deliverables that have a version, with their versions, in the order of the plan the
  * user approved (its row ids are the deliverable names), so the page lists clip-1, clip-2, clip-3
  * also when the agent made clip-3 first. A deliverable that is no row of the plan, or any

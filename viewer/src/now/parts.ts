@@ -9,9 +9,10 @@ import {
   type StudioEvent,
   currentDeliveries,
   deliverablesInPlanOrder,
-  isKnownEvent,
-  rowLength,
   deliveredWords,
+  isKnownEvent,
+  outdatedDeliveries,
+  rowLength,
   sheetGrid,
   storyboardBody,
 } from '../../../src/core/pure.js';
@@ -816,6 +817,12 @@ export function finishedParts(parts: Parts, input: NowInput): Parts {
   if (!state.ended) return parts;
   const partOf = deliveredTo(facts, parts);
   const shipped = new Map<string, PartOutput[]>();
+  const outdated = new Map(
+    outdatedDeliveries(state, (asset) => facts.byId.get(asset)?.parents ?? []).map((entry) => [
+      entry.asset,
+      entry,
+    ]),
+  );
   for (const entry of currentDeliveries(state)) {
     const record = facts.byId.get(entry.asset);
     const id = partOf(entry);
@@ -839,6 +846,12 @@ export function finishedParts(parts: Parts, input: NowInput): Parts {
   };
   const finish = (part: NowPart): NowPart => {
     const copies = shipped.get(part.id);
+    const left = copies?.map(({ asset }) => outdated.get(asset));
+    const [old] = left ?? [];
+    if (old !== undefined && left!.every((entry) => entry !== undefined)) {
+      const reason = `The delivered file is still v${old.version}`;
+      return { ...part, state: 'ready', stateText: `v${old.newest} is not delivered yet`, reason };
+    }
     if (copies !== undefined) return deliver(part, copies);
     return part.current === null || part.state === 'rejected'
       ? part

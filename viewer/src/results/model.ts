@@ -71,7 +71,8 @@ export interface ResultCopy {
    */
   deliverable: string;
   /**
-   * The version it was made from, or null when its record does not say.
+   * The version it was made from, also one that was rejected since, or null when its record does
+   * not say.
    */
   version: ResultVersion | null;
 }
@@ -131,16 +132,24 @@ export function resultsOf(input: NowInput, parts: Parts): ResultFile[] {
     const id = partOf(entry);
     if (id !== null) delivered.set(id, [...(delivered.get(id) ?? []), entry]);
   }
-  const copiesOf = (id: string, versions: readonly ResultVersion[]): ResultCopy[] =>
-    (delivered.get(id) ?? []).map((entry) => {
+  const copiesOf = (part: NowPart, versions: readonly ResultVersion[]): ResultCopy[] => {
+    // A rejected version is not shown, and a copy made from it is still no copy of the newest.
+    const known = versionsOf(part.outputs).filter(
+      ({ asset }) => state.assets[asset] === 'rejected',
+    );
+    return (delivered.get(part.id) ?? []).map((entry) => {
       const from = new Set(madeFrom(entry.asset, facts.byId).map((record) => record.id));
       return {
         record: facts.byId.get(entry.asset),
         platforms: platformNames(entry),
         deliverable: entry.deliverable,
-        version: versions.findLast((version) => from.has(version.asset)) ?? null,
+        version:
+          versions.findLast((version) => from.has(version.asset)) ??
+          known.findLast((version) => from.has(version.asset)) ??
+          null,
       };
     });
+  };
   const fileOf = (part: NowPart, outputs: readonly PartOutput[], current: PartOutput) => {
     const versions = versionsOf(outputs);
     return {
@@ -149,7 +158,7 @@ export function resultsOf(input: NowInput, parts: Parts): ResultFile[] {
       part: { ...part, current, view: viewOf([current], current, facts, hasFile) },
       versions,
       newest: versions.find((version) => version.asset === current.asset)!,
-      copies: copiesOf(part.id, versions),
+      copies: copiesOf(part, versions),
     };
   };
   const made = (part: NowPart): ResultFile[] => {
@@ -206,6 +215,18 @@ export function resultNotes(state: RunState, file: ResultFile): ReviewNote[] {
 export function platformsOf({ copies, newest }: ResultFile): string[] {
   const current = copies.filter(({ version }) => version === null || version === newest);
   return [...new Set(current.flatMap((copy) => copy.platforms))];
+}
+
+/**
+ * True when `version` is the newest of a file that was delivered as an earlier one, and not yet as
+ * this one.
+ */
+export function isUndelivered({ copies, newest }: ResultFile, version: ResultVersion): boolean {
+  return (
+    version === newest &&
+    copies.length > 0 &&
+    copies.every((copy) => copy.version !== null && copy.version !== newest)
+  );
 }
 
 /**

@@ -1,7 +1,14 @@
 import { describe, expect, it } from 'vitest';
 import type { AssetRecord, AssetType } from '../../../src/core/pure.js';
 import { Job } from '../now/job-fixture.js';
-import { downloadsOf, openNoteIds, platformsOf, resultNotes, resultsText } from './model.js';
+import {
+  downloadsOf,
+  isUndelivered,
+  openNoteIds,
+  platformsOf,
+  resultNotes,
+  resultsText,
+} from './model.js';
 
 const text = (job: Job) => {
   const model = job.now();
@@ -139,6 +146,20 @@ describe('the files to keep of a version', () => {
       ['as_clip-01_reels_out', 'Download for reels', 'clip-01-v1-reels.mp4'],
       ['as_clip-01_shorts_out', 'Download for shorts', 'clip-01-v1-shorts.mp4'],
     ]);
+  });
+
+  it('do not call a new version delivered while the delivered file is the rejected one', () => {
+    const job = new Job().version('film', 1).deliver('film', 'as_film_v1');
+    const now = job.version('film', 2).status('as_film_v1', 'rejected').end().now();
+    const [file] = now.results;
+
+    expect(platformsOf(file!)).toEqual([]);
+    expect(isUndelivered(file!, file!.newest)).toBe(true);
+    expect(now.headline).toBe('Finished: 1 video is ready');
+    expect(now.files[0]).toMatchObject({
+      stateText: 'v2 is not delivered yet',
+      reason: 'The delivered file is still v1',
+    });
   });
 
   it('are named by themselves when they were made for no platform, such as a print and a post', () => {

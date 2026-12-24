@@ -42,7 +42,7 @@ When the user gives a note after a file was delivered, make the next version, ta
 
 A `deliver.platform` run for another set of presets counts as a delivery over every current file of the same deliverable that serves one of those presets: a later passed version for `tiktok,reels,shorts` supersedes the file in `deliver/reels/`, so each platform has one current file. A set that shares no preset with a current file (`reels`, then `shorts,tiktok`) is a delivery of its own.
 
-Only a later version of the same deliverable that the user passed at the final gate replaces a delivered file. The same version again (also for an overlapping preset set), an older version, a version of another deliverable, a file that is no version, a version the user did not pass (also when the final gate is `auto`, except on a free job, whose budget is $0), or a file in `deliver/` that no delivery of the run made is refused with `already_delivered`; the message names the step that unblocks it.
+Only a later version of the same deliverable that the user passed at the final gate replaces a delivered file, or a file made from that version (its crop, its JPEG). The same version again (also for an overlapping preset set), an older version, a version of another deliverable, a file that is no version, a version the user did not pass (also when the final gate is `auto`, except on a free job, whose budget is $0), or a file in `deliver/` that no delivery of the run made is refused with `already_delivered`; the message names the step that unblocks it.
 
 ## Sources the run made from code
 

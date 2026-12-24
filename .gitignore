@@ -19,3 +19,6 @@ test-results/
 # Written by the Claude Code engine when it loads a mod.
 plugins/*/.claude-plugin/types/
 plugins/*/tsconfig.json
+
+# Python bytecode
+__pycache__/

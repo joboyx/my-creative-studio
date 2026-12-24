@@ -14,10 +14,10 @@
 </p>
 
 <p align="center">
-  <a href="https://joboyx.github.io/my-creative-studio/media/reel.mp4"><img src="docs/media/hero.webp" width="960" alt="Animated loop from the demo reel. The prompt: cut this talk into 3 clips, is typed in 3D. Four giant letters, m, y, c and s, land on a black floor. Your agent finds 3 clips: the whole talk is a wall of frames, and three parts light up. Make: real takes play inside the m. You decide: the studio asks, Cut these 3 clips?, and a pointer clicks Approve. Check: version 9 fails and version 12 passes. Ship: three finished clips stand next to the s. The letters join into the mycs logo."></a>
+  <a href="https://joboyx.github.io/my-creative-studio/media/reel.mp4"><img src="docs/media/hero.webp" width="960" alt="Animated loop from the demo reel. The prompt: cut this talk into 3 clips, is typed in 3D. Four giant letters, m, y, c and s, land on a black floor. Your agent finds 3 clips: the whole talk is a wall of frames, and three parts light up. Make: real takes play inside the m. You watch: the studio page fills up, from planning to 2 of 3 clips passed. You decide: a note, Show the tablet going in, is typed next to the stopped video and sent. Check: version 9 fails, version 12 passes, and the note is marked as addressed in version 12. Ship: three finished clips stand next to the s. The letters join into the mycs logo."></a>
 </p>
 
-<p align="center"><a href="https://joboyx.github.io/my-creative-studio/media/reel.mp4">▶ Watch the 50 s reel</a> (with sound; plays in the browser). It follows one real job: the clips, the refused version, the approval screen and the numbers all come from that run. The approval step is there when a job has a budget, or when you turn it on.</p>
+<p align="center"><a href="https://joboyx.github.io/my-creative-studio/media/reel.mp4">▶ Watch the 50 s reel</a> (with sound; plays in the browser). It follows one real job: the clips, the studio page, the note, the refused version and the numbers all come from that run.</p>
 
 **Pre-release:** under active development; expect breaking changes until v1.
 

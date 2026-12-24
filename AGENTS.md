@@ -38,10 +38,11 @@ This repo is the my-creative-studio agent skill and its Node CLI (`my-creative-s
 
 Repo skills live in `.agents/skills/`; `.claude/skills` links to it. They are for people and agents who change this repo and do not ship to users.
 
-| Skill         | Use it to                                                                                                             |
-| ------------- | --------------------------------------------------------------------------------------------------------------------- |
-| `mycs-setup`  | Make a fresh clone or worktree ready and check it (`npm run setup`, `npm run setup:check`)                            |
-| `mycs-verify` | Run the gate, then prove a change on the real path: the built CLI in a scratch project and studio home, with evidence |
+| Skill            | Use it to                                                                                                                    |
+| ---------------- | ---------------------------------------------------------------------------------------------------------------------------- |
+| `mycs-setup`     | Make a fresh clone or worktree ready and check it (`npm run setup`, `npm run setup:check`)                                   |
+| `mycs-demo-film` | Make the README demo reel and its loop again from the current studio page (Blender, ffmpeg and a media kit outside the repo) |
+| `mycs-verify`    | Run the gate, then prove a change on the real path: the built CLI in a scratch project and studio home, with evidence        |
 
 ## Definition of done
 

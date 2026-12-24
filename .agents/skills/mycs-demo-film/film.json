@@ -1,0 +1,586 @@
+{
+  "job": "job/chemistry-in-space",
+  "marks": [
+    {
+      "name": "start",
+      "match": "\"type\":\"stage.enter\".*\"W0\""
+    },
+    {
+      "name": "source",
+      "match": "\"type\":\"gate.resolve\".*\"brief\""
+    },
+    {
+      "name": "plan",
+      "match": "\"type\":\"stage.enter\".*\"W3\""
+    },
+    {
+      "name": "first",
+      "match": "\"type\":\"version.add\".*\"clip-1\",\"version\":1,"
+    },
+    {
+      "name": "drafts",
+      "match": "\"type\":\"stage.enter\".*\"W5\""
+    },
+    {
+      "name": "review",
+      "match": "clip-3 now ends at 363.38"
+    },
+    {
+      "name": "note",
+      "match": "\"type\":\"note.add\""
+    },
+    {
+      "name": "fixed",
+      "match": "\"type\":\"note.answer\""
+    },
+    {
+      "name": "end",
+      "match": "\"type\":\"run.end\""
+    }
+  ],
+  "posters": {
+    "clip-1": 22,
+    "clip-2": 12.5,
+    "clip-3": 32.2
+  },
+  "soften": [
+    {
+      "tile": "drafts-clip-3",
+      "head": [0.31, 0.04, 0.65, 0.53]
+    }
+  ],
+  "note": {
+    "at": "review",
+    "part": "clip-3",
+    "seconds": 32.2,
+    "text": "Show the tablet going in."
+  },
+  "wide": [
+    {
+      "name": "now",
+      "mark": "review",
+      "tab": "Now"
+    },
+    {
+      "name": "results",
+      "mark": "review",
+      "tab": "Results"
+    },
+    {
+      "name": "plan",
+      "mark": "review",
+      "tab": "Plan"
+    },
+    {
+      "name": "hood",
+      "mark": "review",
+      "tab": "Under the hood"
+    }
+  ],
+  "frames": 1250,
+  "talk": "job/chemistry-in-space/assets/source.get/as_01M90MEMEKKVDP6G37C0FR95DQ.mp4",
+  "music": "sound/music/encryption.mp3",
+  "titles": [
+    {
+      "text": "Your agent finds 3 clips.",
+      "size": 128,
+      "x": "centre",
+      "y": 0.765,
+      "first": 199,
+      "last": 238,
+      "colour": "white",
+      "delay": 0.45
+    },
+    {
+      "text": "Make.",
+      "size": 250,
+      "x": 0.6,
+      "y": 0.34,
+      "first": 242,
+      "last": 284,
+      "colour": "white",
+      "delay": 0.8
+    },
+    {
+      "text": "You watch.",
+      "size": 124,
+      "x": "centre",
+      "y": 0.02,
+      "first": 484,
+      "last": 575,
+      "colour": "white",
+      "delay": 0.8
+    },
+    {
+      "text": "You decide.",
+      "size": 124,
+      "x": "centre",
+      "y": 0.02,
+      "first": 577,
+      "last": 650,
+      "colour": "white",
+      "delay": 0.8
+    },
+    {
+      "text": "Check.",
+      "size": 176,
+      "x": 0.61,
+      "y": 0.07,
+      "first": 676,
+      "last": 856,
+      "colour": "white",
+      "delay": 1
+    },
+    {
+      "text": "Ship.",
+      "size": 210,
+      "x": 0.035,
+      "y": 0.75,
+      "first": 866,
+      "last": 948,
+      "colour": "white",
+      "delay": 1
+    },
+    {
+      "text": "17 versions.   289 checks passed.   $0 spent.",
+      "size": 66,
+      "x": "centre",
+      "y": 0.84,
+      "first": 961,
+      "last": 1014,
+      "colour": "white",
+      "delay": 0.13,
+      "until": 1008
+    },
+    {
+      "text": "my-creative-studio",
+      "size": 98,
+      "x": 0.458,
+      "y": 0.33,
+      "first": 1072,
+      "last": 1300,
+      "colour": "white",
+      "delay": 0.45
+    },
+    {
+      "text": "Your agent runs the studio.",
+      "size": 54,
+      "x": 0.46,
+      "y": 0.475,
+      "first": 1086,
+      "last": 1300,
+      "colour": "white",
+      "delay": 0.3
+    },
+    {
+      "text": "You make the calls.",
+      "size": 54,
+      "x": 0.46,
+      "y": 0.54,
+      "first": 1098,
+      "last": 1300,
+      "colour": "violet",
+      "delay": 0.3
+    },
+    {
+      "text": "github.com/joboyx/my-creative-studio",
+      "size": 39,
+      "x": 0.46,
+      "y": 0.655,
+      "first": 1110,
+      "last": 1300,
+      "colour": "blue",
+      "delay": 0.25
+    },
+    {
+      "text": "Footage: NASA.  Music: \"Encryption\" by JMHBM (Beat Mekanik), CC BY 4.0, edited.",
+      "size": 24,
+      "x": 0.46,
+      "y": 0.93,
+      "first": 1122,
+      "last": 1300,
+      "colour": "grey",
+      "delay": 0
+    }
+  ],
+  "hits": {
+    "96": 1,
+    "108": 0.8,
+    "120": 0.8,
+    "132": 0.9,
+    "144": 0.6,
+    "192": 0.6,
+    "204": 0.4,
+    "216": 0.4,
+    "228": 0.5,
+    "240": 0.5,
+    "288": 0.5,
+    "300": 0.4,
+    "312": 0.4,
+    "324": 0.4,
+    "336": 0.3,
+    "342": 0.3,
+    "348": 0.3,
+    "354": 0.3,
+    "360": 0.5,
+    "372": 0.5,
+    "492": 0.3,
+    "504": 0.35,
+    "516": 0.4,
+    "528": 0.4,
+    "540": 0.5,
+    "576": 0.4,
+    "636": 0.7,
+    "720": 1,
+    "744": 0.3,
+    "768": 0.35,
+    "792": 0.35,
+    "816": 0.9,
+    "828": 0.35,
+    "876": 0.35,
+    "900": 0.35,
+    "924": 0.4,
+    "1008": 1,
+    "1020": 0.7,
+    "1032": 0.7,
+    "1044": 0.7,
+    "1056": 0.4,
+    "1200": 1
+  },
+  "cues": [
+    {
+      "frame": 72,
+      "play": [["key-5", -1]]
+    },
+    {
+      "frame": 96,
+      "play": [
+        ["riser", -1, "end"],
+        ["impact", 2.5]
+      ]
+    },
+    {
+      "frame": 108,
+      "play": [["impact-soft", 0]]
+    },
+    {
+      "frame": 120,
+      "play": [["impact-soft", 0]]
+    },
+    {
+      "frame": 132,
+      "play": [["impact-soft", 0]]
+    },
+    {
+      "frame": 144,
+      "play": [
+        ["click", -3],
+        ["impact-soft", -1],
+        ["whoosh-long", -8, "peak"]
+      ]
+    },
+    {
+      "frame": 190.5,
+      "play": [["whoosh-short", -4, "peak"]]
+    },
+    {
+      "frame": 204,
+      "play": [
+        ["click", -5],
+        ["impact-soft", -6],
+        ["key-5", -6]
+      ]
+    },
+    {
+      "frame": 216,
+      "play": [
+        ["click", -5],
+        ["impact-soft", -6],
+        ["key-5", -6]
+      ]
+    },
+    {
+      "frame": 228,
+      "play": [
+        ["click", -5],
+        ["impact-soft", -6],
+        ["key-5", -6]
+      ]
+    },
+    {
+      "frame": 239.5,
+      "play": [["whoosh-short", -4, "peak"]]
+    },
+    {
+      "frame": 240,
+      "play": [["impact-soft", -4]]
+    },
+    {
+      "frame": 252,
+      "play": [["shutter", -10]]
+    },
+    {
+      "frame": 276,
+      "play": [["shutter", -10]]
+    },
+    {
+      "frame": 287,
+      "play": [["whoosh-long", -6, "peak"]]
+    },
+    {
+      "frame": 300,
+      "play": [["shutter", -7]]
+    },
+    {
+      "frame": 312,
+      "play": [["shutter", -7]]
+    },
+    {
+      "frame": 324,
+      "play": [["shutter", -7]]
+    },
+    {
+      "frame": 336,
+      "play": [["shutter", -7]]
+    },
+    {
+      "frame": 342,
+      "play": [["shutter", -7]]
+    },
+    {
+      "frame": 348,
+      "play": [["shutter", -7]]
+    },
+    {
+      "frame": 354,
+      "play": [["shutter", -7]]
+    },
+    {
+      "frame": 360,
+      "play": [["impact-soft", -3]]
+    },
+    {
+      "frame": 372,
+      "play": [["click", -2]]
+    },
+    {
+      "frame": 383,
+      "play": [["whoosh-short", -3, "peak"]]
+    },
+    {
+      "frame": 405,
+      "play": [["whoosh-short", -5, "peak"]]
+    },
+    {
+      "frame": 429,
+      "play": [["whoosh-long", -5, "peak"]]
+    },
+    {
+      "frame": 453,
+      "play": [["whoosh-short", -5, "peak"]]
+    },
+    {
+      "frame": 477,
+      "play": [["whoosh-long", -5, "peak"]]
+    },
+    {
+      "frame": 492,
+      "play": [
+        ["click", -5],
+        ["key-5", -7]
+      ]
+    },
+    {
+      "frame": 504,
+      "play": [
+        ["click", -4],
+        ["key-5", -6]
+      ]
+    },
+    {
+      "frame": 516,
+      "play": [
+        ["click", -4],
+        ["impact-soft", -6]
+      ]
+    },
+    {
+      "frame": 528,
+      "play": [
+        ["click", -4],
+        ["impact-soft", -6]
+      ]
+    },
+    {
+      "frame": 540,
+      "play": [
+        ["click", -3],
+        ["impact-soft", -4]
+      ]
+    },
+    {
+      "frame": 546,
+      "play": [["click", -9]]
+    },
+    {
+      "frame": 552,
+      "play": [["click", -9]]
+    },
+    {
+      "frame": 573,
+      "play": [["whoosh-short", -4, "peak"]]
+    },
+    {
+      "frame": 576,
+      "play": [["gate-chime", -7]]
+    },
+    {
+      "frame": 636,
+      "play": [
+        ["click", 0],
+        ["impact-soft", -2]
+      ]
+    },
+    {
+      "frame": 655,
+      "play": [["whoosh-short", -7, "peak"]]
+    },
+    {
+      "frame": 670,
+      "play": [["whoosh-long", -4, "peak"]]
+    },
+    {
+      "frame": 720,
+      "play": [
+        ["refused", -1],
+        ["impact-soft", -3]
+      ]
+    },
+    {
+      "frame": 747,
+      "play": [["whoosh-short", -5, "peak"]]
+    },
+    {
+      "frame": 768,
+      "play": [["click", -5]]
+    },
+    {
+      "frame": 778.5,
+      "play": [["whoosh-short", -8, "peak"]]
+    },
+    {
+      "frame": 792,
+      "play": [["click", -5]]
+    },
+    {
+      "frame": 802.5,
+      "play": [["whoosh-short", -8, "peak"]]
+    },
+    {
+      "frame": 816,
+      "play": [
+        ["pass", -1],
+        ["impact-soft", -3]
+      ]
+    },
+    {
+      "frame": 825,
+      "play": [["whoosh-short", -8, "peak"]]
+    },
+    {
+      "frame": 828,
+      "play": [
+        ["click", -5],
+        ["key-5", -6]
+      ]
+    },
+    {
+      "frame": 870.5,
+      "play": [["whoosh-short", -5, "peak"]]
+    },
+    {
+      "frame": 876,
+      "play": [["impact-soft", -3]]
+    },
+    {
+      "frame": 894.5,
+      "play": [["whoosh-short", -5, "peak"]]
+    },
+    {
+      "frame": 900,
+      "play": [["impact-soft", -3]]
+    },
+    {
+      "frame": 918.5,
+      "play": [["whoosh-short", -5, "peak"]]
+    },
+    {
+      "frame": 924,
+      "play": [["impact-soft", -3]]
+    },
+    {
+      "frame": 950,
+      "play": [["whoosh-long", -3, "peak"]]
+    },
+    {
+      "frame": 1008,
+      "play": [
+        ["impact", 3],
+        ["logo-sting", -5]
+      ]
+    },
+    {
+      "frame": 1020,
+      "play": [["impact-soft", -2]]
+    },
+    {
+      "frame": 1032,
+      "play": [["impact-soft", -2]]
+    },
+    {
+      "frame": 1044,
+      "play": [["impact-soft", -2]]
+    },
+    {
+      "frame": 1055,
+      "play": [["whoosh-short", -7, "peak"]]
+    },
+    {
+      "frame": 1200,
+      "play": [
+        ["click", -1],
+        ["impact-soft", -1],
+        ["logo-sting", -3]
+      ]
+    }
+  ],
+  "typing": [
+    {
+      "first": 197.5,
+      "last": 227.75,
+      "letters": 12,
+      "db": -16
+    },
+    {
+      "first": 584,
+      "last": 630,
+      "letters": 25,
+      "db": -9
+    }
+  ],
+  "hero": [
+    [34, 92],
+    [96, 118],
+    [146, 170],
+    [204, 232],
+    [246, 268],
+    [312, 332],
+    [514, 546],
+    [600, 648],
+    [716, 738],
+    [814, 848],
+    [914, 938],
+    [1008, 1050],
+    [1182, 1218]
+  ]
+}

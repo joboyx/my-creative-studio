@@ -1,7 +1,7 @@
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import type { Page } from '@playwright/test';
-import { type Studio, expect, recordedEvents, test } from './studio.js';
+import { type Studio, expect, openHood, recordedEvents, test } from './studio.js';
 
 /*
  * The review room (W5, media mode) against the recorded clips run: clip-2 has v1 with two notes
@@ -18,7 +18,7 @@ const roundOneNotes = recordedEvents
   .map((event) => event.data.note as string);
 
 async function openRoom(page: Page, studio: Studio) {
-  await page.goto(studio.url);
+  await openHood(page, studio.url);
   const room = page.getByTestId('review-room');
   await expect(room).toBeVisible();
   return room;

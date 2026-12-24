@@ -5,6 +5,7 @@ import type { Locator, Page, TestInfo } from '@playwright/test';
 import {
   type Studio,
   expect,
+  openHood,
   recordedAssets,
   recordedEvents,
   serve,
@@ -23,7 +24,7 @@ const takeOf = (slot: string, n: number) =>
   takes.filter((event) => event.data.slot === slot)[n - 1]!.data.asset as string;
 
 async function open(page: Page, studio: Studio): Promise<void> {
-  await page.goto(studio.url);
+  await openHood(page, studio.url);
   await expect(page.getByTestId('gate-banner')).toBeVisible();
 }
 

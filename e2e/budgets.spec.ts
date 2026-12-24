@@ -2,7 +2,7 @@ import { readFileSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { gzipSync } from 'node:zlib';
-import { expect, test } from './studio.js';
+import { expect, openHood, test } from './studio.js';
 
 /*
  * Performance budgets of the studio page, on the recorded clips run. The size budgets are the
@@ -45,66 +45,91 @@ const MODEL_VIEW_CHUNK = 'ModelView-';
 
 const assets = fileURLToPath(new URL('../dist/viewer/assets/', import.meta.url));
 
-test('the run page shows its content within the first paint budget', async ({
-  page,
-  studio,
-  isMobile,
-}, testInfo) => {
-  test.skip(isMobile, 'The budget is set for a desktop.');
-  // A warm server: it has answered the page, its scripts and the bootstrap once.
-  const html = await (await page.request.get(studio.url)).text();
-  for (const src of html.matchAll(/(?:src|href)="(\/assets\/[^"]+)"/g)) {
-    await page.request.get(`${studio.url}${src[1]}`);
-  }
-  await page.request.get(`${studio.url}/api/bootstrap`);
-  /*
-   * The time from navigation to the first content in the centre: a composed block, the delivery
-   * table, a waiting gate with what it decides, or the review room's player (the recorded run
-   * opens in Review rounds at its final gate). Browser code goes in as text, because the repo
-   * type-checks without the DOM library.
-   */
-  await page.addInitScript({
-    content: `new MutationObserver((_, observer) => {
-      const shown = '[data-testid="centre"] :is([data-testid^="block-"], [data-testid="delivery"], [data-testid="gate-decision"], [data-testid="review-player"])';
-      if (document.querySelector(shown) === null) return;
-      window.shownAt = performance.now();
-      observer.disconnect();
-    }).observe(document, { childList: true, subtree: true });`,
-  });
-  await page.goto(studio.url);
-  await expect(page.getByTestId('review-player')).toBeVisible();
-  const ms = (await page.evaluate('window.shownAt')) as number;
-  console.log(`first meaningful paint: ${ms.toFixed(0)} ms (budget ${FIRST_PAINT_MS} ms)`);
-  testInfo.annotations.push({ type: 'first meaningful paint', description: `${ms.toFixed(0)} ms` });
-  expect(ms).toBeLessThan(FIRST_PAINT_MS);
-});
+/*
+ * The two pages of a run, each with its address, its first content, what shows once it is there,
+ * and where a new line of the agent shows. The first content of Now is the grid of the clips.
+ * The first content of the centre under the hood is a composed block, the delivery table, a
+ * waiting gate with what it decides, or the review room's player.
+ */
+const PAGES = [
+  {
+    name: 'Now',
+    path: '',
+    content: '[data-testid="now"] [data-testid="now-grid"]',
+    shown: 'now-grid',
+    latest: 'now-news',
+  },
+  {
+    name: 'the page under the hood',
+    path: '/#/?view=review',
+    content:
+      '[data-testid="centre"] :is([data-testid^="block-"], [data-testid="delivery"], [data-testid="gate-decision"], [data-testid="review-player"])',
+    shown: 'review-player',
+    latest: 'latest',
+  },
+] as const;
 
-test('an event the agent writes shows on the open page within the latency budget', async ({
-  page,
-  studio,
-}, testInfo) => {
-  await page.goto(studio.url);
-  await expect(page.getByTestId('gate-banner')).toBeVisible();
-  const text = 'Latency probe: recutting clip-2.';
-  /*
-   * The page notes the wall-clock time when the latest line first shows the new text; the event
-   * carries the time the CLI wrote it, on the same machine clock.
-   */
-  await page.evaluate(`new MutationObserver((_, observer) => {
-    const latest = document.querySelector('[data-testid="latest"]');
-    if (latest === null || !latest.textContent.includes(${JSON.stringify(text)})) return;
-    window.seenAt = Date.now();
-    observer.disconnect();
-  }).observe(document.body, { childList: true, subtree: true, characterData: true });`);
-  studio.mycs('say', text);
-  await expect(page.getByTestId('latest')).toContainText(text);
-  const event = studio.events().at(-1)!;
-  expect(event).toMatchObject({ type: 'say', data: { text } });
-  const ms = ((await page.evaluate('window.seenAt')) as number) - Date.parse(event.at);
-  console.log(`event to page (${testInfo.project.name}): ${ms} ms (budget ${EVENT_TO_PAGE_MS} ms)`);
-  testInfo.annotations.push({ type: 'event to page', description: `${ms} ms` });
-  expect(ms).toBeLessThan(EVENT_TO_PAGE_MS);
-});
+for (const entry of PAGES) {
+  test(`${entry.name} shows its content within the first paint budget`, async ({
+    page,
+    studio,
+    isMobile,
+  }, testInfo) => {
+    test.skip(isMobile, 'The budget is set for a desktop.');
+    // A warm server: it has answered the page, its scripts and the bootstrap once.
+    const html = await (await page.request.get(studio.url)).text();
+    for (const src of html.matchAll(/(?:src|href)="(\/assets\/[^"]+)"/g)) {
+      await page.request.get(`${studio.url}${src[1]}`);
+    }
+    await page.request.get(`${studio.url}/api/bootstrap`);
+    /*
+     * The time from navigation to the first content. Browser code goes in as text, because the
+     * repo type-checks without the DOM library.
+     */
+    await page.addInitScript({
+      content: `new MutationObserver((_, observer) => {
+        if (document.querySelector(${JSON.stringify(entry.content)}) === null) return;
+        window.shownAt = performance.now();
+        observer.disconnect();
+      }).observe(document, { childList: true, subtree: true });`,
+    });
+    await page.goto(`${studio.url}${entry.path}`);
+    await expect(page.getByTestId(entry.shown)).toBeVisible();
+    const ms = (await page.evaluate('window.shownAt')) as number;
+    const type = `first meaningful paint, ${entry.name}`;
+    console.log(`${type}: ${ms.toFixed(0)} ms (budget ${FIRST_PAINT_MS} ms)`);
+    testInfo.annotations.push({ type, description: `${ms.toFixed(0)} ms` });
+    expect(ms).toBeLessThan(FIRST_PAINT_MS);
+  });
+
+  test(`an event the agent writes shows on ${entry.name} within the latency budget`, async ({
+    page,
+    studio,
+  }, testInfo) => {
+    await page.goto(`${studio.url}${entry.path}`);
+    await expect(page.getByTestId('gate-banner')).toBeVisible();
+    const text = 'Latency probe: recutting clip-2.';
+    /*
+     * The page notes the wall-clock time when it first shows the new text; the event carries the
+     * time the CLI wrote it, on the same machine clock.
+     */
+    await page.evaluate(`new MutationObserver((_, observer) => {
+      const latest = document.querySelector('[data-testid="${entry.latest}"]');
+      if (latest === null || !latest.textContent.includes(${JSON.stringify(text)})) return;
+      window.seenAt = Date.now();
+      observer.disconnect();
+    }).observe(document.body, { childList: true, subtree: true, characterData: true });`);
+    studio.mycs('say', text);
+    await expect(page.getByTestId(entry.latest)).toContainText(text);
+    const event = studio.events().at(-1)!;
+    expect(event).toMatchObject({ type: 'say', data: { text } });
+    const ms = ((await page.evaluate('window.seenAt')) as number) - Date.parse(event.at);
+    const type = `event to page, ${entry.name}`;
+    console.log(`${type} (${testInfo.project.name}): ${ms} ms (budget ${EVENT_TO_PAGE_MS} ms)`);
+    testInfo.annotations.push({ type, description: `${ms} ms` });
+    expect(ms).toBeLessThan(EVENT_TO_PAGE_MS);
+  });
+}
 
 test('the bootstrap payload of the recorded run stays within its budget', async ({
   page,
@@ -138,7 +163,7 @@ test('the page scripts stay within the gzip budget', async ({ isMobile }, testIn
 test('the page loads the 3D view only when a 3D model is on screen', async ({ page, studio }) => {
   const loaded: string[] = [];
   page.on('request', (request) => loaded.push(new URL(request.url()).pathname));
-  await page.goto(studio.url);
+  await openHood(page, studio.url);
   await expect(page.getByTestId('review-player')).toBeVisible();
   expect(loaded.filter((path) => path.includes(MODEL_VIEW_CHUNK))).toEqual([]);
 });

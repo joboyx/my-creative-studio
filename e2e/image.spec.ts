@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { type Locator, test as base } from '@playwright/test';
-import { expect, freshHome, serve, watchProblems } from './studio.js';
+import { expect, freshHome, openHood, serve, watchProblems } from './studio.js';
 
 /*
  * Image assets in media mode: a crop set and a carousel made with the built CLI, as an agent
@@ -177,7 +177,7 @@ test('a crop set and a carousel show as image tiles of their own shape, slides i
   problems,
 }, testInfo) => {
   await page.emulateMedia({ colorScheme: 'dark' });
-  await page.goto(images.url);
+  await openHood(page, images.url);
   await page
     .getByRole('group', { name: 'Centre mode' })
     .getByRole('button', { name: 'Media' })
@@ -257,7 +257,7 @@ test('the filmstrip counts the takes past its edge, beside the strip, and L brin
   page,
   images,
 }) => {
-  await page.goto(images.url);
+  await openHood(page, images.url);
   await page
     .getByRole('group', { name: 'Centre mode' })
     .getByRole('button', { name: 'Media' })
@@ -306,7 +306,7 @@ test('a board with no video offers no safe zones, and its settings read as label
   images,
   isMobile,
 }) => {
-  await page.goto(images.url);
+  await openHood(page, images.url);
   await page
     .getByRole('group', { name: 'Centre mode' })
     .getByRole('button', { name: 'Media' })

@@ -23,7 +23,7 @@ export default defineConfig({
           name: 'perf',
           // Timed runs of the built CLI, alone after the other tests (`npm test` runs them
           // last), so the other test files do not slow them. They use the current dist/.
-          include: ['test/perf/**/*.test.ts'],
+          include: ['test/perf/**/*.test.ts', 'viewer/**/*.perf.test.ts'],
           setupFiles: ['test/no-provider-keys.ts'],
         },
       },
@@ -32,6 +32,7 @@ export default defineConfig({
         test: {
           name: 'viewer',
           include: ['viewer/**/*.test.{ts,tsx}'],
+          exclude: ['viewer/**/*.perf.test.ts', '**/node_modules/**'],
           environment: 'happy-dom',
         },
       },

@@ -57,6 +57,14 @@ function servedUrl(root) {
   return null;
 }
 
+/*
+ * Opens the page under the hood, where the stages are; it opens on Now.
+ */
+async function openHood(page, url) {
+  await page.goto(url);
+  await page.getByRole('button', { name: 'Under the hood' }).click();
+}
+
 async function openStage(page, name) {
   const button = page.getByTestId('stages').getByRole('button', { name: new RegExp(`^${name}`) });
   if ((await button.count()) === 0 || !(await button.first().isEnabled())) return false;
@@ -73,7 +81,7 @@ async function shoot(browser, url, name, stages = []) {
   for (const [size, options] of Object.entries(SIZES)) {
     const context = await browser.newContext(options);
     const page = await context.newPage();
-    await page.goto(url);
+    await openHood(page, url);
     await page.getByTestId('centre').waitFor();
     await page.screenshot({ path: join(values.shots, `${name}-${size}.png`) });
     for (const stage of stages) {
@@ -152,7 +160,7 @@ log({ url });
 const browser = await chromium.launch();
 const context = await browser.newContext(SIZES.desktop);
 const page = await context.newPage();
-await page.goto(url);
+await openHood(page, url);
 const chip = page.getByTestId('run-state');
 let answered = 0;
 try {

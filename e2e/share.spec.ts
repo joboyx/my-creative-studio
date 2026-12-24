@@ -12,7 +12,7 @@ import { type Server, createServer } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { dirname, extname, join, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { expect, recordedEvents, test } from './studio.js';
+import { expect, openHood, recordedEvents, test } from './studio.js';
 
 /*
  * A shared snapshot follows the live run: the built CLI pushes the recorded run to a dir target
@@ -99,7 +99,7 @@ test('a snapshot opened on a phone follows the live run within 30 s', async ({
   const host = await staticHost(shares);
   const { child, share } = await follow(studio.project, home);
   try {
-    await page.goto(`${host.url}/${share}/index.html`);
+    await openHood(page, `${host.url}/${share}/index.html`);
 
     // Read-only: the mark, the waiting gate with no answer buttons, no run controls.
     await expect(page.getByTestId('snapshot-mark')).toContainText('Read-only snapshot');

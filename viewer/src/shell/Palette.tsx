@@ -3,7 +3,15 @@ import { Command as Cmdk } from 'cmdk';
 import { useRef } from 'react';
 import { type Command, keyLabel } from './commands.js';
 
-const GROUPS: Command['group'][] = ['Gate', 'Review', 'Library', 'Commands', 'Stages', 'Runs'];
+const GROUPS: Command['group'][] = [
+  'Gate',
+  'Review',
+  'Library',
+  'Commands',
+  'Now',
+  'Stages',
+  'Runs',
+];
 
 /**
  * The command palette: every page command by group, with its key, or the reason it cannot run

@@ -4,6 +4,7 @@ import type { AssetRecord } from '../schema/asset.js';
 import type { StudioEvent } from '../schema/event.js';
 import { fold } from '../projection.js';
 import { isFreeRun } from '../rules/gates.js';
+import { sourceIds } from '../sources.js';
 import { type WrapReport, wrapReport } from '../wrap.js';
 
 /**
@@ -320,23 +321,4 @@ export function buildRunJson(input: RunJsonInput): { json: RunJson; media: Snaps
     },
     media,
   };
-}
-
-/*
- * The sources of a run: files the user brought in with `mycs asset add` that the page does not
- * show as work (not a take of a slot, not a version). A long talk can be hundreds of MB, and a
- * follow push would send it to every share.
- */
-function sourceIds(events: readonly StudioEvent[], records: readonly AssetRecord[]): Set<string> {
-  const shown = new Set<string>();
-  for (const event of events) {
-    const data = event.data as { asset?: string; slot?: string };
-    if (event.type === 'asset.add' && data.slot !== undefined) shown.add(data.asset!);
-    if (event.type === 'version.add') shown.add(data.asset!);
-  }
-  return new Set(
-    records
-      .filter((record) => record.made.tool === 'asset.add' && !shown.has(record.id))
-      .map((record) => record.id),
-  );
 }

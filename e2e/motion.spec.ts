@@ -7,6 +7,7 @@ import { test as base } from '@playwright/test';
 import {
   type LoggedEvent,
   expect,
+  openHood,
   freshHome,
   serve,
   test as clips,
@@ -111,7 +112,7 @@ test('a motion preview plays live in the review room and takes a note pinned on 
   problems,
 }) => {
   expect(problems).toEqual([]);
-  await page.goto(motion.url);
+  await openHood(page, motion.url);
   const room = page.getByTestId('review-room');
   await expect(room).toContainText('title-card v1 · live preview, not rendered');
   const frame = room.getByTestId('motion-preview');
@@ -198,7 +199,7 @@ test('a static snapshot shows the render of a motion preview instead of the live
     if (response.status() >= 400) failed.push(`${response.status()} ${response.url()}`);
   });
   try {
-    await page.goto(share.url);
+    await openHood(page, share.url);
     const room = page.getByTestId('review-room');
     await room.getByRole('group', { name: 'Version' }).getByRole('button', { name: 'v1' }).click();
     await expect(room.getByTestId('motion-preview')).toHaveCount(0);
@@ -244,7 +245,7 @@ clips(
   async ({ page, studio }) => {
     const loaded: string[] = [];
     page.on('request', (request) => loaded.push(request.url()));
-    await page.goto(studio.url);
+    await openHood(page, studio.url);
     await expect(page.getByTestId('review-player').locator('video')).toBeVisible();
     expect(loaded.filter((url) => /MotionFrame|\/motion\//.test(url))).toEqual([]);
   },

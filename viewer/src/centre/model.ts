@@ -64,14 +64,26 @@ export function framesOf(id: string, assets: readonly AssetRecord[]): AssetRecor
   return assets.find((asset) => asset.type === 'image' && asset.parents.includes(id));
 }
 
+/*
+ * The checks on one asset, oldest first.
+ */
+function checksOn(state: RunState, asset: string): CheckResult[] {
+  return Object.values(state.checks).filter((check) => check.asset === asset);
+}
+
 /**
  * The length of an asset in seconds from its latest `duration` check, or null when none was
  * measured.
  */
 export function durationOf(state: RunState, asset: string): number | null {
-  const value = Object.values(state.checks).findLast(
-    (check) => check.asset === asset && check.name === 'duration',
-  )?.value;
+  return durationIn(checksOn(state, asset));
+}
+
+/**
+ * The length in seconds that the checks of one asset measured (see `durationOf`).
+ */
+export function durationIn(checks: readonly CheckResult[]): number | null {
+  const value = checks.findLast((check) => check.name === 'duration')?.value;
   return typeof value === 'number' ? value : null;
 }
 
@@ -83,9 +95,17 @@ export function pictureSizeOf(
   state: RunState,
   asset: string,
 ): { width: number; height: number } | null {
-  const value = Object.values(state.checks).findLast(
+  return pictureSizeIn(checksOn(state, asset));
+}
+
+/**
+ * The picture size that the checks of one asset measured (see `pictureSizeOf`).
+ */
+export function pictureSizeIn(
+  checks: readonly CheckResult[],
+): { width: number; height: number } | null {
+  const value = checks.findLast(
     (check) =>
-      check.asset === asset &&
       (check.name === 'size' || check.name === 'decodes') &&
       typeof check.value === 'string' &&
       /^\d+x\d+$/.test(check.value),
@@ -299,14 +319,15 @@ export function beatsOf(id: string, assets: readonly AssetRecord[]): AssetRecord
 
 /**
  * What an asset was made from: its ancestors through `parents`, oldest first, then the asset.
+ * `byId` holds the records by asset id.
  */
-export function madeFrom(id: string, assets: readonly AssetRecord[]): AssetRecord[] {
+export function madeFrom(id: string, byId: ReadonlyMap<string, AssetRecord>): AssetRecord[] {
   const chain: AssetRecord[] = [];
   const seen = new Set<string>();
   const visit = (next: string) => {
     if (seen.has(next)) return;
     seen.add(next);
-    const record = assets.find((asset) => asset.id === next);
+    const record = byId.get(next);
     if (record === undefined) return;
     record.parents.forEach(visit);
     chain.push(record);

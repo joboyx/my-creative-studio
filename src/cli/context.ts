@@ -108,7 +108,7 @@ export function addGlobalOptions(program: Command): Command {
     .option('--run <id>', 'the run (default: the latest run started)');
 }
 
-const START_HINT = 'start one with mycs run start --title <title> --size <size> --budget <usd>';
+const START_HINT = 'start one with mycs run start --title <title> --size <size>';
 
 /**
  * Picks the run a command reads: `--run <id>`, else the latest `run.start` in the log, else

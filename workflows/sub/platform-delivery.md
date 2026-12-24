@@ -8,7 +8,7 @@ craft:
 
 # Platform delivery
 
-Run after the user passed the final gate (sub-workflow `review-rounds`). Read `mycs craft show W6` first.
+Run after the final gate passed (sub-workflow `review-rounds`): by the user, or at once on a free job. Read `mycs craft show W6` first.
 
 ```sh
 mycs stage W6

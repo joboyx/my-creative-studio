@@ -14,7 +14,7 @@ import { delimiter, join } from 'node:path';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { readAssets, readEvents } from '../src/core/index.js';
 import { writeZip } from '../src/core/share/zip.js';
-import { FAKE_TOOL_BUNDLE, approveFinal, cliRunner } from './cli/bundle.js';
+import { FAKE_TOOL_BUNDLE, WITH_BUDGET, approveFinal, cliRunner } from './cli/bundle.js';
 import { ffprobe, makeSource } from './cli/media.js';
 import { SLOW } from './slow.js';
 import { makeTempDir, removeTempDir } from './temp-dir.js';
@@ -168,7 +168,7 @@ let extraEnv: NodeJS.ProcessEnv = {};
 
 function startRun(): void {
   cli.ok('init');
-  cli.ok('run', 'start', '--title', 'Archive cut', '--size', 'quick');
+  cli.ok('run', 'start', '--title', 'Archive cut', '--size', 'quick', ...WITH_BUDGET);
 }
 
 function verdicts(contract: Record<string, unknown>): Record<string, string> {
@@ -959,6 +959,19 @@ describe('redelivery of a later approved version', SLOW, () => {
     });
     // Nothing moved: the delivered file and no superseded folder.
     expect(existsSync(join(project, 'deliver/superseded'))).toBe(false);
+  });
+
+  it('replaces the file with a later version on a free run, which asks at no gate', () => {
+    cli.ok('init');
+    cli.ok('run', 'start', '--title', 'Archive cut', '--size', 'quick');
+    const first = master(version('cut', 2)).json ?? {};
+
+    const second = master(version('cut', 3));
+
+    expect(second).toMatchObject({ status: 0 });
+    expect(
+      existsSync(join(project, `deliver/superseded/cut.${String(first['asset_id'])}.mp4`)),
+    ).toBe(true);
   });
 
   it('refuses with already_delivered a file that no delivery of this run made', () => {

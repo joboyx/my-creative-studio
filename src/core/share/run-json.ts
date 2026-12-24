@@ -3,6 +3,7 @@ import { playablePath } from '../playable.js';
 import type { AssetRecord } from '../schema/asset.js';
 import type { StudioEvent } from '../schema/event.js';
 import { fold } from '../projection.js';
+import { isFreeRun } from '../rules/gates.js';
 import { sourceIds } from '../sources.js';
 import { type WrapReport, wrapReport } from '../wrap.js';
 
@@ -183,12 +184,17 @@ function scrubValue(value: unknown, localDirs: readonly string[]): unknown {
 /*
  * The event without its internals: no budget amount, no cost estimate in a concept card, and no
  * local path in any text. The budget field stays (the schema needs it) at 0; the snapshot says
- * the internals are out, so the page hides spend instead of showing $0.
+ * the internals are out, so the page hides spend instead of showing $0. A run that is not free
+ * says that its budget is hidden, so the page does not read its gates as those of a free run.
  */
-function stripEvent(event: StudioEvent, localDirs: readonly string[]): StudioEvent {
+function stripEvent(event: StudioEvent, localDirs: readonly string[], free: boolean): StudioEvent {
   let data = event.data;
   if (event.type === 'run.start') {
-    data = { ...(data as Record<string, unknown>), budget_usd: 0 };
+    data = {
+      ...(data as Record<string, unknown>),
+      budget_usd: 0,
+      ...(free ? {} : { budget_hidden: true }),
+    };
   }
   if (event.type === 'doc.put') {
     const put = data as { block: string; body: unknown };
@@ -266,7 +272,11 @@ export function buildRunJson(input: RunJsonInput): { json: RunJson; media: Snaps
   const kept = own.filter(
     (event) => event.type !== 'share.push' && (input.internals || !COST_TYPES.has(event.type)),
   );
-  const events = input.internals ? kept : kept.map((event) => stripEvent(event, input.localDirs));
+  const state = fold(own);
+  const free = isFreeRun(state);
+  const events = input.internals
+    ? kept
+    : kept.map((event) => stripEvent(event, input.localDirs, free));
   const ids = runAssetIds(own, input.assets);
   const records = input.assets.filter((asset) => ids.has(asset.id));
   const sources = input.includeSources ? new Set<string>() : sourceIds(own, records);
@@ -287,7 +297,7 @@ export function buildRunJson(input: RunJsonInput): { json: RunJson; media: Snaps
     const moved = { ...record, path: mediaPath(record) };
     return input.internals ? moved : stripAsset(moved, input.localDirs);
   });
-  const full = wrapReport({ state: fold(own), events: own, assets: input.assets });
+  const full = wrapReport({ state, events: own, assets: input.assets });
   const wrap = input.internals
     ? full
     : (scrubValue({ ...full, spend: null }, input.localDirs) as WrapReport);

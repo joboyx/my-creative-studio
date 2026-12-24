@@ -13,7 +13,7 @@ sources:
 
 # W2 Pre-production: what good looks like
 
-The storyboard is the last cheap point to change anything. Ends with: the storyboard (plan) approved.
+The storyboard is the last cheap point to change anything. Ends with: the storyboard (plan) gate passed (at once on a free job).
 
 ## A good plan
 

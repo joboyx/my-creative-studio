@@ -34,7 +34,7 @@ function startWithSource(gates = 'autopilot'): string {
   cli.ok('init');
   cli.ok(
     ...['run', 'start', '--title', 'Batch clips', '--size', 'quick'],
-    ...['--budget', '0', '--gates', gates, '--by', 'user'],
+    ...['--budget', '5', '--gates', gates, '--by', 'user'],
   );
   const added = cli.ok(
     ...['asset', 'add', talk(project), '--licence', 'public-domain', '--source', 'lavfi'],

@@ -169,14 +169,14 @@ describe('mycs setup', () => {
     expect(existsSync(file)).toBe(true);
   });
 
-  it('says the starter settings hold no budget, so each run asks the user', async () => {
+  it('says the starter settings hold no budget, so each run is free until the user gives it one', async () => {
     const home = tempDir();
     const { setup } = machine(READY_MAC, home);
 
     const result = await runCommand(setup, ['setup', '--yes']);
 
     expect(result.stdout).toContain(
-      `Settings: wrote a starter ${join(home, 'settings.json')} with no budget: each run asks you for one. To give every run the same budget, set budget_usd there yourself.`,
+      `Settings: wrote a starter ${join(home, 'settings.json')} with no budget: each run is free ($0) until you give it one. To give every run the same budget, set budget_usd there yourself.`,
     );
   });
 

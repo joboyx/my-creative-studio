@@ -7,7 +7,7 @@ import { hostFacts } from '../src/core/devices.js';
 import { readAssets, readEvents } from '../src/core/index.js';
 import { renderConcurrency } from '../src/core/machine-profile.js';
 import { REMOTION_VERSION, motionStatus } from '../src/tools/motion/cache.js';
-import { approveFinal, cliRunner } from './cli/bundle.js';
+import { WITH_BUDGET, approveFinal, cliRunner } from './cli/bundle.js';
 import { seedMachineEncoder } from './cli/media.js';
 import { SLOW } from './slow.js';
 import { makeTempDir, removeTempDir } from './temp-dir.js';
@@ -70,7 +70,7 @@ const RENDER = [
 
 function start(): void {
   cli.ok('init');
-  cli.ok('run', 'start', '--title', 'Title card', '--size', 'quick');
+  cli.ok('run', 'start', '--title', 'Title card', '--size', 'quick', ...WITH_BUDGET);
   cli.ok('motion', 'init', 'title-card');
 }
 

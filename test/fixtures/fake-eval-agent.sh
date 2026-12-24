@@ -27,7 +27,7 @@ case ${FAKE_AGENT:?} in
     echo "$!" >>../pids.txt
     ;;
   hang)
-    mycs run start --title "Fake run" --size quick --budget 0 --by user >/dev/null
+    mycs run start --title "Fake run" --size quick >/dev/null
     mycs gate open final --title "End the fake run?" >/dev/null
     mycs gate resolve final approve --by user >/dev/null
     mycs end >/dev/null

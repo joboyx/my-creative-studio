@@ -134,7 +134,7 @@ Keep about 3 words a second at most, so it can be read.
 ## Preview, notes, render
 
 1. `mycs run motion.preview --code work/motion/<name> --composition <id> --deliverable <name> --props work/motion/<name>/props.json`. A build error names the file and the line; fix it and run again. The page plays the new version at once; it says "live preview, not rendered".
-2. At the final gate the user pins notes on the preview like on a video (at a time, or on a region). Change the code or the props, preview again, and answer each note with `mycs note reply`.
+2. The user pins notes on the preview on the page, like on a video (at a time, or on a region). A free job does not wait for them: its gates pass at once, unless the user set one to ask. Change the code or the props, preview again, and answer each note with `mycs note reply`.
 3. `mycs run motion.render` with the same flags makes the next version, an MP4, with its checks: `duration`, `size`, `black_frames`, `audio`, `sound-source`. A failed check: fix the code, render again, reject the failed version.
 
 A render takes about as long as the video plays (a 3 s card: about 10 s). Render once the user is happy with the preview, not for each change.

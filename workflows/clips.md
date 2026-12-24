@@ -48,7 +48,7 @@ Read each note when its step starts (`mycs craft show <note>`). The Craft sectio
 
 ## Steps
 
-The gate modes come from the user's preset. With the default preset (`checkpoints`) the `storyboard` (plan) gate and the `final` gate ask the user; `brief`, `pilot-take` and `version` pass at once. Open every gate anyway: a gate that is `auto` prints `"waiting":false` and you go on.
+This workflow makes no paid call, so it is a free job at the default $0 budget: no gate asks, and you go from the brief to the delivery without an approval. Open every gate anyway: a gate that is `auto` prints `"waiting":false` and you go on, with no `mycs wait`. A gate asks the user only when they set it so, or when their settings give each run a budget (then the default preset, `checkpoints`, asks at `storyboard`, the plan, and at `final`).
 
 ### 1. Start (W0, brief)
 
@@ -59,7 +59,7 @@ mycs run start --title "<title>" --size standard --workflow clips
 mycs stage W0
 ```
 
-- `run start` exit 1 with `no budget` (normal: `mycs setup` writes no budget): ask the user for a budget ($0 is enough: this workflow makes no paid call), then relay it: `mycs run start --title "<title>" --size standard --workflow clips --budget <usd> --by user`.
+- Do not ask the user for a budget.
 - Start the page in the background now (see SKILL.md, step 3) and give the user the URL.
 
 Ask the user in one message, and only for what they have not said yet:
@@ -117,9 +117,9 @@ mycs gate open storyboard --title "Cut these <N> clips?" --detail "<one line per
 mycs wait
 ```
 
-Handle the answer as SKILL.md says. On `notes`: change the rows, `doc put` the plan again with the same id (`plan`), and open the gate again. Never cut before this gate passes: while it waits, `mycs stage W3` and `video.cut` are exit 3 `gate_open`. You may still run `frames.contact` and `speech.transcribe` (they only inform) to answer the user's notes.
+When the gate waits, handle the answer as SKILL.md says. On `notes`: change the rows, `doc put` the plan again with the same id (`plan`), and open the gate again. Never cut before the gate passes: while it waits, `mycs stage W3` and `video.cut` are exit 3 `gate_open`. You may still run `frames.contact` and `speech.transcribe` (they only inform) to answer the user's notes.
 
-When you must change a row after the gate passed (a check forces new in and out points), keep the change small: same moment, same id. `doc put` the plan again, and write the change and its reason to the feed: `mycs say "<row id> now starts at <s>" --why "<the check and its value>"`. The user sees it at the final gate. A different moment needs the gate again.
+When you must change a row after the gate passed (a check forces new in and out points), keep the change small: same moment, same id. `doc put` the plan again, and write the change and its reason to the feed: `mycs say "<row id> now starts at <s>" --why "<the check and its value>"`. The user sees it in the feed on the page. A different moment needs the gate again.
 
 ### 3. Pilot clip (W3, production)
 
@@ -139,7 +139,7 @@ mycs run frames.contact --source <clip_id> --count 3
 mycs check record --asset <clip_id> --kind looked --name framing --verdict pass --note "<what you looked at and found>"
 ```
 
-Use `--verdict fail` when the crop is wrong, then cut again with a new `--crop-x` (a new take of the same slot), and reject the bad take: `mycs asset status <clip_id> reject`. When you cannot read images, record `--verdict not_run --note "cannot view images"`; the user then accepts it at the final gate.
+Use `--verdict fail` when the crop is wrong, then cut again with a new `--crop-x` (a new take of the same slot), and reject the bad take: `mycs asset status <clip_id> reject`. When you cannot read images, record `--verdict not_run --note "cannot view images"`; delivery is then blocked until the user accepts it (SKILL.md, step 12).
 
 Then caption it with the sub-workflow **captions** ([sub/captions.md](sub/captions.md)), with `<row id>` as the deliverable. Pick the position from the contact sheet:
 
@@ -214,7 +214,7 @@ Run the sub-workflow **review-rounds** ([sub/review-rounds.md](sub/review-rounds
 
 ### 6. Deliver and end (W6)
 
-Run the sub-workflow **platform-delivery** ([sub/platform-delivery.md](sub/platform-delivery.md)): `deliver.platform` once per clip, with all the chosen platforms in one `--platform` (`tiktok,reels,shorts`), then `mycs end`. Delivery copies the approved clip when it meets the spec and encodes only what is off spec. Deliver per platform only when the specs conflict; do not ask the user about a copy per platform.
+Run the sub-workflow **platform-delivery** ([sub/platform-delivery.md](sub/platform-delivery.md)): `deliver.platform` once per clip, with all the chosen platforms in one `--platform` (`tiktok,reels,shorts`), then `mycs end`. Delivery copies the clip when it meets the spec and encodes only what is off spec. Deliver per platform only when the specs conflict; do not ask the user about a copy per platform.
 
 ### 7. Wrap (W7)
 
@@ -227,5 +227,5 @@ Run the sub-workflow **wrap** ([sub/wrap.md](sub/wrap.md)): show the wrap report
 - **A window of an online source.** When you fetch only the clip windows with yt-dlp, do not pass `--force-keyframes-at-cuts`: it encodes the window again on the CPU. Fetch each window with stream copy and a few seconds of margin, bring it in with `mycs asset add`, and let `video.cut` trim it exactly (it encodes with the hardware encoder). The window starts later than the source, so give `captions.make` the clip's place in the full source: `mycs run captions.make --clip <clip_id> --transcript <transcript_id> --in <source_in_s> --out <source_out_s>`, in seconds of the full source. Add `--in` and `--out` to the pilot's `captions.make` (step 3) and to each `captions.make` job of the batch (step 4) too: without them, `captions.make` takes the times that `video.cut` recorded, which count from the start of the window, and the captions get words from another part of the source.
 - **Crop.** The clip is the largest 9:16 window of the source's picture (inside any black bands), centred at `crop_x`. For a speaker left of centre, `crop_x` is about the x of the face divided by the frame width (for example 0.35).
 - A wide shot with two speakers or slides does not fit in 9:16. Tell the user, and propose to drop the moment or to centre on the one who speaks.
-- A source with black bars around the picture (letterbox, pillarbox or windowbox) needs nothing from you: `video.cut` finds the picture inside the bars, crops to it, records the box in its settings, and its `no_bars` check fails if a bar is left. A small picture inside wide bars gets soft when it is scaled up to 1080×1920; say so at the plan gate.
+- A source with black bars around the picture (letterbox, pillarbox or windowbox) needs nothing from you: `video.cut` finds the picture inside the bars, crops to it, records the box in its settings, and its `no_bars` check fails if a bar is left. A small picture inside wide bars gets soft when it is scaled up to 1080×1920; say so in the plan row.
 - **Cuts inside a clip, or a muted word.** `video.cut` keeps one stretch with its own sound. When a clip joins several parts of the source (a motion composition that skips a pause) or mutes a swear, bake its sound before the render: `mycs run audio.mix --spec work/<row id>-sound.json`, with the parts as `segments` and the words as `mutes` (`mycs craft show techniques/mixing-and-ducking`, "Baked clip sound"). Its `edges` and `mutes` checks must pass. Play the WAV at volume 1; never fade or mute with a per-frame `<Audio volume>`, which steps and starts late.

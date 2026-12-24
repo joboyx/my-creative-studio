@@ -3,7 +3,7 @@ import { writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { afterEach, beforeEach, expect, it } from 'vitest';
 import { readEvents } from '../src/core/index.js';
-import { approveFinal, cliRunner } from './cli/bundle.js';
+import { WITH_BUDGET, approveFinal, cliRunner } from './cli/bundle.js';
 import { makeSource } from './cli/media.js';
 import { makeTempDir, removeTempDir } from './temp-dir.js';
 
@@ -86,7 +86,17 @@ it(
   { timeout: 120_000 },
   () => {
     cli.ok('init');
-    cli.ok('run', 'start', '--title', 'Speech clip', '--size', 'quick', '--workflow', 'clips');
+    cli.ok(
+      'run',
+      'start',
+      '--title',
+      'Speech clip',
+      '--size',
+      'quick',
+      '--workflow',
+      'clips',
+      ...WITH_BUDGET,
+    );
     const path = makeSource(
       project,
       'talk.mp4',

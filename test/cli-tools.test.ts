@@ -3,7 +3,7 @@ import { existsSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { fold, readAssets, readEvents } from '../src/core/index.js';
-import { FAKE_TOOL_BUNDLE, approveFinal, cliRunner } from './cli/bundle.js';
+import { FAKE_TOOL_BUNDLE, WITH_BUDGET, approveFinal, cliRunner } from './cli/bundle.js';
 import { SLOW } from './slow.js';
 import { makeTempDir, removeTempDir } from './temp-dir.js';
 
@@ -28,8 +28,7 @@ const SOURCE_TEXT = 'A public-domain talk, as text.';
 
 function startRun(size: 'quick' | 'standard' = 'quick'): void {
   cli.ok('init');
-  const budget = size === 'quick' ? [] : ['--budget', '0', '--by', 'user'];
-  cli.ok('run', 'start', '--title', 'Talk clips', '--size', size, ...budget);
+  cli.ok('run', 'start', '--title', 'Talk clips', '--size', size, ...WITH_BUDGET);
 }
 
 /**

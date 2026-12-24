@@ -1,6 +1,6 @@
 ---
 name: review-rounds
-summary: Independent review of each version, the final gate, and note rounds until the user approves
+summary: Independent review of each version, the final gate, and a round for each set of notes the user gives
 craft: [stages/w5-review, techniques/contact-sheet-review]
 ---
 
@@ -20,7 +20,7 @@ A standard or full run needs a reviewer that did not make the work and does not 
 mycs check record --asset <version_id> --kind reviewed --name reviewer --verdict pass --value <score> --note "<the reviewer's findings>"
 ```
 
-- No subagent and no reviewer command: record `--verdict not_run --note "no reviewer available"`. The final gate then offers `accept-not-run`. Say so in the gate `--detail` and in chat: the files ship only when the user answers `accept-not-run`; `approve` alone leaves them blocked.
+- No subagent and no reviewer command: record `--verdict not_run --note "no reviewer available"`. The final gate then offers `accept-not-run`. Say so in the gate `--detail` and in chat: the files ship only when the user answers `accept-not-run`; `approve` alone leaves them blocked. On a free job the final gate asks nobody, so the user turns it on first (SKILL.md, step 12).
 - A reviewer `fail`: fix it (a new take or version), then review the new version. At most 2 review rounds per version; then ask the user.
 
 ## The final gate
@@ -32,7 +32,7 @@ mycs wait
 
 ## Notes: the next round
 
-While the final gate waits, the user watches each version in the review room of the page and pins notes: a tap on a video pins a note at that time, a drag pins it to a region of the frame. The `notes` answer closes the round. Then:
+The user watches each version in the review room of the page and pins notes, while the final gate waits or, on a free job, whose final gate passes at once, when they want to: a tap on a video pins a note at that time, a drag pins it to a region of the frame. At a gate that waits, the `notes` answer closes the round. Then:
 
 ```sh
 mycs note list --open --json

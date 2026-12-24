@@ -69,13 +69,13 @@ export function refused(code: string, message: string): Refused {
 let hooksStarted = false;
 
 /**
- * Returns the refusal the writer would give an event, or null when it may be written: a resume or
- * a gate on a stopped run (see `checkStoppedRun`) is refused with `run_stopped`, an
- * agent-authored event that needs the user (see `checkAuthority`) is refused with `needs_user`,
- * an event that moves the run past a gate that waits for the user (see `checkEventHold`) with
- * `gate_open`, and a later stage while nothing from the current one can be seen on the page (see
- * `checkNothingShown`) with `nothing_shown`. A step that copies a file before its event (`addAsset`, `addVersion`) calls
- * it first, so a refusal leaves no file behind.
+ * Returns the refusal the writer would give an event, or null when it may be written: a resume or a
+ * gate on a stopped run (see `checkStoppedRun`) is refused with `run_stopped`, an agent-authored
+ * event that needs the user (see `checkAuthority`) is refused with `needs_user`, an event that
+ * moves the run on while the user paused it or a gate waits for the user (see `checkEventHold`)
+ * with `run_paused` or `gate_open`, and a later stage while nothing from the current one can be
+ * seen on the page (see `checkNothingShown`) with `nothing_shown`. A step that copies a file before
+ * its event (`addAsset`, `addVersion`) calls it first, so a refusal leaves no file behind.
  */
 export function checkWrite(context: WriterContext, input: EventInput): Refused | null {
   const authority = input.by === 'agent' && AUTHORITY_TYPES.has(input.type);
@@ -88,7 +88,7 @@ export function checkWrite(context: WriterContext, input: EventInput): Refused |
     const decision = checkAuthority(state, input);
     if (!decision.ok) return refused(decision.code, decision.message);
   }
-  // `stage.enter`, the one event the last rule can refuse, is also one a waiting gate can hold.
+  // `stage.enter`, the one event the last rule can refuse, is also one that can be held.
   for (const decision of [checkEventHold(state, input), checkNothingShown(state, input)]) {
     if (!decision.ok) return refused(decision.code, decision.message);
   }

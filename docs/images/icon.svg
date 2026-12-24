@@ -1,16 +1,9 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
   <title>mycs</title>
-  <defs>
-    <linearGradient id="fill" x1="0" y1="0" x2="1" y2="1">
-      <stop offset="0" stop-color="#7aa2f7"/>
-      <stop offset="1" stop-color="#bb9af7"/>
-    </linearGradient>
-  </defs>
-  <rect width="512" height="512" rx="112" fill="url(#fill)"/>
-  <g transform="translate(57.6 61.6) scale(0.8)" fill="none" stroke="#0c0d13" stroke-width="34" stroke-linecap="round" stroke-linejoin="round">
-    <path d="M17 280V205A25 25 0 0 1 67 205V280M67 205A25 25 0 0 1 117 205V280"/>
-    <path d="M173 180L205 280M241 180L187 332"/>
-    <path d="M382.4 194.6A50 50 0 1 0 382.4 265.4"/>
-    <path d="M478 192C466 176 440 178 440 202C440 232 478 226 478 256C478 284 446 286 436 268"/>
-  </g>
+  <rect width="512" height="512" rx="112" fill="#262838"/>
+  <path fill="#ff9e64" d="M40 220V84A44 44 0 0 1 128 84A44 44 0 0 1 216 84V220H132V92H124V220Z"/>
+  <path fill="#bb9af7" d="M294 40H374V120A80 80 0 0 1 294 40ZM382 40H462V100A120 120 0 0 1 342 220V140A40 40 0 0 0 382 100Z"/>
+  <path fill="none" stroke="#7aa2f7" stroke-width="44" d="M181 331A69 69 0 1 0 181 429"/>
+  <path fill="#7aa2f7" stroke="#7aa2f7" stroke-width="9" stroke-linejoin="round" d="M120 356L160 380L120 404Z"/>
+  <path fill="#f7768e" d="M456 290H354A45 45 0 0 0 354 380H456ZM296 380H398A45 45 0 0 1 398 470H296Z"/>
 </svg>

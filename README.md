@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="docs/images/icon.png" alt="mycs icon: the word mycs in dark letters on a rounded square that fades from blue to violet" width="128">
+  <img src="docs/images/icon.png" alt="mycs icon: the letters m, y, c and s in orange, violet, blue and pink on a dark rounded square, with a play button inside the c" width="128">
 </p>
 
 <h1 align="center">my-creative-studio</h1>

@@ -133,6 +133,7 @@ describe('a run driven through the CLI', SLOW, () => {
 
     expect(ok('wait', '--timeout', '1')).toEqual({
       status: 'waiting',
+      run: 'r1',
       gate: 'pilot-take',
       title: 'Pilot take for shot 2 is ready',
       options: ['approve', 'notes', 'reject'],
@@ -144,7 +145,13 @@ describe('a run driven through the CLI', SLOW, () => {
     ok('gate', 'resolve', 'pilot-take', 'approve', '--by', 'user', '--note', 'Keep the light');
     expect(await waiting).toEqual({
       status: 0,
-      json: { status: 'resolved', gate: 'pilot-take', answer: 'approve', note: 'Keep the light' },
+      json: {
+        status: 'resolved',
+        run: 'r1',
+        gate: 'pilot-take',
+        answer: 'approve',
+        note: 'Keep the light',
+      },
       stderr: '',
     });
 
@@ -345,6 +352,7 @@ describe('a run driven through the CLI', SLOW, () => {
     });
     expect(ok('wait', '--timeout', '5')).toEqual({
       status: 'resolved',
+      run: 'r1',
       gate: 'brief',
       answer: 'auto',
       note: null,
@@ -517,6 +525,7 @@ describe('wait on a paused run', SLOW, () => {
     expect(Date.now() - started).toBeGreaterThanOrEqual(700);
     expect(result.json).toEqual({
       status: 'resolved',
+      run: 'r1',
       gate: 'brief',
       answer: 'approve',
       note: null,

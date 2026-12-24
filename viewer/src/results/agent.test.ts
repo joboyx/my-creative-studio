@@ -83,6 +83,6 @@ describe('who has the note', () => {
 
 it('hands the job over with its folder, its name and the command', () => {
   expect(handOverText('/work/harbour', 'r2', 'Harbour job')).toBe(
-    'In the folder /work/harbour, the my-creative-studio job “Harbour job” (run r2) has a new note from me. Run "mycs wait --run r2" there, make the change and answer the note.',
+    'In the folder /work/harbour, the my-creative-studio job “Harbour job” (run r2) has a new note from me. Run "mycs wait --run r2" there, make the change and answer the note, with --run r2 on every mycs command.',
   );
 });

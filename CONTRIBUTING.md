@@ -48,7 +48,7 @@ npm run setup
 - Branch from `main` and open the pull request into `main`.
 - Use [Conventional Commits](https://www.conventionalcommits.org/) with a scope that names the area, for example `fix(core): <change>`. The types are `feat`, `fix`, `docs`, `style`, `refactor`, `test` and `chore`. Do not put an issue or ticket id in a scope or a branch name. `npm run history` checks this.
 - Run `npm run check` before you push, and `npm run check:all` for a change to the studio page.
-- The Linux and Windows checks must pass. The macOS check is optional, because GitHub often has no free macOS runner: a cancelled one blocks nothing. A code change still needs `npm run check` to pass on a real Mac before the merge; when you have none, say so in the pull request and a maintainer runs it.
+- The Linux and Windows checks must pass. CI does not run on macOS by itself, because GitHub often has no free macOS runner. A code change still needs `npm run check` to pass on a real Mac before the merge; when you have none, say so in the pull request and a maintainer runs it.
 - Add or update tests for changed behavior, and update `README.md` and the skill when a command or flag changes. A test fails when a `mycs` command in the docs does not match the CLI.
 - Use made-up names and data in examples, tests and fixtures.
 - Describe what changed and how you tested it.

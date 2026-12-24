@@ -1,15 +1,15 @@
-# The macOS checks. Optional: they report on a pull request and block no merge and no release.
+# The macOS checks, started by hand only. They block no merge and no release.
 #
-# GitHub often has no free macOS runner. The job then waits 15 minutes and is cancelled before its
-# first step ("The job was not acquired by Runner of type hosted even after multiple attempts").
-# That says nothing about the code. A job that ran and failed does: fix it before the merge.
+# Not on every pull request: GitHub often has no free macOS runner. The job then waits 15 minutes
+# and is cancelled before its first step ("The job was not acquired by Runner of type hosted even
+# after multiple attempts"), a red mark that says nothing about the code. A job that ran and failed
+# does: fix it before the merge.
 #
 # The merge needs `npm run check` to pass on a real Mac for a code change (AGENTS.md, Definition of
-# done), on this runner or on a developer's Mac. It is one job, so a change asks for one runner.
+# done). Start this workflow when you have no Mac.
 name: macOS (optional)
 
 on:
-  pull_request:
   # Run it on any branch from the Actions tab or with `gh workflow run macos.yml --ref <branch>`.
   workflow_dispatch:
 
@@ -17,7 +17,7 @@ on:
 permissions:
   contents: read
 
-# A new push to a pull request cancels its older run.
+# A new run on a branch cancels its older run.
 concurrency:
   group: macos-${{ github.ref }}
   cancel-in-progress: true

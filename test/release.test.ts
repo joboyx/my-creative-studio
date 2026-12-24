@@ -51,6 +51,18 @@ function field(lines: string[], key: string): string | undefined {
   return /^\$\{\{ (.*) \}\}$/.exec(value)?.[1] ?? value;
 }
 
+/** The lines of the `on:` map of a workflow, without comments: one per trigger with no options. */
+function triggersOf(workflow: string): string[] {
+  const lines = workflow.split(/\r?\n/);
+  const triggers: string[] = [];
+  for (const line of lines.slice(lines.indexOf('on:') + 1)) {
+    if (/^\S/.test(line)) break;
+    const text = line.trim();
+    if (text !== '' && !text.startsWith('#')) triggers.push(text);
+  }
+  return triggers;
+}
+
 /** The job ids a job needs, as a list, from `needs: id` or `needs: [a, b]`. */
 function needsOf(lines: string[]): string[] {
   const needs = field(lines, 'needs') ?? '';
@@ -109,7 +121,9 @@ describe('the release workflows', () => {
     // GitHub often has no free macOS runner, so the macOS checks are in macos.yml, which nothing
     // here needs.
     expect([...ci.values()].flat().filter((line) => line.includes('macos-latest'))).toEqual([]);
-    const macos = jobs(readRepo('.github/workflows/macos.yml'));
+    const workflow = readRepo('.github/workflows/macos.yml');
+    expect(triggersOf(workflow)).toEqual(['workflow_dispatch:']);
+    const macos = jobs(workflow);
     expect(field(macos.get('macos')!, 'runs-on')).toBe('macos-latest');
     expect(macos.get('macos')).toContain('run: npm run check');
   });
@@ -128,13 +142,7 @@ describe('the release workflows', () => {
   });
 
   it('starts release.yml only through workflow_call', () => {
-    const lines = readRepo('.github/workflows/release.yml').split(/\r?\n/);
-    const triggers: string[] = [];
-    for (const line of lines.slice(lines.indexOf('on:') + 1)) {
-      if (/^\S/.test(line)) break;
-      if (line.trim() !== '') triggers.push(line.trim());
-    }
-    expect(triggers).toEqual(['workflow_call:']);
+    expect(triggersOf(readRepo('.github/workflows/release.yml'))).toEqual(['workflow_call:']);
   });
 });
 

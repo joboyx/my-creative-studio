@@ -420,7 +420,6 @@ describe('a free run ($0)', SLOW, () => {
       ...['run', 'deliver.file', '--kind', 'video', '--source', asset, '--deliverable', 'clip-1'],
     );
 
-  // A whole job is over 20 CLI calls, each a new process: a slow Windows runner can need over 30 s.
   it('goes from the brief to the delivery and the end with no gate that waits', () => {
     startRun('standard', 'checkpoints', '0');
 
@@ -442,7 +441,7 @@ describe('a free run ($0)', SLOW, () => {
     expect(delivered, JSON.stringify(delivered)).toMatchObject({ status: 0 });
     cli.ok('end');
     expect(cli.ok('status', '--json')).toMatchObject({ ended: true, waiting: [] });
-  }, 60_000);
+  });
 
   it('delivers and ends with no final gate opened at all, but not past a check that blocks', () => {
     startRun('standard', 'checkpoints', '0');

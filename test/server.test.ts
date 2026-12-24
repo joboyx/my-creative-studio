@@ -1076,10 +1076,9 @@ describe('a tool that dies', SLOW, () => {
 
     before.kill('SIGKILL');
     later.kill('SIGKILL');
-    const killed = Date.now();
-    await stream.waitFor((messages) => messages.length === 5);
+    // The server checks every 2 s, and one check can still see a process that was just killed.
+    await stream.waitFor((messages) => messages.length === 5, 6000);
 
-    expect(Date.now() - killed).toBeLessThan(6000);
     const ends = readEvents(studio.dir).slice(3);
     expect(ends.map((event) => event.data)).toMatchObject([
       { work: 'wk_before', outcome: 'lost' },

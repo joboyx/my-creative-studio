@@ -30,16 +30,23 @@ my-creative-studio includes code adapted from, and files copied from, the projec
 - Used in: `data/fonts/ibm-plex-sans/` (unchanged copies of the TrueType files that caption rendering draws with)
 - License: SIL Open Font License 1.1. The full text is in [`data/fonts/ibm-plex-sans/OFL.txt`](data/fonts/ibm-plex-sans/OFL.txt).
 
-## Showcase reel media
+## Demo reel media
 
-`docs/media/reel.mp4` and `docs/media/hero.webp` were made with mycs from the sources below and from captures of the studio page.
+`docs/media/reel.mp4` and `docs/media/hero.webp` were made with Blender and ffmpeg from the sources below, the clips and checks of one mycs run, and captures of the studio page.
 
-### "No Cadillac" by Loyalty Freak Music
+### "Encryption" by JMHBM (Beat Mekanik)
 
-- Source: https://commons.wikimedia.org/wiki/File:Loyalty_Freak_Music_-_07_-_No_Cadillac.webm
+- Source: https://freemusicarchive.org/music/beat-mekanik/single/encryption/
 - Used in: the music of `docs/media/reel.mp4`
+- License: CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/)
+- Changes: cut to 50 seconds, rearranged, and mixed with sound effects
+- Credit: "Encryption" by JMHBM (Beat Mekanik), CC BY 4.0, edited
+
+### sfx-kit and SFXMint sound effects
+
+- Sources: https://github.com/wyzowl/sfx-kit, https://sfxmint.com/sounds/cinematic-boom-01 and https://sfxmint.com/sounds/office-camera-08
+- Used in: the sound effects of `docs/media/reel.mp4`
 - License: CC0 1.0 (https://creativecommons.org/publicdomain/zero/1.0/)
-- Credit: "Loyalty Freak Music - 07 - No Cadillac" by Loyalty Freak Music, CC0, via Wikimedia Commons
 
 ### NASA "STEMonstrations: Chemistry in Space"
 

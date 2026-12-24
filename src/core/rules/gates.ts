@@ -145,12 +145,28 @@ const MONEY_GATES: ReadonlySet<string> = new Set<Gate>(['concept-and-budget', 's
  * Expires the automatic passes of the gates that guard money when a new budget makes a free run
  * able to spend. Nobody approved those passes, and they were safe only while every paid call was
  * refused, so at an `ask` gate they no longer count (`countsAsAnswer`) and the user is asked
- * before the first paid call. A pass by the user stays, and so does every pass of an ended run.
+ * before the first paid call. A pass by the user stays. An ended run can spend nothing, so it
+ * keeps its passes and is only marked: they expire when it opens again (`expireReopenedPasses`).
  * The projection calls it, with the state before the event, on each `budget.set`; it changes
  * `state` in place.
  */
 export function expireFreePasses(state: RunState, budgetUsd: number): void {
-  if (!isFreeRun(state) || budgetUsd === 0 || state.ended) return;
+  if (!isFreeRun(state) || budgetUsd === 0) return;
+  if (state.ended) state.expireAtReopen = true;
+  else expireMoneyPasses(state);
+}
+
+/**
+ * Expires the same automatic passes as `expireFreePasses` when a run goes on whose budget the user
+ * raised from $0 while it was ended. The projection calls it on each `run.reopen`; it changes
+ * `state` in place.
+ */
+export function expireReopenedPasses(state: RunState): void {
+  if (state.expireAtReopen) expireMoneyPasses(state);
+  state.expireAtReopen = false;
+}
+
+function expireMoneyPasses(state: RunState): void {
   for (const resolved of state.resolvedGates) {
     if (MONEY_GATES.has(resolved.gate) && isAutoPass(resolved)) resolved.expired = true;
   }

@@ -4,7 +4,8 @@ import { withLogLock } from './log-lock.js';
 import { readEvents } from './log.js';
 import type { AssetRecord } from './schema/asset.js';
 import { type Author, isKnownEvent } from './schema/event.js';
-import { type WriteResult, type WriterContext, checkWrite, writeEvent } from './writer.js';
+import { checkIntermediate } from './tools/assets.js';
+import { type WriteResult, type WriterContext, checkWrite, refused, writeEvent } from './writer.js';
 
 /**
  * A deliverable name: lowercase letters, digits and `-`. It is also a folder name under
@@ -39,8 +40,9 @@ export interface NewVersion {
  * `renders/<deliverable>/v<N>.<ext>` (never over an existing file) and writes `version.add`. The
  * number is one more than the highest version of the deliverable in the whole project, since
  * `renders/<deliverable>/` is shared by every run; the log lock keeps two parallel adds from
- * taking the same number. Returns the write result, the number and the path relative to the
- * project folder.
+ * taking the same number. An asset whose ProRes file `mycs end` removed is refused with
+ * `asset_changed` (`checkIntermediate`). Returns the write result, the number and the path relative
+ * to the project folder.
  */
 export function addVersion(
   context: WriterContext,
@@ -64,6 +66,10 @@ export function addVersion(
     // A refused version (a gate waits for the user) must leave no file in renders/.
     const refusal = checkWrite(context, event);
     if (refusal !== null) return { written: refusal, version, path };
+    const removed = checkIntermediate(context.projectDir, asset);
+    if (removed !== null) {
+      return { written: refused(removed.code, removed.message), version, path };
+    }
     mkdirSync(join(context.projectDir, 'renders', deliverable), { recursive: true });
     copyFileSync(
       join(context.projectDir, asset.path),

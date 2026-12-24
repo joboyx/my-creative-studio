@@ -121,8 +121,31 @@ function draw(
 }
 
 /**
+ * What a larger player that draws its own controls hears of a waveform, as a video tells it.
+ */
+export interface WaveformPlayer {
+  /**
+   * The length in seconds, once it is known.
+   */
+  onLoaded: (seconds: number) => void;
+  /**
+   * The playhead in seconds, each time it moves.
+   */
+  onTime: (seconds: number) => void;
+  /**
+   * Whether it plays.
+   */
+  onPlaying: (playing: boolean) => void;
+  /**
+   * The file cannot be played.
+   */
+  onError: () => void;
+}
+
+/**
  * One audio file as a waveform with a play button; a click on the waveform seeks. With a beats
- * URL it draws the beats as ticks. `muted` and `audioRef` let a stem group drive it.
+ * URL it draws the beats as ticks. `muted` and `audioRef` let a stem group drive it. In a larger
+ * `player`, which has the play button, it loads its length at once.
  */
 export function Waveform(props: {
   src: string;
@@ -131,7 +154,9 @@ export function Waveform(props: {
   muted?: boolean;
   audioRef?: (audio: HTMLAudioElement | null) => void;
   compact?: boolean;
+  player?: WaveformPlayer;
 }) {
+  const { player } = props;
   const [box, seen] = useSeen<HTMLDivElement>();
   const canvas = useRef<HTMLCanvasElement>(null);
   const audio = useRef<HTMLAudioElement | null>(null);
@@ -172,6 +197,10 @@ export function Waveform(props: {
     return () => cancelAnimationFrame(frame);
   }, [playing]);
 
+  const plays = (on: boolean) => {
+    setPlaying(on);
+    player?.onPlaying(on);
+  };
   const toggle = (event: React.MouseEvent) => {
     event.stopPropagation();
     const element = audio.current;
@@ -189,15 +218,17 @@ export function Waveform(props: {
 
   return (
     <div className={`wave${props.compact === true ? ' compact' : ''}`} ref={box}>
-      <button
-        type="button"
-        className="wplay"
-        aria-label={`${playing ? 'Pause' : 'Play'} ${props.label}`}
-        aria-pressed={playing}
-        onClick={toggle}
-      >
-        {playing ? '❚❚' : '▶'}
-      </button>
+      {player === undefined && (
+        <button
+          type="button"
+          className="wplay"
+          aria-label={`${playing ? 'Pause' : 'Play'} ${props.label}`}
+          aria-pressed={playing}
+          onClick={toggle}
+        >
+          {playing ? '❚❚' : '▶'}
+        </button>
+      )}
       <canvas
         ref={canvas}
         data-testid="waveform"
@@ -212,12 +243,23 @@ export function Waveform(props: {
           props.audioRef?.(element);
         }}
         src={props.src}
-        preload="none"
+        // Not before it is on the page: React hears no event of an element it has not placed yet.
+        preload={player !== undefined && seen ? 'metadata' : 'none'}
+        aria-label={player === undefined ? undefined : props.label}
         muted={props.muted === true}
-        onPlay={() => setPlaying(true)}
-        onPause={() => setPlaying(false)}
-        onEnded={() => setPlaying(false)}
-        onLoadedMetadata={(event) => setDuration(event.currentTarget.duration)}
+        onPlay={() => plays(true)}
+        onPause={() => plays(false)}
+        onEnded={() => plays(false)}
+        onLoadedMetadata={(event) => {
+          setDuration(event.currentTarget.duration);
+          player?.onLoaded(event.currentTarget.duration);
+        }}
+        onTimeUpdate={(event) => {
+          const { currentTime, duration: length } = event.currentTarget;
+          if (length > 0) setPlayed(currentTime / length);
+          player?.onTime(currentTime);
+        }}
+        onError={() => player?.onError()}
       />
     </div>
   );

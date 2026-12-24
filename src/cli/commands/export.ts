@@ -27,6 +27,7 @@ import { readAssets } from '../../core/log.js';
 import type { RunState } from '../../core/run-state.js';
 import type { AssetRecord } from '../../core/schema/asset.js';
 import { type EditList, editTimeline } from '../../core/schema/edit-list.js';
+import { assetFile } from '../../core/tools/assets.js';
 import type { ToolCheckResult } from '../../core/tools/contract.js';
 import { probeMedia } from '../../tools/ffmpeg.js';
 import { round3 } from '../../tools/measure.js';
@@ -127,7 +128,7 @@ class MediaBook {
         'a timeline holds video, image and audio assets only',
       );
     }
-    const file = join(this.projectDir, record.path);
+    const file = assetFile(this.projectDir, record);
     const info = await probeMedia(file);
     const name = basename(record.path);
     const media: ExportMedia = {

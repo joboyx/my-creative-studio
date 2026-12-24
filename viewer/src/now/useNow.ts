@@ -56,8 +56,8 @@ export interface NowControl {
 }
 
 /**
- * The state of the Now view of one run and its commands: the two tabs, the filters, the steps
- * and every part by name. A command that shows something on Now opens Now first. While Now is
+ * The state of the Now view of one run and its commands: the filters, the steps and
+ * every part by name. A command that shows something on Now opens Now first. While Now is
  * hidden, no steps and no news are built, so the commands that open those are there on Now only.
  */
 export function useNow(props: {
@@ -66,7 +66,6 @@ export function useNow(props: {
   assets: readonly AssetRecord[];
   shown: boolean;
   showNow: () => void;
-  showHood: () => void;
 }): { control: NowControl; commands: Command[] } {
   const { state, events, assets, shown } = props;
   const model = useMemo(
@@ -101,14 +100,6 @@ export function useNow(props: {
     run: onNow(run),
   });
   const commands: Command[] = [
-    now('show', 'Show Now', () => {}, shown ? 'Now is open' : undefined),
-    {
-      id: 'now.hood',
-      group: 'Now',
-      title: 'Show under the hood',
-      unavailable: shown ? undefined : 'It is open',
-      run: props.showHood,
-    },
     ...(filters.length > 1 && model.layout === 'many'
       ? [
           now('filter.all', `Show all ${model.fileNoun.many}`, () => setFilter(null)),

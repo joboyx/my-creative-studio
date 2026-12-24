@@ -92,6 +92,7 @@ const SPOKEN: Partial<
   'run.resume': (_item, who) => `${who} resumed the job`,
   'run.stop': (item, who) => `${who} stopped the job${item.text.replace(/^Stopped/, '')}`,
   'run.end': () => 'The job is finished',
+  'run.reopen': (_item, who) => `${who} opened the job again with a note`,
   // Only a step that nothing came out of has a line of its own: the reason.
   'stage.enter': (item) => item.why,
 };

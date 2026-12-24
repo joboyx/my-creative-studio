@@ -1,7 +1,7 @@
 import { withLogLock } from '../log-lock.js';
 import { readEvents } from '../log.js';
 import { fold } from '../projection.js';
-import { type NotePin, notePinProblem, versionOf } from '../review.js';
+import { type NotePin, notePinProblem, openUserNotes, versionOf } from '../review.js';
 import type { Author } from '../schema/event.js';
 import { newNoteId } from '../schema/ids.js';
 import { type WriteResult, type WriterContext, refused, writeEvent } from '../writer.js';
@@ -33,8 +33,11 @@ export interface NewNote extends NotePin {
  * Pins a review note to an asset of the run. Refused with `note_empty` for an empty text,
  * `asset_not_found` for an asset the run has not added, `note_pin_invalid` for a time range or
  * region that does not fit (see `notePinProblem`), and `needs_user` for an agent note. Notes may
- * be written while a gate waits: they inform the next version and move the run nowhere. The check
- * and the write are one step under the log lock.
+ * be written while a gate waits: they inform the next version and move the run nowhere.
+ *
+ * A note on an ended run opens it again: a `run.reopen` that names the note follows it, and the run
+ * goes on with its files, versions and answers as they were. A stop is final, so a note on a
+ * stopped run is only saved. The check and the writes are one step under the log lock.
  */
 export function addNote(context: WriterContext, input: NewNote): WriteResult<'note.add'> {
   const { run, asset, text, by, at_s, end_s, region } = input;
@@ -67,7 +70,26 @@ export function addNote(context: WriterContext, input: NewNote): WriteResult<'no
       ...(end_s === undefined ? {} : { end_s }),
       ...(region === undefined ? {} : { region }),
     };
-    return writeEvent(context, { run, by, type: 'note.add', data });
+    const written = writeEvent(context, { run, by, type: 'note.add', data });
+    if ('ok' in written) reopenForNote(context, run);
+    return written;
+  });
+}
+
+/**
+ * Opens an ended run again for the user's latest note that waits for an answer, also when that note
+ * is older than the end: the `run.reopen` is the user's, since only their note causes it. Writes
+ * nothing on a run that goes on, on a stopped one, and with no such note. The check and the write
+ * are one step under the log lock, so two callers write one event. Returns whether it opened the
+ * run.
+ */
+export function reopenForNote(context: WriterContext, run: string): boolean {
+  return withLogLock(context.projectDir, () => {
+    const state = fold(readEvents(context.projectDir), run);
+    const note = openUserNotes(state).at(-1);
+    if (!state.ended || state.stopped || note === undefined) return false;
+    const data = { note: note.note };
+    return 'ok' in writeEvent(context, { run, by: 'user', type: 'run.reopen', data });
   });
 }
 

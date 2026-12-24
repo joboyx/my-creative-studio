@@ -38,6 +38,7 @@ export const AUTHORITY_TYPES: ReadonlySet<EventInput['type']> = new Set([
   'budget.set',
   'run.resume',
   'run.stop',
+  'run.reopen',
   'gate.resolve',
   'note.add',
   'lesson.add',
@@ -59,6 +60,8 @@ export const AUTHORITY_TYPES: ReadonlySet<EventInput['type']> = new Set([
  *   and asks. A rule in the CLI holds where a line in the skill can be missed. Unlike the other
  *   types, the projection still applies an agent stop that is already in a log: dropping it
  *   would reopen a stopped run.
+ * - `run.reopen`: the user's own review note opens an ended run again (`reopenForNote`), so
+ *   the agent that ended a run never undoes the end.
  * - `gate.resolve` at a gate whose mode is `ask`. This also covers the approval again of the
  *   concept and budget after a promise swap, which is a `concept-and-budget` answer.
  * - `note.add`: a review note is the user's judgement of the work; the agent answers notes
@@ -74,6 +77,7 @@ export function needsUser(state: RunState, event: EventInput): boolean {
     case 'gates.set':
     case 'budget.set':
     case 'run.stop':
+    case 'run.reopen':
     case 'note.add':
     case 'lesson.promote':
     case 'upload.start':
@@ -132,6 +136,8 @@ function refusalMessage(state: RunState, event: EventInput): string {
     }
     case 'run.stop':
       return `A stop is final: a stopped run cannot be resumed and delivers nothing more, so only the user stops a run. To hold the work, pause it (mycs pause --reason "<why>") and ask the user; to stop, ${RELAY}: mycs stop --by user --reason "<their reason>".`;
+    case 'run.reopen':
+      return `Only a review note from the user opens an ended run again: ask the user for it, then relay their own words: mycs note add "<their words>" --asset <id> --by user.`;
     case 'gate.resolve':
       return `The ${event.data.gate} gate asks the user and stays open; never answer for the user: ${RELAY}: mycs gate resolve ${event.data.gate} <answer> --by user.`;
     case 'note.add':

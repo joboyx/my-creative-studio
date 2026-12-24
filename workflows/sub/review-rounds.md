@@ -54,3 +54,13 @@ mycs note reply <note> "<what you changed, with the measured value when there is
 ```
 
 A note you cannot or should not follow (it asks for something outside the brief, or breaks a check): reply without `--addressed-in` and say why in one sentence. Every note gets an answer before you open the final gate again; the page shows each answer under its note and the check diff of the new version against the old one. After 3 rounds on one deliverable, propose a new brief or plan for it instead of a fourth version.
+
+## Notes after the end
+
+A note on a finished job opens it again. The `mycs wait` you left in the background (see the wrap step) prints `{"status":"notes","notes":[…]}`: do the five steps above for these notes, deliver again what was delivered before, and end the job again:
+
+```sh
+mycs end
+```
+
+Everything else stays as it was: the plan, the other files, the spend. Only the ProRes files of a job with `"intermediates": "prores"` are gone (`mycs end` removes them): render again the one you need. On a job with a budget the final gate asks again for the new version.

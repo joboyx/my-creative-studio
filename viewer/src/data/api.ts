@@ -211,6 +211,32 @@ export function postNote(run: string, body: NotePinBody): Promise<ActionResult> 
 }
 
 /**
+ * Who hears the notes of a run: whether a `mycs wait` runs for it, and the notes one gave to its
+ * agent a short time ago.
+ */
+export interface Listening {
+  /**
+   * True while a wait of the run is running.
+   */
+  listening: boolean;
+  /**
+   * The ids of the notes an agent took.
+   */
+  handed: string[];
+}
+
+const listeningWire = z.object({ listening: z.boolean(), handed: z.array(z.string()) });
+
+/**
+ * Asks who hears the notes of a run: `GET /api/runs/:run/listening`.
+ */
+export async function fetchListening(run: string): Promise<Listening> {
+  const response = await fetch(`/api/runs/${encodeURIComponent(run)}/listening`);
+  if (!response.ok) throw await apiError(response);
+  return listeningWire.parse(await response.json());
+}
+
+/**
  * What `GET /api/library` returns: the runs of every project the studio home knows, the key of
  * the project this server serves, and how many known folders are gone.
  */

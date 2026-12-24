@@ -1,0 +1,38 @@
+/*
+ * The Plan view: a page to read, so it is one column as wide as text wants. Its documents are the
+ * blocks of the centre.
+ */
+.plan {
+  display: grid;
+  grid-template-columns: minmax(0, 760px);
+  /* A block hides its overflow, so a row could shrink to the window and cut it. */
+  grid-auto-rows: max-content;
+  align-content: start;
+  justify-content: center;
+  gap: var(--sp-5);
+}
+.plan-facts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--sp-3) var(--sp-6);
+  margin: 0;
+}
+.plan-facts dt {
+  font-size: var(--fs-sm);
+  color: var(--ink-3);
+}
+.plan-facts dd {
+  margin: 2px 0 0;
+  font: 600 var(--fs-md) / 1.3 var(--f-body);
+}
+/* The head is a title here: the kind of the document says nothing more to a reader. */
+.plan .block > .bh {
+  cursor: default;
+}
+.plan .block > .bh > span {
+  display: none;
+}
+.plan h2 {
+  margin-bottom: var(--sp-2);
+  font: 600 var(--fs-md) / 1.35 var(--f-body);
+}

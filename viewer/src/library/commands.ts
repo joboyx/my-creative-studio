@@ -1,6 +1,6 @@
 import { LIBRARY_STATES, type LibraryAsset, type LibraryRun } from '../../../src/core/pure.js';
 import type { Command } from '../shell/commands.js';
-import type { RunViewName } from '../shell/Workbench.js';
+import type { RunViewName } from '../route.js';
 import { THEME_CHOICES, THEME_LABEL, setThemeChoice } from '../theme/theme.js';
 
 /**

@@ -242,9 +242,10 @@ test('the details show the check diff of v2 against v1 and the promise against d
   await expect(promise.getByTestId('promise-clip-1-reels').locator('.chip')).toHaveText(
     'delivered',
   );
-  // The run is at review rounds: what is not delivered yet is pending, not missing.
-  await expect(promise.getByTestId('promise-clip-2-reels').locator('.chip')).toHaveText('pending');
-  await expect(promise.getByTestId('promise-clip-2-reels').locator('.chip')).toHaveAttribute(
+  await expect(promise.getByTestId('promise-clip-2-reels').locator('.chip')).toHaveText('finished');
+  // The run is at review rounds: what has no version yet is pending, not missing.
+  await expect(promise.getByTestId('promise-clip-3-reels').locator('.chip')).toHaveText('pending');
+  await expect(promise.getByTestId('promise-clip-3-reels').locator('.chip')).toHaveAttribute(
     'data-tone',
     'neutral',
   );
@@ -252,11 +253,9 @@ test('the details show the check diff of v2 against v1 and the promise against d
     'Delivered: deliver/reels/clip-1.mp4',
   );
   await expect(promise.getByTestId('promise-clip-2-reels')).toContainText(
-    'Delivered: nothing; latest is v2',
+    /Finished: v2.* not exported for reels/,
   );
-  await expect(promise.getByTestId('promise-clip-3-reels')).toContainText(
-    'Delivered: nothing, no version yet',
-  );
+  await expect(promise.getByTestId('promise-clip-3-reels')).toContainText('No version yet');
 });
 
 test('the dock offers the pinned notes from any view, and sends them as the user', async ({

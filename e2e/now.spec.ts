@@ -306,7 +306,7 @@ test('a clip opens in the review room at the version Now showed', async ({ page,
 test('a finished run shows its clips as finished and never as failed', async ({ page, studio }) => {
   studio.mycs('gate', 'resolve', 'final', 'accept-not-run', '--by', 'user');
   studio.mycs('end');
-  await page.goto(studio.url);
+  await page.goto(`${studio.url}/#/?view=now`);
   const now = page.getByTestId('now');
   await expect(now.getByRole('heading', { level: 1 })).toHaveText('Finished: 1 clip delivered');
   await expect(now.getByTestId('now-part-clip-1')).toContainText('Delivered');

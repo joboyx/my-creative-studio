@@ -25,7 +25,8 @@ export interface Command {
   /**
    * The palette group.
    */
-  group: 'Commands' | 'Gate' | 'Now' | 'Review' | 'Library' | 'Stages' | 'Runs';
+  group:
+    'Commands' | 'Gate' | 'Pages' | 'Now' | 'Results' | 'Review' | 'Library' | 'Stages' | 'Runs';
   /**
    * The title the palette shows.
    */

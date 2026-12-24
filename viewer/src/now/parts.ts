@@ -364,10 +364,10 @@ const bare = (id: string, row = false): Spec => ({
   file: null,
 });
 
-/*
+/**
  * An id in words: `hero-shot` reads `Hero shot`.
  */
-function words(id: string): string {
+export function words(id: string): string {
   const text = id.replace(/[-_]+/g, ' ').trim();
   return text.charAt(0).toUpperCase() + text.slice(1);
 }
@@ -624,10 +624,10 @@ function pictureFrom(
   return { sheet: { record: image, columns, rows, ...place }, still: null };
 }
 
-/*
+/**
  * The newest file of a part that the page can show, starting at its current one.
  */
-function viewOf(
+export function viewOf(
   outputs: readonly PartOutput[],
   current: PartOutput | null,
   facts: RunFacts,

@@ -4,7 +4,7 @@ import { z } from 'zod';
 import { type EncodeArgs, videoEncodeArgs } from '../core/accel.js';
 import { type EditList, editList, editTimeline } from '../core/schema/edit-list.js';
 import type { AssetRecord } from '../core/schema/asset.js';
-import { findAsset } from '../core/tools/assets.js';
+import { assetFile, findAsset } from '../core/tools/assets.js';
 import { type ToolCheckResult, ToolFailure, type ToolRun } from '../core/tools/contract.js';
 import { DELIVERABLE_NAME } from '../core/versions.js';
 import { type Interval, parseBlackdetect, probeMedia, runMedia } from './ffmpeg.js';
@@ -349,7 +349,7 @@ export const videoAssemble: ToolRun = async (input) => {
     );
   }
   const parents: AssetRecord[] = [];
-  const fileOf = (record: AssetRecord) => join(input.projectDir, record.path);
+  const fileOf = (record: AssetRecord) => assetFile(input.projectDir, record);
   const clips: ClipInput[] = [];
   // The codec of the first video clip picks the decoder; one ffmpeg decodes every clip the same way.
   let firstCodec: string | undefined;

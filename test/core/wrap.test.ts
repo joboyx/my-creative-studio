@@ -417,14 +417,19 @@ describe('wrapReport', () => {
       // Two files: one for tiktok and reels, one for shorts.
       deliver('as_two', 'clip-2', ['tiktok', 'reels']),
       deliver('as_three', 'clip-2', ['shorts']),
-      // Only tiktok and reels: shorts is missing.
+      // Only tiktok and reels: nothing was exported for shorts.
       deliver('as_four', 'clip-3', ['tiktok', 'reels']),
     ];
 
     const report = wrapReport({ state: fold(events), events, assets: [] });
     const markdown = wrapMarkdown(report);
 
-    expect(report.promise).toMatchObject({ delivered: 2, missing: 1 });
+    expect(report.promise).toMatchObject({ finished: 3, delivered: 3, missing: 0 });
+    expect(report.promise.items.map((item) => [item.state, item.not_exported])).toEqual([
+      ['delivered', []],
+      ['delivered', []],
+      ['delivered', ['shorts']],
+    ]);
     expect(report.promise.items.map((item) => [item.deliverable, item.files.length])).toEqual([
       ['clip-1', 1],
       ['clip-2', 2],
@@ -433,12 +438,12 @@ describe('wrapReport', () => {
     expect(
       markdown
         .split('\n')
-        .filter((line) => line.startsWith('| Clip') || / delivered, \d+ missing/.test(line)),
+        .filter((line) => line.startsWith('| Clip') || / of \d+ finished, /.test(line)),
     ).toEqual([
       '| Clip 1 | tiktok, reels, shorts | 20 s | deliver/reels+shorts+tiktok/clip-1 |',
       '| Clip 2 | tiktok, reels, shorts | 20 s | deliver/reels+tiktok/clip-2 for tiktok, reels; deliver/shorts/clip-2 for shorts |',
-      '| Clip 3 | tiktok, reels, shorts | 20 s | deliver/reels+tiktok/clip-3; missing for shorts |',
-      '2 delivered, 1 missing.',
+      '| Clip 3 | tiktok, reels, shorts | 20 s | deliver/reels+tiktok/clip-3; not exported for shorts |',
+      '3 of 3 finished, 3 exported for a platform.',
     ]);
     expect(report.delivered.find((file) => file.asset === 'as_one')?.platforms).toEqual([
       'tiktok',
@@ -478,7 +483,7 @@ describe('wrapReport', () => {
     const promise = (events: KnownEvent[]) =>
       wrapMarkdown(wrapReport({ state: fold(events), events, assets: [] }))
         .split('\n')
-        .filter((line) => line.startsWith('| ') || / delivered, \d+ missing/.test(line))
+        .filter((line) => line.startsWith('| ') || / of \d+ finished, /.test(line))
         .slice(2, 5);
 
     const named = run({
@@ -491,12 +496,12 @@ describe('wrapReport', () => {
     expect(promise(named)).toEqual([
       '| Full reel | any | 40 s | deliver/master/reel |',
       '| Hero loop | any | 12 s | deliver/master/loop |',
-      '2 delivered, 0 missing.',
+      '2 of 2 finished, 2 exported for a platform.',
     ]);
     expect(promise(run({}))).toEqual([
       '| reel | master | not in the plan | deliver/master/reel |',
       '| loop | master | not in the plan | deliver/master/loop |',
-      '2 delivered, 0 missing. The approved plan lists shots and names no deliverables, so these are the files the run delivered.',
+      '2 of 2 finished, 2 exported for a platform. The approved plan lists shots and names no deliverables, so these are the files the run delivered.',
     ]);
     // Two pictures: files of the plan with no length of their own.
     const pictures = [
@@ -506,7 +511,7 @@ describe('wrapReport', () => {
     expect(promise(run({ rows: pictures }))).toEqual([
       '| The poster | any | in the plan | deliver/master/reel |',
       '| The post | any | in the plan | deliver/master/loop |',
-      '2 delivered, 0 missing.',
+      '2 of 2 finished, 2 exported for a platform.',
     ]);
   });
 

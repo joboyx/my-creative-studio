@@ -226,6 +226,14 @@ export const eventData = {
   'run.resume': z.object({}),
   'run.stop': z.object({ reason: z.string().optional() }),
   'run.end': z.object({}),
+  /*
+   * The user's review note opened an ended run again, so the run goes on as it was (its files,
+   * versions, picks and answers stay). It follows its `note.add` in the same step; a note from
+   * before the end opens the run when `mycs wait` returns it. Only the user causes one, and a
+   * stopped run takes none. An optional event within format v1: a reader from before it shows the
+   * run as ended.
+   */
+  'run.reopen': z.object({ note: noteId }),
   // A new budget for the run: a user decision, for example to unblock an over-budget refusal.
   'budget.set': z.object({ usd }),
   warn: z.object({ source: z.string(), message: z.string() }),

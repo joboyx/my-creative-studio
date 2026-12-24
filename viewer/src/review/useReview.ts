@@ -19,7 +19,15 @@ export interface PlayerApi {
    */
   pinAtPlayhead: () => void;
   /**
-   * The playhead in seconds, or undefined when the shown version is no video.
+   * Starts the media, if it has a playhead.
+   */
+  play: () => void;
+  /**
+   * Pauses the media.
+   */
+  pause: () => void;
+  /**
+   * The playhead in seconds, or undefined when the shown version has none (a picture).
    */
   playhead: () => number | undefined;
 }

@@ -1,7 +1,7 @@
 import { Suspense, lazy } from 'react';
 import type { DataStore } from '../data/live.js';
 import { EmptyIcon } from '../shell/parts.js';
-import type { RunViewName } from '../shell/Workbench.js';
+import type { RunViewName } from '../route.js';
 
 // The library page loads on first use, so the run page does not download it.
 const LibraryPage = lazy(() =>

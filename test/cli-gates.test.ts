@@ -633,6 +633,6 @@ describe('a log with an open gate and an end', SLOW, () => {
 
     expect(status).toMatchObject({ ended: true, waiting: [] });
     expect(text.stdout.split('\n')[0]).toBe('Nothing waiting.');
-    expect(cli.json('wait', '--timeout', '1')).toMatchObject({ json: { status: 'idle' } });
+    expect(cli.json('wait', '--timeout', '1')).toMatchObject({ json: { status: 'ended' } });
   });
 });

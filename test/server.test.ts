@@ -23,6 +23,7 @@ import {
   readEvents,
 } from '../src/core/index.js';
 import { projectKey } from '../src/core/library.js';
+import { startListening } from '../src/core/listeners.js';
 import { SLOW } from './slow.js';
 import { makeTempDir, removeTempDir } from './temp-dir.js';
 
@@ -548,6 +549,29 @@ describe('page actions', SLOW, () => {
     expect(JSON.parse(missing.body)).toMatchObject({ refused: true, code: 'asset_not_found' });
     expect(bad.status).toBe(400);
     expect(readEvents(studio.dir)).toHaveLength(1);
+  });
+
+  it('opens an ended run again with a note from the page, and tells whether an agent listens', async () => {
+    const studio = await serve(
+      { ...userStart, data: { ...userStart.data, budget_usd: 0 } } as EventInput,
+      { run: 'r1', by: 'studio', type: 'asset.add', data: { asset: 'as_v1' } },
+      { run: 'r1', by: 'agent', type: 'run.end', data: {} },
+    );
+    const listening = async () =>
+      JSON.parse((await http(studio.url, '/api/runs/r1/listening')).body) as unknown;
+    expect(await listening()).toEqual({ listening: false, handed: [] });
+
+    const result = await post(studio.url, '/api/runs/r1/notes', { asset: 'as_v1', text: 'Louder' });
+    const wait = startListening(studio.dir, 'r1', Date.now() + 60_000);
+
+    expect(result.status).toBe(200);
+    expect(readEvents(studio.dir).slice(-2)).toMatchObject([
+      { type: 'note.add', by: 'user' },
+      { type: 'run.reopen', by: 'user' },
+    ]);
+    expect(await listening()).toEqual({ listening: true, handed: [] });
+    wait.end(['nt_1']);
+    expect(await listening()).toEqual({ listening: false, handed: ['nt_1'] });
   });
 
   it('returns 400 with a hint for a body that misses the answer', async () => {

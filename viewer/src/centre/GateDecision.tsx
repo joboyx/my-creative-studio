@@ -16,20 +16,7 @@ import {
   mediaFacts,
 } from './decisions.js';
 import { mediaUrl, videoUrl } from './model.js';
-import { useFileText } from './file-text.js';
-
-/*
- * The whole text of a text file, such as subtitles: at the final gate the user reads the exact
- * text that ships. It shows nothing until the file loads, and says so when it cannot load.
- */
-function TextFile(props: { url: string }) {
-  const text = useFileText(props.url);
-  return text === null ? (
-    <span className="meta">loading</span>
-  ) : (
-    <pre className="vtext">{text}</pre>
-  );
-}
+import { TextFile } from './TextFile.js';
 
 /*
  * Whether the server refuses the file at `url` because it changed on disk after the run

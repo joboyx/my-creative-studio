@@ -15,6 +15,7 @@ A user makes a project folder, starts a run in it, moves the run through the sta
 - `doc-put` writes or replaces a composed block from a file.
 - `promise-lock` locks provider, model, length, format and motion.
 - `pause`, `resume`, `stop`, `end` control the run.
+- `reopen`: the user's note on an ended run writes `note.add` and `run.reopen` together and the run goes on with everything as it was; `end` ends it again and writes the wrap report again. On a stopped run the note is only saved. An open note from before the end opens the run at the next `mycs wait`.
 
 ## How to get to it (user POV)
 
@@ -43,6 +44,10 @@ Preconditions:
 - **Promise.** Run `promise lock --provider example --model video-1 --length 30 --format 9:16 --motion "live action"`. Stdout has `"type":"promise.lock"`.
 - **User pause.** Run `pause --by user --reason "Waiting for the logo files"`, then `resume`. The resume exits 3 with code `needs_user`; `resume --by user` exits 0 and `status --json` has `"paused":false`.
 - **End.** Run `end`. Refused in this order: exit 3 `gate_open` while a gate waits for the user (also with `--by user`; see [gates.md](./gates.md)); `review_missing` on a `standard` or `full` run with no `reviewed` check (see [assets-and-checks.md](./assets-and-checks.md)); `delivery_blocked` while a check failed or did not run and the user has not accepted it at the `final` gate; `final_missing` while the final gate asks (Steer, Checkpoints with a budget) and the user has not passed it. Exit 0 with `"type":"run.end"` after `gate open final --title Ship?` and `gate resolve final approve --by user`.
+- **Reopen.** On an ended run start `wait --timeout 120` in the background, then `note add "Hold the last shot longer" --asset <version_id> --at 2 --by user`. The log ends with `note.add` and `run.reopen` (`by` `user`), `status --json` has `"ended":false`, and after 15 s the wait prints `"status":"notes"` with the note. Then `version add <deliverable> --asset <new_id>`, `note reply <note> "Held 1 s longer" --addressed-in 2`, `end`: exit 0 and a new wrap report. The same note as `--by agent` is exit 3 `needs_user`.
+- **End with an open note.** `note add "Start later" --asset <version_id> --by user`, then `end`: exit 0 with `open_notes`. `wait --timeout 30` prints `"status":"notes"` with it, the last log line is `run.reopen` (`by` `user`), and `stage W5` works. Once every note has its answer, `end` prints no `open_notes` and `wait --timeout 1` prints `{"status":"ended"}`.
+- **Reopen after a raise from $0.** On a free `standard` run open `concept-and-budget` and `storyboard` (each passes at once), record a `reviewed` check, `end`, `budget set 5 --by user`, pass the final gate, `end` again, then add a user note: `spend reserve --provider fal --model video-1 --usd 1` is exit 3 `concept_gate_not_passed`.
+- **Reopen with ProRes files.** With `{"intermediates":"prores"}` in the project settings, cut a clip, add it as a version, end, and add a user note. Make and add the next version: `gate open final` works. `run deliver.platform` and `run video.probe` of the first clip are exit 3 `asset_changed` with `render it again`; the new clip ships.
 - **Proof.** `node $D capture <dir>`; `evidence/events.jsonl` has one line per command above, each with `"run"` and `"by"`.
 
 ## Gotchas

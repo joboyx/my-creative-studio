@@ -1,4 +1,5 @@
 import type { CSSProperties } from 'react';
+import { PAGE_TABS, type PageTab } from '../route.js';
 import type { RunSummary, SpendRing, StateChip } from '../model/run-view.js';
 import { THEME_CHOICES, THEME_LABEL, type ThemeChoice, themeChoice } from '../theme/theme.js';
 
@@ -28,19 +29,16 @@ export function ThemePicker(props: {
   );
 }
 
-/**
- * The two pages of a run: Now, and the full workbench under the hood.
- */
-export type PageTab = 'now' | 'hood';
-
-const TABS: readonly [PageTab, string][] = [
-  ['now', 'Now'],
-  ['hood', 'Under the hood'],
-];
+const TAB_NAME: Record<PageTab, string> = {
+  now: 'Now',
+  results: 'Results',
+  plan: 'Plan',
+  hood: 'Under the hood',
+};
 
 /**
- * The top bar: project and run, the run picker, the run state, the two pages of the run, the
- * palette button and the spend ring.
+ * The top bar: project and run, the run picker, the run state, the pages of the run, the
+ * library, the palette button and the spend ring.
  */
 export function TopBar(props: {
   project: string;
@@ -57,6 +55,14 @@ export function TopBar(props: {
   onTheme: (theme: ThemeChoice) => void;
   tab: PageTab;
   onTab: (tab: PageTab) => void;
+  /**
+   * How many files are finished.
+   */
+  results: number;
+  /**
+   * Opens the library; a shared copy has none.
+   */
+  onLibrary: (() => void) | undefined;
 }) {
   const { project, runs, run, title, chip, replaying, spend, paletteKey } = props;
   return (
@@ -91,18 +97,31 @@ export function TopBar(props: {
         </span>
       )}
       <nav className="tabs" aria-label="Pages of the run">
-        {TABS.map(([tab, name]) => (
+        {PAGE_TABS.map((tab) => (
           <button
             key={tab}
             type="button"
             aria-current={props.tab === tab ? 'page' : undefined}
             onClick={() => props.onTab(tab)}
           >
-            {name}
+            {TAB_NAME[tab]}
+            {tab === 'results' && props.results > 0 && (
+              <>
+                {' '}
+                <span className="num" data-testid="results-count">
+                  {props.results}
+                </span>
+              </>
+            )}
           </button>
         ))}
       </nav>
       <span className="grow" />
+      {props.onLibrary !== undefined && (
+        <button type="button" className="btn sm" onClick={props.onLibrary}>
+          Library
+        </button>
+      )}
       <button
         type="button"
         className="cmdk-btn"

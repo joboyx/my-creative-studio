@@ -1,0 +1,145 @@
+/*
+ * The Results view: the cards of the finished files, and beside them the opened file. The cards and
+ * the headline are those of Now (now.css), the player and the notes those of the review room
+ * (review.css).
+ */
+.rs-cols {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--sp-5);
+  align-items: start;
+  margin-top: var(--sp-5);
+}
+/* On a phone the cards of a few files are small, so the player is on the first screen. */
+.rs[data-few] .rs-cols > .ngrid {
+  grid-template-columns: repeat(auto-fill, 104px);
+}
+@media (min-width: 821px) {
+  .rs-cols {
+    grid-template-columns: minmax(0, 1fr) minmax(320px, 380px);
+  }
+  /* A landscape picture needs width to be large. */
+  .rs[data-wide] .rs-cols {
+    grid-template-columns: minmax(0, 1fr) minmax(320px, 46%);
+  }
+  /* With a few files the opened one takes the page. */
+  .rs[data-few] .rs-cols {
+    grid-template-columns: 200px minmax(0, 1fr);
+  }
+  .rs[data-few] .rs-cols > .ngrid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  /* Beside a long grid the opened file stays on the screen. */
+  .rs-open {
+    position: sticky;
+    top: 0;
+  }
+}
+.rs .meta {
+  font-size: var(--fs-sm);
+}
+.rs .ngrid .meta {
+  color: var(--ink-3);
+}
+.rs-open {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--sp-3);
+  scroll-margin-top: var(--sp-3);
+}
+.rs-open .rv-player {
+  padding: var(--sp-3);
+}
+.rs-open .rv-hit {
+  cursor: pointer;
+  /* A finger that moves up or down scrolls the page. */
+  touch-action: pan-y;
+}
+.rs-what {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 2px var(--sp-3);
+}
+.rs-what h2 {
+  font: 600 var(--fs-md) / 1.35 var(--f-body);
+}
+.rs-acts {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px var(--sp-2);
+}
+.rs-acts .seg {
+  flex-wrap: wrap;
+}
+.rs-acts a.btn {
+  text-decoration: none;
+}
+
+/* From file to file on a phone: the way back on the left, the moves under the thumb. */
+.rs-moves {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-2);
+}
+/* A finger needs a taller button than a mouse. */
+.rs-moves .btn {
+  height: 40px;
+  padding: 0 var(--sp-3);
+}
+.rs-moves .meta {
+  margin-right: auto;
+}
+.rs-moves [aria-disabled='true'] {
+  color: var(--ink-3);
+  cursor: default;
+}
+
+/* A version that came while the user writes about the one before it. */
+.rs-newer {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--sp-2);
+  padding: var(--sp-2) var(--sp-3);
+  border-radius: var(--r);
+  background: var(--decide-bg);
+  font-size: var(--fs-ui);
+}
+
+/* What became of the note. */
+.rs-agent {
+  display: grid;
+  gap: var(--sp-2);
+  padding: var(--sp-3);
+  border-radius: var(--r);
+  background: var(--ok-bg);
+  color: var(--ink);
+  font-size: var(--fs-ui);
+}
+.rs-agent p {
+  margin: 0;
+}
+.rs-agent:is([data-reach='nobody'], [data-reach='stopped']) {
+  background: var(--warn-bg);
+}
+.rs-agent:is([data-reach='with-answer'], [data-reach='with-resume']) {
+  background: var(--decide-bg);
+}
+.rs-paste {
+  display: flex;
+  align-items: start;
+  gap: var(--sp-2);
+}
+.rs-paste code {
+  flex: 1;
+  min-width: 0;
+  padding: var(--sp-2);
+  border-radius: var(--r-sm);
+  background: var(--surface);
+  font: 400 var(--fs-sm) / 1.5 var(--f-mono);
+  overflow-wrap: anywhere;
+  user-select: all;
+}

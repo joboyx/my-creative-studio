@@ -3,6 +3,7 @@ import { type Stage, stage } from '../../core/schema/event.js';
 import { shippedWorkflowDir, workflowWords } from '../../core/workflows.js';
 import { append, runContext, runState } from '../context.js';
 import { example } from '../help.js';
+import { openNotesField } from '../note-list.js';
 import { parseNonEmpty, printEvent } from '../output.js';
 
 /**
@@ -34,7 +35,8 @@ export function register(program: Command): void {
           ...(reason === undefined ? {} : { nothing_to_show: reason }),
         },
       });
-      printEvent(event, { stage: name });
+      // An agent on a job with no gate hears the user's notes here, between two steps.
+      printEvent(event, { stage: name, ...openNotesField(runState(context)) });
     });
   example(
     command,

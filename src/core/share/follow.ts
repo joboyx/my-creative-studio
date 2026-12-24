@@ -117,7 +117,9 @@ export function followRun(options: FollowOptions): Promise<void> {
           if (added.length > 0) {
             pending = true;
             urgent ||= added.some((event) => URGENT_TYPES.has(event.type));
-            ended ||= added.some((event) => event.type === 'run.end');
+            // A note of the user can open the run again before the last push went out.
+            const turn = added.findLast(({ type }) => type === 'run.end' || type === 'run.reopen');
+            if (turn !== undefined) ended = turn.type === 'run.end';
           }
         }
         if (!pending || options.paused?.() === true) return;

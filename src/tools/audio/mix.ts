@@ -13,7 +13,7 @@ import {
   ROLE_GAIN_DB,
   mixSpec,
 } from '../../core/schema/mix.js';
-import { findAsset } from '../../core/tools/assets.js';
+import { assetFile, findAsset } from '../../core/tools/assets.js';
 import { type ToolRun, ToolFailure } from '../../core/tools/contract.js';
 import { probeMedia, runMedia } from '../ffmpeg.js';
 import { loudnessFilter, measureLoudness } from '../loudness.js';
@@ -447,7 +447,7 @@ async function placeTracks(projectDir: string, spec: MixSpec): Promise<PlacedTra
         'pass an audio asset',
       );
     }
-    const file = join(projectDir, record.path);
+    const file = assetFile(projectDir, record);
     const info = await probeMedia(file);
     if (info.audio === undefined) {
       throw new ToolFailure(`${track.asset} has no audio stream`, 'pass an asset with sound');

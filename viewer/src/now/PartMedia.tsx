@@ -61,6 +61,7 @@ function showMiddle(video: HTMLVideoElement, durationS: number | null): void {
 export function VideoFrame(props: {
   view: Pick<PartView, 'record' | 'durationS'>;
   onAspect: (aspect: number) => void;
+  onLength?: ((seconds: number) => void) | undefined;
 }) {
   const [ref, seen] = useSeen<HTMLSpanElement>();
   const [turn, setTurn] = useState(false);
@@ -81,6 +82,7 @@ export function VideoFrame(props: {
             endLoad.current();
             showMiddle(video, props.view.durationS);
             props.onAspect(video.videoWidth / video.videoHeight);
+            if (Number.isFinite(video.duration)) props.onLength?.(video.duration);
           }}
           onError={() => endLoad.current()}
           muted
@@ -95,9 +97,14 @@ export function VideoFrame(props: {
 /**
  * The still picture of a part for its tile: a frame of a video, the image itself, a still of a
  * 3D model, or an icon for a file that has no picture. Nothing for a part with no file. It tells
- * the aspect of the picture once it loads, since the log does not hold the size of every file.
+ * the aspect of the picture once it loads, and the length of a video, since the log does not hold
+ * them for every file.
  */
-export function PartPicture(props: { part: NowPart; onAspect: (aspect: number) => void }) {
+export function PartPicture(props: {
+  part: NowPart;
+  onAspect: (aspect: number) => void;
+  onLength?: (seconds: number) => void;
+}) {
   const { part, onAspect } = props;
   const { view } = part;
   if (view === null) return part.current === null ? null : <File size={20} aria-hidden="true" />;
@@ -116,7 +123,7 @@ export function PartPicture(props: { part: NowPart; onAspect: (aspect: number) =
     );
   }
   if (record.type === 'video') {
-    return <VideoFrame view={view} onAspect={onAspect} />;
+    return <VideoFrame view={view} onAspect={onAspect} onLength={props.onLength} />;
   }
   return record.type === 'audio' ? (
     <AudioLines size={20} aria-hidden="true" />

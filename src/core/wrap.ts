@@ -1,6 +1,6 @@
 import { TEST_CERTIFICATE_NOTICE, signedWithTestCertificate } from './c2pa.js';
 import { roundUsd, usdText } from './money.js';
-import { type PromiseItem, promiseItems, versionOf } from './review.js';
+import { type PromiseItem, type PromiseState, promiseItems, versionOf } from './review.js';
 import { fileRights } from './rights.js';
 import { ACCEPT_NOT_RUN, liveChecks } from './rules/delivery.js';
 import { isPassingAnswer } from './rules/gates.js';
@@ -21,7 +21,7 @@ import type {
 } from './schema/event.js';
 
 /**
- * The wrap report of a run (W7): what was promised against what was delivered, the checks, the
+ * The wrap report of a run (W7): what was promised against what was finished and delivered, the checks, the
  * review rounds, the spend per provider, the time per stage, the tools and the devices and
  * encoders they ran on, the rights of the delivered files, the files, and the lessons. It is a
  * derived view: computed from the run's events and asset records only, so the page, the static
@@ -49,8 +49,8 @@ export interface WrapPromiseFile {
 }
 
 /**
- * One promised deliverable with its platforms, against its delivered files: one file can serve
- * several platforms (`deliver.platform --platform tiktok,reels,shorts`).
+ * One promised deliverable with its platforms, against its finished version and its delivered
+ * files: one file can serve several platforms (`deliver.platform --platform tiktok,reels,shorts`).
  */
 export interface WrapPromiseItem {
   /**
@@ -78,13 +78,22 @@ export interface WrapPromiseItem {
    */
   files: WrapPromiseFile[];
   /**
-   * True when every promised platform has a file (any file when the brief names no platform).
+   * How far it came: `delivered` with a file for at least one platform, `finished` with a version
+   * that is not rejected and no platform file, else `missing`.
    */
-  delivered: boolean;
+  state: PromiseState;
   /**
-   * The promised platforms no file serves.
+   * The number of its finished version, or null when it has none.
    */
-  missing: string[];
+  version: number | null;
+  /**
+   * The measured length of its finished version, or null when it was not measured.
+   */
+  finished_s: number | null;
+  /**
+   * The promised platforms no file was exported for.
+   */
+  not_exported: string[];
 }
 
 /**
@@ -305,14 +314,15 @@ export interface WrapReport {
    */
   ended_at: string | null;
   /**
-   * The seconds from start to end, or null while it is open.
+   * The seconds from start to end, without the time it was ended before a note opened it again, or
+   * null while it is open.
    */
   seconds: number | null;
   /**
-   * The promise locked at W1 and the plan approved at the storyboard gate, against what was
-   * delivered: one item per deliverable with its platforms. `items` is empty when no plan was
-   * approved. `delivered` and `missing` count deliverables: a deliverable with a platform that no
-   * file serves is missing.
+   * The promise locked at W1 and the plan approved at the storyboard gate, against what was made:
+   * one item per deliverable with its platforms. `items` is empty when no plan was approved.
+   * `finished`, `delivered` and `missing` count deliverables, and a delivered one is finished too:
+   * `finished` and `missing` add up to all of them.
    */
   promise: {
     locked: {
@@ -325,6 +335,7 @@ export interface WrapReport {
     swaps: number;
     planned: boolean;
     items: WrapPromiseItem[];
+    finished: number;
     delivered: number;
     missing: number;
   };
@@ -416,8 +427,38 @@ export interface WrapInput {
   assets: readonly AssetRecord[];
 }
 
-function seconds(from: string, to: string): number {
-  return Math.round((Date.parse(to) - Date.parse(from)) / 100) / 10;
+/**
+ * A time the run was ended before a note of the user opened it again, in milliseconds.
+ */
+interface ClosedSpan {
+  from: number;
+  to: number;
+}
+
+function closedSpans(events: readonly StudioEvent[]): ClosedSpan[] {
+  const spans: ClosedSpan[] = [];
+  let from: number | null = null;
+  for (const event of events) {
+    if (event.type === 'run.end') from ??= Date.parse(event.at);
+    if (event.type === 'run.reopen' && event.by !== 'agent' && from !== null) {
+      spans.push({ from, to: Date.parse(event.at) });
+      from = null;
+    }
+  }
+  return spans;
+}
+
+/*
+ * The seconds from one time to another in which the run was open.
+ */
+function seconds(from: string, to: string, closed: readonly ClosedSpan[]): number {
+  const start = Date.parse(from);
+  const end = Date.parse(to);
+  const away = closed.reduce(
+    (sum, span) => sum + Math.max(0, Math.min(end, span.to) - Math.max(start, span.from)),
+    0,
+  );
+  return Math.round((end - start - away) / 100) / 10;
 }
 
 function sorted(values: Iterable<string>): string[] {
@@ -435,12 +476,13 @@ function stagesOf(events: readonly StudioEvent[], closedAt: string | null): Wrap
       ? [{ stage: (event.data as { stage: Stage }).stage, at: event.at }]
       : [],
   );
+  const closed = closedSpans(events);
   return entered.map((entry, index) => {
     const next = entered[index + 1]?.at ?? closedAt;
     return {
       stage: entry.stage,
       entered_at: entry.at,
-      seconds: next === null ? null : seconds(entry.at, next),
+      seconds: next === null ? null : seconds(entry.at, next, closed),
     };
   });
 }
@@ -631,17 +673,19 @@ function promiseByDeliverable(
       planned: item.planned,
       promised_s: item.promisedS,
       files: [],
-      delivered: true,
-      missing: [],
+      state: item.state,
+      version: item.finished?.version ?? null,
+      finished_s: item.finishedS,
+      not_exported: [],
     };
     grouped.set(item.deliverable, entry);
     if (item.platform !== null) entry.platforms.push(item.platform);
     const path = item.delivery === null ? null : pathOf(item.delivery.asset);
     if (path === null) {
-      entry.delivered = false;
-      if (item.platform !== null) entry.missing.push(item.platform);
+      if (item.platform !== null) entry.not_exported.push(item.platform);
       continue;
     }
+    entry.state = 'delivered';
     const file = entry.files.find((known) => known.path === path);
     if (file === undefined) {
       entry.files.push({
@@ -764,7 +808,10 @@ export function wrapReport(input: WrapInput): WrapReport {
     state: state.ended ? 'ended' : state.stopped ? 'stopped' : 'open',
     started_at: start?.at ?? null,
     ended_at: closedAt,
-    seconds: start === undefined || closedAt === null ? null : seconds(start.at, closedAt),
+    seconds:
+      start === undefined || closedAt === null
+        ? null
+        : seconds(start.at, closedAt, closedSpans(events)),
     promise: {
       locked:
         lock === null
@@ -779,8 +826,9 @@ export function wrapReport(input: WrapInput): WrapReport {
       swaps: state.promiseSwaps,
       planned: state.plan !== null,
       items: promised,
-      delivered: promised.filter((item) => item.delivered).length,
-      missing: promised.filter((item) => !item.delivered).length,
+      finished: promised.filter((item) => item.state !== 'missing').length,
+      delivered: promised.filter((item) => item.state === 'delivered').length,
+      missing: promised.filter((item) => item.state === 'missing').length,
     },
     checks: {
       ...state.checkCounts,
@@ -861,12 +909,28 @@ function table(head: string[], rows: string[][]): string[] {
 }
 
 /**
- * The delivered files of a promised deliverable as one line: the file and its length, each file
- * with its platforms when there is more than one, and the platforms still missing; `missing`
- * when nothing was delivered.
+ * The headline of the promise: how many deliverables are finished, how many of them were exported
+ * for a platform, and how many are missing when some are.
+ */
+export function promiseCountsText(promise: WrapReport['promise']): string {
+  const { finished, delivered, missing, items } = promise;
+  return (
+    `${finished} of ${items.length} finished, ${delivered} exported for a platform` +
+    (missing === 0 ? '' : `, ${missing} missing`)
+  );
+}
+
+/**
+ * What was made of a promised deliverable as one line: each delivered file with its length, and
+ * with its platforms when there is more than one, then the platforms it was not exported for; the
+ * finished version and its length when nothing was delivered; `missing` when it has no version.
  */
 export function promiseFilesText(item: WrapPromiseItem): string {
-  if (item.files.length === 0) return 'missing';
+  if (item.state === 'missing') return 'missing';
+  if (item.files.length === 0) {
+    const length = item.finished_s === null ? '' : ` (${item.finished_s} s)`;
+    return `finished v${item.version}${length}, not exported for a platform`;
+  }
   const files = item.files.map(
     (file) =>
       `${file.path}${file.delivered_s === null ? '' : ` (${file.delivered_s} s)`}` +
@@ -875,7 +939,8 @@ export function promiseFilesText(item: WrapPromiseItem): string {
         : ''),
   );
   return (
-    files.join('; ') + (item.missing.length === 0 ? '' : `; missing for ${item.missing.join(', ')}`)
+    files.join('; ') +
+    (item.not_exported.length === 0 ? '' : `; not exported for ${item.not_exported.join(', ')}`)
   );
 }
 
@@ -898,7 +963,7 @@ export function wrapMarkdown(report: WrapReport): string {
     `Run ${report.run} · ${report.workflow ?? 'no workflow'} · ${report.size ?? 'no size'} · ${report.state}` +
       (report.seconds === null ? '' : ` · ${durationText(report.seconds)}`),
     '',
-    '## Promised and delivered',
+    '## Promised and made',
     '',
   ];
   const lock = report.promise.locked;
@@ -914,7 +979,7 @@ export function wrapMarkdown(report: WrapReport): string {
   } else {
     lines.push(
       ...table(
-        ['Deliverable', 'Platforms', 'Promised', 'Delivered'],
+        ['Deliverable', 'Platforms', 'Promised', 'Made'],
         report.promise.items.map((item) => [
           item.title,
           item.platforms.length === 0 ? 'any' : item.platforms.join(', '),
@@ -923,7 +988,7 @@ export function wrapMarkdown(report: WrapReport): string {
         ]),
       ),
       '',
-      `${report.promise.delivered} delivered, ${report.promise.missing} missing.` +
+      `${promiseCountsText(report.promise)}.` +
         (report.promise.items.some((item) => !item.planned)
           ? ' The approved plan lists shots and names no deliverables, so these are the files the run delivered.'
           : ''),

@@ -101,7 +101,9 @@ function progressText(state: RunState, parts: readonly NowPart[], noun: Noun): s
       : 'The job has started. Nothing is made yet.';
   }
   const rejected = countState(parts, 'rejected');
-  if (made === 0 && rejected === 0) return `${countText(all, noun)} planned, nothing made yet`;
+  if (made === 0 && rejected === 0) {
+    return `${countText(all, noun)} planned, ${all === 1 ? 'not' : 'none'} drafted yet`;
+  }
   if (all === 1) {
     const texts: Partial<Record<NowPart['state'], string>> = {
       fix: 'needs a fix',

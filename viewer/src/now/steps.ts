@@ -201,7 +201,7 @@ export function buildSteps(input: NowInput, parts: Parts): Step[] {
       status: made + out === 0 ? 'todo' : made < list.length && !state.ended ? 'now' : 'done',
       text:
         made + out === 0
-          ? 'nothing made yet'
+          ? `${list.length === 1 ? 'not' : 'none'} drafted yet`
           : `${made} of ${list.length} drafted${out > 0 ? `, ${out} rejected` : ''}`,
       assets: id === 'files' || files.length === 0 ? other.work : [],
     });
@@ -214,8 +214,12 @@ export function buildSteps(input: NowInput, parts: Parts): Step[] {
     making('files', files, `${verb}${name}`);
   }
 
-  // The shots count in the review only while they have files of their own.
-  const judged = [...files, ...ownPieces];
+  // The shots count in the review only while they have files of their own, and a picked file that
+  // belongs to no part only once it was judged: its fix must not hide behind a done review.
+  const extra = parts.files.filter(
+    (part) => !files.includes(part) && countState([part], 'passed', 'fix', 'fixed') > 0,
+  );
+  const judged = [...files, ...ownPieces, ...extra];
   const checked = countState(judged, 'passed', 'fix', 'fixed');
   if (judged.length > 0) {
     const done = countState(judged, 'passed') === judged.length || state.ended;

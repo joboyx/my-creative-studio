@@ -6,7 +6,14 @@ import {
   REJECT,
   type ResolvedGate,
 } from '../../../src/core/pure.js';
-import { type NowInput, type NowPart, type Parts, countText, deliveredTo } from './parts.js';
+import {
+  type NowInput,
+  type NowPart,
+  type Parts,
+  countText,
+  deliveredTo,
+  fileNounOf,
+} from './parts.js';
 import { isReview } from './facts.js';
 
 /**
@@ -94,7 +101,10 @@ function groupText(group: Group, parts: Parts): string {
   const list = first.file ? parts.files : parts.pieces;
   // A delivered file that is no copy of a part (a still of a clip) has no part to be named by.
   const known = ids.every((id) => list.some((part) => part.id === id));
-  const own = first.file ? parts.fileNoun : parts.pieceNoun;
+  // The noun of the job's files does not fit a group with a picked file that is none of them.
+  const grouped = list.filter((part) => group.parts.has(part.id));
+  const fileNoun = grouped.some((part) => part.loose) ? fileNounOf(grouped) : parts.fileNoun;
+  const own = first.file ? fileNoun : parts.pieceNoun;
   const noun = known ? own : { one: 'file', many: 'files' };
   const only: NowPart | undefined =
     ids.length === 1 ? list.find((part) => part.id === ids[0]) : undefined;

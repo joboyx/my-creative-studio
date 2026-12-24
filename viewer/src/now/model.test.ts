@@ -17,11 +17,11 @@ class Job {
   readonly log = new LogBuilder();
   readonly assets: AssetRecord[] = [];
 
-  constructor() {
+  constructor(budget_usd = 0) {
     this.log.add('run.start', 'user', {
       title: 'Harbour job',
       size: 'standard',
-      budget_usd: 0,
+      budget_usd,
       gates: 'checkpoints',
     });
   }
@@ -413,6 +413,36 @@ describe('a picked reference in a batch of clips', () => {
     expect(step(model, 'plan')).toBe('2 clips planned');
     expect(model.files.map((part) => part.number)).toEqual(['01', '02', null]);
   });
+
+  const withStill = () =>
+    new Job()
+      .version('clip-01', 1)
+      .version('clip-02', 1)
+      .file('as_still', 'image')
+      .status('as_still', 'picked')
+      .review('as_clip-01_v1', 'pass', 7)
+      .review('as_clip-02_v1', 'pass', 8);
+
+  it('shows in the review step once it was judged, so its fix does not hide', () => {
+    const job = withStill();
+    expect(step(job.now(), 'review')).toBe('2 checked: 2 passed');
+    const noted = withStill().note('as_still', 'Too dark.');
+    for (const model of [job.review('as_still', 'fail', 3, 'Blurry.').now(), noted.now()]) {
+      expect(model.steps.find((entry) => entry.id === 'review')).toMatchObject({
+        status: 'now',
+        text: '3 checked: 2 passed, 1 needs a fix',
+        fixes: [{ title: model.files[2]?.title }],
+      });
+    }
+  });
+
+  it('is no clip in the news', () => {
+    const job = withStill().review('as_still', 'fail', 3, 'Blurry.');
+    expect(newsTexts(job.now())).toEqual([
+      'Reviewed 3 files: 2 passed, 1 needs a fix',
+      'Drafted 3 files',
+    ]);
+  });
 });
 
 describe('the files a run starts from', () => {
@@ -545,9 +575,9 @@ describe('one video made of shots', () => {
 
   it('counts the shots, not a picked reference, while the video is not made', () => {
     const job = planned().file('as_ref', 'image').status('as_ref', 'picked');
-    expect(job.now().headline).toBe('3 shots planned, nothing made yet');
+    expect(job.now().headline).toBe('3 shots planned, none drafted yet');
     expect(job.now().pieces[0]?.stateText).toBe('Not started');
-    expect(step(job.now(), 'files')).toBe('nothing made yet');
+    expect(step(job.now(), 'files')).toBe('not drafted yet');
     job.take('s1', 'as_pier', 'image');
     expect(job.now().headline).toBe('Making the shots: 1 of 3 drafted');
     expect(job.version('film', 1).now().headline).toBe('The video is drafted');
@@ -678,14 +708,11 @@ describe('what waits on the user', () => {
     expect(newsTexts(paused.now())[0]).toBe('You paused the job: lunch');
   });
 
-  it('asks again after the approved files changed', () => {
-    const stale = job();
-    stale.log
-      .add('gate.open', 'agent', { gate: 'final', title: 'Ship it?', options: [] })
-      .add('gate.resolve', 'user', { gate: 'final', answer: 'approve' });
-    expect(stale.now().phase).toBe('working');
-    stale.version('clip-01', 2);
-    expect(stale.now().phase).toBe('waiting');
+  it('asks again after the approved files changed, but not on a free job', () => {
+    const changed = (budget: number) =>
+      new Job(budget).version('clip-01', 1).final('approve').version('clip-01', 2).now().phase;
+    expect(changed(5)).toBe('waiting');
+    expect(changed(0)).toBe('working');
   });
 });
 

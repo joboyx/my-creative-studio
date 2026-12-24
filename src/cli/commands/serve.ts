@@ -3,15 +3,20 @@ import { fileURLToPath } from 'node:url';
 import { type Command, InvalidArgumentError } from 'commander';
 import { projectContext } from '../context.js';
 import { example } from '../help.js';
-import { CliError, printJson } from '../output.js';
+import { CliError, printJson, printJsonError } from '../output.js';
 
 /**
  * The package.json version. scripts/build.mjs replaces it with a string literal at build time.
  */
 declare const __MYCS_VERSION__: string;
 
+/**
+ * The address that only this machine reaches.
+ */
+const THIS_MACHINE = '127.0.0.1';
+
 interface ServeOptions {
-  host: string;
+  host?: string;
   port: number;
   status?: boolean;
 }
@@ -35,8 +40,7 @@ export function register(program: Command): void {
     )
     .option(
       '--host <address>',
-      'the address to listen on; who can reach another address (a private network) is up to you',
-      '127.0.0.1',
+      'the address to listen on (default: serve_host of the home settings, else 127.0.0.1); who can reach another address (a private network) is up to you',
     )
     .option('--port <port>', 'the port; 0 picks a free one', parsePort, 0)
     .option(
@@ -63,14 +67,26 @@ export function register(program: Command): void {
         printJson({ url: running, reused: true });
         return;
       }
-      const { url, stop } = await startServer({
-        ...context,
-        host: options.host,
-        port: options.port,
-        // The page build sits beside the CLI bundle: dist/mycs.mjs and dist/viewer/.
-        viewerDir: resolve(fileURLToPath(new URL('viewer/', import.meta.url))),
-        version: __MYCS_VERSION__,
-      });
+      const start = (host: string) =>
+        startServer({
+          ...context,
+          host,
+          port: options.port,
+          // The page build sits beside the CLI bundle: dist/mycs.mjs and dist/viewer/.
+          viewerDir: resolve(fileURLToPath(new URL('viewer/', import.meta.url))),
+          version: __MYCS_VERSION__,
+        });
+      const { serve_host: home } = context.settings;
+      const { url, stop } = await start(options.host ?? home ?? THIS_MACHINE).catch(
+        (error: NodeJS.ErrnoException) => {
+          // The address of a private network is gone while its VPN is off: the page still opens.
+          if (options.host !== undefined || error.code !== 'EADDRNOTAVAIL') throw error;
+          printJsonError({
+            warning: `serve_host ${home} is not an address of this machine now (is the private network on?), so only this machine can open the page`,
+          });
+          return start(THIS_MACHINE);
+        },
+      );
       for (const signal of ['SIGINT', 'SIGTERM'] as const) {
         process.once(signal, () => {
           stop();

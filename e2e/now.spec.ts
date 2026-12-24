@@ -142,6 +142,54 @@ test('one film in two sizes shows its preview, its time line and its first shots
   await expect(now.getByTestId('now-grid').locator('video')).toHaveCount(1);
 });
 
+test('a job shows its step in the words of its workflow, and the parts of each finished file', async ({
+  page,
+  studio,
+}, testInfo) => {
+  const plan = join(studio.project, 'two-files.json');
+  writeFileSync(
+    plan,
+    JSON.stringify({
+      rows: [
+        { id: 'pool', title: 'The empty pool', in_s: 0, out_s: 8, deliverable: 'video' },
+        { id: 'dive', title: 'The dive', in_s: 8, out_s: 10, deliverable: 'video' },
+        { id: 'splash', title: 'The splash', deliverable: 'teaser' },
+      ],
+      deliverables: [
+        { id: 'video', title: 'Low Tide, the video', length_s: 10 },
+        { id: 'teaser', title: 'Low Tide, the teaser', length_s: 6 },
+      ],
+    }),
+  );
+  studio.mycs('run', 'start', '--title', 'Low Tide', '--size', 'quick', '--workflow', 'short-film');
+  studio.mycs('stage', 'W2');
+  studio.mycs('doc', 'put', 'storyboard', 'plan', '--file', plan);
+  studio.mycs('stage', 'W3');
+  studio.mycs('stage', 'W4', '--nothing-to-show', 'You sent the scenes yourself');
+
+  await page.goto(studio.url);
+  const now = page.getByTestId('now');
+  await expect(now.getByRole('heading', { level: 1 })).toHaveText(
+    '3 scenes planned, none drafted yet',
+  );
+  await expect(now.getByTestId('now-current')).toHaveText(
+    'Step now: Put the film togetherYou will see: the whole film with its sound',
+  );
+  await expect(now.getByTestId('now-news')).toContainText(
+    'Nothing to show from “Make the scenes”: You sent the scenes yourself',
+  );
+  const video = now.getByRole('region', { name: 'The scenes of Low Tide, the video' });
+  await expect(video).toContainText('The empty pool');
+  await expect(video).toContainText('The dive');
+  await expect(video).not.toContainText('The splash');
+  await expect(video.getByTestId('now-strip')).toBeVisible();
+  const teaser = now.getByRole('region', { name: 'The scenes of Low Tide, the teaser' });
+  await expect(teaser.getByRole('listitem')).toHaveText(/The splash/);
+  await expect(teaser.getByTestId('now-strip')).toHaveCount(0);
+  expect(await overflow(page)).toBe(0);
+  await shot(page, testInfo, 'now-words');
+});
+
 test('a filter shows only the clips in that state', async ({ page, studio }) => {
   await page.goto(studio.url);
   const tiles = page.getByTestId('now-grid').getByRole('listitem');

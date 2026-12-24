@@ -9,7 +9,9 @@ import {
   capabilitiesOf,
   loadWorkflows,
   rankWorkflows,
+  workflowWords,
 } from '../src/core/workflows.js';
+import { readEvents } from '../src/core/index.js';
 import { FAKE_TOOL_BUNDLE, cliRunner } from './cli/bundle.js';
 import type { FakeMachine } from './core/fake-probe.js';
 import { SLOW } from './slow.js';
@@ -137,6 +139,27 @@ describe('the shipped workflows', () => {
     }
   });
 
+  it('name one part and several, and every stage of their text with what the user sees from it', () => {
+    const subs = new Map(library.subs.map((sub) => [sub.name, sub.text]));
+    for (const { name, header, text } of library.workflows) {
+      const texts = [text, ...(header['sub-workflows'] ?? []).map((sub) => subs.get(sub) ?? '')];
+      // The stages of a heading such as "## Production and post (W3, W4)", and of the commands.
+      const named = texts.flatMap((part) =>
+        [...part.matchAll(/^#+ .*$|mycs stage W\d/gm)].flatMap(
+          ([line]) => line.match(/W[0-7]/g) ?? [],
+        ),
+      );
+      const { part, steps } = workflowWords({ shipped, home: temp(), projectDir: temp() }, name);
+
+      expect(part, name).toEqual({ one: expect.any(String), many: expect.any(String) });
+      expect(Object.keys(steps).sort(), name).toEqual([...new Set(named)].sort());
+      // The agent enters each step with a command, but for the wrap, which follows the end.
+      for (const stage of Object.keys(steps).filter((stage) => stage !== 'W7')) {
+        expect(texts.join('\n'), name).toContain(`mycs stage ${stage}`);
+      }
+    }
+  });
+
   it('carry a stage-by-stage guide: brief questions, review checks and delivery checks', () => {
     for (const workflow of library.workflows) {
       expect(workflow.text, workflow.name).toMatch(
@@ -150,6 +173,15 @@ describe('the shipped workflows', () => {
     }
   });
 });
+
+/*
+ * The plans of a workflow text: its JSON examples with rows.
+ */
+function planExamples(text: string): string[] {
+  return [...text.matchAll(/^```json\n([\s\S]*?)^```$/gm)]
+    .map((match) => match[1] ?? '')
+    .filter((json) => json.includes('"rows"'));
+}
 
 function header(name: string, extra = ''): string {
   return [
@@ -209,6 +241,19 @@ describe('loadWorkflows', () => {
     );
   });
 
+  it('refuses a part with one word and a step with nothing to see', () => {
+    const home = temp();
+    const file = join(home, 'workflows', 'teaser.md');
+    const load = () => loadWorkflows({ shipped, home, projectDir: temp() });
+
+    write(file, header('teaser', 'part: [clip]'));
+    expect(load).toThrow(/part: must be the word for one part and for many/);
+    write(file, header('teaser', 'steps:\n  - W2: Choose the moments'));
+    expect(load).toThrow(/steps\.0: must be "<stage>: <the step> -> <what the user sees/);
+    write(file, header('teaser', 'steps:\n  - W2: Choose -> a list\n  - W2: Cut -> a clip'));
+    expect(load).toThrow(/steps: must name each stage once/);
+  });
+
   it('refuses a name that is not the file name, and a sub-workflow no layer has', () => {
     const home = temp();
     write(join(home, 'workflows', 'teaser.md'), header('trailer'));
@@ -232,6 +277,36 @@ describe('loadWorkflows', () => {
       (w) => w.name === 'teaser',
     );
     expect(teaser?.header.gates).toEqual(['brief', 'final']);
+  });
+});
+
+describe('workflowWords', () => {
+  it('reads the words of the latest layer, and none from a file without them', () => {
+    const roots = { shipped, home: temp(), projectDir: temp() };
+    expect(workflowWords(roots, 'clips')).toMatchObject({
+      part: { one: 'clip', many: 'clips' },
+      steps: { W2: { name: 'Choose the moments' } },
+    });
+
+    write(join(roots.home, 'workflows', 'clips.md'), header('clips'));
+    expect(workflowWords(roots, 'clips')).toEqual({ steps: {} });
+
+    write(
+      join(roots.projectDir, '.my-creative-studio', 'workflows', 'clips.md'),
+      header('clips', 'part: [cut, cuts]\nsteps:\n  - W3: Cut, then trim -> each cut, in order'),
+    );
+    expect(workflowWords(roots, 'clips')).toEqual({
+      part: { one: 'cut', many: 'cuts' },
+      steps: { W3: { name: 'Cut, then trim', expect: 'each cut, in order' } },
+    });
+  });
+
+  it('has none for a run with no workflow, an unknown one, and a file that does not load', () => {
+    const roots = { shipped, home: temp(), projectDir: temp() };
+    write(join(roots.home, 'workflows', 'teaser.md'), 'No header.');
+    for (const name of [null, undefined, 'none', '../clips', 'teaser']) {
+      expect(workflowWords(roots, name), String(name)).toEqual({ steps: {} });
+    }
   });
 });
 
@@ -517,6 +592,51 @@ describe('mycs workflow', SLOW, () => {
       size: 'quick',
       layer: 'home',
     });
+  });
+
+  it('has one plan example per shipped workflow, which doc put accepts', () => {
+    cli.ok('run', 'start', '--title', 'T', '--size', 'quick', '--budget', '0', '--by', 'user');
+    const { workflows } = loadWorkflows({ shipped, home, projectDir: project });
+    for (const { name, text } of workflows) {
+      const examples = planExamples(text);
+      expect(examples, name).toHaveLength(1);
+      write(join(project, 'work', 'plan.json'), examples[0] as string);
+      const put = cli.json('doc', 'put', 'storyboard', name, '--file', 'work/plan.json');
+      expect(put, `${name}: ${put.stderr}`).toMatchObject({ status: 0 });
+    }
+  });
+
+  it('writes the words of the workflow into the log of the run', () => {
+    cli.ok('run', 'start', '--title', 'T', '--size', 'quick', '--workflow', 'clips');
+    cli.ok('stage', 'W0');
+
+    expect(readEvents(project).map((event) => event.data)).toEqual([
+      expect.objectContaining({ workflow: 'clips', part_name: { one: 'clip', many: 'clips' } }),
+      {
+        stage: 'W0',
+        name: 'Agree on the brief',
+        expect: 'the brief, with your platforms and the length',
+      },
+    ]);
+  });
+
+  it('runs a workflow of the user that names no parts and no steps', () => {
+    write(join(home, 'workflows', 'teaser.md'), `${header('teaser')}\nCut it.`);
+
+    expect(cli.ok('workflow', 'show', 'teaser', '--json')).toMatchObject({ layer: 'home' });
+    cli.ok('run', 'start', '--title', 'T', '--size', 'quick', '--workflow', 'teaser');
+    cli.ok('stage', 'W3');
+
+    const [start, stage] = readEvents(project).map((event) => event.data);
+    expect(start).not.toHaveProperty('part_name');
+    expect(stage).toEqual({ stage: 'W3' });
+  });
+
+  it('keeps the parts and the steps of the workflow a new one starts from', () => {
+    cli.ok('workflow', 'new', 'talk-recap', '--from', 'clips');
+
+    const roots = { shipped, home, projectDir: project };
+    expect(workflowWords(roots, 'talk-recap')).toEqual(workflowWords(roots, 'clips'));
   });
 
   it('writes nothing for a workflow whose header does not fit', () => {

@@ -69,9 +69,9 @@ export function register(program: Command): void {
     );
   example(
     put,
-    'mycs doc put brief brief --file work/brief.json   # {goal, platform?, length?, questions?: [{text}]}',
+    'mycs doc put brief brief --file work/brief.json   # {goal, audience?, platform?, length?, must_keep?, must_avoid?, rights?, workflow?: texts, questions?: [{text}]}',
     'mycs doc put concepts concepts --file work/concepts.json   # {concepts: [{id, title, pitch}]}, 1 to 3',
-    'mycs doc put storyboard plan --file work/plan.json   # {rows: [{id, title, in_s, out_s, hook, why, crop_x?}]}',
+    'mycs doc put storyboard plan --file work/plan.json   # {rows: [{id, title, in_s?, out_s?, hook?, why?, crop_x?, deliverable?}], deliverables?: [{id, title, length_s}]}',
     'mycs doc put card notes --file work/notes.md   # Markdown text',
     'mycs doc put html timeline --file work/timeline.html   # one HTML document',
   );

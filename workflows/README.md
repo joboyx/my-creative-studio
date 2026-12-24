@@ -15,6 +15,10 @@ inputs: [video] # what the user brings: video, audio, image, text, 3d
 outputs: ['video:9x16'] # what it makes: video, audio, image or 3d, with an aspect when it matters
 size: standard # the usual size: quick, standard or full
 layout: batch # the page layout of W3 to W5: batch, storyboard, clock, edit-room, rounds
+part: [clip, clips] # what one part of the job is called, and several, in plain words
+steps: # each stage it uses: <stage>: <the step in plain words> -> <what the user sees from it>
+  - W0: Agree on the brief -> the brief, with your platforms and the length
+  - W2: Choose the moments -> the scored moments, then the clip plan
 gates: [brief, storyboard, final] # the gates it opens
 sub-workflows: [transcribe, captions] # files in sub/
 capabilities: [speech.transcribe, video.edit] # registry capabilities (data/tools/*.json) it uses
@@ -24,6 +28,10 @@ checks: social-9x16 # the check profile of its deliverables, when one fits
 proven: 0 real runs # raised only when a real run with it passed
 ---
 ```
+
+`part` and `steps` are the words the studio page shows: `mycs run start --workflow <name>` and `mycs stage <stage>` write them into the log of the run. A shipped workflow has both, with a step for every stage its text names; a workflow of the user works without them.
+
+The steps of a shipped workflow also say what the parts are in the plan, with one example of the plan as JSON (the test puts it on the page with `mycs doc put`), and what to show at each step.
 
 A sub-workflow header has `name`, `summary`, and optionally `capabilities`, `needs` and `craft`. `test/workflows.test.ts` checks every header, capability, craft link and sub-workflow name.
 

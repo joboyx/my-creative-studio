@@ -7,6 +7,7 @@ import type {
   GateMode,
   GatePreset,
   KnownEvent,
+  PartName,
   Size,
   Stage,
 } from './schema/event.js';
@@ -286,9 +287,10 @@ export interface PlanRow {
    */
   title: string;
   /**
-   * The planned length in seconds: the deliverable's `length_s`, or the row's `out_s - in_s`.
+   * The planned length in seconds: the deliverable's `length_s`, or the row's `out_s - in_s`; null
+   * for a row with no times, such as a picture.
    */
-  lengthS: number;
+  lengthS: number | null;
   /**
    * True when the storyboard named it in its `deliverables`; false for a row of a storyboard
    * with no such list, which counts as a deliverable of its own.
@@ -602,6 +604,20 @@ export interface RunState {
    */
   budgetUsd: number | null;
   /**
+   * What the workflow calls the parts of the job, or null when the log does not say.
+   */
+  partName: PartName | null;
+  /**
+   * The words of the workflow for the step at the current stage: its name and what the user sees
+   * from it. Null when the log does not say.
+   */
+  step: { name: string; expect?: string } | null;
+  /**
+   * Whether something from the current stage can be seen on the page: a document, a take, a
+   * version, a delivered file or a shown result that came since the run entered it.
+   */
+  stageShown: boolean;
+  /**
    * The workflow name.
    */
   workflow: string | null;
@@ -765,6 +781,9 @@ export function emptyRunState(): RunState {
     title: null,
     size: null,
     budgetUsd: null,
+    partName: null,
+    step: null,
+    stageShown: false,
     workflow: null,
     gates: { preset: null, modes: {} },
     stage: null,

@@ -209,6 +209,35 @@ describe('document mode', () => {
     ]);
   });
 
+  it('shows a plan of parts with no times under the word of the workflow, each with its file', () => {
+    const run = new LogBuilder()
+      .add('run.start', 'user', {
+        title: 'Harbour film',
+        size: 'quick',
+        budget_usd: 0,
+        gates: 'checkpoints',
+        part_name: { one: 'scene', many: 'scenes' },
+      })
+      .add('stage.enter', 'agent', { stage: 'W2' })
+      .add('doc.put', 'agent', {
+        block: 'storyboard',
+        id: 'plan',
+        body: {
+          rows: [
+            { id: 'quay', title: 'The quay', deliverable: 'film' },
+            { id: 'end', title: 'The end card' },
+          ],
+          deliverables: [{ id: 'film', title: 'The last ferry', length_s: 24 }],
+        },
+      });
+    const plan = block(centre('W2', { events: run.events }), 'plan');
+    expect(plan.textContent).toMatch(/2 scenes(?! ·)/);
+    expect([...plan.querySelectorAll('.shots > div')].map((row) => row.textContent)).toEqual([
+      '1The quayThe last ferry',
+      '2The end card',
+    ]);
+  });
+
   it('keeps say lines between the blocks in the order the run wrote them', () => {
     const page = centre('W2');
     const order = [...page.querySelectorAll('.doc > .say, .doc > .block')].map(

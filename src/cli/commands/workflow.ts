@@ -151,6 +151,8 @@ function yamlValue(value: string): string {
 export function headerText(header: WorkflowHeader): string {
   const lines = Object.entries(header).flatMap(([key, value]) => {
     if (value === undefined) return [];
+    // A step is a sentence and may hold a comma, so the steps go one on a line.
+    if (key === 'steps') return ['steps:', ...(header.steps ?? []).map((step) => `  - ${step}`)];
     if (Array.isArray(value)) return [`${key}: [${value.map(yamlValue).join(', ')}]`];
     return [`${key}: ${key === 'summary' || key === 'proven' ? value : yamlValue(value)}`];
   });

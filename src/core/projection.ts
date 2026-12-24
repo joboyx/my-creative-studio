@@ -31,7 +31,7 @@ import {
   type StudioEvent,
   isKnownEvent,
 } from './schema/event.js';
-import { briefBody, storyboardBody } from './schema/blocks.js';
+import { briefBody, rowLength, storyboardBody } from './schema/blocks.js';
 
 const STAGE_NAMES: Record<Stage, string> = {
   W0: 'Brief',
@@ -106,12 +106,23 @@ function step(draft: RunState, event: StudioEvent): void {
   // The feed text reads the state before the event (an open gate's title, the promise before).
   const text = feedText(known, draft);
   const named = namedText(known, draft);
+  const why = whyText(known, draft);
   applyKnown(draft, known);
   if (text === null) return;
   const item: FeedItem = { at: event.at, by: event.by, kind: event.type, text };
   if (named !== null) item.named = named;
-  if (event.type === 'say' && event.data.why !== undefined) item.why = event.data.why;
+  if (why !== undefined) item.why = why;
   draft.feed.push(item);
+}
+
+/*
+ * The line under a feed line: why the agent said it, or why nothing came of the step it leaves.
+ */
+function whyText(event: KnownEvent, before: RunState): string | undefined {
+  if (event.type === 'say') return event.data.why;
+  if (event.type !== 'stage.enter' || event.data.nothing_to_show === undefined) return undefined;
+  const step = before.step === null ? 'the last step' : `“${before.step.name}”`;
+  return `Nothing to show from ${step}: ${event.data.nothing_to_show}`;
 }
 
 /*
@@ -146,16 +157,23 @@ function applyKnown(draft: RunState, event: KnownEvent): void {
       draft.size = event.data.size;
       draft.budgetUsd = event.data.budget_hidden === true ? null : event.data.budget_usd;
       draft.workflow = event.data.workflow ?? null;
+      draft.partName = event.data.part_name ?? null;
       draft.gates = { preset: event.data.gates, modes: {} };
       return;
     case 'budget.set':
       expireFreePasses(draft, event.data.usd);
       draft.budgetUsd = event.data.usd;
       return;
-    case 'stage.enter':
-      draft.stage = event.data.stage;
-      draft.stages.push(event.data.stage);
+    case 'stage.enter': {
+      const { stage, name, expect } = event.data;
+      // Entering the stage again does not take back what was shown in it.
+      if (stage !== draft.stage) draft.stageShown = false;
+      draft.stage = stage;
+      draft.stages.push(stage);
+      draft.step =
+        name === undefined ? null : { name, ...(expect === undefined ? {} : { expect }) };
       return;
+    }
     case 'run.pause':
       if (!draft.paused || draft.pausedBy === 'agent') draft.pausedBy = event.by;
       draft.paused = true;
@@ -221,6 +239,7 @@ function applyKnown(draft: RunState, event: KnownEvent): void {
     case 'doc.put': {
       const doc: DocState = { ...event.data, by: event.by, at: event.at };
       draft.docs[event.data.id] = doc;
+      draft.stageShown = true;
       return;
     }
     case 'say':
@@ -247,6 +266,7 @@ function applyKnown(draft: RunState, event: KnownEvent): void {
       // The first hash of an asset holds: a later asset.add cannot name another file.
       if (hash !== undefined) draft.assetHashes[asset] ??= hash;
       if (preview_hash !== undefined) draft.previewHashes[asset] ??= preview_hash;
+      if (slot !== undefined || deliver !== undefined) draft.stageShown = true;
       if (slot !== undefined) {
         (draft.slots[slot] ??= []).push(asset);
         settleBroken(draft, slot);
@@ -273,6 +293,7 @@ function applyKnown(draft: RunState, event: KnownEvent): void {
     case 'version.add': {
       const { deliverable, version, asset } = event.data;
       (draft.versions[deliverable] ??= []).push({ version, asset, at: event.at });
+      draft.stageShown = true;
       settleBroken(draft, deliverable);
       return;
     }
@@ -364,6 +385,7 @@ function applyKnown(draft: RunState, event: KnownEvent): void {
     }
     case 'output.show':
       draft.shown.push({ ...event.data, at: event.at, index });
+      draft.stageShown = true;
       return;
   }
 }
@@ -394,12 +416,15 @@ function lockedPlan(draft: RunState, at: string, index: number): LockedPlan {
         named: true,
       }));
     }
-    return body.data.rows.map((row) => ({
-      id: row.id,
-      title: row.title,
-      lengthS: Number((row.out_s - row.in_s).toFixed(3)),
-      named: false,
-    }));
+    return body.data.rows.map((row) => {
+      const length = rowLength(row);
+      return {
+        id: row.id,
+        title: row.title,
+        lengthS: length === null ? null : Number(length.toFixed(3)),
+        named: false,
+      };
+    });
   });
   const brief = docs.findLast((doc) => doc.block === 'brief')?.body;
   const listed =

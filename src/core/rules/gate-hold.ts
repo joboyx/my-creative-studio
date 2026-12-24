@@ -111,9 +111,7 @@ function heldStep(state: RunState, event: EventInput, waiting: readonly OpenGate
   if (event.by === 'user' && event.type !== 'run.end') return null;
   switch (event.type) {
     case 'stage.enter':
-      return stageIndex(event.data.stage) > stageIndex(state.stage)
-        ? `enter ${event.data.stage}`
-        : null;
+      return isLaterStage(state, event.data.stage) ? `enter ${event.data.stage}` : null;
     case 'asset.add':
       if (event.data.deliver !== undefined) return 'deliver a file';
       return event.data.slot === undefined ? null : `make a take for ${event.data.slot}`;
@@ -132,9 +130,12 @@ function heldStep(state: RunState, event: EventInput, waiting: readonly OpenGate
   }
 }
 
-// The place of a stage in the run; before the first stage, every stage is later.
-function stageIndex(stage: Stage | null): number {
-  return stage === null ? -1 : STAGE_ORDER.indexOf(stage);
+/**
+ * Tells whether a stage comes after the one the run is in; before the first, every stage does.
+ */
+export function isLaterStage(state: RunState, stage: Stage): boolean {
+  const now = state.stage === null ? -1 : STAGE_ORDER.indexOf(state.stage);
+  return STAGE_ORDER.indexOf(stage) > now;
 }
 
 function holdRefusal(open: OpenGate, step: string): HoldDecision {

@@ -65,17 +65,21 @@ export const conceptsBody = z.object({
 });
 
 /**
- * One row of a `storyboard` block: a shot, or a clip of a source video, from `in_s` to `out_s`
- * seconds.
+ * One row of a `storyboard` block: one part of the job, such as a clip of a source video, a scene
+ * of a film, a picture or a section of a sound. A part that runs in time has `in_s` and `out_s`
+ * in seconds; one that does not (a picture) has neither.
  */
 export const storyboardRow = z
   .object({
     id: text,
     title: text,
-    in_s: z.number().nonnegative().describe('Start in seconds.'),
-    out_s: z.number().nonnegative().describe('End in seconds; greater than in_s.'),
-    hook: text.describe('What holds the viewer in the first seconds.'),
-    why: text.describe('Why this shot or moment is in the plan.'),
+    in_s: z.number().nonnegative().optional().describe('Start in seconds; needs out_s.'),
+    out_s: z.number().nonnegative().optional().describe('End in seconds; greater than in_s.'),
+    hook: text.optional().describe('What holds the viewer in the first seconds.'),
+    why: text.optional().describe('Why this part is in the plan.'),
+    deliverable: text
+      .optional()
+      .describe('The finished file the part belongs to: an id of deliverables.'),
     crop_x: z
       .number()
       .min(0)
@@ -85,10 +89,21 @@ export const storyboardRow = z
         'The horizontal centre of a vertical crop, as a fraction of the source width (0 left, 1 right).',
       ),
   })
-  .refine((row) => row.in_s < row.out_s, {
+  .refine((row) => (row.in_s === undefined) === (row.out_s === undefined), {
+    message: 'give both in_s and out_s, or neither',
+    path: ['out_s'],
+  })
+  .refine((row) => (rowLength(row) ?? 1) > 0, {
     message: 'out_s must be greater than in_s',
     path: ['out_s'],
   });
+
+/**
+ * The length of a storyboard row in seconds, or null for a row with no times.
+ */
+export function rowLength(row: { in_s?: number; out_s?: number }): number | null {
+  return row.in_s === undefined || row.out_s === undefined ? null : row.out_s - row.in_s;
+}
 
 /**
  * One finished file a storyboard plans, when its rows are shots of it: a reel, a cut-down loop.
@@ -100,19 +115,32 @@ export const plannedDeliverable = z.object({
 });
 
 /**
- * The body of a `storyboard` block: the shots or clips in story order (W2). The clips plan of
- * the clips workflow is a storyboard.
+ * The body of a `storyboard` block: the parts of the job in story order (W2). The clips plan of
+ * the clips workflow is a storyboard. A row may name the finished file it belongs to, which must
+ * then be one of the `deliverables`.
  */
-export const storyboardBody = z.object({
-  rows: z.array(storyboardRow).min(1),
-  deliverables: z
-    .array(plannedDeliverable)
-    .min(1)
-    .optional()
-    .describe(
-      'The finished files the plan makes when its rows are shots of them (a reel and its cut-down loop). With the platforms of the brief, they make the promise that the page and the wrap hold against what was delivered. Leave it out when each row is a finished file of its own (a clip, a variant): each row is then a deliverable, with the row id as its id.',
-    ),
-});
+export const storyboardBody = z
+  .object({
+    rows: z.array(storyboardRow).min(1),
+    deliverables: z
+      .array(plannedDeliverable)
+      .min(1)
+      .optional()
+      .describe(
+        'The finished files the plan makes when its rows are shots of them (a reel and its cut-down loop). With the platforms of the brief, they make the promise that the page and the wrap hold against what was delivered. Leave it out when each row is a finished file of its own (a clip, a variant): each row is then a deliverable, with the row id as its id.',
+      ),
+  })
+  .superRefine(({ rows, deliverables = [] }, context) => {
+    const ids = deliverables.map((file) => file.id);
+    rows.forEach(({ deliverable }, index) => {
+      if (deliverable === undefined || ids.includes(deliverable)) return;
+      context.addIssue({
+        code: 'custom',
+        path: ['rows', index, 'deliverable'],
+        message: `"${deliverable}" is not in the deliverables of this plan (${ids.join(', ') || 'it has none'}): name one of them, or add it there`,
+      });
+    });
+  });
 
 /**
  * The body of a `card` block: free Markdown.

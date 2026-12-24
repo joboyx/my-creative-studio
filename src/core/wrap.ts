@@ -66,8 +66,11 @@ export interface WrapPromiseItem {
    */
   platforms: string[];
   /**
-   * The planned length in seconds, or null when the plan does not name the deliverable (a legacy
-   * plan of shots, see `promiseItems`).
+   * Whether the plan names the deliverable; false for a legacy plan of shots (see `promiseItems`).
+   */
+  planned: boolean;
+  /**
+   * The planned length in seconds, or null when the plan gives none.
    */
   promised_s: number | null;
   /**
@@ -625,6 +628,7 @@ function promiseByDeliverable(
       deliverable: item.deliverable,
       title: item.title,
       platforms: [],
+      planned: item.planned,
       promised_s: item.promisedS,
       files: [],
       delivered: true,
@@ -650,6 +654,14 @@ function promiseByDeliverable(
     }
   }
   return [...grouped.values()];
+}
+
+/**
+ * What the plan promised of a deliverable: its length, or why there is none.
+ */
+export function promisedText(item: Pick<WrapPromiseItem, 'planned' | 'promised_s'>): string {
+  if (!item.planned) return 'not in the plan';
+  return item.promised_s === null ? 'in the plan' : `${item.promised_s} s`;
 }
 
 /**
@@ -906,13 +918,13 @@ export function wrapMarkdown(report: WrapReport): string {
         report.promise.items.map((item) => [
           item.title,
           item.platforms.length === 0 ? 'any' : item.platforms.join(', '),
-          item.promised_s === null ? 'not in the plan' : `${item.promised_s} s`,
+          promisedText(item),
           promiseFilesText(item),
         ]),
       ),
       '',
       `${report.promise.delivered} delivered, ${report.promise.missing} missing.` +
-        (report.promise.items.some((item) => item.promised_s === null)
+        (report.promise.items.some((item) => !item.planned)
           ? ' The approved plan lists shots and names no deliverables, so these are the files the run delivered.'
           : ''),
       '',

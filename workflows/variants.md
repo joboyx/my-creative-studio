@@ -7,6 +7,15 @@ inputs: [video]
 outputs: ['video:9x16', 'video:1x1', 'video:4x5', 'video:16x9']
 size: quick
 layout: batch
+part: [cut, cuts]
+steps:
+  - W0: Agree on the brief -> the brief, with every size and length
+  - W2: Plan the cuts -> the list of cuts and what each one keeps
+  - W3: Make the cuts -> each cut as soon as it is made
+  - W4: Check the cuts side by side -> the whole set, with captions where they are needed
+  - W5: Review the cuts -> what the reviewer found in each cut
+  - W6: Deliver the cuts -> the finished file of each cut
+  - W7: Look back -> the report of the job and what it taught
 gates: [brief, storyboard, version, final]
 sub-workflows: [transcribe, pick-moments, captions, review-rounds, platform-delivery, wrap]
 capabilities:
@@ -47,15 +56,54 @@ Ask, in one message, only what the user has not said:
 
 Write the matrix into the brief: `"deliverables": [{"id": "reels-30", "aspect": "9:16", "length_s": 30, "platform": "reels"}]`. Bring the master in with `mycs asset add` and run the sub-workflow **transcribe** on it when it has speech.
 
+Write the answers down as the brief, so the user sees what you understood:
+
+```sh
+mycs doc put brief brief --file work/brief.json --title Brief
+```
+
 ## Plan (W2)
 
 No concept stage: the creative is fixed. W2 is the cut list.
 
 - Make a contact sheet of the master (`mycs run frames.contact --source <master_id> --count 12`) and mark, per shot, where the subject sits. A 16:9 shot reframed to 9:16 keeps 32% of the width: a shot with two subjects far apart, wide text, or a pan across the frame does not survive the crop. List those shots in the plan with a fix (a different moment, a static crop on the main subject, or leave the shot out of the vertical cut).
 - Cut-downs: keep the hook (first 3 s), the product or payoff, and the end card. Drop middle beats whole, never trim inside a line of speech (sub-workflow **pick-moments**, sentence bounds). A 15 s cut is a new edit, not the 30 s cut sped up.
-- Write one `storyboard` row per deliverable with its in and out points and `crop_x`, then the plan gate:
+- The parts of this job are the cuts, and each cut is a finished file: write one `storyboard` row per deliverable with its in and out points in the master and `crop_x`, no `deliverables`, then the plan gate:
+
+```json
+{
+  "rows": [
+    {
+      "id": "reels-30",
+      "title": "Vertical, 30 s",
+      "in_s": 0,
+      "out_s": 30,
+      "hook": "The spill, first frame",
+      "why": "The whole story fits",
+      "crop_x": 0.38
+    },
+    {
+      "id": "reels-15",
+      "title": "Vertical, 15 s",
+      "in_s": 0,
+      "out_s": 15,
+      "hook": "The spill, first frame",
+      "why": "Hook, product and end card; the middle beat goes",
+      "crop_x": 0.38
+    },
+    {
+      "id": "feed-30",
+      "title": "Square, 30 s",
+      "in_s": 0,
+      "out_s": 30,
+      "why": "The feed crops the sides; the end card is padded"
+    }
+  ]
+}
+```
 
 ```sh
+mycs stage W2
 mycs doc put storyboard plan --file work/plan.json --title "Variant plan"
 mycs gate open storyboard --title "Make these <N> variants?" --detail "<one line per variant: id, aspect, length>"
 mycs wait
@@ -63,10 +111,17 @@ mycs wait
 
 ## Production and post (W3, W4)
 
+`mycs stage W3`. Each cut shows on the page as it is made: the row id is its `--slot` and its `--deliverable`.
+
 - **9:16 cuts** run today: `mycs run video.cut --source <master_id> --in <in_s> --out <out_s> --crop-x <crop_x> --slot <variant id>`, then the sub-workflow **captions** with `<variant id>` as the deliverable. A master with burned-in supers in the lower third: captions at `top`.
 - **Cut-downs** (a shorter length, or parts of the master joined): an edit list with the master's kept stretches as clips, at the master's size (`mycs craft show techniques/assemble-edit-list`), rendered with `mycs run video.assemble --list <list id> --deliverable <variant id>`. A 16:9 variant of a 16:9 master is this cut-down.
 - **1:1 and 4:5 cuts**: `mycs run video.reframe --source <master or cut-down id> --aspect <1:1|4:5> --deliverable <variant id>` follows the subject through the crop; its `subject_in_frame` check fails when the subject leaves the frame. A frame that must keep the whole picture (a wide end card) is padded instead: an edit list at the new size with `fit: contain`. Do not fake an aspect with a 9:16 file.
-- Check every variant on a contact sheet: no cut-off face, logo or legal line; the end card complete inside the frame.
+- Check every variant on a contact sheet: no cut-off face, logo or legal line; the end card complete inside the frame. Then look at the set as a whole and say what you saw:
+
+```sh
+mycs stage W4
+mycs show --text "<which cuts are ready, and what differs between them>" --title "The whole set"
+```
 
 ## Review (W5, standard and full only)
 

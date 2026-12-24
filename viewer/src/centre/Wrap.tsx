@@ -6,6 +6,7 @@ import {
   type WrapFile,
   type WrapReport,
   durationText,
+  promisedText,
   reviewerText,
   usdText,
 } from '../../../src/core/pure.js';
@@ -247,9 +248,7 @@ export function WrapView({
                       {item.platforms.length === 0 ? 'any platform' : item.platforms.join(', ')}
                     </span>
                   </td>
-                  <td className="num">
-                    {item.promised_s === null ? 'not in the plan' : `${item.promised_s} s`}
-                  </td>
+                  <td className="num">{promisedText(item)}</td>
                   <td>
                     {item.files.map((file) => (
                       <span key={file.path}>

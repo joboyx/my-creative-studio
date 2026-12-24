@@ -5,6 +5,16 @@ inputs: [text]
 outputs: ['video:16x9', image, 3d]
 size: standard
 layout: storyboard
+part: [view, views]
+steps:
+  - W0: Agree on the brief -> the brief in short
+  - W1: Choose the look -> a picture of the look, the light and the camera
+  - W2: Block out the scene -> the views the job renders, with sizes and cameras
+  - W3: Build the scene -> the 3D model to turn, then a small first render
+  - W4: Render the views -> each view at full size
+  - W5: Review the renders -> what the reviewer found in each view
+  - W6: Deliver the renders -> the finished files
+  - W7: Look back -> the report of the job and what it taught
 gates: [brief, concept-and-budget, storyboard, pilot-take, final]
 sub-workflows: [paid-takes, review-rounds, wrap]
 capabilities:
@@ -44,15 +54,54 @@ Ask:
 3. Look: realistic or stylised, the materials, the mood of the light; references described.
 4. Length, aspects, and resolution (a 4K still for print, 1080p video for the web).
 
+Write the answers down as the brief, so the user sees what you understood:
+
+```sh
+mycs doc put brief brief --file work/brief.json --title Brief
+```
+
 ## Concept (W1)
 
 One concept (standard) or three (full): a style frame per concept from `image.generate` (sub-workflow **paid-takes**: these are the only paid parts here), the light idea (studio three-point, golden hour, night with practicals), the camera idea, and the time to render. 3D rendering is local, so its cost is time: a simple Eevee product frame at 1080×1080 takes about a second on a GPU, so a 4 s turntable takes about 2 minutes.
 
+```sh
+mycs stage W1
+mycs doc put concepts concepts --file work/concepts.json --title Look
+```
+
+Show a style frame when there is one: `mycs show <style frame id> --title "The look"`.
+
 ## Pre-production (W2): the block-out
 
-For 3D, W2 is the block-out: the objects as simple shapes with their sizes in metres, the camera positions and paths (lens in mm, height, move), the key light's direction, and per shot its frames. One row per camera or shot.
+For 3D, W2 is the block-out: the objects as simple shapes with their sizes in metres, the camera positions and paths (lens in mm, height, move), the key light's direction, and per shot its frames. The parts of this job are the views, and each view is a finished file: one row per camera or shot, and one for the 3D model itself, no `deliverables`. A still and the model have no times:
+
+```json
+{
+  "rows": [
+    {
+      "id": "model",
+      "title": "The lamp, to turn on the page",
+      "why": "The user judges the shape from all sides"
+    },
+    {
+      "id": "turntable",
+      "title": "One slow turn",
+      "in_s": 0,
+      "out_s": 4,
+      "hook": "Starts on the brass switch",
+      "why": "The product page video"
+    },
+    {
+      "id": "hero-still",
+      "title": "The lamp, three-quarter view",
+      "why": "The print picture"
+    }
+  ]
+}
+```
 
 ```sh
+mycs stage W2
 mycs doc put storyboard plan --file work/plan.json --title Block-out
 mycs gate open storyboard --title "Build and render this block-out?"
 mycs wait
@@ -60,11 +109,12 @@ mycs wait
 
 ## Production (W3)
 
-Write the scene script at `work/scene3d/<name>/scene.py`: objects, then materials, then light, then the camera. Mark the set (a floor, a wall) with `obj["backdrop"] = True`: it stays still in a turntable, the auto camera frames the product without it, and the GLB leaves it out, so the page's 3D view shows the product. Build, and record the GLB as the first version so the user can turn it on the page:
+Write the scene script at `work/scene3d/<name>/scene.py`: objects, then materials, then light, then the camera. Mark the set (a floor, a wall) with `obj["backdrop"] = True`: it stays still in a turntable, the auto camera frames the product without it, and the GLB leaves it out, so the page's 3D view shows the product. Writing the script is slow work by hand, so say it (`mycs work start "Modelling the lamp" --part model`, then `mycs work end <work>`). Build, and record the GLB as the first version of the model so the user can turn it on the page:
 
 ```sh
+mycs stage W3
 mycs run scene3d.build --script work/scene3d/product/scene.py
-mycs version add product --asset <glb asset>
+mycs version add model --asset <glb asset>
 ```
 
 The `polygons` check fails above `--max-triangles` (default 500,000); keep a model for the page under 100,000. The `textures` check fails on an image that is neither packed nor next to the script.
@@ -74,6 +124,7 @@ Pilot (the `pilot-take` gate): one still, or a short low-resolution turntable, o
 ```sh
 mycs run scene3d.still --scene <glb asset> --width 540 --height 540
 mycs run scene3d.render --scene <glb asset> --frames 24 --width 540 --height 540
+mycs show <render asset> --part turntable --title "Small first render"
 mycs gate open pilot-take --title "Render this look at full size?"
 mycs wait
 ```
@@ -83,9 +134,11 @@ mycs wait
 Render the full length and the stills from the approved build. A turntable is one full turn, so its last frame meets the first; a camera path plays the scene's own keyframes (`--mode camera`). Eevee is the default; `--engine cycles` (true reflections, 10 to 50 times slower) is for a hero still.
 
 ```sh
+mycs stage W4
 mycs run scene3d.render --scene <glb asset> --frames 120 --fps 30 --width 1920 --height 1080
 mycs run scene3d.still --scene <glb asset> --width 3840 --height 2160 --engine cycles --samples 128
-mycs version add product --asset <render asset>
+mycs version add turntable --asset <render asset>
+mycs version add hero-still --asset <still asset>
 ```
 
 Any change to the scene is an edit of the script and a new build: a render refuses a `.blend` that changed after its build. Grade lightly to the concept's palette (`principles/colour`).
@@ -96,7 +149,7 @@ The sub-workflow **review-rounds**. The reviewer checks: scale reads right (a do
 
 ## Delivery (W6)
 
-Deliver each approved version with `mycs run deliver.file --kind <video|image> --source <version id> --deliverable <name>`, and the `.glb` when asked as an archive (`--kind archive`, a zip you made of it; `mycs craft show techniques/delivery-files`). A vertical turntable (1080×1920) for Reels, Shorts or TikTok goes through `mycs run deliver.platform --source <render asset> --platform reels --deliverable product`. Check: resolution, frame rate, a loop that loops, the GLB opens in a standard viewer.
+`mycs stage W6`. Deliver each approved version with `mycs run deliver.file --kind <video|image> --source <version id> --deliverable <row id>`, and the `.glb` when asked as an archive (`--kind archive`, a zip you made of it; `mycs craft show techniques/delivery-files`). A vertical turntable (1080×1920) for Reels, Shorts or TikTok goes through `mycs run deliver.platform --source <render asset> --platform reels --deliverable turntable`. Then `mycs end`. Check: resolution, frame rate, a loop that loops, the GLB opens in a standard viewer.
 
 ## Wrap (W7)
 

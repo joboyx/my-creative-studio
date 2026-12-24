@@ -17,6 +17,7 @@ mycs status
 mycs end
 ```
 
+- `<deliverable>` is the id in the plan: an entry of its `deliverables`, or the row id when each row is a finished file. Under that name the page counts it as delivered.
 - Run `deliver.platform` once for each deliverable, with every platform the user picked in one `--platform` (`reels`, `shorts`, `tiktok`: 9:16 presets with the same size and loudness target). It writes one file that meets the strictest spec of them all, records it as delivered for each platform, and prints `"delivered":"deliver/reels+shorts+tiktok/<deliverable>.mp4"`. Do not ask the user about a copy per platform. Deliver per platform (one run per `--platform`) only when the specs conflict: the tool then fails and names the field.
 - Delivery copies the approved file when it meets the spec: a stream that meets it is copied with no encode, and only what is off spec is encoded (most often the sound: loudness, AAC bit rate). The settings record `video_stream` and `audio_stream` as `copied` or `encoded`, and what was off spec.
 - With several deliverables, run them side by side: one `mycs batch` job per deliverable.

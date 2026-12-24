@@ -6,7 +6,7 @@ craft: [stages/w7-wrap]
 
 # Wrap
 
-Run after `mycs end` exit 0. Read `mycs craft show W7` first.
+Run after `mycs end` exit 0. Read `mycs craft show W7` first. The run has ended, so this step needs no `mycs stage`: the report is what the user sees from it.
 
 ```sh
 mycs wrap --json

@@ -127,6 +127,23 @@ describe('approval changes', () => {
 });
 
 describe('plan row changes', () => {
+  it('reads a row with no times, hook or why, and the file it belongs to', () => {
+    const plan = (row: object) => ({
+      rows: [{ id: 'dive', title: 'The dive', ...row }],
+      deliverables: [{ id: 'teaser', title: 'The teaser', length_s: 6 }],
+    });
+    expect(rowChanges(plan({ in_s: 1, out_s: 3 }), plan({ deliverable: 'teaser' }))).toEqual([
+      {
+        id: 'dive',
+        title: 'The dive',
+        fields: [
+          { field: 'time', before: expect.stringContaining('2.0 s'), after: 'no times' },
+          { field: 'file', before: 'none', after: 'teaser' },
+        ],
+      },
+    ]);
+  });
+
   it('names the fields that changed in each row, before and after', () => {
     const after = { rows: [row('c1', 10, 30, { hook: 'A new hook' }), row('c2', 64, 90)] };
     expect(rowChanges(PLAN, after)).toEqual([

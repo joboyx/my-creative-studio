@@ -9,9 +9,12 @@ import {
   type MediaKind,
   type SubWorkflowHeader,
   type WorkflowHeader,
+  parseWorkflowStep,
   subWorkflowHeader,
   workflowHeader as workflowHeaderSchema,
+  workflowName,
 } from './schema/workflow.js';
+import type { PartName, Stage } from './schema/event.js';
 
 /**
  * Workflows: ready plans for one kind of job, as Markdown files with a header (`workflows/`), and
@@ -290,6 +293,52 @@ export function loadWorkflows(roots: WorkflowRoots): WorkflowLibrary {
   }
   const byName = (a: { name: string }, b: { name: string }) => a.name.localeCompare(b.name);
   return { workflows: [...workflows.values()].sort(byName), subs: [...subs.values()].sort(byName) };
+}
+
+/**
+ * What a workflow calls the parts and the steps of its job, in plain words for the user.
+ */
+export interface WorkflowWords {
+  /**
+   * What one part is called, and several; undefined when the header does not say.
+   */
+  part?: PartName;
+  /**
+   * The name of the step at each stage and what the user sees from it.
+   */
+  steps: Partial<Record<Stage, { name: string; expect: string }>>;
+}
+
+/**
+ * The words of the workflow a run follows, from its file in the latest layer that has it. The run
+ * writes them into its log, so the page and a shared copy need no workflow file. They only help a
+ * reader: a name with no file, and a file `mycs workflow show` would refuse, have no words.
+ */
+export function workflowWords(
+  roots: WorkflowRoots,
+  name: string | null | undefined,
+): WorkflowWords {
+  if (!workflowName.safeParse(name).success) return { steps: {} };
+  const file = [projectWorkflowDir(roots.projectDir), homeWorkflowDir(roots.home), roots.shipped]
+    .map((dir) => join(dir, `${name}.md`))
+    .find((path) => existsSync(path));
+  if (file === undefined) return { steps: {} };
+  let header: WorkflowHeader;
+  try {
+    ({ header } = readWorkflowFile(file, workflowHeaderSchema));
+  } catch (error) {
+    if (error instanceof WorkflowError) return { steps: {} };
+    throw error;
+  }
+  const steps = (header.steps ?? []).map((step) => {
+    const { stage, ...words } = parseWorkflowStep(step);
+    return [stage, words] as const;
+  });
+  const [one, many] = header.part ?? [];
+  return {
+    ...(one === undefined || many === undefined ? {} : { part: { one, many } }),
+    steps: Object.fromEntries(steps),
+  };
 }
 
 /**

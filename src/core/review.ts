@@ -278,8 +278,12 @@ export interface PromiseItem {
    */
   platform: string | null;
   /**
-   * The planned length in seconds, or null when the plan does not name the deliverable (see
-   * `promiseItems`).
+   * Whether the plan names the deliverable (see `promiseItems` for one it does not).
+   */
+  planned: boolean;
+  /**
+   * The planned length in seconds, or null when the plan gives none (a picture) or does not name
+   * the deliverable.
    */
   promisedS: number | null;
   /**
@@ -317,6 +321,7 @@ export function promiseItems(state: RunState): PromiseItem[] | null {
       deliverable: delivery.deliverable,
       title: delivery.deliverable,
       platform: delivery.platform,
+      planned: false,
       promisedS: null,
       version: state.versions[delivery.deliverable]?.at(-1)?.version ?? null,
       delivery,
@@ -337,6 +342,7 @@ export function promiseItems(state: RunState): PromiseItem[] | null {
         deliverable: row.id,
         title: row.title,
         platform,
+        planned: true,
         promisedS: row.lengthS,
         version: latest?.version ?? null,
         delivery,

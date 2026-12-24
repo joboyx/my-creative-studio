@@ -83,7 +83,8 @@ function frames(path: string): number {
 
 it(
   'delivers a captioned speech clip to reels and shorts with every check passing',
-  { timeout: 120_000 },
+  // Up to 90 s on a slow Windows runner.
+  { timeout: 180_000 },
   () => {
     cli.ok('init');
     cli.ok(

@@ -184,8 +184,8 @@ function frameCount(path: string): number {
 const BAND = { x: 0, y: 1260, w: 1080, h: 120 };
 
 // Each test cuts, draws and encodes 1080x1920 video several times; next to the other test files
-// that takes longer than the 5 s default.
-const MEDIA = { timeout: 60_000 };
+// that takes up to 45 s on a slow Windows runner.
+const MEDIA = { timeout: 90_000 };
 
 describe('mycs run captions.make', MEDIA, () => {
   it('plans short lines on the clip timeline inside the safe zone, from a video.cut clip', () => {

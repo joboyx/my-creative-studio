@@ -20,6 +20,10 @@ updates:
       # Remove this when a model-viewer release accepts a newer three.
       - dependency-name: three
         versions: ['>=0.184.0']
+      # typescript-eslint 8 accepts only typescript below 6.1, so npm ci fails with a newer one.
+      # Remove this when a typescript-eslint release accepts a newer typescript.
+      - dependency-name: typescript
+        versions: ['>=6.1.0']
       # The Node.js types follow the major version in .nvmrc.
       - dependency-name: '@types/node'
         update-types: ['version-update:semver-major']

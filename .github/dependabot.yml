@@ -16,6 +16,10 @@ updates:
       # install pins: every Remotion package must have exactly that version.
       - dependency-name: remotion
       - dependency-name: '@remotion/*'
+      # @google/model-viewer 4.4.0 accepts only three ^0.183.0, so npm ci fails with a newer one.
+      # Remove this when a model-viewer release accepts a newer three.
+      - dependency-name: three
+        versions: ['>=0.184.0']
       # The Node.js types follow the major version in .nvmrc.
       - dependency-name: '@types/node'
         update-types: ['version-update:semver-major']

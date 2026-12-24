@@ -7,8 +7,10 @@ const GROUPS: Command['group'][] = [
   'Gate',
   'Review',
   'Library',
+  'Pages',
   'Commands',
   'Now',
+  'Results',
   'Stages',
   'Runs',
 ];

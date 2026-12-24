@@ -13,7 +13,7 @@ import type { CheckKind } from './schema/event.js';
 
 /**
  * The review room (W5): notes pinned to versions, the check diff between versions, and the
- * promise held against what was delivered. Every function here reads the run state only, so the
+ * promise held against what was finished and delivered. Every function here reads the run state only, so the
  * CLI and the studio page compute the same answers. Browser-safe: `pure.ts` exports it.
  *
  * @module
@@ -260,9 +260,25 @@ export function measuredLength(state: RunState, asset: string): number | null {
 }
 
 /**
- * One promised item against what was delivered: a deliverable of the plan for one platform (or
- * for any platform, when the brief names none), and its delivered file or null when it is
- * missing.
+ * The finished file of a deliverable: its newest version that is not rejected, or null when it has
+ * none.
+ */
+export function finishedVersion(state: RunState, deliverable: string): VersionEntry | null {
+  return (
+    state.versions[deliverable]?.findLast((entry) => state.assets[entry.asset] !== 'rejected') ??
+    null
+  );
+}
+
+/**
+ * How far a promised file came: `delivered` when a platform copy of it exists, `finished` when it
+ * has a finished version (`finishedVersion`) and no platform copy, `missing` when it has neither.
+ */
+export type PromiseState = 'delivered' | 'finished' | 'missing';
+
+/**
+ * One promised item against what was made: a deliverable of the plan for one platform (or for any
+ * platform, when the brief names none), its finished version and its delivered file.
  */
 export interface PromiseItem {
   /**
@@ -291,17 +307,48 @@ export interface PromiseItem {
    */
   version: number | null;
   /**
-   * The latest delivered file of the deliverable for the platform, or null when it is missing.
+   * How far the item came.
+   */
+  state: PromiseState;
+  /**
+   * The finished version of the deliverable, or null when it has none.
+   */
+  finished: VersionEntry | null;
+  /**
+   * The measured length of the finished version, or null when there is none or it was not measured.
+   */
+  finishedS: number | null;
+  /**
+   * The latest delivered file of the deliverable for the platform, or null when it has none.
    */
   delivery: DeliveryEntry | null;
   /**
-   * The measured length of the delivered file, or null when it is missing or was not measured.
+   * The measured length of the delivered file, or null when there is none or it was not measured.
    */
   deliveredS: number | null;
 }
 
+/*
+ * The part of a promise item that says how far it came.
+ */
+function progressOf(
+  state: RunState,
+  deliverable: string,
+  delivery: DeliveryEntry | null,
+): Pick<PromiseItem, 'state' | 'finished' | 'finishedS' | 'delivery' | 'deliveredS' | 'version'> {
+  const finished = finishedVersion(state, deliverable);
+  return {
+    state: delivery !== null ? 'delivered' : finished !== null ? 'finished' : 'missing',
+    version: state.versions[deliverable]?.at(-1)?.version ?? null,
+    finished,
+    finishedS: finished === null ? null : measuredLength(state, finished.asset),
+    delivery,
+    deliveredS: delivery === null ? null : measuredLength(state, delivery.asset),
+  };
+}
+
 /**
- * The promise against what was delivered: one item per deliverable of the plan the user approved
+ * The promise against what was made: one item per deliverable of the plan the user approved
  * at the storyboard gate and per platform of the brief, held against the current delivered files
  * (a superseded delivery is not one of them). Null before the plan is approved.
  *
@@ -309,23 +356,34 @@ export interface PromiseItem {
  * deliverable, also when the rows were the shots of one film. When such a plan has no named
  * deliverable, no current delivery is one of its rows, and the run delivered work under other
  * names, its rows were shots: the items are then the delivered works (not the rights log), each
- * with no promised length, since the plan never named them.
+ * with no promised length, since the plan never named them. A run that delivered nothing is read
+ * the same way from the names of its versions.
  */
 export function promiseItems(state: RunState): PromiseItem[] | null {
   const plan = state.plan;
   if (plan === null) return null;
   const current = currentDeliveries(state);
   const works = current.filter((entry) => entry.platform !== RIGHTS_LOG_PLATFORM);
-  if (rowsWereShots(plan, works)) {
+  const delivered = works.map((entry) => entry.deliverable);
+  if (namesOtherWork(plan, delivered)) {
     return works.map((delivery) => ({
       deliverable: delivery.deliverable,
       title: delivery.deliverable,
       platform: delivery.platform,
       planned: false,
       promisedS: null,
-      version: state.versions[delivery.deliverable]?.at(-1)?.version ?? null,
-      delivery,
-      deliveredS: measuredLength(state, delivery.asset),
+      ...progressOf(state, delivery.deliverable, delivery),
+    }));
+  }
+  const made = Object.keys(state.versions);
+  if (works.length === 0 && namesOtherWork(plan, made)) {
+    return made.map((deliverable) => ({
+      deliverable,
+      title: deliverable,
+      platform: null,
+      planned: false,
+      promisedS: null,
+      ...progressOf(state, deliverable, null),
     }));
   }
   const platforms: (string | null)[] = plan.platforms.length === 0 ? [null] : plan.platforms;
@@ -337,27 +395,27 @@ export function promiseItems(state: RunState): PromiseItem[] | null {
             entry.deliverable === row.id &&
             (platform === null || servedPlatforms(entry).includes(platform)),
         ) ?? null;
-      const latest = state.versions[row.id]?.at(-1) ?? null;
       return {
         deliverable: row.id,
         title: row.title,
         platform,
         planned: true,
         promisedS: row.lengthS,
-        version: latest?.version ?? null,
-        delivery,
-        deliveredS: delivery === null ? null : measuredLength(state, delivery.asset),
+        ...progressOf(state, row.id, delivery),
       };
     }),
   );
 }
 
-// Legacy only: see `promiseItems`.
-function rowsWereShots(plan: LockedPlan, works: readonly DeliveryEntry[]): boolean {
+/*
+ * Legacy only (see `promiseItems`): whether the rows of a plan were shots, because the run made
+ * work and none of it has the name of a row.
+ */
+function namesOtherWork(plan: LockedPlan, made: readonly string[]): boolean {
   const rows = new Set(plan.rows.map((row) => row.id));
   return (
     plan.rows.every((row) => row.named !== true) &&
-    works.length > 0 &&
-    works.every((entry) => !rows.has(entry.deliverable))
+    made.length > 0 &&
+    made.every((deliverable) => !rows.has(deliverable))
   );
 }

@@ -116,6 +116,27 @@
   display: none;
 }
 
+/* The note that opened an ended job again. */
+.nreopened {
+  display: grid;
+  gap: var(--sp-2);
+  max-width: 760px;
+  margin-top: var(--sp-4);
+  padding: var(--sp-4);
+  border: 1px solid var(--accent);
+  border-radius: var(--r);
+  background: var(--surface);
+}
+.nreopened h2 {
+  font: 600 var(--fs-ui) / 1.4 var(--f-body);
+}
+.nreopened blockquote {
+  margin: 0;
+  padding: var(--sp-2) var(--sp-3);
+  border-radius: var(--r-sm);
+  background: var(--sunken);
+}
+
 .nbody {
   display: grid;
   grid-template-columns: minmax(0, 1fr) 300px;

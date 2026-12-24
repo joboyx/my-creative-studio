@@ -2,7 +2,14 @@ import { sumSpend, usdText } from './money.js';
 import { AGENT_RUN_TERMS, hasAuthority } from './rules/authority.js';
 import { versionOf } from './review.js';
 import { finalBinding } from './rules/delivery.js';
-import { AUTO, NOTES, expireFreePasses, isPassingAnswer } from './rules/gates.js';
+import {
+  AUTO,
+  NOTES,
+  expireFreePasses,
+  expireReopenedPasses,
+  isFreeRun,
+  isPassingAnswer,
+} from './rules/gates.js';
 import {
   type BrokenWork,
   type DocState,
@@ -148,6 +155,14 @@ function derive(draft: RunState): void {
   draft.spend = { ...sumSpend(Object.values(draft.spend.byCall)), byCall: draft.spend.byCall };
 }
 
+/*
+ * A `run.reopen` counts only on a run that ended, for a note the run has. A stop is final, so a
+ * stopped run never goes on.
+ */
+function canReopen(state: RunState, note: string): boolean {
+  return state.ended && !state.stopped && state.notes[note] !== undefined;
+}
+
 function applyKnown(draft: RunState, event: KnownEvent): void {
   // The 0-based index of this event in the run; `step` has already counted it.
   const index = draft.lastIndex;
@@ -190,6 +205,8 @@ function applyKnown(draft: RunState, event: KnownEvent): void {
       return;
     case 'run.end':
       draft.ended = true;
+      draft.endedFree = isFreeRun(draft);
+      draft.reopened = null;
       /*
        * An ended run waits for nobody. The CLI refuses the end while a gate waits, but a log
        * written before that rule can hold an open gate and an end: the gate closes unanswered
@@ -198,6 +215,12 @@ function applyKnown(draft: RunState, event: KnownEvent): void {
        */
       draft.openGates = [];
       draft.work = {};
+      return;
+    case 'run.reopen':
+      if (!canReopen(draft, event.data.note)) return;
+      draft.ended = false;
+      draft.reopened = { note: event.data.note, at: event.at };
+      expireReopenedPasses(draft);
       return;
     case 'gate.open': {
       const open: OpenGate = { ...event.data, at: event.at, stage: draft.stage };
@@ -546,6 +569,10 @@ function namedText(event: KnownEvent, before: RunState): string | null {
       const name = event.data.asset === undefined ? null : assetName(before, event.data.asset);
       return `Note${name === null ? '' : ` on ${name}`}: ${event.data.text}`;
     }
+    case 'run.reopen': {
+      const name = noteName(before, event.data.note);
+      return name === null ? null : `Run reopened for the note ${name}`;
+    }
     case 'note.answer': {
       const name = noteName(before, event.data.note);
       if (name === null) return null;
@@ -601,6 +628,8 @@ function feedText(event: KnownEvent, before: RunState): string | null {
       return withReason('Stopped', event.data.reason);
     case 'run.end':
       return 'Run ended';
+    case 'run.reopen':
+      return canReopen(before, event.data.note) ? `Run reopened for note ${event.data.note}` : null;
     case 'warn':
       return `Warning from ${event.data.source}: ${event.data.message}`;
     case 'gate.open':

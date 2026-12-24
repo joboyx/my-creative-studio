@@ -1,4 +1,5 @@
 import type { AssetRecord, VersionEntry } from '../../../src/core/pure.js';
+import { SNAPSHOT_MODE } from '../data/mode.js';
 
 /**
  * What a motion preview version declares: the composition's size, frame rate and length, from
@@ -57,10 +58,10 @@ export function motionMeta(record: AssetRecord | undefined): MotionMeta | null {
  * has no render after it yet.
  */
 export function renderAfter(
-  versions: readonly VersionEntry[],
+  versions: readonly Pick<VersionEntry, 'version' | 'asset'>[],
   version: number,
   assets: readonly AssetRecord[],
-): { entry: VersionEntry; record: AssetRecord } | null {
+): { entry: Pick<VersionEntry, 'version' | 'asset'>; record: AssetRecord } | null {
   for (const entry of versions) {
     if (entry.version <= version) continue;
     const record = assets.find((asset) => asset.id === entry.asset);
@@ -90,4 +91,21 @@ export interface MediaLike {
    * Pauses playback.
    */
   pause: () => void;
+}
+
+/**
+ * What the player shows for an asset: the asset itself, or on a static snapshot the render that
+ * follows a motion preview (the snapshot has no server to run the live preview).
+ */
+export function shownMedia(
+  record: AssetRecord | undefined,
+  version: number,
+  versions: readonly Pick<VersionEntry, 'version' | 'asset'>[],
+  assets: readonly AssetRecord[],
+): { record: AssetRecord | undefined; renderedIn?: number; notRendered?: boolean } {
+  if (!isMotionPreview(record) || !SNAPSHOT_MODE) return { record };
+  const render = renderAfter(versions, version, assets);
+  return render === null
+    ? { record: undefined, notRendered: true }
+    : { record: render.record, renderedIn: render.entry.version };
 }

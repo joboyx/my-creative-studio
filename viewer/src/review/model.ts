@@ -1,6 +1,7 @@
 import {
   type CheckChange,
   type NoteState,
+  type PromiseState,
   type RunState,
   type VersionEntry,
   deliverablesInPlanOrder,
@@ -64,6 +65,10 @@ export interface ReviewNote {
    */
   version: number;
   /**
+   * The version in words: `v2`, or `take 2` for a file with no versions.
+   */
+  label: string;
+  /**
    * The number of the note on its version, shown on its pin.
    */
   n: number;
@@ -77,10 +82,25 @@ export interface ReviewNote {
  * The notes on the versions of one deliverable: newest version first, then by round and time.
  */
 export function deliverableNotes(state: RunState, deliverable: string): ReviewNote[] {
+  return notesOn(state, (asset) => {
+    const pinned = versionOf(state, asset);
+    if (pinned?.deliverable !== deliverable) return null;
+    return { version: pinned.version, label: `v${pinned.version}` };
+  });
+}
+
+/**
+ * The notes on the assets that `versionAt` knows as versions of one file: newest version first,
+ * then by round and time.
+ */
+export function notesOn(
+  state: RunState,
+  versionAt: (asset: string) => { version: number; label: string } | null,
+): ReviewNote[] {
   const counts = new Map<number, number>();
   const notes = sortedNotes(state).flatMap((note) => {
-    const pinned = note.asset === undefined ? null : versionOf(state, note.asset);
-    if (pinned?.deliverable !== deliverable) return [];
+    const pinned = note.asset === undefined ? null : versionAt(note.asset);
+    if (pinned === null) return [];
     const n = (counts.get(pinned.version) ?? 0) + 1;
     counts.set(pinned.version, n);
     const status: ReviewNote['status'] = isNoteOpen(note)
@@ -88,7 +108,7 @@ export function deliverableNotes(state: RunState, deliverable: string): ReviewNo
       : note.addressedIn === undefined
         ? 'answered'
         : 'addressed';
-    return [{ note, version: pinned.version, n, status }];
+    return [{ note, version: pinned.version, label: pinned.label, n, status }];
   });
   return notes.sort((a, b) => b.version - a.version);
 }
@@ -158,15 +178,15 @@ export function firstVersionText(deliverable: string, version: number): string {
 }
 
 /**
- * The chip of a promised item: `delivered` once its file is delivered; `missing` when the run is
- * past delivery (at wrap or ended) without it; else `pending`, since delivery has not happened
- * yet.
+ * The chip of a promised item: `delivered` with a file for its platform, `finished` with a version
+ * and no such file. An item with no version is `missing` when the run is past delivery (at wrap or
+ * ended), else `pending`, since its version can still come.
  */
 export function promiseChip(
   state: Pick<RunState, 'ended' | 'stage'>,
-  delivered: boolean,
+  item: PromiseState,
 ): { text: string; tone: string } {
-  if (delivered) return { text: 'delivered', tone: 'ok' };
+  if (item !== 'missing') return { text: item, tone: 'ok' };
   if (state.ended || state.stage === 'W7') return { text: 'missing', tone: 'risk' };
   return { text: 'pending', tone: 'neutral' };
 }
@@ -191,3 +211,31 @@ export function dragRegion(
   const [x, y] = [round(x1), round(y1)];
   return { x, y, w: Number((round(x2) - x).toFixed(3)), h: Number((round(y2) - y).toFixed(3)) };
 }
+
+/**
+ * An area of the frame, in fractions of its size.
+ */
+export type Region = { x: number; y: number; w: number; h: number };
+
+/**
+ * A note being written: where it is pinned.
+ */
+export interface Draft {
+  /**
+   * The time in seconds, or undefined for a note on the whole file.
+   */
+  atS: number | undefined;
+  /**
+   * The end of a time range in seconds.
+   */
+  endS?: number;
+  /**
+   * The area of the frame, in fractions of its size.
+   */
+  region?: Region;
+}
+
+/**
+ * A time as a note keeps it: seconds with two decimals.
+ */
+export const round2 = (value: number) => Number(value.toFixed(2));

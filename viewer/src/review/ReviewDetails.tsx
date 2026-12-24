@@ -63,14 +63,14 @@ function CheckDiffSection({ state, review }: { state: RunState; review: ReviewCo
 
 /*
  * What the run promised (the deliverables of the plan approved at the storyboard gate, per
- * platform of the brief) beside what was delivered: the file and its length, or missing.
+ * platform of the brief) beside what was made: the delivered file or the finished version with its
+ * length, or missing.
  */
 function PromiseSection({ state, assets }: { state: RunState; assets: readonly AssetRecord[] }) {
   const items = promiseItems(state);
-  const chip = (delivered: boolean) => promiseChip(state, delivered);
   return (
     <div className="isec" data-testid="promise">
-      <span className="lbl">Promise against delivered</span>
+      <span className="lbl">Promised and made</span>
       {items === null ? (
         <p className="meta">The promise locks when the plan passes its gate.</p>
       ) : (
@@ -85,6 +85,7 @@ function PromiseSection({ state, assets }: { state: RunState; assets: readonly A
           </p>
           <ul className="rv-list">
             {items.map((item) => {
+              const chip = promiseChip(state, item.state);
               const record = assets.find((asset) => asset.id === item.delivery?.asset);
               const ext = /\.[^./]+$/.exec(record?.path ?? '')?.[0] ?? '';
               return (
@@ -94,8 +95,8 @@ function PromiseSection({ state, assets }: { state: RunState; assets: readonly A
                 >
                   <span className="rv-lhead">
                     <b>{item.title}</b>
-                    <span className="chip" data-tone={chip(item.delivery !== null).tone}>
-                      {chip(item.delivery !== null).text}
+                    <span className="chip" data-tone={chip.tone}>
+                      {chip.text}
                     </span>
                   </span>
                   <span className="meta num">
@@ -109,9 +110,13 @@ function PromiseSection({ state, assets }: { state: RunState; assets: readonly A
                   </span>
                   <span className="meta num">
                     {item.delivery === null
-                      ? item.version === null
-                        ? 'Delivered: nothing, no version yet'
-                        : `Delivered: nothing; latest is v${item.version}`
+                      ? item.finished === null
+                        ? item.version === null
+                          ? 'No version yet'
+                          : `No finished version: v${item.version} is rejected`
+                        : `Finished: v${item.finished.version}${
+                            item.finishedS === null ? '' : `, ${seconds(item.finishedS)}`
+                          }, not exported for ${item.platform ?? 'a platform'}`
                       : `Delivered: ${deliveredPath(item.delivery, ext)}${
                           item.deliveredS === null ? '' : `, ${seconds(item.deliveredS)}`
                         }`}

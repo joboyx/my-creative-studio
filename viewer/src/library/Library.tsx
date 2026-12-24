@@ -23,7 +23,7 @@ import { useCommandKeys, useSeen, useStored } from '../shell/hooks.js';
 import { Palette } from '../shell/Palette.js';
 import { EmptyIcon } from '../shell/parts.js';
 import { ThemePicker } from '../shell/TopBar.js';
-import type { RunViewName } from '../shell/Workbench.js';
+import type { RunViewName } from '../route.js';
 import { setThemeChoice, useThemeChoice } from '../theme/theme.js';
 import { SINCE, libraryCommands } from './commands.js';
 import './library.css';

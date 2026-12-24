@@ -10,6 +10,7 @@ import { addNote } from '../core/actions/note.js';
 import { InputError } from '../core/input-error.js';
 import { findInstalledFile } from '../core/installed-file.js';
 import { projectByKey, projectKey, readLibrary } from '../core/library.js';
+import { listeningTo } from '../core/listeners.js';
 import { LogLockError } from '../core/log-lock.js';
 import { CSP, FRAME_CSP_BODY } from '../core/page-csp.js';
 import { readAssets, readEvents } from '../core/log.js';
@@ -294,6 +295,9 @@ export function createApp(options: AppOptions): Hono {
     if (missing !== undefined) return c.json(missing, 400);
     return reply(c, () => addNote(options, { run, ...body.value, by: 'user' }));
   });
+
+  // Whether an agent hears the user's notes: a running `mycs wait` (`listeners.ts`).
+  app.get('/api/runs/:run/listening', (c) => c.json(listeningTo(projectDir, c.req.param('run'))));
 
   app.post('/api/runs/:run/control', async (c) => {
     const run = c.req.param('run');

@@ -6,6 +6,7 @@ import {
   type WrapFile,
   type WrapReport,
   durationText,
+  promiseCountsText,
   promisedText,
   reviewerText,
   usdText,
@@ -159,7 +160,7 @@ function checksTone(checks: WrapReport['checks']): string {
 }
 
 /**
- * The wrap report of a run (W7) in document mode: promised against delivered, checks and review
+ * The wrap report of a run (W7) in document mode: promised against made, checks and review
  * rounds, spend per provider, time per stage, tools with their devices and encoders, rights, the
  * delivered files, and the lessons written and proposed. It is drawn from the same report as the
  * file `wrap/<run>.md`. A band of the key numbers leads, then the delivered files as media.
@@ -178,11 +179,11 @@ export function WrapView({
     <div className="wrap" data-testid="wrap">
       <dl className="wsum" aria-label="The run in numbers">
         <Stat
-          label="Delivered"
-          value={promise.planned ? `${promise.delivered} of ${promise.items.length}` : '—'}
+          label="Finished"
+          value={promise.planned ? `${promise.finished} of ${promise.items.length}` : '—'}
           tone={promise.missing > 0 ? 'warn' : 'ok'}
         >
-          {promise.planned ? `${promise.missing} missing` : 'no approved plan'}
+          {promise.planned ? `${promise.delivered} exported for a platform` : 'no approved plan'}
         </Stat>
         <Stat label="Checks" value={`${checks.pass} pass`} tone={checksTone(checks)}>
           {openChecks(checks)}
@@ -215,13 +216,9 @@ export function WrapView({
         )}
       </Part>
       <Part
-        title="Promised and delivered"
+        title="Promised and made"
         testId="wrap-promise"
-        summary={
-          promise.planned
-            ? `${promise.delivered} delivered · ${promise.missing} missing`
-            : 'no approved plan'
-        }
+        summary={promise.planned ? promiseCountsText(promise) : 'no approved plan'}
       >
         {promise.locked !== null && (
           <p className="meta pad">
@@ -236,7 +233,7 @@ export function WrapView({
               <tr>
                 <th>Deliverable</th>
                 <th>Promised</th>
-                <th>Delivered</th>
+                <th>Made</th>
               </tr>
             </thead>
             <tbody>
@@ -261,11 +258,20 @@ export function WrapView({
                         )}
                       </span>
                     ))}
-                    {!item.delivered && (
+                    {item.state === 'finished' && (
+                      <>
+                        <span className="chip" data-tone="ok">
+                          {item.finished_s === null ? 'finished' : `${item.finished_s} s`}
+                        </span>
+                        <span className="meta">v{item.version}, not exported for a platform</span>
+                      </>
+                    )}
+                    {item.state === 'delivered' && item.not_exported.length > 0 && (
+                      <span className="meta">not exported for {item.not_exported.join(', ')}</span>
+                    )}
+                    {item.state === 'missing' && (
                       <span className="chip" data-tone="risk">
-                        {item.missing.length === 0 || item.files.length === 0
-                          ? 'missing'
-                          : `missing for ${item.missing.join(', ')}`}
+                        missing
                       </span>
                     )}
                   </td>

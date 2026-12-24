@@ -17,7 +17,8 @@ At a gate the agent asks the user a question and waits for the answer. Only the 
 - `free-no-stop`: at a $0 budget, Checkpoints passes every gate at once (`"waiting":false`), and delivery and `end` need no final pass; the checks and the review still block.
 - `free-still-asks`: on a free run, Steer asks at every gate, and a gate the user set to `ask` asks. Under Checkpoints, a gate that already waits when the budget becomes $0, or whose latest user answer is `notes` or `reject`, keeps asking until the user passes it.
 - `final-missing`: when the `final` gate asks (Steer, Checkpoints with a budget), `deliver.platform` and `end` are exit 3 `final_missing` until the user passes it (`approve`, another option, or `accept-not-run`); after `notes` or `reject` the message names that answer.
-- `ended-no-wait`: an old log with an open gate and then `run.end` shows no waiting gate (`status` "Nothing waiting.", `wait` `idle`, the page no Approve).
+- `ended-no-wait`: an old log with an open gate and then `run.end` shows no waiting gate (`status` "Nothing waiting.", `wait --timeout 1` `ended`, the page no Approve).
+- `wait-notes`: on an ended run `wait` returns `{"status":"notes","notes":[…]}` 15 s after the user's last note, or `{"status":"ended"}` at the timeout. On a running run with no gate it returns at once, with `open_notes` when a note has no answer; `stage` prints `open_notes` too.
 
 ## How to get to it (user POV)
 

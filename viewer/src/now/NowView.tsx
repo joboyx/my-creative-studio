@@ -8,14 +8,15 @@ import {
   useRef,
   useState,
 } from 'react';
-import type { AssetRecord, RunState } from '../../../src/core/pure.js';
+import type { AssetRecord, RunState, StudioEvent } from '../../../src/core/pure.js';
 import { mediaUrl, timeText } from '../centre/model.js';
 import { SNAPSHOT_MODE, inSnapshot } from '../data/mode.js';
+import { AgentLine } from '../results/AgentLine.js';
 import { type GateView, dayClockText } from '../model/run-view.js';
 import { DetailLines } from '../shell/parts.js';
 import { PartPicture, PartPlayer, PartSound } from './PartMedia.js';
 import { NewsFile, StepList } from './StepList.js';
-import type { NowModel } from './model.js';
+import { type NowModel, type Reopened, reopenedText } from './model.js';
 import {
   type NowPart,
   canOpen,
@@ -499,6 +500,40 @@ function News({ control }: { control: NowControl }) {
   );
 }
 
+/*
+ * The note that opened the job again: its words, the part it is for with a way to it, what the
+ * agent answered, and whether an agent has it.
+ */
+function ReopenedFor(props: {
+  reopened: Reopened;
+  headline: string;
+  onOpen: (id: string) => void;
+}) {
+  const { text, part, answer } = props.reopened;
+  const title = reopenedText(SNAPSHOT_MODE);
+  return (
+    <>
+      {props.headline !== title && <h2>{title}</h2>}
+      <blockquote>{text}</blockquote>
+      {part !== null && (
+        <p className="nacts">
+          <span>
+            For <b>{fullName(part)}</b>: {statusText(part)}
+          </span>
+          <button type="button" className="nlink" onClick={() => props.onOpen(part.id)}>
+            Show it
+          </button>
+        </p>
+      )}
+      {answer !== null && (
+        <p>
+          <b>The agent answered:</b> {answer}
+        </p>
+      )}
+    </>
+  );
+}
+
 /**
  * The Now view of a run: where the job is and what waits on the user, its steps, what came out
  * so far, and what happened. It always shows the run as it is now, never a replayed event.
@@ -506,7 +541,12 @@ function News({ control }: { control: NowControl }) {
 export function NowView(props: {
   control: NowControl;
   state: RunState;
+  events: readonly StudioEvent[];
   assets: readonly AssetRecord[];
+  /**
+   * The project folder.
+   */
+  project: string;
   /**
    * The open gate, which the bar above asks, or null.
    */
@@ -527,9 +567,14 @@ export function NowView(props: {
    * Opens the full question of the gate, with everything it asks about.
    */
   onGate: () => void;
+  /**
+   * Opens Results.
+   */
+  onResults: () => void;
 }) {
   const { control, state, assets, gate } = props;
   const { model } = control;
+  const ready = model.results.length;
   const running = model.phase !== 'finished' && model.phase !== 'stopped';
   const steps = <StepList control={control} state={state} assets={assets} />;
   const results = <Results control={control} ended={state.ended} onReview={props.onReview} />;
@@ -556,9 +601,37 @@ export function NowView(props: {
           {model.quietSince !== null && (
             <Quiet since={model.quietSince} work={model.work} limit={props.quietMinutes} />
           )}
+          {ready > 0 && (
+            <p>
+              <button type="button" className="nlink" onClick={props.onResults}>
+                {ready === 1 ? 'See the finished file' : `See the ${ready} finished files`} in
+                Results
+              </button>
+            </p>
+          )}
         </div>
         {running && props.controls}
       </header>
+      {model.reopened !== null && (
+        <section
+          className="nreopened"
+          aria-label="The note that opened the job again"
+          data-testid="now-reopened"
+        >
+          <ReopenedFor
+            reopened={model.reopened}
+            headline={model.headline}
+            onOpen={control.setPart}
+          />
+          <AgentLine
+            project={props.project}
+            run={state.run ?? ''}
+            state={state}
+            events={props.events}
+            quietMinutes={props.quietMinutes}
+          />
+        </section>
+      )}
       <WorkList lines={model.work} />
       {gate !== null && (
         <section className="ngate" aria-label="The question" data-testid="now-gate">

@@ -756,9 +756,19 @@ export interface RunState {
    */
   stopped: boolean;
   /**
-   * True after `run.end`.
+   * True after `run.end`, until a `run.reopen`.
    */
   ended: boolean;
+  /**
+   * True when the run was free at its latest `run.end`: a reopen then expires the automatic passes
+   * when the user gave the ended run a budget (see `expireFreePasses` in `rules/gates.ts`).
+   */
+  endedFree: boolean;
+  /**
+   * The user's note that opened the run again after its latest end, or null on a run that is ended
+   * or never ended.
+   */
+  reopened: { note: string; at: string } | null;
   /**
    * The 0-based index of the last applied event, or -1 before any event.
    */
@@ -819,6 +829,8 @@ export function emptyRunState(): RunState {
     pausedBy: null,
     stopped: false,
     ended: false,
+    endedFree: false,
+    reopened: null,
     lastIndex: -1,
     lastEventId: null,
     unknownEvents: 0,

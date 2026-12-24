@@ -1,180 +1,10 @@
 import { describe, expect, it } from 'vitest';
-import {
-  type AssetRecord,
-  type AssetType,
-  type BlockBodyOf,
-  type CheckVerdict,
-  type EventDataOf,
-  type PartName,
-  type WorkOutcome,
-  fold,
-} from '../../../src/core/pure.js';
-import { LogBuilder } from '../model/run-fixture.js';
+import { type AssetRecord, type BlockBodyOf, type PartName, fold } from '../../../src/core/pure.js';
+import { Job } from './job-fixture.js';
 import { clockText } from '../model/run-view.js';
 import { type NowModel, buildNow } from './model.js';
 import { tileAspect } from './parts.js';
 import { quietText, spanText } from './work.js';
-
-/*
- * A made-up job: a run log with one line per file, review and answer, and the asset records the
- * files get.
- */
-class Job {
-  readonly log = new LogBuilder();
-  readonly assets: AssetRecord[] = [];
-
-  constructor(budget_usd = 0, part_name?: PartName) {
-    this.log.add('run.start', 'user', {
-      title: 'Harbour job',
-      size: 'standard',
-      budget_usd,
-      gates: 'checkpoints',
-      ...(part_name === undefined ? {} : { part_name }),
-    });
-  }
-
-  enters(data: EventDataOf<'stage.enter'>) {
-    this.log.add('stage.enter', 'agent', data);
-    return this;
-  }
-
-  storyboard(body: BlockBodyOf<'storyboard'>) {
-    this.log.add('doc.put', 'agent', { block: 'storyboard', id: 'plan', body });
-    return this;
-  }
-
-  plan(
-    rows: [id: string, title: string, from: number, to: number][],
-    files?: [id: string, title: string, lengthS?: number][],
-    id = 'plan',
-  ) {
-    this.log.add('doc.put', 'agent', {
-      block: 'storyboard',
-      id,
-      body: {
-        rows: rows.map(([id, title, in_s, out_s]) => ({
-          id,
-          title,
-          in_s,
-          out_s,
-          hook: 'A hook',
-          why: 'A reason',
-        })),
-        ...(files === undefined
-          ? {}
-          : { deliverables: files.map(([id, title, length_s = 30]) => ({ id, title, length_s })) }),
-      },
-    });
-    return this;
-  }
-
-  file(id: string, type: AssetType, more: Partial<AssetRecord> = {}) {
-    this.assets.push({
-      v: 1,
-      id,
-      path: `assets/${type}/${id}`,
-      type,
-      hash: `sha256:${'0'.repeat(64)}`,
-      parents: ['as_source'],
-      made: { tool: 'video.cut', deterministic: true },
-      cost_usd: 0,
-      rights: { source: null, licence: 'public-domain', ai_made: false, people: [] },
-      ...more,
-    });
-    this.log.add('asset.add', 'studio', { asset: id });
-    return this;
-  }
-
-  version(deliverable: string, version: number, type: AssetType = 'video') {
-    const asset = `as_${deliverable}_v${version}`;
-    this.file(asset, type);
-    this.log.add('version.add', 'agent', { deliverable, version, asset });
-    return this;
-  }
-
-  take(slot: string, asset: string, type: AssetType) {
-    this.file(asset, type);
-    this.log.events.pop();
-    this.log.add('asset.add', 'studio', { asset, slot });
-    return this;
-  }
-
-  review(asset: string, verdict: CheckVerdict, value?: number, evidence?: string) {
-    this.log.add('check', 'agent', {
-      id: `review-${asset}`,
-      kind: 'reviewed',
-      name: 'reviewer',
-      asset,
-      verdict,
-      ...(value === undefined ? {} : { value }),
-      ...(evidence === undefined ? {} : { evidence }),
-    });
-    return this;
-  }
-
-  deliver(deliverable: string, from: string, type: AssetType = 'video', platform = 'reels') {
-    const asset = `as_${deliverable}_${platform}_out`;
-    this.file(asset, type, {
-      parents: [from],
-      made: { tool: 'deliver.platform', deterministic: true },
-    });
-    this.log.events.pop();
-    this.log.add('asset.add', 'studio', { asset, deliver: { platform, deliverable } });
-    return this;
-  }
-
-  status(asset: string, status: 'picked' | 'rejected') {
-    this.log.add('asset.status', 'agent', { asset, status });
-    return this;
-  }
-
-  final(answer: string) {
-    this.log
-      .add('gate.open', 'agent', { gate: 'final', title: 'Ship it?', options: [] })
-      .add('gate.resolve', 'user', { gate: 'final', answer });
-    return this;
-  }
-
-  note(asset: string, text: string) {
-    this.log.add('note.add', 'user', { note: `n_${text.length}`, asset, text });
-    return this;
-  }
-
-  answer(text: string, addressed_in: number) {
-    const answer = { note: `n_${text.length}`, text: 'Done.', addressed_in };
-    this.log.add('note.answer', 'agent', answer);
-    return this;
-  }
-
-  starts(work: string, data: Omit<EventDataOf<'work.start'>, 'work'>) {
-    this.log.add('work.start', 'studio', { work, ...data });
-    return this;
-  }
-
-  ends(work: string, outcome: WorkOutcome, reason?: string) {
-    const data = { work, outcome, ...(reason === undefined ? {} : { reason }) };
-    this.log.add('work.end', 'studio', data);
-    return this;
-  }
-
-  shows(data: EventDataOf<'output.show'>) {
-    this.log.add('output.show', 'agent', data);
-    return this;
-  }
-
-  end() {
-    this.log.add('run.end', 'agent', {});
-    return this;
-  }
-
-  now(): NowModel {
-    return buildNow({
-      state: fold(this.log.events),
-      events: this.log.events,
-      assets: this.assets,
-    });
-  }
-}
 
 const states = (model: NowModel) => model.files.map((part) => [part.id, part.stateText]);
 const step = (model: NowModel, id: string) => model.steps.find((entry) => entry.id === id)?.text;
@@ -1146,5 +976,41 @@ describe('the plan examples of the shipped workflows', () => {
     });
     const count = body.rows.length;
     expect(model.headline).toContain(`${count} ${count === 1 ? one : many} planned, `);
+  });
+});
+
+describe('a job a note opened again', () => {
+  const job = () =>
+    new Job()
+      .plan([
+        ['clip-01', 'The lighthouse', 10, 30],
+        ['clip-02', 'The storm', 300, 330],
+      ])
+      .version('clip-01', 1)
+      .version('clip-02', 1)
+      .end()
+      .note('as_clip-02_v1', 'Cut the cough')
+      .reopen('Cut the cough');
+
+  it('says so, with the note, and marks the part it is for', () => {
+    const model = job().now();
+    expect(model).toMatchObject({ phase: 'working', headline: 'Reopened for your note' });
+    expect(model.reopened).toMatchObject({
+      text: 'Cut the cough',
+      part: { id: 'clip-02', state: 'fix' },
+      answer: null,
+    });
+    expect(states(model)[0]).toEqual(['clip-01', 'Drafted']);
+    expect(newsTexts(model)[0]).toBe('You opened the job again with a note');
+  });
+
+  it('shows the answer, and is a finished job after the next end', () => {
+    const answered = job().version('clip-02', 2).answer('Cut the cough', 2);
+    expect(answered.now().reopened?.answer).toBe('Done.');
+    expect(answered.end().now()).toMatchObject({
+      phase: 'finished',
+      headline: 'Finished: 2 clips are ready',
+      reopened: null,
+    });
   });
 });

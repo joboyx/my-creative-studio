@@ -222,7 +222,10 @@ test('the library reuses a file of an earlier job in the current run with its ri
   );
 });
 
-test('an ended run opens at its wrap report, also from the library', async ({ page, studio }) => {
+test('an ended run shows its wrap report under the hood, also from the library', async ({
+  page,
+  studio,
+}) => {
   endRun(studio);
   const markdown = readFileSync(join(studio.project, 'wrap', 'r1.md'), 'utf8');
   expect(markdown).toContain('# Wrap: Lecture clips');
@@ -237,7 +240,9 @@ test('an ended run opens at its wrap report, also from the library', async ({ pa
 
   const wrap = page.getByTestId('wrap');
   await expect(wrap).toBeVisible();
-  await expect(wrap.getByTestId('wrap-promise')).toContainText('1 delivered · 2 missing');
+  await expect(wrap.getByTestId('wrap-promise')).toContainText(
+    '2 of 3 finished, 1 exported for a platform, 1 missing',
+  );
   await expect(wrap.getByTestId('wrap-checks')).toContainText(
     '24 pass · 1 fail (1 information only) · 2 not run (1 information only) · 3 rounds',
   );
@@ -252,13 +257,13 @@ test('an ended run opens at its wrap report, also from the library', async ({ pa
   // The key numbers lead the report, each with its label.
   const numbers = wrap.getByRole('definition');
   await expect(wrap.getByRole('term')).toHaveText([
-    'Delivered',
+    'Finished',
     'Checks',
     'Review',
     'Spend',
     'Time',
   ]);
-  await expect(numbers.nth(0)).toHaveText('1 of 32 missing');
+  await expect(numbers.nth(0)).toHaveText('2 of 31 exported for a platform');
   await expect(numbers.nth(1)).toHaveText(
     '24 pass1 fail (1 information only) · 2 not run (1 information only)',
   );

@@ -160,6 +160,7 @@
           "run.resume",
           "run.stop",
           "run.end",
+          "run.reopen",
           "budget.set",
           "warn",
           "gate.open",

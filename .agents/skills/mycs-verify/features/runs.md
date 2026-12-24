@@ -15,6 +15,7 @@ A user makes a project folder, starts a run in it, moves the run through the sta
 - `doc-put` writes or replaces a composed block from a file.
 - `promise-lock` locks provider, model, length, format and motion.
 - `pause`, `resume`, `stop`, `end` control the run.
+- `reopen`: the user's note on an ended run writes `note.add` and `run.reopen` together and the run goes on with everything as it was; `end` ends it again and writes the wrap report again. On a stopped run the note is only saved.
 
 ## How to get to it (user POV)
 
@@ -43,6 +44,7 @@ Preconditions:
 - **Promise.** Run `promise lock --provider example --model video-1 --length 30 --format 9:16 --motion "live action"`. Stdout has `"type":"promise.lock"`.
 - **User pause.** Run `pause --by user --reason "Waiting for the logo files"`, then `resume`. The resume exits 3 with code `needs_user`; `resume --by user` exits 0 and `status --json` has `"paused":false`.
 - **End.** Run `end`. Refused in this order: exit 3 `gate_open` while a gate waits for the user (also with `--by user`; see [gates.md](./gates.md)); `review_missing` on a `standard` or `full` run with no `reviewed` check (see [assets-and-checks.md](./assets-and-checks.md)); `delivery_blocked` while a check failed or did not run and the user has not accepted it at the `final` gate; `final_missing` while the final gate asks (Steer, Checkpoints with a budget) and the user has not passed it. Exit 0 with `"type":"run.end"` after `gate open final --title Ship?` and `gate resolve final approve --by user`.
+- **Reopen.** On an ended run start `wait --timeout 120` in the background, then `note add "Hold the last shot longer" --asset <version_id> --at 2 --by user`. The log ends with `note.add` and `run.reopen` (`by` `user`), `status --json` has `"ended":false`, and after 15 s the wait prints `"status":"notes"` with the note. Then `version add <deliverable> --asset <new_id>`, `note reply <note> "Held 1 s longer" --addressed-in 2`, `end`: exit 0 and a new wrap report. The same note as `--by agent` is exit 3 `needs_user`.
 - **Proof.** `node $D capture <dir>`; `evidence/events.jsonl` has one line per command above, each with `"run"` and `"by"`.
 
 ## Gotchas

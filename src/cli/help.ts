@@ -59,7 +59,10 @@ Flow:
      words with mycs gate resolve <gate> <answer> --by user. While a gate waits, the
      run cannot move past it (exit 3 gate_open).
   7. Deliver and end, after the final gate passes: mycs run deliver.platform, then
-     mycs end.
+     mycs end. The files wait for the user in Results on the page. Then leave one
+     mycs wait --timeout 86400 in the background: it prints "notes" when the user asks
+     for a change, which opens the job again. Make the next version, answer each note
+     with mycs note reply <note> <text> --addressed-in <version>, and run mycs end again.
   A run with a $0 budget (the default) is free and never stops for an approval: each gate
   passes at once ("waiting":false) unless the user set it to ask. Do not ask for a budget
   or an approval; go on, and tell the user when the files are ready.

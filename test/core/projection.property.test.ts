@@ -36,6 +36,11 @@ const anyEvent: fc.Arbitrary<() => StudioEvent> = fc.oneof(
   fc
     .constantFrom('run.pause', 'run.resume', 'run.stop', 'run.end')
     .map((type) => () => ev(type, {})),
+  fc.record({ note: fc.constantFrom('nt_1', 'nt_2'), author: by }).map(
+    ({ note, author }) =>
+      () =>
+        ev('run.reopen', { note }, { by: author }),
+  ),
   fc.string().map((target) => () => ev('share.push', { target })),
   usd.map((value) => () => ev('budget.set', { usd: value }, { by: 'user' })),
   fc

@@ -15,6 +15,7 @@ import {
   partsOf,
 } from './parts.js';
 import { type Step, buildSteps } from './steps.js';
+import { type ResultFile, resultsOf } from '../results/model.js';
 import { type WorkLine, workLines } from './work.js';
 
 /**
@@ -84,10 +85,49 @@ export interface NowModel extends Parts {
    */
   work: WorkLine[];
   /**
+   * The finished files, as Results shows them.
+   */
+  results: ResultFile[];
+  /**
+   * The note of the user that opened the ended job again, until it ends again; else null.
+   */
+  reopened: Reopened | null;
+  /**
    * When the last line of the log came, or null when the job does not go on by itself (it ended,
    * stopped, is paused or waits for the user).
    */
   quietSince: string | null;
+}
+
+/**
+ * The note that opened an ended job again.
+ */
+export interface Reopened {
+  /**
+   * The words of the note.
+   */
+  text: string;
+  /**
+   * The part it is for, or null for a note on another file.
+   */
+  part: NowPart | null;
+  /**
+   * What the agent answered last, or null.
+   */
+  answer: string | null;
+}
+
+function reopenedFor(state: RunState, { files, pieces }: Parts): Reopened | null {
+  const note = state.reopened === null ? undefined : state.notes[state.reopened.note];
+  if (note === undefined) return null;
+  return {
+    text: note.text,
+    part:
+      [...files, ...pieces].find((part) =>
+        part.outputs.some((output) => output.asset === note.asset),
+      ) ?? null,
+    answer: note.answers.at(-1)?.text ?? null,
+  };
 }
 
 /**
@@ -186,6 +226,13 @@ function finishedText({ files, fileNoun }: Parts): string {
   return `Finished: ${countText(made, fileNoun)} ${made === 1 ? 'is' : 'are'} ready`;
 }
 
+/**
+ * Says that a note opened the ended job again.
+ */
+export function reopenedText(guest: boolean): string {
+  return guest ? 'Reopened for a note' : 'Reopened for your note';
+}
+
 function headlineOf(
   state: RunState,
   parts: Parts,
@@ -217,6 +264,9 @@ function headlineOf(
     const sub =
       'The files changed after the approval, so nothing ships until they are approved again.';
     return { phase: 'waiting', headline: progress, sub };
+  }
+  if (state.reopened !== null) {
+    return { phase: 'working', headline: reopenedText(guest), sub: progress };
   }
   return { phase: 'working', headline: progress, sub: NOTHING_WAITS };
 }
@@ -255,6 +305,8 @@ export function buildNow(input: NowInput, story = true): NowModel {
       events.findLast((event) => event.type === 'asset.add' || event.type === 'version.add')?.at ??
       null,
     work: workLines(state, parts),
+    results: resultsOf(input, logged),
+    reopened: reopenedFor(state, parts),
     quietSince: (head.phase === 'working' ? events.at(-1)?.at : undefined) ?? null,
   };
 }

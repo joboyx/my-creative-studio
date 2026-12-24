@@ -1205,7 +1205,8 @@ describe(
             deliverable: 'clip-1',
             platforms: ['tiktok', 'reels', 'shorts'],
             files: [{ path: file, platforms: ['tiktok', 'reels', 'shorts'] }],
-            missing: [],
+            state: 'delivered',
+            not_exported: [],
           },
         ],
       });

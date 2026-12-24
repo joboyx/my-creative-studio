@@ -11,3 +11,16 @@ export function play(player: { play: () => Promise<void> | void }): void {
     throw error;
   });
 }
+
+/**
+ * Starts a player for the user who just opened its file. Some browsers refuse a start that comes
+ * after the load and not from the click itself (NotAllowedError); the file then waits for Play.
+ */
+export function playIfAllowed(player: { play: () => Promise<void> | void }): void {
+  Promise.resolve(player.play()).catch((error: unknown) => {
+    if (error instanceof DOMException && ['AbortError', 'NotAllowedError'].includes(error.name)) {
+      return;
+    }
+    throw error;
+  });
+}

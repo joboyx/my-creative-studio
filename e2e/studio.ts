@@ -112,6 +112,14 @@ export interface Studio {
    */
   mycs(...args: string[]): void;
   /**
+   * The built CLI, for a command that a test leaves running.
+   */
+  bin: string;
+  /**
+   * The folder and the environment that `mycs` runs in.
+   */
+  shell: { cwd: string; env: NodeJS.ProcessEnv };
+  /**
    * Stops `mycs serve` before the test ends, as when the user stops it or it crashes.
    */
   stop(): Promise<void>;
@@ -252,16 +260,16 @@ export const test = base.extend<{ studio: Studio }, { media: string }>({
     cpSync(media, project, { recursive: true });
     recordStandIns(project);
     const server = await serve(project, home);
+    const bin = join(repo, 'bin', 'mycs');
+    const shell = { cwd: project, env: { ...process.env, MY_CREATIVE_STUDIO_HOME: home } };
     await use({
       url: server.url,
       project,
+      bin,
+      shell,
       events: () => readLines<LoggedEvent>(join(project, '.my-creative-studio', 'events.jsonl')),
       mycs: (...args) => {
-        const result = spawnSync(join(repo, 'bin', 'mycs'), args, {
-          cwd: project,
-          env: { ...process.env, MY_CREATIVE_STUDIO_HOME: home },
-          encoding: 'utf8',
-        });
+        const result = spawnSync(bin, args, { ...shell, encoding: 'utf8' });
         expect(result.status, `mycs ${args.join(' ')}: ${result.stderr}`).toBe(0);
       },
       stop: server.stop,

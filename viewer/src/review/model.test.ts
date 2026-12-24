@@ -105,25 +105,29 @@ describe('review room model', () => {
     );
   });
 
-  it('shows an undelivered promise as pending until the run is past delivery, then missing', () => {
-    expect(promiseChip({ ended: false, stage: 'W5' }, false)).toEqual({
+  it('shows a promise with no version as pending until the run is past delivery, then missing', () => {
+    expect(promiseChip({ ended: false, stage: 'W5' }, 'missing')).toEqual({
       text: 'pending',
       tone: 'neutral',
     });
-    expect(promiseChip({ ended: false, stage: 'W6' }, false)).toEqual({
+    expect(promiseChip({ ended: false, stage: 'W6' }, 'missing')).toEqual({
       text: 'pending',
       tone: 'neutral',
     });
-    expect(promiseChip({ ended: false, stage: 'W7' }, false)).toEqual({
+    expect(promiseChip({ ended: false, stage: 'W7' }, 'missing')).toEqual({
       text: 'missing',
       tone: 'risk',
     });
-    expect(promiseChip({ ended: true, stage: 'W6' }, false)).toEqual({
+    expect(promiseChip({ ended: true, stage: 'W6' }, 'missing')).toEqual({
       text: 'missing',
       tone: 'risk',
     });
-    expect(promiseChip({ ended: false, stage: 'W5' }, true)).toEqual({
+    expect(promiseChip({ ended: false, stage: 'W5' }, 'delivered')).toEqual({
       text: 'delivered',
+      tone: 'ok',
+    });
+    expect(promiseChip({ ended: true, stage: 'W7' }, 'finished')).toEqual({
+      text: 'finished',
       tone: 'ok',
     });
   });

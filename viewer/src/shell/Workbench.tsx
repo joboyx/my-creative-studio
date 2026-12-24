@@ -1,6 +1,6 @@
 import { PanelRight } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
-import type { Stage } from '../../../src/core/pure.js';
+import type { RunState, Stage } from '../../../src/core/pure.js';
 import { Centre } from '../centre/index.js';
 import { boardColumns, stagedTake } from '../centre/model.js';
 import { type Bootstrap, type ControlAction, postControl, postGateAnswer } from '../data/api.js';
@@ -30,6 +30,11 @@ import { NowView } from '../now/NowView.js';
 import { useNow } from '../now/useNow.js';
 import { pinnedNotesText, roundNoteCount } from '../review/model.js';
 import { useReview } from '../review/useReview.js';
+import { PlanView } from '../plan/PlanView.js';
+import { ResultsView } from '../results/ResultsView.js';
+import { resultsText } from '../results/model.js';
+import { useResults } from '../results/useResults.js';
+import { PAGE_TABS, type PageTab, type RunViewName, nameView } from '../route.js';
 import { THEME_CHOICES, THEME_LABEL, setThemeChoice, useThemeChoice } from '../theme/theme.js';
 import type { Selection } from './centre-slot.js';
 import { type Command, MAC, SINGLE_KEYS, keyLabel } from './commands.js';
@@ -41,21 +46,22 @@ import { Inspector } from './Inspector.js';
 import { Palette, StopConfirm } from './Palette.js';
 import { StageList } from './StageList.js';
 import { EmptyIcon } from './parts.js';
-import { type PageTab, ThemePicker, TopBar } from './TopBar.js';
+import { ThemePicker, TopBar } from './TopBar.js';
 
 const PALETTE_KEY = keyLabel('mod+k', MAC);
+const PAGE_TITLE: Record<PageTab, string> = {
+  now: 'Show Now',
+  results: 'Show Results',
+  plan: 'Show the plan',
+  hood: 'Show under the hood',
+};
 const SAFE_ZONES = 'mycs:safe-zones';
 const STAGE_ONLY = 'mycs:media-stage-only';
 
 /**
- * A view of the run page that an address can open: the review room (W5, media mode) or the wrap
- * report (W7, document mode).
- */
-export type RunViewName = 'review' | 'wrap';
-
-/**
  * The studio page: loads the project, then shows the run named in the address (or the newest
- * run): on Now, or under the hood at the view the address names. Switching runs starts the run
+ * run) at the tab the address names. With none, an ended run opens on Results and any other on Now.
+ * Switching runs starts the run
  * view fresh.
  * `onLibrary` opens the library; a snapshot has none.
  */
@@ -176,6 +182,14 @@ function NoRuns({
   );
 }
 
+/*
+ * The tab a run opens on when its address names none.
+ */
+function firstTab(state: RunState, underHood: boolean): PageTab {
+  if (underHood) return 'hood';
+  return state.ended ? 'results' : 'now';
+}
+
 function RunView(props: {
   data: Bootstrap;
   connection: Connection;
@@ -195,22 +209,30 @@ function RunView(props: {
   );
   const replaying = position !== null;
 
-  // An address with a view opens the run there: the review room or the wrap report.
+  // An address can also name a place under the hood: the review room or the wrap report.
   const opened: { stage: Stage; mode: CentreMode } | null =
     props.view === 'review'
       ? { stage: 'W5', mode: 'media' }
       : props.view === 'wrap'
         ? { stage: 'W7', mode: 'document' }
         : null;
-  const [tab, setTab] = useState<PageTab>(opened === null ? 'now' : 'hood');
-  const onNow = tab === 'now';
-  const showHood = () => setTab('hood');
-  // Now shows the run as it is, so opening it ends a replay.
-  const showNow = () => {
-    setPosition(null);
-    setSheetOpen(false);
-    setTab('now');
+  // Set once: the page stays where the user is when the run ends or a note opens it again.
+  const [tab, setTab] = useState<PageTab>(
+    () => PAGE_TABS.find((name) => name === props.view) ?? firstTab(live, opened !== null),
+  );
+  const onHood = tab === 'hood';
+  // Every tab but the hood shows the run as it is, so opening one ends a replay.
+  const showTab = (next: PageTab) => {
+    if (next !== 'hood') {
+      setPosition(null);
+      setSheetOpen(false);
+    }
+    setTab(next);
+    nameView(run, next);
   };
+  const showNow = () => showTab('now');
+  const showHood = () => showTab('hood');
+  const showResults = () => showTab('results');
   const [stagePick, setStagePick] = useState<Stage | null>(opened?.stage ?? null);
   const [modePick, setModePick] = useState<{ stage: Stage; mode: CentreMode } | null>(opened);
   const [inspectorOn, setInspectorOn] = useState(true);
@@ -325,22 +347,37 @@ function RunView(props: {
   const review = useReview({
     state,
     narrow,
-    shown: !onNow && stage === 'W5' && mode === 'media',
+    shown: onHood && stage === 'W5' && mode === 'media',
     replaying,
     answerBlocked: offline ?? (gateAction.pending ? 'An answer is on its way' : undefined),
     openRoom: () => openStage('W5', 'media'),
     sendNotes: sendPinned,
   });
-  const now = useNow({ state: live, events, assets: data.assets, shown: onNow, showNow, showHood });
+  const now = useNow({ state: live, events, assets: data.assets, shown: tab === 'now', showNow });
+  const { model } = now.control;
+  const results = useResults({
+    files: model.results,
+    shown: tab === 'results',
+    noNotes: readOnly,
+    showResults,
+  });
   const over =
     readOnly ??
     offline ??
     (live.ended ? 'The run has ended' : live.stopped ? 'The run is stopped' : undefined);
 
-  // These act on the screens under the hood: on Now they would change something out of sight.
-  const hoodOnly = onNow ? 'Show under the hood first' : undefined;
+  // These act on the screens under the hood: elsewhere they would change something out of sight.
+  const hoodOnly = onHood ? undefined : 'Show under the hood first';
   const commands: Command[] = [
+    ...PAGE_TABS.map((entry): Command => ({
+      id: `page.${entry}`,
+      group: 'Pages',
+      title: PAGE_TITLE[entry],
+      unavailable: tab === entry ? 'It is open' : undefined,
+      run: () => showTab(entry),
+    })),
     ...now.commands,
+    ...results.commands,
     {
       id: 'gate.answer',
       group: 'Gate',
@@ -493,7 +530,7 @@ function RunView(props: {
       run: () => {
         if (sheetOpen) setSheetOpen(false);
         else if (notesOpen) setNotesOpen(false);
-        else if (onNow) now.control.setPart(null);
+        else if (!onHood) now.control.setPart(null);
         else if (replaying) setPosition(null);
         else setSelection(null);
       },
@@ -619,7 +656,9 @@ function RunView(props: {
         onPalette={() => setPaletteOpen(true)}
         onTheme={setThemeChoice}
         tab={tab}
-        onTab={(next) => (next === 'now' ? showNow() : showHood())}
+        onTab={showTab}
+        results={model.results.length}
+        onLibrary={props.onLibrary}
       />
       <GoneStrip connection={connection} data={data} />
       {controlAction.message !== null && (
@@ -659,10 +698,33 @@ function RunView(props: {
           onAnswer={answer}
         />
       )}
-      {onNow ? (
+      {tab === 'results' && (
+        <ResultsView
+          control={results.control}
+          text={resultsText(live, model, model.results)}
+          state={live}
+          events={events}
+          assets={data.assets}
+          project={data.project.dir}
+          run={run}
+          quietMinutes={data.quiet_minutes ?? 0}
+          canNote={readOnly === undefined}
+          offline={
+            offline === null ? null : 'The studio server is not answering: your note waits here.'
+          }
+          onSent={review.control.pinned}
+          onNow={showNow}
+        />
+      )}
+      {tab === 'plan' && (
+        <PlanView state={live} model={model} assets={data.assets} onNow={showNow} />
+      )}
+      {tab === 'now' && (
         <NowView
           control={now.control}
           state={live}
+          events={events}
+          project={data.project.dir}
           assets={data.assets}
           gate={gate}
           controls={readOnly === undefined ? controls : null}
@@ -674,8 +736,10 @@ function RunView(props: {
             openStage('W5', 'media');
           }}
           onGate={() => openStage(live.openGates[0]?.stage ?? stage, 'document')}
+          onResults={showResults}
         />
-      ) : (
+      )}
+      {onHood && (
         <>
           {/*
            * The now line: the newest feed line, in the place the dock takes when a gate opens, so the

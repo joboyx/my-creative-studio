@@ -45,6 +45,16 @@ function Frame(props: {
 }
 
 /*
+ * Shows a frame from the middle of a video whose length the log does not hold: the first frame
+ * is often empty, as in a video that fades in. With a known length its URL names that frame.
+ */
+function showMiddle(video: HTMLVideoElement, durationS: number | null): void {
+  if (durationS === null && Number.isFinite(video.duration)) {
+    video.currentTime = video.duration / 2;
+  }
+}
+
+/*
  * A frame of a video with no contact sheet; the file loads only when the tile can be seen, and a
  * few files at a time.
  */
@@ -66,6 +76,7 @@ function VideoFrame(props: { view: PartView; onAspect: (aspect: number) => void 
           preload="metadata"
           onLoadedMetadata={({ currentTarget: video }) => {
             endLoad.current();
+            showMiddle(video, props.view.durationS);
             props.onAspect(video.videoWidth / video.videoHeight);
           }}
           onError={() => endLoad.current()}
@@ -152,9 +163,10 @@ export function PartPlayer({ part }: { part: NowPart }) {
           key={record.id}
           src={videoUrl(record, view.durationS)}
           preload="metadata"
-          onLoadedMetadata={({ currentTarget: video }) =>
-            measure(video.videoWidth, video.videoHeight)
-          }
+          onLoadedMetadata={({ currentTarget: video }) => {
+            showMiddle(video, view.durationS);
+            measure(video.videoWidth, video.videoHeight);
+          }}
           controls
           playsInline
           aria-label={label}

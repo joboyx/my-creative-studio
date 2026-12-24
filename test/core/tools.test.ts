@@ -59,6 +59,7 @@ describe('pairTools', () => {
     id: 'video.cut',
     capability: 'video.edit',
     description: 'Cuts a clip.',
+    doing: 'Cutting the clip',
     inputs: {},
     output: 'video',
     deterministic: true,

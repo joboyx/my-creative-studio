@@ -3,6 +3,7 @@
   "id": "subtitles.make",
   "capability": "subtitles.make",
   "description": "Make subtitles as an SRT or VTT file from a transcript or a caption plan, and record them as the next version of a deliverable, so the user reads the exact text at the final gate. deliver.file --kind subtitles ships that file.",
+  "doing": "Writing the subtitles",
   "inputs": {
     "source": {
       "type": "asset",

@@ -2,6 +2,7 @@
   "id": "image.generate",
   "capability": "image.generate",
   "description": "Generate an image from a prompt with a paid model (mycs models image.generate lists the models, their inputs and prices). The call is reserved at its worst-case cost first and settled after.",
+  "doing": "Generating the picture",
   "inputs": {
     "model": {
       "type": "string",

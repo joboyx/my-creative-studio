@@ -16,10 +16,10 @@ const MOST = 12;
 
 const fileName = (record: AssetRecord) => record.path.split('/').at(-1) ?? record.path;
 
-/*
+/**
  * The files that came out of a step: pictures as pictures, the rest as links by file name.
  */
-function StepFiles({ assets }: { assets: readonly AssetRecord[] }) {
+export function StepFiles({ assets }: { assets: readonly AssetRecord[] }) {
   const isPicture = (record: AssetRecord) => record.type === 'image' && inSnapshot(record.id);
   const pictures = assets.filter(isPicture).slice(0, MOST);
   const others = assets.filter((record) => !isPicture(record)).slice(0, MOST);
@@ -98,6 +98,9 @@ function StepResult({
           onSelect={NOBODY}
         />
       ))}
+      {step.texts.map((text, index) => (
+        <p key={index}>{text}</p>
+      ))}
       <StepFiles assets={step.assets} />
     </div>
   );
@@ -116,7 +119,8 @@ export function StepList(props: {
     <ol className="nsteps" aria-label="Steps" data-testid="now-steps">
       {control.model.steps.map((step) => {
         const open = control.openSteps.has(step.id);
-        const results = step.docs.length + step.assets.length + step.fixes.length > 0;
+        const { docs, assets, fixes, texts } = step;
+        const results = docs.length + assets.length + fixes.length + texts.length > 0;
         return (
           <li key={step.id} data-status={step.status} data-testid={`now-step-${step.id}`}>
             <div className="nstep">

@@ -17,6 +17,7 @@ import { playablePath } from '../core/playable.js';
 import { fold } from '../core/projection.js';
 import { GATES } from '../core/rules/gates.js';
 import type { EventOf, EventType, StudioEvent } from '../core/schema/event.js';
+import { DEFAULT_QUIET_MINUTES } from '../core/settings/schema.js';
 import { playedFileHash } from '../core/tools/assets.js';
 import { workflowLayouts } from '../core/workflows.js';
 import type { WriteResult, WriterContext } from '../core/writer.js';
@@ -213,6 +214,7 @@ export function createApp(options: AppOptions): Hono {
       assets: readRightsRecords(projectDir),
       workflows: workflowLayouts({ shippedDir: shippedRoot(), home: options.home }),
       version: options.version,
+      quiet_minutes: options.settings.quiet_minutes ?? DEFAULT_QUIET_MINUTES,
     });
   });
 

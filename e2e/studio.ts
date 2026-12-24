@@ -57,6 +57,10 @@ export interface LoggedEvent {
    */
   at: string;
   /**
+   * The run it belongs to.
+   */
+  run: string;
+  /**
    * Who wrote it.
    */
   by: string;

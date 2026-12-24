@@ -3,6 +3,7 @@
   "id": "video.zoom",
   "capability": "video.zoom",
   "description": "Zoom a screen recording to regions or cursor points from a zoom list (JSON array of {start, end, region {x, y, w, h}} or {start, end, x, y, scale}, optional ease in seconds), each eased in and out, at the recording's own size and frame rate (H.264, sound copied).",
+  "doing": "Zooming the video",
   "inputs": {
     "source": { "type": "asset", "required": true, "help": "the screen recording" },
     "zooms": {

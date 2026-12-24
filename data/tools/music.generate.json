@@ -2,6 +2,7 @@
   "id": "music.generate",
   "capability": "music.generate",
   "description": "Make an instrumental music bed from a prompt with a paid music model (mycs models music.generate lists the models, their inputs and prices). The call is reserved at its worst-case cost first and settled after.",
+  "doing": "Generating the music",
   "inputs": {
     "model": {
       "type": "string",

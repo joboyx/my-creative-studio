@@ -3,6 +3,7 @@
   "id": "deliver.file",
   "capability": "deliver.file",
   "description": "Deliver a file that has no platform preset to deliver/<folder>/<deliverable>.<ext> under the rules of deliver.platform: a video master (master/, copied or H.264 in hardware when present), an audio master (audio/), an image (images/), subtitles, the SRT or VTT file of subtitles.make that the user saw at the final gate (subtitles/), a zip archive (archive/), or the run's rights log (rights/). Video, audio and images get a C2PA label when c2patool is installed.",
+  "doing": "Writing the final file",
   "inputs": {
     "kind": {
       "type": "string",

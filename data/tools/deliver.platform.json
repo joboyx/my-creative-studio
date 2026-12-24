@@ -3,6 +3,7 @@
   "id": "deliver.platform",
   "capability": "deliver.platform",
   "description": "Make the final file of a finished video for a platform preset (data/platforms.json: reels, shorts, tiktok) at deliver/<platform>/<deliverable>.mp4, or one file for several presets that share a spec (--platform tiktok,reels,shorts writes deliver/reels+shorts+tiktok/<deliverable>.mp4). A stream that already meets the spec is copied with no encode; the rest is encoded: H.264 in hardware (VideoToolbox) when this machine has it, else in software, and the sound with two-pass loudness normalisation. With a C2PA label when c2patool is installed. Refused with delivery_blocked while a check blocks delivery.",
+  "doing": "Making the final file",
   "inputs": {
     "source": {
       "type": "asset",

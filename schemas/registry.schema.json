@@ -18,6 +18,11 @@
       "type": "string",
       "minLength": 1
     },
+    "doing": {
+      "type": "string",
+      "minLength": 1,
+      "description": "What a run does, in plain words for the user, that read well before \"for clip 03\": Cutting the video. The studio page shows them while it runs."
+    },
     "inputs": {
       "type": "object",
       "propertyNames": {
@@ -153,6 +158,7 @@
     "id",
     "capability",
     "description",
+    "doing",
     "inputs",
     "output",
     "deterministic",

@@ -111,6 +111,16 @@ test('one film in two sizes shows its preview, its time line and its first shots
       return tile!.width / tile!.height;
     })
     .toBeCloseTo(9 / 16, 1);
+  // The log holds no length for this file; a video often starts empty, so the tile shows its middle.
+  const still = now.getByTestId('now-grid').locator('video').first();
+  await expect
+    .poll(() =>
+      still.evaluate((element) => {
+        const video = element as unknown as { currentTime: number; duration: number };
+        return video.currentTime / video.duration;
+      }),
+    )
+    .toBeCloseTo(0.5, 1);
   expect((await box('now-player')).y).toBeLessThan((await box('now-strip')).y);
   expect((await box('now-strip')).y).toBeLessThan((await box('now-grid')).y);
   if (isMobile) expect((await box('now-steps')).y).toBeGreaterThan((await box('now-grid')).y);

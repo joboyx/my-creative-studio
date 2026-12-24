@@ -17,8 +17,8 @@ import { availableModels } from './models.js';
 
 /**
  * Adds one subcommand `mycs run <tool-id>` per tool to the `run` group. Each typed input of the
- * registry entry becomes an option `--<name>` (with `_` as `-`); every tool also takes `--slot`.
- * A run prints the tool contract as one JSON line.
+ * registry entry becomes an option `--<name>` (with `_` as `-`); every tool also takes `--slot`
+ * and `--part`. A run prints the tool contract as one JSON line.
  */
 export function registerToolRuns(runGroup: Command, tools: readonly Tool[]): void {
   for (const tool of tools) {
@@ -43,6 +43,11 @@ export function registerToolRuns(runGroup: Command, tools: readonly Tool[]): voi
     });
     command
       .option('--slot <slot>', 'the shot or output the new asset is a take for', parseNonEmpty)
+      .option(
+        '--part <id>',
+        'the deliverable or slot this run works on, for the studio page; only needed when --slot, the deliverable and the input files do not say it',
+        parseNonEmpty,
+      )
       .action(async (given: Record<string, unknown>, self: Command) => {
         const context = runContext(self);
         const values: Record<string, ToolValue> = {};
@@ -54,12 +59,14 @@ export function registerToolRuns(runGroup: Command, tools: readonly Tool[]): voi
           else values[name] = value as ToolValue;
         }
         const slot = given['slot'] as string | undefined;
+        const part = given['part'] as string | undefined;
         const result = await runTool(context, {
           run: context.run,
           tool,
           values,
           assets,
           ...(slot === undefined ? {} : { slot }),
+          ...(part === undefined ? {} : { part }),
           // The announcement of a paid call: one JSON line on stderr before the request.
           onReserve: (paid) =>
             printJsonError({

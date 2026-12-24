@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import { craftNoteId } from './craft.js';
-import { assetId, checkId, eventId, lessonId, noteId } from './ids.js';
+import { assetId, checkId, eventId, lessonId, noteId, workId } from './ids.js';
 
 /**
  * The run format version. Every event and asset line carries it as `v`.
@@ -164,6 +164,31 @@ export const lessonSource = z.discriminatedUnion('kind', [
  */
 export type LessonSource = z.infer<typeof lessonSource>;
 
+/*
+ * The process that holds a paid reservation or a piece of work: its process id and a hash of the
+ * machine name, so a later command on that machine can tell that it was killed or crashed.
+ */
+const owner = z.object({ pid: z.number().int().positive(), host: z.string().min(1) }).optional();
+
+/**
+ * The process that holds a paid reservation or a piece of work.
+ */
+export type ProcessOwner = NonNullable<z.infer<typeof owner>>;
+
+/**
+ * How a piece of work ended: `done`; `failed`; `dropped`, given up with nothing wrong; or `lost`,
+ * its process ended without a word (it was killed or crashed) and the studio closed it.
+ */
+export const workOutcome = z.enum(['done', 'failed', 'dropped', 'lost']);
+
+/**
+ * How a piece of work ended.
+ */
+export type WorkOutcome = z.infer<typeof workOutcome>;
+
+// What work or a shown result is for: the id of a deliverable or a slot. No plan has to name it.
+const part = z.string().min(1).optional();
+
 /**
  * The `data` schema of each known event type, by type.
  */
@@ -291,7 +316,7 @@ export const eventData = {
     provider: z.string(),
     model: z.string().optional(),
     capability: z.string().min(1).optional(),
-    owner: z.object({ pid: z.number().int().positive(), host: z.string().min(1) }).optional(),
+    owner,
     usd,
   }),
   /*
@@ -361,6 +386,30 @@ export const eventData = {
     id: z.string().min(1),
     url: z.string().min(1),
   }),
+  /*
+   * A piece of work starts and ends, so the page can say what is being worked on. The tool runtime
+   * writes both for every tool run (`tool`, its plain words in `title`, and the process that holds
+   * it in `owner`); `mycs work` writes them for work by hand, which has no owner. They are
+   * information: no gate, check, take, version or pick reads them. A log from before them has none.
+   */
+  'work.start': z.object({
+    work: workId,
+    tool: z.string().min(1).optional(),
+    title: z.string().min(1).optional(),
+    part,
+    owner,
+  }),
+  'work.end': z.object({
+    work: workId,
+    outcome: workOutcome,
+    reason: z.string().optional(),
+    asset: assetId.optional(),
+  }),
+  // An early result worth a look: a file of the run, or a short text. It is no take and no version.
+  'output.show': z.union([
+    z.object({ asset: assetId, part, title: z.string().min(1).optional() }),
+    z.object({ text: z.string().min(1), part, title: z.string().min(1).optional() }),
+  ]),
 } as const;
 
 /**

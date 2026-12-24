@@ -37,6 +37,10 @@ export interface Bootstrap {
    */
   version: string;
   /**
+   * The minutes with nothing new after which the page says so; 0 never. A snapshot has none.
+   */
+  quiet_minutes?: number;
+  /**
    * Set only in a snapshot's `run.json`: when it was made, whether it keeps the internals, and
    * the assets whose file it leaves out (`left_out`, the sources). The live server never sends it.
    */
@@ -54,6 +58,7 @@ const bootstrapWire = z.object({
   assets: z.array(z.unknown()),
   workflows: z.record(z.string(), z.object({ layout: z.string().optional() }).loose()),
   version: z.string(),
+  quiet_minutes: z.number().optional(),
   snapshot: z
     .object({
       run: z.string(),
@@ -93,6 +98,7 @@ export function parseBootstrap(raw: unknown): Bootstrap {
     assets: wire.assets.map(parseAsset),
     workflows: wire.workflows,
     version: wire.version,
+    ...(wire.quiet_minutes === undefined ? {} : { quiet_minutes: wire.quiet_minutes }),
     ...(wire.snapshot === undefined ? {} : { snapshot: wire.snapshot }),
     ...(wire.wrap === undefined ? {} : { wrap: wire.wrap as unknown as WrapReport }),
   };

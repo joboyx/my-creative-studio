@@ -805,6 +805,8 @@ test('the theme picker is there while the page loads, when it fails, and before 
     await expect(picker(page)).toBeVisible();
     await shot(page, testInfo, 'no-runs');
   } finally {
+    // The page leaves first: the browser logs an error for an event stream that is cut off.
+    await page.goto('about:blank');
     await server.stop();
     rmSync(root, { recursive: true, force: true });
   }

@@ -2,19 +2,21 @@ import { constants, copyFileSync, mkdirSync, mkdtempSync, renameSync, rmSync } f
 import { tmpdir } from 'node:os';
 import { dirname, extname, join } from 'node:path';
 import { z } from 'zod';
-import { readEvents } from '../log.js';
+import { readAssets, readEvents } from '../log.js';
 import { previewPath } from '../playable.js';
+import { processOwner } from '../process-owner.js';
 import { fold } from '../projection.js';
 import { checkToolHold } from '../rules/gate-hold.js';
 import { checkStoppedTool } from '../rules/stops.js';
 import { deliveredPath, servedPlatforms, supersededPath } from '../run-state.js';
 import type { AssetRecord } from '../schema/asset.js';
-import { eventData } from '../schema/event.js';
-import { newAssetId, newCheckId } from '../schema/ids.js';
+import { type EventDataOf, eventData } from '../schema/event.js';
+import { newAssetId, newCheckId, newWorkId } from '../schema/ids.js';
 import { toolEntry } from '../schema/registry.js';
 import { redactText } from '../secrets.js';
 import { releaseCall, reserveCall, settleCall } from '../spend-calls.js';
 import { addVersion } from '../versions.js';
+import { closeDeadWork, endToolWork } from '../work.js';
 import { type Refused, type WriterContext, refused, writeEvent } from '../writer.js';
 import { addAsset, derivedRights, findAsset, valid } from './assets.js';
 import {
@@ -29,6 +31,7 @@ import {
   type ToolRunOutput,
   type ToolValue,
 } from './contract.js';
+import { workPart } from './work-part.js';
 
 /**
  * One run of a tool: the tool, its inputs and the slot of the output.
@@ -55,6 +58,11 @@ export interface ToolRunRequest {
    */
   slot?: string;
   /**
+   * The part the run works on (a deliverable or a slot), when the rest of the call does not say
+   * it (see `workPart`). It is shown on the page and changes nothing about the output.
+   */
+  part?: string;
+  /**
    * Called once a paid call is reserved, before the provider request: the announcement.
    */
   onReserve?: (paid: PaidQuote & { call: string }) => void;
@@ -70,7 +78,9 @@ export interface ToolRunRequest {
  * the user, and on a stopped run, only a tool that informs runs (`checkToolHold`, else
  * `gate_open`; `checkStoppedTool`, else `run_stopped`), checked before the
  * tool starts and again before its first write. A tool that throws or
- * refuses records nothing; the error goes to the caller. Returns the tool contract, or a refusal
+ * refuses records no output; the error goes to the caller. A run that got as far as the tool also
+ * writes a `work.start` and, however it ends, a `work.end`, so the page can say what is being
+ * worked on; a run refused before that writes neither. Returns the tool contract, or a refusal
  * of the tool or the writer.
  */
 export async function runTool(
@@ -88,6 +98,7 @@ export async function runTool(
   };
   const before = held();
   if (before !== null) return before;
+  closeDeadWork(context);
   const assets = Object.fromEntries(
     Object.entries(request.assets).map(([name, record]) => [
       name,
@@ -105,6 +116,116 @@ export async function runTool(
   const paid = reservePaid(context, request, base);
   if (paid !== undefined && 'refused' in paid) return paid;
   if (paid !== undefined) request.onReserve?.(paid);
+  let work: string;
+  try {
+    work = startToolWork(context, request);
+  } catch (error) {
+    // The provider was not asked, so a start that cannot be recorded must free the money again.
+    if (paid !== undefined) closeFailedCall(context, request.run, paid, error);
+    throw error;
+  }
+  // Filled in as soon as the output is an asset of the run, so an end after that can name it.
+  const made: { asset?: string } = {};
+  try {
+    const result = await produce(context, request, { base, paid, held, made });
+    endToolWork(context, request.run, { work, ...made, ...endOf(result, made.asset) });
+    return result;
+  } catch (error) {
+    const reason = plainOptions(error instanceof Error ? error.message : String(error));
+    endToolWork(context, request.run, { work, ...made, outcome: 'failed', reason });
+    throw error;
+  }
+}
+
+/*
+ * Records that the tool of a request starts: what it does in plain words, the part it is for and
+ * this process. Returns the work id.
+ */
+function startToolWork(context: WriterContext, request: ToolRunRequest): string {
+  const { entry } = request.tool;
+  const state = fold(readEvents(context.projectDir), request.run);
+  const part = workPart(state, readAssets(context.projectDir), request);
+  const work = newWorkId();
+  const written = writeEvent(context, {
+    run: request.run,
+    by: 'studio',
+    type: 'work.start',
+    data: {
+      work,
+      tool: entry.id,
+      title: entry.doing,
+      ...(part === undefined ? {} : { part }),
+      owner: processOwner(),
+    },
+  });
+  // Only work by hand is refused, on a stopped run (`checkStoppedRun`).
+  if ('refused' in written) throw new Error(written.message);
+  return work;
+}
+
+/*
+ * The refusals that a tool can meet after its start with nothing wrong in its work: it waits for
+ * the user or for another step. Each with its reason in words for the user, since the message of a
+ * refusal tells the agent which command to run.
+ */
+const HELD_BACK: Readonly<Record<string, string>> = {
+  gate_open: 'a question waits for your answer',
+  run_stopped: 'the job was stopped',
+  final_missing: 'it waits for your final approval',
+  final_stale: 'something changed after your final approval, so it needs a new one',
+  already_delivered: 'a delivered file has this name already',
+  delivery_blocked: 'a check or a rejected file holds the delivery back',
+};
+
+/*
+ * How a tool run that returned ended: a refusal of `HELD_BACK` is dropped work, not failed work.
+ * `asset` is what it made: a delivery that is blocked with a file in hand made a bad file.
+ */
+function endOf(
+  result: ToolContract | Refused,
+  asset: string | undefined,
+): Pick<EventDataOf<'work.end'>, 'outcome' | 'reason'> {
+  if (!('refused' in result)) return { outcome: 'done' };
+  if (result.code === 'delivery_blocked' && asset !== undefined) {
+    return { outcome: 'failed', reason: 'the file it made did not pass its checks' };
+  }
+  const held = HELD_BACK[result.code];
+  if (held !== undefined) return { outcome: 'dropped', reason: held };
+  const changed = result.code === 'asset_changed';
+  return {
+    outcome: 'failed',
+    reason: changed ? 'a file changed on disk after it was recorded' : 'a studio rule refused it',
+  };
+}
+
+/*
+ * An error text with the command options as plain words: `--crop-x 2 is not between 0 and 1` reads
+ * `crop x 2 is not between 0 and 1`.
+ */
+function plainOptions(text: string): string {
+  return text.replace(/(?<![\w-])--([a-z][a-z0-9-]*)/g, (_, name: string) =>
+    name.replaceAll('-', ' '),
+  );
+}
+
+/*
+ * What `runTool` prepared for the run of the tool: its input, the reservation of a paid call, the
+ * hold question to ask again before the first write, and where to note the asset it made.
+ */
+interface Prepared {
+  base: RunBase;
+  paid: (PaidQuote & { call: string }) | undefined;
+  held: () => Refused | null;
+  made: { asset?: string };
+}
+
+// Starts the tool and records what it made (see `runTool`).
+async function produce(
+  context: WriterContext,
+  request: ToolRunRequest,
+  { base, paid, held, made }: Prepared,
+): Promise<ToolContract | Refused> {
+  const { entry } = request.tool;
   const outDir = mkdtempSync(join(tmpdir(), 'mycs-tool-'));
   try {
     let output: ToolRunOutput | Refused;
@@ -214,6 +335,7 @@ export async function runTool(
       ...(supersedes === undefined ? {} : { supersedes }),
     });
     if ('refused' in added) return added;
+    made.asset = record.id;
     const checks: ContractCheck[] = [];
     for (const data of checkData) {
       const written = writeEvent(context, { run: request.run, by: 'studio', type: 'check', data });
@@ -236,14 +358,14 @@ export async function runTool(
     }
     let version: ToolContract['version'];
     if (output.version !== undefined) {
-      const made = addVersion(context, {
+      const next = addVersion(context, {
         run: request.run,
         deliverable: output.version,
         asset: record,
         by: 'studio',
       });
-      if ('refused' in made.written) return made.written;
-      version = { deliverable: output.version, version: made.version, path: made.path };
+      if ('refused' in next.written) return next.written;
+      version = { deliverable: output.version, version: next.version, path: next.path };
     }
     return {
       asset_id: record.id,

@@ -3,6 +3,7 @@
   "id": "video.search",
   "capability": "video.search",
   "description": "Search one video for a text query and write the hits, best first: JSON {query, source, searched, hits[{start, end, score, by, match}]}. By speech: the query's words in a transcript (--transcript). By picture: a frame per shot scored against the query with CLIP (local, through uv; the first run downloads about 150 MB once). Finds things and scenes, not names of people or small text on screen.",
+  "doing": "Searching the video",
   "inputs": {
     "source": { "type": "asset", "required": true, "help": "the video to search" },
     "query": {

@@ -2,6 +2,7 @@
   "id": "video.lipsync",
   "capability": "video.lipsync",
   "description": "Put a new voice track on existing footage of a person speaking with a paid model (mycs models video.lipsync lists the models, their inputs and prices): the mouth is redrawn to match the new words, for a dub or a changed line. Checks the length against the audio, a face in the frames, and the offset between the mouth and the sound (the face checks run OpenCV through uv). The call is reserved at its worst-case cost first and settled after.",
+  "doing": "Matching the lips to the voice",
   "inputs": {
     "model": {
       "type": "string",

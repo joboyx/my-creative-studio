@@ -2,8 +2,8 @@ import { spawn, spawnSync } from 'node:child_process';
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { delimiter, join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { readAssets, readEvents, transcript } from '../src/core/index.js';
-import { BUNDLE, FAKE_TOOL_BUNDLE, cliRunner } from './cli/bundle.js';
+import { readAssets, transcript } from '../src/core/index.js';
+import { BUNDLE, FAKE_TOOL_BUNDLE, cliRunner, outputEvents } from './cli/bundle.js';
 import { SLOW } from './slow.js';
 import { makeTempDir, removeTempDir } from './temp-dir.js';
 
@@ -94,7 +94,7 @@ describe('mycs run speech.transcribe', SLOW, () => {
   it('writes the transcript as a text asset made from the source, with a passing coverage check', () => {
     const source = addSource('talk.wav');
     helperReturns(TALK);
-    const eventsBefore = readEvents(project).length;
+    const eventsBefore = outputEvents(project).length;
 
     const contract = fake.ok('run', 'speech.transcribe', '--source', source);
 
@@ -135,7 +135,7 @@ describe('mycs run speech.transcribe', SLOW, () => {
       rights: { source: 'https://example.org/talk', licence: 'public-domain' },
     });
     expect(
-      readEvents(project)
+      outputEvents(project)
         .slice(eventsBefore)
         .map((e) => [e.by, e.type, e.data]),
     ).toEqual([
@@ -234,13 +234,13 @@ describe('mycs run speech.transcribe', SLOW, () => {
   ])('refuses $flag $value and records nothing', ({ flag, value, error }) => {
     const source = addSource('talk.wav');
     helperReturns(TALK);
-    const eventsBefore = readEvents(project).length;
+    const eventsBefore = outputEvents(project).length;
 
     const result = fake.json('run', 'speech.transcribe', '--source', source, flag, value);
 
     expect(result.status).toBe(1);
     expect(JSON.parse(result.stderr)).toMatchObject({ error });
-    expect(readEvents(project)).toHaveLength(eventsBefore);
+    expect(outputEvents(project)).toHaveLength(eventsBefore);
   });
 
   it.each([
@@ -258,7 +258,7 @@ describe('mycs run speech.transcribe', SLOW, () => {
     const contract = fake.ok('run', 'speech.transcribe', '--source', source);
 
     expect(contract['checks']).toEqual([expect.objectContaining({ verdict: 'fail' })]);
-    expect(readEvents(project).at(-1)?.data).toMatchObject({
+    expect(outputEvents(project).at(-1)?.data).toMatchObject({
       name: 'covers-source',
       value,
       verdict: 'fail',
@@ -277,7 +277,7 @@ describe('mycs run speech.transcribe', SLOW, () => {
     const contract = fake.ok('run', 'speech.transcribe', '--source', source);
 
     expect(contract['checks']).toEqual([expect.objectContaining({ verdict: 'pass' })]);
-    expect(readEvents(project).at(-1)?.data).toEqual({
+    expect(outputEvents(project).at(-1)?.data).toEqual({
       id: expect.stringMatching(/^ck_/),
       asset: contract['asset_id'],
       kind: 'measured',
@@ -293,7 +293,7 @@ describe('mycs run speech.transcribe', SLOW, () => {
   it('refuses a source that is not video or audio and records nothing', () => {
     const source = addSource('talk.txt');
     helperReturns(TALK);
-    const eventsBefore = readEvents(project).length;
+    const eventsBefore = outputEvents(project).length;
 
     const result = fake.json('run', 'speech.transcribe', '--source', source);
 
@@ -302,7 +302,7 @@ describe('mycs run speech.transcribe', SLOW, () => {
       error: `speech.transcribe needs a video or audio asset; ${source} is text`,
       hint: 'pass the asset_id of a video or audio file',
     });
-    expect(readEvents(project)).toHaveLength(eventsBefore);
+    expect(outputEvents(project)).toHaveLength(eventsBefore);
     expect(existsSync(join(project, 'assets/speech.transcribe'))).toBe(false);
   });
 
@@ -312,7 +312,7 @@ describe('mycs run speech.transcribe', SLOW, () => {
       ...TALK,
       segments: [{ ...TALK.segments[0], words: [{ ...word('Hi', 0, 1), prob: 2 }] }],
     });
-    const eventsBefore = readEvents(project).length;
+    const eventsBefore = outputEvents(project).length;
 
     const result = fake.json('run', 'speech.transcribe', '--source', source);
 
@@ -320,13 +320,13 @@ describe('mycs run speech.transcribe', SLOW, () => {
     expect(JSON.parse(result.stderr)).toMatchObject({
       error: expect.stringContaining('invalid transcript from the speech-to-text helper'),
     });
-    expect(readEvents(project)).toHaveLength(eventsBefore);
+    expect(outputEvents(project)).toHaveLength(eventsBefore);
     expect(existsSync(join(project, 'assets/speech.transcribe'))).toBe(false);
   });
 
   it('fails with the install hint when uv is not on PATH, in the bundle users run', () => {
     const source = addSource('talk.wav');
-    const eventsBefore = readEvents(project).length;
+    const eventsBefore = outputEvents(project).length;
     // An empty folder as PATH: the CLI itself runs from the absolute Node path.
     env = { PATH: scratch, Path: scratch };
 
@@ -337,7 +337,7 @@ describe('mycs run speech.transcribe', SLOW, () => {
       error: 'uv is not installed: speech.transcribe runs Whisper through uv',
       hint: expect.stringContaining('mycs doctor'),
     });
-    expect(readEvents(project)).toHaveLength(eventsBefore);
+    expect(outputEvents(project)).toHaveLength(eventsBefore);
   });
 
   /*
@@ -351,7 +351,7 @@ describe('mycs run speech.transcribe', SLOW, () => {
     'stops the helper and its child when mycs gets $signal, and records nothing',
     async ({ signal, code }) => {
       const source = addSource('talk.wav');
-      const eventsBefore = readEvents(project).length;
+      const eventsBefore = outputEvents(project).length;
       const bin = join(scratch, 'bin');
       const pids = join(scratch, 'pids');
       mkdirSync(bin);
@@ -384,7 +384,7 @@ describe('mycs run speech.transcribe', SLOW, () => {
       expect(await until(() => (helper.every((pid) => !alive(pid)) ? 'gone' : undefined))).toBe(
         'gone',
       );
-      expect(readEvents(project)).toHaveLength(eventsBefore);
+      expect(outputEvents(project)).toHaveLength(eventsBefore);
     },
   );
 });

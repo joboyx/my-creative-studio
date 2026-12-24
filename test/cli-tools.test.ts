@@ -3,7 +3,13 @@ import { existsSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { fold, readAssets, readEvents } from '../src/core/index.js';
-import { FAKE_TOOL_BUNDLE, WITH_BUDGET, approveFinal, cliRunner } from './cli/bundle.js';
+import {
+  FAKE_TOOL_BUNDLE,
+  WITH_BUDGET,
+  approveFinal,
+  cliRunner,
+  outputEvents,
+} from './cli/bundle.js';
 import { SLOW } from './slow.js';
 import { makeTempDir, removeTempDir } from './temp-dir.js';
 
@@ -115,7 +121,19 @@ describe('mycs run <tool> through the bundle', SLOW, () => {
       },
     ]);
     const written = readEvents(project).slice(eventsBefore);
+    const work = expect.stringMatching(/^wk_/) as string;
     expect(written.map((event) => [event.by, event.type, event.data])).toEqual([
+      [
+        'studio',
+        'work.start',
+        {
+          work,
+          tool: 'test.fake',
+          title: 'Writing the label',
+          part: 'clip-1',
+          owner: { pid: expect.any(Number) as number, host: expect.any(String) as string },
+        },
+      ],
       // The event log carries the file hash too, so a rewritten record does not match it.
       ['studio', 'asset.add', { asset: assetId, slot: 'clip-1', hash: sha256(output) }],
       [
@@ -143,10 +161,11 @@ describe('mycs run <tool> through the bundle', SLOW, () => {
           evidence: 'test.fake did not report this check',
         },
       ],
+      ['studio', 'work.end', { work, outcome: 'done', asset: assetId }],
     ]);
   });
 
-  it('records nothing when the tool fails', () => {
+  it('records only the failure when the tool fails', () => {
     startRun();
     const source = addSource();
     const eventsBefore = readEvents(project).length;
@@ -158,15 +177,20 @@ describe('mycs run <tool> through the bundle', SLOW, () => {
       error: 'the fake tool failed',
       hint: 'run it without --fail',
     });
-    expect(readEvents(project)).toHaveLength(eventsBefore);
+    const written = readEvents(project).slice(eventsBefore);
+    expect(written.map((event) => event.type)).toEqual(['work.start', 'work.end']);
+    expect(written.at(-1)?.data).toMatchObject({
+      outcome: 'failed',
+      reason: 'the fake tool failed',
+    });
     expect(readAssets(project)).toHaveLength(1);
     expect(existsSync(join(project, 'assets/test.fake'))).toBe(false);
   });
 
-  it('records nothing when the tool reports a check that is not valid', () => {
+  it('records no output when the tool reports a check that is not valid', () => {
     startRun();
     const source = addSource();
-    const eventsBefore = readEvents(project).length;
+    const eventsBefore = outputEvents(project).length;
 
     const result = fake.json('run', 'test.fake', '--source', source, '--bad-check');
 
@@ -174,7 +198,7 @@ describe('mycs run <tool> through the bundle', SLOW, () => {
     expect(JSON.parse(result.stderr)).toMatchObject({
       error: expect.stringContaining('invalid check "size" from tool test.fake'),
     });
-    expect(readEvents(project)).toHaveLength(eventsBefore);
+    expect(outputEvents(project)).toHaveLength(eventsBefore);
     expect(readAssets(project)).toHaveLength(1);
     expect(existsSync(join(project, 'assets/test.fake'))).toBe(false);
   });

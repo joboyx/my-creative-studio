@@ -275,6 +275,56 @@ describe('snapshot run.json', () => {
     expect(json.snapshot.internals).toBe(true);
   });
 
+  it('says of no work that it still runs, and names no process, also with the internals', () => {
+    const p = project();
+    const owner = { pid: 40404, host: 'machine-hash' };
+    for (const { by, type, data } of [
+      ev('work.start', { work: 'wk_dead', title: 'Rendering', part: 'shot-1', owner }),
+      ev('work.end', { work: 'wk_dead', outcome: 'lost', reason: 'its process ended' }),
+      ev('work.start', { work: 'wk_live', title: 'Mixing', owner }),
+      ev('spend.reserve', { call: 'c2', provider: 'example', usd: 0.1, owner }),
+      ev('output.show', { text: 'A hook', part: 'shot-1' }),
+    ]) {
+      appendEvent(p.dir, { run: 'r1', by, type, data } as Parameters<typeof appendEvent>[1]);
+    }
+
+    for (const internals of [false, true]) {
+      const { json } = snapshotOf(p, internals);
+
+      const text = JSON.stringify(json);
+      expect(text).not.toContain('40404');
+      expect(text).not.toContain('machine-hash');
+      const state = fold(json.events, 'r1');
+      expect(state.work).toEqual({});
+      // What happened stays: the reader sees the failure and the early result.
+      expect(state.brokenWork).toMatchObject([{ work: 'wk_dead', part: 'shot-1' }]);
+      expect(state.shown).toMatchObject([{ text: 'A hook' }]);
+    }
+  });
+
+  it('keeps the error text of a tool only with the internals, and always says that it failed', () => {
+    const p = project();
+    for (const { by, type, data } of [
+      ev('work.start', { work: 'wk_tool', tool: 'video.generate', title: 'Making the clip' }),
+      ev('work.end', {
+        work: 'wk_tool',
+        outcome: 'failed',
+        reason: 'provider text: plan 7 is due',
+      }),
+      ev('work.start', { work: 'wk_hand', title: 'Drawing the cover' }),
+      ev('work.end', { work: 'wk_hand', outcome: 'failed', reason: 'The font has no such letter' }),
+    ]) {
+      appendEvent(p.dir, { run: 'r1', by, type, data } as Parameters<typeof appendEvent>[1]);
+    }
+    const byHand = { work: 'wk_hand', outcome: 'failed', reason: 'The font has no such letter' };
+    const brokenOf = (internals: boolean) =>
+      fold(snapshotOf(p, internals).json.events, 'r1').brokenWork;
+
+    expect(JSON.stringify(snapshotOf(p, false).json)).not.toContain('provider text');
+    expect(brokenOf(false)).toMatchObject([{ work: 'wk_tool', outcome: 'failed' }, byHand]);
+    expect(brokenOf(true)).toMatchObject([{ reason: 'provider text: plan 7 is due' }, byHand]);
+  });
+
   it('names each media file by its content hash, so two assets with one content share a file', () => {
     const p = project();
 

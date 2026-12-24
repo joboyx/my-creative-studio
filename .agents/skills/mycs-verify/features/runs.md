@@ -10,6 +10,8 @@ A user makes a project folder, starts a run in it, moves the run through the sta
 - `run-start-free`: with no `--budget` and no `budget_usd` in the home settings, the run starts at $0, a free job.
 - `stage` enters a stage.
 - `say` writes a line to the run feed.
+- `work-start` and `work-end` record work done by hand; every `mycs run <tool>` writes the same two records by itself.
+- `show` puts an early result on the page: a file of the run or a text.
 - `doc-put` writes or replaces a composed block from a file.
 - `promise-lock` locks provider, model, length, format and motion.
 - `pause`, `resume`, `stop`, `end` control the run.
@@ -18,6 +20,7 @@ A user makes a project folder, starts a run in it, moves the run through the sta
 
 - `mycs init [dir]`, `mycs run start --title <t> --size quick|standard|full [--budget <usd> --gates <preset> --by user]`.
 - `mycs stage <W0…W7>`, `mycs say <text> [--why <reason>]`, `mycs doc put <block> <id> --file <path>`.
+- `mycs work start <words> [--part <id>]`, `mycs work end <work> [--failed|--dropped] [--why <reason>]`, `mycs show <asset_id>|--text <words> [--part <id>] [--title <words>]`.
 - `mycs promise lock --provider … --model … --length … --format … --motion …`.
 - `mycs pause|resume|stop|end [--by user] [--reason <text>]`.
 - Every command takes `--project <dir>` and `--run <id>`; `drive.mjs run` starts in the project folder, so the default project is right.
@@ -34,6 +37,8 @@ Preconditions:
 - **Start with no budget anywhere.** In a second `up` folder, take `budget_usd` out of `home/settings.json`, then run `run start --title "Free cut" --size standard`. Stdout `{"run":"r1"}`; `status --json` shows `"budget":0`, and the `run.start` line is by `studio`.
 - **Stage.** Run `stage W1`. Stdout has `"type":"stage.enter","stage":"W1"`; `status --json` has `"stage":"W1"`.
 - **Feed.** Run `say "Two concepts are ready" --why "The brief is approved"`. Stdout has `"type":"say"`.
+- **Work by hand.** Run `work start "Writing the hooks" --part clip-01`. Stdout has `"type":"work.start"` and `"work":"wk_…"`; the event has no `owner`. `work end <work>` prints `"outcome":"done"`; the same again exits 1 `work "wk_…" is not open in run r1` with a hint; so does the id of a running tool, which ends its own work, and the hint never lists it. After `stop --by user`, `work start` exits 3 `run_stopped` (`run_closed` on an ended run), and `work end` of open work still exits 0.
+- **Early result.** Run `show --text "Hook: bread needs time" --part clip-01`. Stdout has `"type":"output.show"`. `show as_unknown` and `show` with nothing exit 1 with a hint.
 - **Block.** Write `project/work/brief.json` with `{"goal":"A 30 s launch cut"}`, then run `doc put brief brief --file work/brief.json`. Stdout has `"type":"doc.put","block":"brief","block_id":"brief"`.
 - **Promise.** Run `promise lock --provider example --model video-1 --length 30 --format 9:16 --motion "live action"`. Stdout has `"type":"promise.lock"`.
 - **User pause.** Run `pause --by user --reason "Waiting for the logo files"`, then `resume`. The resume exits 3 with code `needs_user`; `resume --by user` exits 0 and `status --json` has `"paused":false`.

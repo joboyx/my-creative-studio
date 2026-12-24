@@ -666,6 +666,7 @@ function RunView(props: {
           assets={data.assets}
           gate={gate}
           controls={readOnly === undefined ? controls : null}
+          quietMinutes={data.quiet_minutes ?? 0}
           onReview={(deliverable, version) => {
             // The review room takes over, so the part is not open again on the way back.
             now.control.setPart(null);

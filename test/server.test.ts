@@ -1,6 +1,13 @@
 import { type ChildProcess, spawn, spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { existsSync, mkdirSync, readFileSync, symlinkSync, writeFileSync } from 'node:fs';
+import {
+  chmodSync,
+  existsSync,
+  mkdirSync,
+  readFileSync,
+  symlinkSync,
+  writeFileSync,
+} from 'node:fs';
 import { request } from 'node:http';
 import { networkInterfaces } from 'node:os';
 import { basename, join } from 'node:path';
@@ -11,6 +18,7 @@ import {
   appendAsset,
   appendEvent,
   initProject,
+  processOwner,
   readAssets,
   readEvents,
 } from '../src/core/index.js';
@@ -299,8 +307,21 @@ describe('mycs serve', SLOW, () => {
       assets: [],
       workflows: { clips: { layout: 'batch' } },
       version: packageVersion,
+      quiet_minutes: 15,
     });
     expect(body.events).toMatchObject([{ type: 'run.start' }, { type: 'gate.open' }]);
+  });
+
+  it('sends the quiet minutes of the settings, 0 too', async () => {
+    const dir = tempDir('mycs-serve-');
+    const home = tempDir('mycs-serve-home-');
+    initProject(dir);
+    writeFileSync(join(home, 'settings.json'), '{ "quiet_minutes": 0 }');
+    const { url } = await startServe(dir, home);
+
+    const result = await http(url, '/api/bootstrap');
+
+    expect(JSON.parse(result.body)).toMatchObject({ quiet_minutes: 0 });
   });
 
   it('sends the layout of the shipped workflows and of the workflows in the studio home', async () => {
@@ -950,6 +971,78 @@ describe('media', SLOW, () => {
 
     expect(result.status).toBe(404);
     expect(result.body).not.toContain('secret');
+  });
+});
+
+describe('a tool that dies', SLOW, () => {
+  const startOf = (work: string, child: ChildProcess): EventInput => ({
+    run: 'r1',
+    by: 'studio',
+    type: 'work.start',
+    data: { work, title: 'Rendering', owner: { pid: child.pid!, host: processOwner().host } },
+  });
+  const worker = () => {
+    const child = spawn(process.execPath, ['-e', 'setTimeout(() => {}, 60000)']);
+    cleanups.push(() => void child.kill('SIGKILL'));
+    return child;
+  };
+
+  it('is closed in the log a few seconds after the kill, and nothing is written before', async () => {
+    const before = worker();
+    const later = worker();
+    // One piece of work was under way when the server started, the other starts while it runs.
+    const studio = await serve(userStart, startOf('wk_before', before));
+    const stream = openStream(studio.url);
+    await stream.waitFor((messages) => messages.length === 2);
+    appendEvent(studio.dir, startOf('wk_later', later));
+    await new Promise((resolve) => setTimeout(resolve, 2500));
+    expect(readEvents(studio.dir)).toHaveLength(3);
+
+    before.kill('SIGKILL');
+    later.kill('SIGKILL');
+    const killed = Date.now();
+    await stream.waitFor((messages) => messages.length === 5);
+
+    expect(Date.now() - killed).toBeLessThan(6000);
+    const ends = readEvents(studio.dir).slice(3);
+    expect(ends.map((event) => event.data)).toMatchObject([
+      { work: 'wk_before', outcome: 'lost' },
+      { work: 'wk_later', outcome: 'lost' },
+    ]);
+  });
+
+  it.skipIf(isWindows)(
+    'does not stop the server while the log takes no writes, and is closed after',
+    async () => {
+      const child = worker();
+      const studio = await serve(userStart, startOf('wk_dead', child));
+      const folder = join(studio.dir, '.my-creative-studio');
+      chmodSync(folder, 0o555);
+      cleanups.push(() => chmodSync(folder, 0o755));
+      child.kill('SIGKILL');
+      // Long enough for two checks.
+      await new Promise((resolve) => setTimeout(resolve, 4500));
+
+      expect((await http(studio.url, '/')).status).toBe(200);
+      expect(readEvents(studio.dir)).toHaveLength(2);
+
+      chmodSync(folder, 0o755);
+      const stream = openStream(studio.url);
+      await stream.waitFor((messages) => messages.length === 3);
+      expect(readEvents(studio.dir).at(-1)?.data).toMatchObject({
+        work: 'wk_dead',
+        outcome: 'lost',
+      });
+    },
+  );
+
+  it('does not stop the server when the log has a line that was cut', async () => {
+    const studio = await serve(userStart);
+    const log = join(studio.dir, '.my-creative-studio', 'events.jsonl');
+    writeFileSync(log, '{"v":1,"type":"work.start","da\n', { flag: 'a' });
+    await new Promise((resolve) => setTimeout(resolve, 1500));
+
+    expect((await http(studio.url, '/')).status).toBe(200);
   });
 });
 

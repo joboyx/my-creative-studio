@@ -3,7 +3,7 @@ import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { readAssets, readEvents } from '../src/core/index.js';
-import { BUNDLE, WITH_BUDGET, approveFinal, cliRunner } from './cli/bundle.js';
+import { BUNDLE, WITH_BUDGET, approveFinal, cliRunner, outputEvents } from './cli/bundle.js';
 import {
   type Probe,
   ffprobe as probeFile,
@@ -351,7 +351,7 @@ describe('mycs run video.cut', SLOW, () => {
   it('records nothing for an --out past the end of the source', () => {
     startRun();
     const source = addSource(talk());
-    const eventsBefore = readEvents(project).length;
+    const eventsBefore = outputEvents(project).length;
 
     const result = cli.json('run', 'video.cut', '--source', source, '--in', '2', '--out', '9');
 
@@ -360,7 +360,7 @@ describe('mycs run video.cut', SLOW, () => {
       error: '--out 9 is past the end of the source (8 s)',
       hint: 'pass an --out of at most 8',
     });
-    expect(readEvents(project)).toHaveLength(eventsBefore);
+    expect(outputEvents(project)).toHaveLength(eventsBefore);
     expect(existsSync(join(project, 'assets/video.edit'))).toBe(false);
   });
 

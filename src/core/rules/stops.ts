@@ -100,6 +100,7 @@ export const STOPPED_TYPES: ReadonlySet<EventInput['type']> = new Set([
   'asset.add',
   'version.add',
   'upload.start',
+  'work.start',
 ]);
 
 /**
@@ -116,6 +117,8 @@ export type StoppedDecision = { ok: true } | { ok: false; code: 'run_stopped'; m
  *   `run.stop`);
  * - a take (`asset.add` with a slot), a delivered file (`asset.add` with `deliver`), a version
  *   and an upload are output. A plain `asset.add` (a source) ships nowhere, so it stays allowed;
+ * - `work.start` by hand is work on new output. A tool that may run (`checkStoppedTool`) still
+ *   records its work;
  * - `run.end` means the work is done and delivered, and an ended run reads as ended, not
  *   stopped, in the wrap and the library. The stop already closes the run (its wrap report is
  *   written at the stop), so the end is refused rather than allowed to hide the user's stop.
@@ -160,6 +163,8 @@ function stoppedStep(event: EventInput): string | null {
       return 'it makes no more versions';
     case 'upload.start':
       return 'it uploads nothing';
+    case 'work.start':
+      return event.data.tool === undefined ? 'no new work starts on it' : null;
     default:
       return null;
   }

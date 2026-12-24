@@ -3,7 +3,14 @@ import type { AssetRecord, RunState, StudioEvent } from '../../../src/core/pure.
 import { SNAPSHOT_MODE, inSnapshot } from '../data/mode.js';
 import type { Command } from '../shell/commands.js';
 import { type NowModel, buildNow } from './model.js';
-import { type NowPart, type PartState, fullName, stateFilters } from './parts.js';
+import {
+  type NowPart,
+  type PartState,
+  canOpen,
+  fullName,
+  stateFilters,
+  statusText,
+} from './parts.js';
 import type { StepId } from './steps.js';
 
 /**
@@ -125,7 +132,7 @@ export function useNow(props: {
         `part.${part.id}`,
         `Open ${fullName(part)}`,
         () => setPart(part.id),
-        part.outputs.length === 0 ? part.stateText : undefined,
+        canOpen(part) ? undefined : statusText(part),
       ),
     ),
   ];

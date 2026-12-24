@@ -3,6 +3,7 @@
   "id": "motion.preview",
   "capability": "motion.preview",
   "description": "Bundle a Remotion composition of a motion project (mycs motion init) for the live preview on the studio page, in about a second, and record it as the next version of a deliverable. Renders no frame: motion.render makes the video.",
+  "doing": "Building the live preview",
   "inputs": {
     "code": {
       "type": "string",

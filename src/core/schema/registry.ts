@@ -50,6 +50,12 @@ export const toolEntry = z
       .regex(dottedName, 'must be lowercase dotted words, such as video.edit')
       .describe('What the tool does; its outputs go to assets/<capability>/.'),
     description: z.string().min(1),
+    doing: z
+      .string()
+      .min(1)
+      .describe(
+        'What a run does, in plain words for the user, that read well before "for clip 03": Cutting the video. The studio page shows them while it runs.',
+      ),
     inputs: z.record(
       z.string().regex(/^[a-z][a-z0-9_]*$/, 'must be lowercase letters, digits and _'),
       toolInput,

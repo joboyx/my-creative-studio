@@ -3,7 +3,7 @@ import { existsSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { captionPlan, readAssets, readEvents } from '../src/core/index.js';
-import { WITH_BUDGET, approveFinal, cliRunner } from './cli/bundle.js';
+import { WITH_BUDGET, approveFinal, cliRunner, outputEvents } from './cli/bundle.js';
 import { ffprobe, makeSource, seedMachineEncoder, talk } from './cli/media.js';
 import { makeTempDir, removeTempDir } from './temp-dir.js';
 
@@ -330,7 +330,7 @@ describe('mycs run captions.make', MEDIA, () => {
       duration_s: 8,
       segments: [{ start: 0.1, end: 0.5, text: 'Hi', words: [word('Hi', 0.1, 0.5)] }],
     });
-    const before = readEvents(project).length;
+    const before = outputEvents(project).length;
 
     const result = cli.json('run', 'captions.make', '--clip', clip, '--transcript', transcript);
 
@@ -338,7 +338,7 @@ describe('mycs run captions.make', MEDIA, () => {
     expect(JSON.parse(result.stderr)).toMatchObject({
       error: 'the transcript has no words between 1 and 7 s of the source',
     });
-    expect(readEvents(project)).toHaveLength(before);
+    expect(outputEvents(project)).toHaveLength(before);
   });
 });
 
@@ -391,7 +391,7 @@ describe('mycs run captions.burn', MEDIA, () => {
       chars_per_line: 'pass',
       safe_zone: 'pass',
     });
-    expect(readEvents(project).at(-1)).toMatchObject({
+    expect(outputEvents(project).at(-1)).toMatchObject({
       type: 'version.add',
       by: 'studio',
       data: { deliverable: 'clip-1', version: 1, asset: contract['asset_id'] },
@@ -570,7 +570,7 @@ describe('mycs run captions.burn', MEDIA, () => {
     const other = cli.ok('run', 'video.cut', '--source', source, '--in', '0', '--out', '2')[
       'asset_id'
     ] as string;
-    const before = readEvents(project).length;
+    const before = outputEvents(project).length;
 
     const result = cli.json(
       'run',
@@ -587,7 +587,7 @@ describe('mycs run captions.burn', MEDIA, () => {
     expect(JSON.parse(result.stderr)).toMatchObject({
       error: `the caption plan ${plan} was made for ${clip}, not for ${other}`,
     });
-    expect(readEvents(project)).toHaveLength(before);
+    expect(outputEvents(project)).toHaveLength(before);
     expect(existsSync(join(project, 'renders', 'clip-1'))).toBe(false);
   });
 });
@@ -658,7 +658,7 @@ describe('the caption position', MEDIA, () => {
 
   it('refuses a position outside the safe zone and records nothing', () => {
     const { clip, transcript } = prepare();
-    const before = readEvents(project).length;
+    const before = outputEvents(project).length;
 
     for (const position of ['1.5', 'left', '2']) {
       const result = cli.json(
@@ -676,7 +676,7 @@ describe('the caption position', MEDIA, () => {
         error: `--position ${position} is not a caption position`,
       });
     }
-    expect(readEvents(project)).toHaveLength(before);
+    expect(outputEvents(project)).toHaveLength(before);
   });
 
   it('moves the captions of a plan when captions.burn gets --position, and records it', () => {
@@ -769,7 +769,7 @@ describe('mycs run deliver.platform', MEDIA, () => {
       'fail',
     );
     approveFinal(cli);
-    const before = readEvents(project).length;
+    const before = outputEvents(project).length;
 
     const refused = cli.json(
       'run',
@@ -792,7 +792,7 @@ describe('mycs run deliver.platform', MEDIA, () => {
         ),
       },
     });
-    expect(readEvents(project)).toHaveLength(before);
+    expect(outputEvents(project)).toHaveLength(before);
     expect(existsSync(join(project, 'deliver', 'reels'))).toBe(false);
 
     cli.ok(

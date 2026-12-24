@@ -2,6 +2,7 @@
   "id": "test.slow",
   "capability": "speech.transcribe",
   "description": "A slow fake tool for the tests: waits for a file, then delivers its source as text. Its capability is an informing one, but its id is not in the list of tools that only inform.",
+  "doing": "Copying the text",
   "inputs": {
     "source": { "type": "asset", "required": true, "help": "the asset to copy" },
     "release": {

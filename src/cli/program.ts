@@ -33,6 +33,8 @@ import { register as registerLearn } from './commands/learn.js';
 import { register as registerLibrary } from './commands/library.js';
 import { register as registerExport } from './commands/export.js';
 import { register as registerUpload } from './commands/upload.js';
+import { register as registerShow } from './commands/show.js';
+import { register as registerWork } from './commands/work.js';
 import { pairTools } from '../core/tools/runtime.js';
 import { TOOL_QUOTES, TOOL_RUNS } from '../tools/index.js';
 import { addGlobalOptions } from './context.js';
@@ -79,6 +81,8 @@ export function buildProgram(): Command {
   registerBatch(program);
   registerStage(program);
   registerSay(program);
+  registerWork(program);
+  registerShow(program);
   registerDoc(program);
   registerControl(program);
   registerPromise(program);

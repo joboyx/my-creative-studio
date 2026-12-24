@@ -2,6 +2,7 @@
   "id": "sfx.generate",
   "capability": "sfx.generate",
   "description": "Make a sound effect from a prompt, or foley in sync with a video clip, with a paid sound model (mycs models sfx.generate lists the models, their inputs and prices). The call is reserved at its worst-case cost first and settled after.",
+  "doing": "Generating the sound effect",
   "inputs": {
     "model": {
       "type": "string",

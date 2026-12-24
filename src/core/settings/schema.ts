@@ -11,6 +11,12 @@ import { shareSettings } from '../share/settings.js';
 export const DEFAULT_HOOK_TIMEOUT_S = 10;
 
 /**
+ * The minutes with nothing new after which the studio page says so, when no settings file sets
+ * `quiet_minutes`.
+ */
+export const DEFAULT_QUIET_MINUTES = 15;
+
+/**
  * The hook key that matches every event type.
  */
 export const ALL_EVENTS = '*';
@@ -104,6 +110,14 @@ export const settingsSchema = z.strictObject({
     .optional()
     .describe(
       'The most encodes and renders mycs batch runs side by side; the machine limit (measured by mycs bench) applies when it is lower.',
+    ),
+  quiet_minutes: z
+    .number()
+    .int()
+    .nonnegative()
+    .optional()
+    .describe(
+      'The minutes with nothing new in a run that goes on after which the studio page says for how long it is quiet: 15 when not set; 0 never says it.',
     ),
 });
 

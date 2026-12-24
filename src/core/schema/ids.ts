@@ -3,9 +3,9 @@ import { z } from 'zod';
 
 /*
  * Ids carry a short prefix that names the kind of thing: ev_ (event), as_ (asset), ck_ (check),
- * nt_ (note). The studio makes event, asset and check ids from a ULID (26 Crockford base-32 characters),
- * so they sort by creation time. Asset, check and note ids from other writers only need the prefix
- * and letters or digits.
+ * nt_ (note), wk_ (piece of work). The studio makes event, asset, check and work ids from a ULID (26
+ * Crockford base-32 characters), so they sort by creation time. Asset, check, note and work ids from
+ * other writers only need the prefix and letters or digits.
  */
 const nextUlid = monotonicFactory();
 
@@ -28,6 +28,11 @@ export const checkId = z.string().regex(/^ck_[0-9A-Za-z]+$/, 'must be ck_ and le
  * A review note id: `nt_` and letters or digits.
  */
 export const noteId = z.string().regex(/^nt_[0-9A-Za-z]+$/, 'must be nt_ and letters or digits');
+
+/**
+ * The id of a piece of work: `wk_` and letters or digits.
+ */
+export const workId = z.string().regex(/^wk_[0-9A-Za-z]+$/, 'must be wk_ and letters or digits');
 
 /**
  * A lesson id: `ls_` and 8 lowercase hex digits of the hash of its craft note and its text, so
@@ -61,4 +66,11 @@ export function newCheckId(): string {
  */
 export function newNoteId(): string {
   return `nt_${nextUlid()}`;
+}
+
+/**
+ * Makes a new id for a piece of work.
+ */
+export function newWorkId(): string {
+  return `wk_${nextUlid()}`;
 }

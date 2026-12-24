@@ -3,6 +3,7 @@
   "id": "source.get",
   "capability": "source.get",
   "description": "Download one result of a source.search into the project as a source (a video or an image), with the result's licence record as its rights: licence, author, page URL and credit line, which the delivery rights log prints.",
+  "doing": "Downloading a source file",
   "inputs": {
     "search": { "type": "asset", "required": true, "help": "the results of source.search" },
     "pick": { "type": "number", "required": true, "help": "the result to download, 1-based" },

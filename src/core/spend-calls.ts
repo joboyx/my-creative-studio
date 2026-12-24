@@ -1,8 +1,7 @@
-import { createHash } from 'node:crypto';
-import { hostname } from 'node:os';
 import { ulid } from 'ulid';
 import { readEvents } from './log.js';
 import { withLogLock } from './log-lock.js';
+import { ownerEnded, processOwner } from './process-owner.js';
 import { fold } from './projection.js';
 import { type PaidCall, canonicalProvider, checkPaidCall } from './rules/spend.js';
 import { type ProductionStop, productionStop } from './rules/stops.js';
@@ -35,18 +34,6 @@ export interface ReserveRequest extends PaidCall {
    * True when this process holds the reservation until it settles or releases it.
    */
   owned?: boolean;
-}
-
-/**
- * The owner tag of this process: its pid and a short hash of the machine name (the name itself
- * stays out of the log, which can be shared).
- */
-export function processOwner(): { pid: number; host: string } {
-  return { pid: process.pid, host: hostHash() };
-}
-
-function hostHash(): string {
-  return createHash('sha256').update(hostname()).digest('hex').slice(0, 12);
 }
 
 /**
@@ -160,7 +147,6 @@ export function settleDangling(context: WriterContext): string[] {
 
 function settleDanglingLocked(context: WriterContext): string[] {
   const events = readEvents(context.projectDir);
-  const host = hostHash();
   const open = new Map<string, EventOf<'spend.reserve'>>();
   for (const event of events) {
     const known = event as KnownEvent;
@@ -172,26 +158,14 @@ function settleDanglingLocked(context: WriterContext): string[] {
   const settled: string[] = [];
   for (const reserve of open.values()) {
     const owner = reserve.data.owner;
-    if (owner === undefined || owner.host !== host || isRunning(owner.pid)) continue;
+    if (owner === undefined || !ownerEnded(owner)) continue;
     settleLocked(context, reserve.run, {
       call: reserve.data.call,
       usd: reserve.data.usd,
       basis: 'reserved',
-      reason: `the process that made the call (pid ${owner.pid}) ended before it settled; the outcome is unknown, so the reserved worst case counts (check the ${reserve.data.provider} dashboard)`,
+      reason: `the process that made the call ended before it settled; the outcome is unknown, so the reserved worst case counts (check the ${reserve.data.provider} dashboard)`,
     });
     settled.push(reserve.data.call);
   }
   return settled;
-}
-
-// True when a process with this id runs (a signal-0 probe sends nothing).
-function isRunning(pid: number): boolean {
-  if (pid === process.pid) return true;
-  try {
-    process.kill(pid, 0);
-    return true;
-  } catch (error) {
-    // EPERM: the process runs under another user.
-    return (error as NodeJS.ErrnoException).code === 'EPERM';
-  }
 }

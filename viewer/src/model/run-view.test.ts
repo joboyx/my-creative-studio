@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { emptyRunState, fold } from '../../../src/core/pure.js';
 import { LogBuilder, waitingAtPilotGate } from './run-fixture.js';
 import {
+  dayClockText,
   detailLines,
   finalPassNote,
   gateView,
@@ -376,5 +377,18 @@ describe('run list and state chip', () => {
     log.events.push(...paused);
     log.add('run.pause', 'user', {});
     expect(stateChip(fold(log.events))).toEqual({ label: 'paused by you', tone: 'warn' });
+  });
+});
+
+describe('a time with its day', () => {
+  // Local times, so the test holds in every time zone.
+  const at = new Date(2026, 0, 5, 9, 2);
+  const text = (now: Date) => dayClockText(at.toISOString(), now.getTime());
+
+  it('is the clock alone today, with the day before on another day', () => {
+    expect(text(new Date(2026, 0, 5, 23, 0))).toBe('09:02');
+    expect(text(new Date(2026, 0, 6, 8, 0))).toMatch(/5.* 09:02$/);
+    expect(text(new Date(2026, 0, 6, 8, 0))).not.toContain('2026');
+    expect(text(new Date(2027, 0, 5, 9, 2))).toMatch(/2026.* 09:02$/);
   });
 });

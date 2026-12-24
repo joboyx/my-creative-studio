@@ -669,6 +669,19 @@ export function clockText(at: string): string {
 }
 
 /**
+ * The time of an ISO timestamp as HH:MM, with its day before it when that is not today.
+ */
+export function dayClockText(at: string, now = Date.now()): string {
+  const day = (time: string | number) =>
+    new Date(time).toLocaleDateString([], { day: 'numeric', month: 'short', year: 'numeric' });
+  const clock = clockText(at);
+  if (day(at) === day(now)) return clock;
+  const sameYear = new Date(at).getFullYear() === new Date(now).getFullYear();
+  const short = new Date(at).toLocaleDateString([], { day: 'numeric', month: 'short' });
+  return `${sameYear ? short : day(at)} ${clock}`;
+}
+
+/**
  * The newest feed line of a run state, or null before any.
  */
 export function latestLine(state: RunState): FeedItem | null {

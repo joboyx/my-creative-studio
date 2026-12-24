@@ -564,10 +564,19 @@ describe('what waits on the user', () => {
     });
   });
 
+  it('says that only paid work waits when the studio paused the job', () => {
+    const paused = job();
+    paused.log.add('run.pause', 'studio', { reason: 'over budget' });
+    expect(paused.now().sub).toBe('The job is paused. No paid work starts until it goes on.');
+  });
+
   it('says that the job is paused, and why, in the news', () => {
     const paused = job();
     paused.log.add('run.pause', 'user', { reason: 'lunch' });
-    expect(paused.now()).toMatchObject({ phase: 'paused' });
+    expect(paused.now()).toMatchObject({
+      phase: 'paused',
+      sub: 'You paused the job. Nothing new is made until it goes on.',
+    });
     expect(newsTexts(paused.now())[0]).toBe('You paused the job: lunch');
   });
 
@@ -809,6 +818,11 @@ describe('the words of the workflow', () => {
     job.version('film', 1);
     expect(job.now().fileNoun).toEqual({ one: 'video', many: 'videos' });
     expect(job.now().pieceNoun).toEqual(scene);
+  });
+
+  it('do not name a sound in a slot no plan names: the soundtrack of a film is no scene', () => {
+    const job = new Job(0, scene).take('soundtrack', 'as_one', 'audio');
+    expect(job.now().headline).toBe('The sound is drafted');
   });
 
   it('give way to the word of numbered ids', () => {

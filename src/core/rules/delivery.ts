@@ -1,4 +1,4 @@
-import { versionOf } from '../review.js';
+import { versionBehind } from '../review.js';
 import {
   type CheckResult,
   type DeliveryEntry,
@@ -508,9 +508,10 @@ export interface Redelivery {
  * Decides whether a delivery may replace the file of an earlier delivery at the same path. A
  * studio ships a newer approved version after a review round, so the answer is yes in two cases:
  *
- * - The source is a later version of the same deliverable as the earlier file's source (a version
- *   among its parents), and the user passed it at the final gate: it is a version in the binding
- *   of the pass that covers the run now. A free run whose final gate is `auto` needs no pass.
+ * - The source is a later version of the same deliverable as the earlier file's source, or a file
+ *   made from one (its crop, its JPEG; see `versionBehind`), and the user passed that version at
+ *   the final gate: it is in the binding of the pass that covers the run now. A free run whose
+ *   final gate is `auto` needs no pass.
  * - The rights log, when the current deliveries are not the ones the earlier log lists (its
  *   parents): the rights log is about what the client gets.
  *
@@ -545,24 +546,30 @@ export function checkRedelivery(state: RunState, redelivery: Redelivery): Redeli
       'deliver the rights log again only after a delivery changed',
     );
   }
-  const made = versionOf(state, source);
+  const made = versionBehind(state, source, parentsOf);
   if (made === null) {
     return refuse(
       `${source} is no version of a deliverable`,
       `record it as a version (mycs version add <deliverable> --asset ${source}), let the user pass it at the final gate, then deliver again, ${otherName}`,
     );
   }
-  const before = parentsOf(earlier.asset)
-    .map((asset) => versionOf(state, asset))
-    .filter((ref) => ref !== null && ref.deliverable === made.deliverable)
-    .map((ref) => ref?.version ?? 0);
-  if (before.length === 0) {
+  if (state.assets[made.asset] === 'rejected') {
+    return refuse(
+      `${made.deliverable} v${made.version}, which ${source} was made from, is rejected`,
+      'make the next version, then deliver that one or a file made from it',
+    );
+  }
+  const versions = parentsOf(earlier.asset).flatMap((asset) => {
+    const old = versionBehind(state, asset, parentsOf);
+    return old?.deliverable === made.deliverable ? [old.version] : [];
+  });
+  if (versions.length === 0) {
     return refuse(
       `it is the file of another deliverable, not of ${made.deliverable}`,
       `deliver ${made.deliverable} v${made.version} under its own --deliverable name`,
     );
   }
-  const delivered = Math.max(...before);
+  const delivered = Math.max(...versions);
   if (made.version === delivered) {
     return refuse(
       `it is ${made.deliverable} v${made.version} already`,
@@ -576,7 +583,7 @@ export function checkRedelivery(state: RunState, redelivery: Redelivery): Redeli
     );
   }
   const needsPass = !isFreeRun(state) || effectiveGateMode(state, 'final') === 'ask';
-  if (needsPass && finalPass(state)?.binding?.versions.includes(source) !== true) {
+  if (needsPass && finalPass(state)?.binding?.versions.includes(made.asset) !== true) {
     return refuse(
       `the user has not passed ${made.deliverable} v${made.version} at the final gate`,
       'open the final gate (mycs gate open final --title <question>), wait for the user (mycs wait, or relay their answer: mycs gate resolve final approve --by user; when the final gate is auto, the user sets it to ask first: mycs gates set --gate final --mode ask --by user), then deliver again',

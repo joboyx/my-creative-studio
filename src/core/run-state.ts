@@ -446,6 +446,35 @@ export function servedPlatforms(entry: Pick<DeliveryEntry, 'platform' | 'platfor
 }
 
 /**
+ * The kinds of file `deliver.file` delivers, with the `deliver/` folder each goes to.
+ */
+export const FILE_KINDS = {
+  video: 'master',
+  audio: 'audio',
+  image: 'images',
+  subtitles: 'subtitles',
+  archive: 'archive',
+  rights: 'rights',
+} as const;
+
+/**
+ * The platforms of a delivered file in words for the user: none for a file with no preset, whose
+ * `platform` is only its folder.
+ */
+export function platformNames(entry: Pick<DeliveryEntry, 'platform' | 'platforms'>): string[] {
+  const folders: readonly string[] = Object.values(FILE_KINDS);
+  return servedPlatforms(entry).filter((platform) => !folders.includes(platform));
+}
+
+/**
+ * What a delivered file is, in words: `delivered for reels, shorts`, or `delivered`.
+ */
+export function deliveredWords(entry: Pick<DeliveryEntry, 'platform' | 'platforms'>): string {
+  const names = platformNames(entry);
+  return names.length === 0 ? 'delivered' : `delivered for ${names.join(', ')}`;
+}
+
+/**
  * The `deliver/` folder of one file that serves several platform presets: their names in
  * alphabetical order joined with `+` (`reels+shorts+tiktok`), so the same set always names the
  * same folder, whatever order the agent gave it in. One preset is its own folder.

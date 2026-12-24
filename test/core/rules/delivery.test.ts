@@ -4,6 +4,7 @@ import {
   assetBlockers,
   checkDelivery,
   checkFinalGate,
+  checkRedelivery,
   checkSourceDelivery,
   finalPassChanges,
   checkIdFor,
@@ -226,6 +227,63 @@ describe('assetBlockers and checkSourceDelivery', () => {
     });
     expect(assetBlockers(fold([...notRun, acceptNotRun]), 'as_cut')).toEqual([]);
     expect(checkSourceDelivery(fold([...notRun, acceptNotRun]), 'as_cut')).toEqual({ ok: true });
+  });
+});
+
+describe('checkRedelivery', () => {
+  const version = (deliverable: string, number: number, asset: string) =>
+    ev('version.add', { deliverable, version: number, asset });
+  // The poster went out as the JPEG of v1; v2 and a leaflet came after it.
+  const run = (...more: ReturnType<typeof ev>[]) =>
+    fold([
+      ev(
+        'run.start',
+        { title: 'Lantern fair', size: 'quick', gates: 'checkpoints', budget_usd: 0 },
+        { by: 'user' },
+      ),
+      version('poster', 1, 'as_poster1'),
+      ev('asset.add', {
+        asset: 'as_out',
+        deliver: { platform: 'images', deliverable: 'poster' },
+      }),
+      version('poster', 2, 'as_poster2'),
+      version('leaflet', 1, 'as_leaflet1'),
+      ...more,
+    ]);
+  const parents: Record<string, string[]> = {
+    as_out: ['as_jpeg1'],
+    as_jpeg1: ['as_poster1'],
+    as_crop2: ['as_poster2'],
+    as_jpeg2: ['as_crop2'],
+    as_sheet: ['as_poster2', 'as_leaflet1'],
+  };
+  const replace = (state: ReturnType<typeof run>, source: string) =>
+    checkRedelivery(state, {
+      target: 'deliver/images/poster.jpg',
+      earlier: state.deliveries[0],
+      source,
+      parentsOf: (asset) => parents[asset] ?? [],
+    });
+
+  it('lets a file made from the next version through the takes between them take the place', () => {
+    expect(replace(run(), 'as_jpeg2')).toEqual({ ok: true });
+  });
+
+  it('refuses a file made from several works, which is a work of its own', () => {
+    expect(replace(run(), 'as_sheet')).toMatchObject({
+      code: 'already_delivered',
+      message: expect.stringContaining('as_sheet is no version of a deliverable') as string,
+    });
+  });
+
+  it('refuses a file made from a rejected version', () => {
+    const state = run(ev('asset.status', { asset: 'as_poster2', status: 'rejected' }));
+    expect(replace(state, 'as_jpeg2')).toMatchObject({
+      code: 'already_delivered',
+      message: expect.stringContaining(
+        'poster v2, which as_jpeg2 was made from, is rejected',
+      ) as string,
+    });
   });
 });
 

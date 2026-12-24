@@ -105,6 +105,11 @@ function commandHelp(path: readonly string[]): CommandHelp {
   return parsed;
 }
 
+// The options that every command takes, with a value: `--project` and `--run` of mycs itself.
+const globalOptions = new Map(
+  [...commandHelp([]).options].filter(([, { takesValue }]) => takesValue),
+);
+
 // The command paths of the CLI (`init`, `run start`, `gate open`): the flat list of mycs --help.
 const commandPaths = sectionEntries(help([]), 'Commands:').map((entry) =>
   entry
@@ -181,7 +186,7 @@ function problems(command: string): string[] {
     const word = rest[index] as string;
     if (word === '--help' || word === '-h') continue;
     if (word.startsWith('--')) {
-      const option = options.get(word);
+      const option = options.get(word) ?? globalOptions.get(word);
       if (option === undefined) {
         found.push(`mycs ${path} has no option ${word}`);
         continue;

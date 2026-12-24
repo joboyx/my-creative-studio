@@ -24,8 +24,9 @@ import {
   type SpendCall,
   type WorkState,
   brokenText,
+  deliveredWords,
   emptyRunState,
-  servedPlatforms,
+  platformNames,
   workText,
 } from './run-state.js';
 import {
@@ -189,7 +190,10 @@ function applyKnown(draft: RunState, event: KnownEvent): void {
       return;
     }
     case 'run.pause':
-      if (!draft.paused || draft.pausedBy === 'agent') draft.pausedBy = event.by;
+      // The user's pause holds the most (`checkEventHold`), so it takes over from any other.
+      if (!draft.paused || draft.pausedBy === 'agent' || event.by === 'user') {
+        draft.pausedBy = event.by;
+      }
       draft.paused = true;
       return;
     case 'run.resume':
@@ -526,7 +530,7 @@ function assetName(state: RunState, asset: string): string | null {
   const delivery = state.deliveries.find((entry) => entry.asset === asset);
   return delivery === undefined
     ? null
-    : `the ${delivery.deliverable} file for ${servedPlatforms(delivery).join(', ')}`;
+    : `the ${delivery.deliverable} file, ${deliveredWords(delivery)}`;
 }
 
 /*
@@ -547,7 +551,7 @@ function namedText(event: KnownEvent, before: RunState): string | null {
     case 'asset.add': {
       const { slot, deliver } = event.data;
       if (deliver !== undefined) {
-        return `${deliver.deliverable} delivered for ${servedPlatforms(deliver).join(', ')}`;
+        return `${deliver.deliverable} ${deliveredWords(deliver)}`;
       }
       if (slot === undefined) return 'Added a file to the run';
       return `${slot} take ${(before.slots[slot]?.length ?? 0) + 1} added`;
@@ -656,8 +660,9 @@ function feedText(event: KnownEvent, before: RunState): string | null {
     case 'asset.add':
       if (event.data.deliver !== undefined) {
         const { deliverable } = event.data.deliver;
-        const platforms = servedPlatforms(event.data.deliver).join(', ');
-        return `Asset ${event.data.asset} delivered as ${deliverable} for ${platforms}`;
+        const platforms = platformNames(event.data.deliver).join(', ');
+        const head = `Asset ${event.data.asset} delivered as ${deliverable}`;
+        return platforms === '' ? head : `${head} for ${platforms}`;
       }
       return event.data.slot === undefined
         ? `Asset ${event.data.asset} added`

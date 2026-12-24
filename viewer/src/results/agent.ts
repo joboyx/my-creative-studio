@@ -71,5 +71,5 @@ export function noteReach(input: {
  */
 export function handOverText(project: string, run: string, title: string | null): string {
   const job = title === null ? `run ${run}` : `“${title}” (run ${run})`;
-  return `In the folder ${project}, the my-creative-studio job ${job} has a new note from me. Run "mycs wait --run ${run}" there, make the change and answer the note.`;
+  return `In the folder ${project}, the my-creative-studio job ${job} has a new note from me. Run "mycs wait --run ${run}" there, make the change and answer the note, with --run ${run} on every mycs command.`;
 }

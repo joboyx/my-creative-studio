@@ -104,16 +104,74 @@ describe('a note on an ended job', SLOW, () => {
   it('gives a note that came while nobody waited, and says "ended" with none', () => {
     const v1 = start();
     cli.ok('end');
-    expect(cli.ok('wait', '--timeout', '1')).toEqual({ status: 'ended' });
+    expect(cli.ok('wait', '--timeout', '1')).toEqual({ status: 'ended', run: 'r1' });
 
     const note = pin(v1, 'Cut the cough');
 
-    // The note opened the run again, so the wait returns at once, as on any run with no gate.
+    // The note opened the run again, so the wait returns at once, with the notes as its result.
     expect(cli.ok('wait', '--timeout', '1')).toMatchObject({
-      status: 'idle',
-      open_notes: [{ note }],
+      status: 'notes',
+      run: 'r1',
+      notes: [{ note }],
     });
     expect(listeningTo(project, 'r1').handed).toEqual([note]);
+  });
+
+  it('gives the notes, not an old answer at a gate, to an agent that joins later', () => {
+    const v1 = start();
+    // On a free job the gate passes by itself, before and after the note.
+    cli.ok('gate', 'open', 'final', '--title', 'Ship clip-1?');
+    cli.ok('end');
+    const note = pin(v1, 'Cut the cough');
+
+    const joined = cli.ok('wait', '--timeout', '1');
+    cli.ok('gate', 'open', 'final', '--title', 'Ship clip-1 now?');
+    const later = cli.ok('wait', '--timeout', '1');
+
+    for (const result of [joined, later]) {
+      expect(result).toMatchObject({ status: 'notes', run: 'r1', notes: [{ note }] });
+      expect(result).not.toHaveProperty('gate');
+    }
+    // With every note answered there is nothing to hand over.
+    cli.ok('note', 'reply', note, 'It stays: the cough is part of the joke.');
+    expect(cli.ok('wait', '--timeout', '1')).toMatchObject({ status: 'resolved', gate: 'final' });
+  });
+
+  it('gives the answer of the user first when it came after the notes', () => {
+    const v1 = start(...WITH_BUDGET);
+    approveFinal(cli);
+    cli.ok('end');
+    const first = pin(v1, 'Cut the cough');
+    // The approval is from before the note.
+    expect(cli.ok('wait', '--timeout', '1')).toMatchObject({ status: 'notes' });
+
+    cli.ok('gate', 'open', 'final', '--title', 'Better?');
+    const second = pin(v1, 'Still there');
+    cli.ok('gate', 'resolve', 'final', 'notes', '--by', 'user');
+
+    expect(cli.ok('wait', '--timeout', '1')).toMatchObject({
+      status: 'resolved',
+      gate: 'final',
+      answer: 'notes',
+      open_notes: [{ note: first }, { note: second }],
+    });
+  });
+
+  it('names its run, so the agent does not act on a newer one', () => {
+    const v1 = start();
+    cli.ok('end');
+    cli.ok('run', 'start', '--title', 'Another talk', '--size', 'quick');
+    const note = pin(v1, 'Cut the cough', '--run', 'r1');
+
+    const { run } = cli.ok('wait', '--run', 'r1', '--timeout', '1');
+
+    expect(run).toBe('r1');
+    // The newest run is another job, which has no such note.
+    expect(cli.json('note', 'reply', note, 'Done.')).toMatchObject({
+      status: 3,
+      json: { code: 'note_not_found' },
+    });
+    cli.ok('note', 'reply', note, 'Done.', '--run', String(run));
   });
 
   it('gives the notes that an ended run already had when the wait began', () => {
@@ -133,7 +191,7 @@ describe('a note on an ended job', SLOW, () => {
     version('v2.txt');
     cli.ok('note', 'reply', note, 'Done.', '--addressed-in', '2');
     expect(cli.ok('end')).not.toHaveProperty('open_notes');
-    expect(cli.ok('wait', '--timeout', '1')).toEqual({ status: 'ended' });
+    expect(cli.ok('wait', '--timeout', '1')).toEqual({ status: 'ended', run: 'r1' });
     expect(types().filter((type) => type === 'run.reopen')).toHaveLength(1);
   });
 

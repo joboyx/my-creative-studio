@@ -15,6 +15,7 @@ import {
   type ResultFile,
   type ResultVersion,
   downloadsOf,
+  isUndelivered,
   platformsOf,
   resultNotes,
 } from './model.js';
@@ -188,7 +189,7 @@ function OpenFile(
   const about = [
     lengthS === null ? null : lengthText(lengthS),
     version === file.newest ? 'newest version' : 'older version',
-    ...platformsOf(file),
+    ...(isUndelivered(file, version) ? ['not delivered yet'] : platformsOf(file)),
   ].filter((text) => text !== null);
   const timed = record?.type === 'video' || record?.type === 'audio';
   return (

@@ -1,7 +1,14 @@
 import { describe, expect, it } from 'vitest';
 import type { AssetRecord, AssetType } from '../../../src/core/pure.js';
 import { Job } from '../now/job-fixture.js';
-import { downloadsOf, openNoteIds, platformsOf, resultNotes, resultsText } from './model.js';
+import {
+  downloadsOf,
+  isUndelivered,
+  openNoteIds,
+  platformsOf,
+  resultNotes,
+  resultsText,
+} from './model.js';
 
 const text = (job: Job) => {
   const model = job.now();
@@ -62,12 +69,12 @@ describe('the finished files of a job', () => {
   });
 
   it.each([
-    ['audio', '1 sound is ready to listen to'],
-    ['image', '1 picture is ready to look at'],
-    ['model3d', '1 3D model is ready'],
-    ['text', '1 file is ready to read'],
-  ] as [AssetType, string][])('are named by their kind: %s', (type, headline) => {
-    expect(text(new Job().version('main', 1, type).end()).headline).toBe(headline);
+    ['audio', '1 sound is ready to listen to', 'Play it here, or ask for a change.'],
+    ['image', '1 picture is ready to look at', 'Look at it here, or ask for a change.'],
+    ['model3d', '1 3D model is ready', 'Open it here, or ask for a change.'],
+    ['text', '1 file is ready to read', 'Read it here, or ask for a change.'],
+  ] as [AssetType, string, string][])('are named by their kind: %s', (type, headline, sub) => {
+    expect(text(new Job().version('main', 1, type).end())).toEqual({ headline, sub });
   });
 
   it('are the picks of a job that made no versions, once it ended', () => {
@@ -138,6 +145,34 @@ describe('the files to keep of a version', () => {
     expect(downloads(deliver(one, 'shorts'))).toEqual([
       ['as_clip-01_reels_out', 'Download for reels', 'clip-01-v1-reels.mp4'],
       ['as_clip-01_shorts_out', 'Download for shorts', 'clip-01-v1-shorts.mp4'],
+    ]);
+  });
+
+  it('do not call a new version delivered while the delivered file is the rejected one', () => {
+    const job = new Job().version('film', 1).deliver('film', 'as_film_v1');
+    const now = job.version('film', 2).status('as_film_v1', 'rejected').end().now();
+    const [file] = now.results;
+
+    expect(platformsOf(file!)).toEqual([]);
+    expect(isUndelivered(file!, file!.newest)).toBe(true);
+    expect(now.headline).toBe('Finished: 1 video is ready');
+    expect(now.files[0]).toMatchObject({
+      stateText: 'v2 is not delivered yet',
+      reason: 'The delivered file is still v1',
+    });
+  });
+
+  it('are named by themselves when they were made for no platform, such as a print and a post', () => {
+    const job = new Job().version('poster', 1, 'image');
+    job.deliver('poster', 'as_poster_v1', 'image', 'images');
+    job.assets.at(-1)!.path += '.png';
+    job.deliver('poster-post', 'as_poster_v1', 'image', 'images');
+    job.assets.at(-1)!.path += '.jpg';
+
+    expect(platformsOf(job.end().now().results[0]!)).toEqual([]);
+    expect(downloads(job).map(([, label, name]) => [label, name])).toEqual([
+      ['Download poster (PNG)', 'poster-v1.png'],
+      ['Download poster-post (JPG)', 'poster-post-v1.jpg'],
     ]);
   });
 

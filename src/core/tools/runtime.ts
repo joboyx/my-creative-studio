@@ -71,30 +71,31 @@ export interface ToolRunRequest {
 /**
  * Runs a tool and records what it made: the output file goes to
  * `assets/<capability>/<asset_id>.<ext>`, then its asset record, one `asset.add` and one `check`
- * event per check of the registry entry are written. A check the tool did not report is recorded
- * as `not_run`. A tool that asks for it also gets its output recorded as the next version of a
+ * event per check of the registry entry are written. A check the tool did not report is recorded as
+ * `not_run`. A tool that asks for it also gets its output recorded as the next version of a
  * deliverable, or copied to `deliver/<platform>/` when all its checks pass (otherwise it is
- * recorded, not copied, and the run is refused with `delivery_blocked`). While a gate waits for
- * the user, and on a stopped run, only a tool that informs runs (`checkToolHold`, else
- * `gate_open`; `checkStoppedTool`, else `run_stopped`), checked before the
- * tool starts and again before its first write. An input whose ProRes file `mycs end` removed is
- * refused with `asset_changed` (`checkIntermediate`). A tool that throws or
- * refuses records no output; the error goes to the caller. A run that got as far as the tool also
- * writes a `work.start` and, however it ends, a `work.end`, so the page can say what is being
- * worked on; a run refused before that writes neither. Returns the tool contract, or a refusal
- * of the tool or the writer.
+ * recorded, not copied, and the run is refused with `delivery_blocked`). While a gate waits for the
+ * user, while the user paused the run, and on a stopped run, only a tool that informs runs
+ * (`checkToolHold`, else `gate_open` or `run_paused`; `checkStoppedTool`, else `run_stopped`),
+ * checked before the tool starts and again before its first write. What a tool made when the user
+ * paused the run meanwhile is kept, as a plain asset that the refusal names. An input whose ProRes
+ * file `mycs end` removed is refused with `asset_changed` (`checkIntermediate`). A tool that throws
+ * or refuses records no output; the error goes to the caller. A run that got as far as the tool
+ * also writes a `work.start` and, however it ends, a `work.end`, so the page can say what is being
+ * worked on; a run refused before that writes neither. Returns the tool contract, or a refusal of
+ * the tool or the writer.
  */
 export async function runTool(
   context: WriterContext,
   request: ToolRunRequest,
 ): Promise<ToolContract | Refused> {
   const { entry } = request.tool;
-  // A stopped run and a gate that waits for the user hold every tool but the ones that only inform.
+  // A stop, the user's pause and a gate that waits hold every tool but the ones that only inform.
   const held = (): Refused | null => {
     const state = fold(readEvents(context.projectDir), request.run);
     const stopped = checkStoppedTool(state, request.run, entry, request.slot);
     if (!stopped.ok) return refused(stopped.code, stopped.message);
-    const hold = checkToolHold(state, entry, request.slot);
+    const hold = checkToolHold(state, request.run, entry, request.slot);
     return hold.ok ? null : refused(hold.code, hold.message);
   };
   const before = held();
@@ -175,6 +176,7 @@ function startToolWork(context: WriterContext, request: ToolRunRequest): string 
  */
 const HELD_BACK: Readonly<Record<string, string>> = {
   gate_open: 'a question waits for your answer',
+  run_paused: 'the job was paused while this ran, so the file is kept and not used yet',
   run_stopped: 'the job was stopped',
   final_missing: 'it waits for your final approval',
   final_stale: 'something changed after your final approval, so it needs a new one',
@@ -250,14 +252,15 @@ async function produce(
      */
     const spend = paid === undefined ? undefined : settlePaid(context, request.run, paid, output);
     /*
-     * A gate can open while a long tool runs. Ask again before anything is written: a refusal now
-     * leaves no file in deliver/ or renders/, no record and no event (the output stays in outDir,
-     * which is removed below). A paid output is never thrown away: it is recorded with no slot,
-     * delivery or version (which the gate holds), and the refusal names it, so the agent can put
-     * it in its slot once the gate passes.
+     * A gate can open while a long tool runs, and the user can pause or stop the run. Ask again
+     * before anything is written: a refusal now leaves no file in deliver/ or renders/, no record
+     * and no event (the output stays in outDir, which is removed below). Two outputs are not
+     * thrown away: a paid one, and any that a pause caught, since the user paused the job and did
+     * not reject its work. They are recorded with no slot, delivery or version (which the hold
+     * covers), and the refusal names the asset and the steps that put it in its place later.
      */
     const after = held();
-    if (after !== null && paid === undefined) return after;
+    if (after !== null && paid === undefined && after.code !== 'run_paused') return after;
     const keepOnly = after !== null;
     const named = (output.parents ?? []).map((id) => {
       const record = findAsset(context.projectDir, id);
@@ -349,13 +352,13 @@ async function produce(
       checks.push({ id, kind, name, verdict });
     }
     if (after !== null) {
-      const slotStep =
-        request.slot === undefined
-          ? ''
-          : `; once the gate passes, put it in its slot: mycs asset slot ${record.id} ${request.slot}`;
+      const what = paid === undefined ? 'output of this tool' : 'paid output of this call';
+      const later = placeSteps(record.id, request, output);
+      const when = after.code === 'run_paused' ? 'the user resumes the run' : 'the gate passes';
+      const steps = later.length === 0 ? '' : `; once ${when}, ${later.join(', then ')}`;
       return refused(
         after.code,
-        `${after.message} The paid output of this call is kept: ${record.id} at ${record.path}, recorded with no slot${slotStep}.`,
+        `${after.message} The ${what} is kept: ${record.id} at ${record.path}, recorded with no slot${steps}.`,
       );
     }
     if (output.deliver !== undefined && deliver === undefined) {
@@ -390,6 +393,26 @@ async function produce(
   } finally {
     rmSync(outDir, { recursive: true, force: true });
   }
+}
+
+/*
+ * The steps that put an output kept without its place (see `produce`) where the call meant it to go.
+ * They name the run, since a newer one can start before the hold is over.
+ */
+function placeSteps(asset: string, request: ToolRunRequest, output: ToolRunOutput): string[] {
+  return [
+    ...(request.slot === undefined
+      ? []
+      : [`put it in its slot: mycs asset slot ${asset} ${request.slot} --run ${request.run}`]),
+    ...(output.version === undefined
+      ? []
+      : [
+          `record it as a version: mycs version add ${output.version} --asset ${asset} --run ${request.run}`,
+        ]),
+    ...(output.deliver === undefined
+      ? []
+      : [`run ${request.tool.entry.id} again to deliver ${output.deliver.deliverable}`]),
+  ];
 }
 
 type RunBase = Omit<ToolRunInput, 'outDir' | 'paid'>;

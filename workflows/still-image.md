@@ -131,6 +131,7 @@ mycs run design.render --spec work/<image id>.json --slot <image id>
 - A print or a large display needs more pixels than the model gives: `mycs run image.upscale --source <asset_id> --scale 4` before the layout or the crop (`mycs craft show techniques/cutout-and-upscale`). Say so at the brief when the use is print.
 - One image in several aspects is a crop set: one `mycs run image.crop --source <asset_id> --size <named size> --subject <cutout asset_id> --slot <image id>-<size>` per size, or one layout per size when the text must move (`mycs craft show techniques/image-sets`).
 - Make the version: `mycs version add <image id> --asset <asset_id>`.
+- Then write the files that ship, before the review, so the user's pass covers them: each version in the format of its use, as a format set, `mycs run image.format --source <version asset_id> --format <web.jpg|web.webp|youtube.jpg|print.png> --slot <image id>-<format>`. Another size of the same picture is a crop of the version first (`mycs run image.crop --source <version asset_id> --size <named size> --slot <image id>-<size>`), then its format. The tool steps the quality down until the file fits the platform's limit and records the size checks. Make them again from each new version.
 
 ## Review (W5)
 
@@ -138,7 +139,7 @@ The sub-workflow **review-rounds**: notes pin to a region of the image. The revi
 
 ## Delivery (W6)
 
-`mycs stage W6`. Write each approved version in the format of its use, as a format set: `mycs run image.format --source <version asset_id> --format <web.jpg|web.webp|youtube.jpg|print.png> --slot <image id>-<format>`. It steps the quality down until the file fits the platform's limit and records the size checks. Then deliver each formatted file into `deliver/images/`: `mycs run deliver.file --kind image --source <formatted asset_id> --deliverable <image id>`, so it counts as the picture the plan promised; a second format of the same picture gets a name of its own, `<image id>-<format>` (`mycs craft show techniques/delivery-files`). The rights log comes last (`mycs run deliver.file --kind rights --deliverable rights-log`), then `mycs end`.
+`mycs stage W6`. Deliver each formatted file of the approved version into `deliver/images/`: `mycs run deliver.file --kind image --source <formatted asset_id> --deliverable <image id>`, so it counts as the picture the plan promised; a second format of the same picture gets a name of its own, `<image id>-<format>` (`mycs craft show techniques/delivery-files`). After a note, the files of the new version go out with the same commands and the same names, and take the place of the earlier ones. The rights log comes last (`mycs run deliver.file --kind rights --deliverable rights-log`), then `mycs end`.
 
 ## Wrap (W7)
 

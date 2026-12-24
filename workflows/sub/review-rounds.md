@@ -57,7 +57,7 @@ A note you cannot or should not follow (it asks for something outside the brief,
 
 ## Notes after the end
 
-A note on a finished job opens it again. The `mycs wait` you left in the background (see the wrap step) prints `{"status":"notes","notes":[…]}`: do the five steps above for these notes, deliver again what was delivered before, and end the job again:
+A note on a finished job opens it again. The `mycs wait` you left in the background (see the wrap step) prints `{"status":"notes","run":"<id>","notes":[…]}`: with `--run <id>` on every command, do the five steps above for these notes, deliver again what was delivered before, and end the job again:
 
 ```sh
 mycs end

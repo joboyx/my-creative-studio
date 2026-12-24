@@ -297,6 +297,48 @@ describe('controlRun', () => {
     expect(fold(readEvents(context.projectDir)).paused).toBe(false);
   });
 
+  it("holds an upload on the user's pause also on the user's earlier go, on a run with a budget", () => {
+    given(userStart);
+    controlRun(context, { run: 'r1', action: 'pause', by: 'user' });
+
+    const upload = writeEvent(context, {
+      run: 'r1',
+      by: 'user',
+      type: 'upload.start',
+      data: { asset: 'as_file', platform: 'youtube', privacy: 'private' },
+    });
+
+    expect(upload).toMatchObject({ refused: true, code: 'run_paused' });
+    expect(eventCount()).toBe(2);
+  });
+
+  it.each(['agent', 'studio'] as const)(
+    'does not hold local work on a pause by the %s, only on one by the user',
+    (by) => {
+      given(userStart);
+      const enter = () =>
+        writeEvent(context, { run: 'r1', by: 'agent', type: 'stage.enter', data: { stage: 'W0' } });
+      controlRun(context, { run: 'r1', action: 'pause', by });
+
+      expect(enter()).toMatchObject({ ok: true });
+    },
+  );
+
+  it('names the pause before a gate that waits, and the gate after the resume', () => {
+    given(userStart, {
+      run: 'r1',
+      by: 'agent',
+      type: 'gate.open',
+      data: { gate: 'final', title: 'Ship it?', options: ['approve'] },
+    });
+    const end = () => controlRun(context, { run: 'r1', action: 'end', by: 'agent' });
+    controlRun(context, { run: 'r1', action: 'pause', by: 'user' });
+
+    expect(end()).toMatchObject({ refused: true, code: 'run_paused' });
+    controlRun(context, { run: 'r1', action: 'resume', by: 'user' });
+    expect(end()).toMatchObject({ refused: true, code: 'gate_open' });
+  });
+
   it('refuses the agent a stop, since a stop cannot be undone, and writes nothing', () => {
     given(userStart);
 

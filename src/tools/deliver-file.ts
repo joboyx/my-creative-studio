@@ -1,6 +1,7 @@
 import { copyFileSync, readFileSync, writeFileSync } from 'node:fs';
 import { extname, join } from 'node:path';
 import { readAssets } from '../core/log.js';
+import { FILE_KINDS } from '../core/run-state.js';
 import type { AssetRecord, AssetType } from '../core/schema/asset.js';
 import {
   type ToolCheckResult,
@@ -15,18 +16,6 @@ import { type MediaInfo, probeMedia, runMedia } from './ffmpeg.js';
 import { round3 } from './measure.js';
 import { needsCredit, rightsLog, rightsMarkdown } from './rights-log.js';
 import { subtitleChecks } from './subtitles-make.js';
-
-/**
- * The kinds of file `deliver.file` delivers, with the `deliver/` folder each goes to.
- */
-export const FILE_KINDS = {
-  video: 'master',
-  audio: 'audio',
-  image: 'images',
-  subtitles: 'subtitles',
-  archive: 'archive',
-  rights: 'rights',
-} as const;
 
 /**
  * A kind of delivered file.

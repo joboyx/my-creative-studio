@@ -6,7 +6,8 @@ import {
   currentDeliveries,
   openUserNotes,
   playablePath,
-  servedPlatforms,
+  deliveredWords,
+  platformNames,
 } from '../../../src/core/pure.js';
 import { madeFrom } from '../centre/model.js';
 import {
@@ -62,11 +63,16 @@ export interface ResultCopy {
    */
   record: AssetRecord | undefined;
   /**
-   * The platforms it serves.
+   * The platforms it serves; none for a file made for no platform, such as a print.
    */
   platforms: string[];
   /**
-   * The version it was made from, or null when its record does not say.
+   * The name it was delivered under.
+   */
+  deliverable: string;
+  /**
+   * The version it was made from, also one that was rejected since, or null when its record does
+   * not say.
    */
   version: ResultVersion | null;
 }
@@ -126,15 +132,24 @@ export function resultsOf(input: NowInput, parts: Parts): ResultFile[] {
     const id = partOf(entry);
     if (id !== null) delivered.set(id, [...(delivered.get(id) ?? []), entry]);
   }
-  const copiesOf = (id: string, versions: readonly ResultVersion[]): ResultCopy[] =>
-    (delivered.get(id) ?? []).map((entry) => {
+  const copiesOf = (part: NowPart, versions: readonly ResultVersion[]): ResultCopy[] => {
+    // A rejected version is not shown, and a copy made from it is still no copy of the newest.
+    const known = versionsOf(part.outputs).filter(
+      ({ asset }) => state.assets[asset] === 'rejected',
+    );
+    return (delivered.get(part.id) ?? []).map((entry) => {
       const from = new Set(madeFrom(entry.asset, facts.byId).map((record) => record.id));
       return {
         record: facts.byId.get(entry.asset),
-        platforms: servedPlatforms(entry),
-        version: versions.findLast((version) => from.has(version.asset)) ?? null,
+        platforms: platformNames(entry),
+        deliverable: entry.deliverable,
+        version:
+          versions.findLast((version) => from.has(version.asset)) ??
+          known.findLast((version) => from.has(version.asset)) ??
+          null,
       };
     });
+  };
   const fileOf = (part: NowPart, outputs: readonly PartOutput[], current: PartOutput) => {
     const versions = versionsOf(outputs);
     return {
@@ -143,7 +158,7 @@ export function resultsOf(input: NowInput, parts: Parts): ResultFile[] {
       part: { ...part, current, view: viewOf([current], current, facts, hasFile) },
       versions,
       newest: versions.find((version) => version.asset === current.asset)!,
-      copies: copiesOf(part.id, versions),
+      copies: copiesOf(part, versions),
     };
   };
   const made = (part: NowPart): ResultFile[] => {
@@ -163,7 +178,7 @@ export function resultsOf(input: NowInput, parts: Parts): ResultFile[] {
     ...others.map(([id, entries]) => {
       const outputs = entries.map((entry): PartOutput => ({
         ...{ asset: entry.asset, at: entry.at, index: state.lastIndex },
-        name: `delivered for ${servedPlatforms(entry).join(', ')}`,
+        name: deliveredWords(entry),
         record: facts.byId.get(entry.asset),
       }));
       const part = [...parts.files, ...parts.pieces].find((entry) => entry.id === id);
@@ -203,6 +218,18 @@ export function platformsOf({ copies, newest }: ResultFile): string[] {
 }
 
 /**
+ * True when `version` is the newest of a file that was delivered as an earlier one, and not yet as
+ * this one.
+ */
+export function isUndelivered({ copies, newest }: ResultFile, version: ResultVersion): boolean {
+  return (
+    version === newest &&
+    copies.length > 0 &&
+    copies.every((copy) => copy.version !== null && copy.version !== newest)
+  );
+}
+
+/**
  * One file that the user can keep.
  */
 export interface Download {
@@ -230,32 +257,47 @@ function isLight(record: AssetRecord): boolean {
 
 /**
  * The files to keep of one version: its delivered copy when it has one, else the version itself.
- * Each of several copies names its platforms. `isHere` tells whether the page can send the file of a record.
+ * Each of several copies names its platforms, or its own name when it has none. `isHere` tells whether the page can send the file of a record.
  */
 export function downloadsOf(
   file: ResultFile,
   version: ResultVersion,
   isHere: (record: AssetRecord) => boolean,
 ): Download[] {
-  const copies = file.copies.flatMap(({ record, platforms, version: from }) =>
-    from === version && record !== undefined && isHere(record) ? [{ record, platforms }] : [],
+  const copies = file.copies.flatMap(({ record, platforms, deliverable, version: from }) =>
+    from === version && record !== undefined && isHere(record)
+      ? [{ record, platforms, deliverable }]
+      : [],
   );
-  const download = (record: AssetRecord, platforms: readonly string[]): Download => {
+  const download = (
+    record: AssetRecord,
+    platforms: readonly string[] = [],
+    deliverable: string | null = null,
+  ): Download => {
     const light = isLight(record);
-    const name = [file.id, version.label.replace(/\W+/g, '-'), ...platforms];
+    const alone = platforms.length === 0 ? deliverable : null;
+    const name = [alone ?? file.id, version.label.replace(/\W+/g, '-'), ...platforms];
     // The page gets the preview in place of a ProRes file, so the ending is that of the preview.
     const ending = /\.\w+$/.exec(playablePath(record))?.[0] ?? '';
+    const which =
+      platforms.length > 0
+        ? ` for ${platforms.join(', ')}`
+        : alone === null
+          ? ''
+          : `${light ? ' of' : ''} ${alone} (${ending.slice(1).toUpperCase()})`;
     return {
       record,
-      label: `Download${light ? ' light preview' : ''}${platforms.length === 0 ? '' : ` for ${platforms.join(', ')}`}`,
+      label: `Download${light ? ' light preview' : ''}${which}`,
       name: `${name.join('-')}${light ? '-preview' : ''}${ending}`,
     };
   };
   const own = version.record !== undefined && isHere(version.record) ? [version.record] : [];
   if (copies.length > 1) {
-    return copies.map(({ record, platforms }) => download(record, platforms));
+    return copies.map(({ record, platforms, deliverable }) =>
+      download(record, platforms, deliverable),
+    );
   }
-  return (copies.length === 1 ? [copies[0]!.record] : own).map((record) => download(record, []));
+  return (copies.length === 1 ? [copies[0]!.record] : own).map((record) => download(record));
 }
 
 /**
@@ -270,6 +312,12 @@ const LOOK: Partial<Record<AssetType, string>> = {
   audio: ' to listen to',
   image: ' to look at',
   text: ' to read',
+};
+const OPEN: Partial<Record<AssetType, string>> = {
+  video: 'Play',
+  audio: 'Play',
+  image: 'Look at',
+  text: 'Read',
 };
 
 /**
@@ -300,6 +348,6 @@ export function resultsText(
   const ready = count === 1 ? 'is ready' : 'are ready';
   return {
     headline: `${countText(count, named)} ${ready}${only === undefined ? '' : (LOOK[only] ?? '')}`,
-    sub: count === 1 ? 'Play it here, or ask for a change.' : open,
+    sub: count === 1 ? `${(only && OPEN[only]) ?? 'Open'} it here, or ask for a change.` : open,
   };
 }

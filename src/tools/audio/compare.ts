@@ -180,21 +180,27 @@ export function duckingDepth(
 }
 
 /**
+ * The evidence of a `ducking` check that passes because the mix asks for no dip.
+ */
+export const NOTHING_TO_DUCK = 'no music plays under speech, or ducking is off: nothing to duck';
+
+/**
  * The `ducking` check of a mix: under speech the music dips by the asked depth (within
  * `DUCKING_TOLERANCE_DB`), and away from speech it comes back (a dip of at most
- * `DUCKING_TOLERANCE_DB`, when the mix has such a stretch). Not run when the mix has no voice and
- * music, or no music under speech.
+ * `DUCKING_TOLERANCE_DB`, when the mix has such a stretch). It passes when no music plays under
+ * speech, and is not run when no speech was found in the voice tracks (`depth` undefined), so
+ * nothing ducked the music.
  */
 export function duckingCheck(depth: DuckingDepth | undefined, askedDb: number): ToolCheckResult {
   if (depth === undefined) {
-    return { name: 'ducking', verdict: 'not_run', evidence: 'the mix has no voice and music' };
-  }
-  if (depth.depth_db === null) {
     return {
       name: 'ducking',
       verdict: 'not_run',
-      evidence: 'no music plays under speech, so there is no dip to measure',
+      evidence: 'no speech was found in the voice tracks, so the music did not duck',
     };
+  }
+  if (depth.depth_db === null) {
+    return { name: 'ducking', verdict: 'pass', evidence: NOTHING_TO_DUCK };
   }
   const deep = Math.abs(depth.depth_db - askedDb) <= DUCKING_TOLERANCE_DB;
   const back = depth.gap_dip_db === null || depth.gap_dip_db <= DUCKING_TOLERANCE_DB;

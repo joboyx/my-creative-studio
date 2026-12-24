@@ -3,7 +3,7 @@ import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { readAssets, readEvents } from '../src/core/index.js';
-import { BUNDLE, approveFinal, cliRunner } from './cli/bundle.js';
+import { BUNDLE, WITH_BUDGET, approveFinal, cliRunner } from './cli/bundle.js';
 import {
   type Probe,
   ffprobe as probeFile,
@@ -69,7 +69,7 @@ function addSource(path: string): string {
 
 function startRun(): void {
   cli.ok('init');
-  cli.ok('run', 'start', '--title', 'Talk clips', '--size', 'quick');
+  cli.ok('run', 'start', '--title', 'Talk clips', '--size', 'quick', ...WITH_BUDGET);
 }
 
 function ffprobe(path: string): Probe {

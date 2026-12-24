@@ -3,7 +3,7 @@ import { delimiter, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { readAssets } from '../src/core/index.js';
-import { approveFinal, cliRunner } from './cli/bundle.js';
+import { WITH_BUDGET, approveFinal, cliRunner } from './cli/bundle.js';
 import { makeSource } from './cli/media.js';
 import { makeTempDir, removeTempDir } from './temp-dir.js';
 
@@ -67,7 +67,7 @@ function manifests(): Record<string, unknown>[] {
  */
 function deliver() {
   cli.ok('init');
-  cli.ok('run', 'start', '--title', 'Label test', '--size', 'quick');
+  cli.ok('run', 'start', '--title', 'Label test', '--size', 'quick', ...WITH_BUDGET);
   const path = makeSource(
     project,
     'pattern.mp4',

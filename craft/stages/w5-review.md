@@ -12,7 +12,7 @@ sources:
 
 # W5 Review rounds: what good looks like
 
-An independent review, then the user's notes, then a better version. Ends with: the final gate approved.
+An independent review, then the user's notes when they give some, then a better version. Ends with: the final gate passed (at once on a free job).
 
 ## The independent reviewer
 

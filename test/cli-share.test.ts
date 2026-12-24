@@ -63,7 +63,7 @@ function startRun(): void {
     '--size',
     'quick',
     '--budget',
-    '0',
+    '5',
     '--by',
     'user',
   );

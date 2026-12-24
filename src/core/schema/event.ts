@@ -172,6 +172,8 @@ export const eventData = {
     title: z.string(),
     size,
     budget_usd: usd,
+    // Set only in a snapshot without internals: the run has a budget, and `budget_usd` is not it.
+    budget_hidden: z.literal(true).optional(),
     gates: gatePreset,
     workflow: z.string().optional(),
   }),

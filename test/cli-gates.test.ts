@@ -31,15 +31,16 @@ const cli = cliRunner({ project: () => project, home: () => home, bundle: FAKE_T
 const PLAN_TITLE = 'Cut these 2 clips?';
 
 /**
- * Starts a run with the preset the user picked, brings in a text source and returns its id.
+ * Starts a run with the preset and the budget the user picked, brings in a text source and
+ * returns its id. With a budget, Checkpoints asks; at $0 the run is free.
  */
-function startRun(size: 'quick' | 'standard', gates = 'checkpoints'): string {
+function startRun(size: 'quick' | 'standard', gates = 'checkpoints', budget = '5'): string {
   cli.ok('init');
   cli.ok(
     'run',
     'start',
     ...['--title', 'Talk clips', '--size', size],
-    ...['--budget', '0', '--gates', gates, '--by', 'user'],
+    ...['--budget', budget, '--gates', gates, '--by', 'user'],
   );
   writeFileSync(join(project, 'sources', 'talk.txt'), 'A public-domain talk, as text.');
   return cli.ok('asset', 'add', 'sources/talk.txt', '--licence', 'own', '--source', 'test')[
@@ -49,7 +50,7 @@ function startRun(size: 'quick' | 'standard', gates = 'checkpoints'): string {
 
 /**
  * Starts a standard Checkpoints run at W2 with the storyboard gate open: before a promise is
- * locked the run counts as paid, so the gate asks the user. Returns the source id.
+ * locked a run with a budget counts as paid, so the gate asks the user. Returns the source id.
  */
 function waitAtStoryboard(): string {
   const source = startRun('standard');
@@ -393,6 +394,182 @@ describe('the final gate before delivery and the end', SLOW, () => {
     cli.ok('gate', 'open', 'final', '--title', 'Deliver clip-1? The spelling check now passes.');
     cli.ok('gate', 'resolve', 'final', 'approve', '--by', 'user');
     expect(cli.json('end')).toMatchObject({ status: 0, json: { type: 'run.end' } });
+  });
+});
+
+describe('a free run ($0)', SLOW, () => {
+  // Cuts the clip the run ships, records it as a reviewed version, and returns its asset id.
+  const make = (): string => {
+    const added = cli.ok('asset', 'add', talk(project), '--licence', 'own', '--source', 'test');
+    const take = cli.ok(
+      ...['run', 'video.cut', '--source', added['asset_id'] as string],
+      ...['--in', '1', '--out', '3', '--slot', 'clip-1'],
+    );
+    const asset = take['asset_id'] as string;
+    cli.ok('version', 'add', 'clip-1', '--asset', asset);
+    review(asset);
+    return asset;
+  };
+  const openEveryGate = (...gates: string[]) =>
+    gates.map((gate) => cli.ok('gate', 'open', gate, '--title', `Go on past ${gate}?`));
+  const deliver = (asset: string) =>
+    cli.json(
+      ...['run', 'deliver.file', '--kind', 'video', '--source', asset, '--deliverable', 'clip-1'],
+    );
+
+  it('goes from the brief to the delivery and the end with no gate that waits', () => {
+    startRun('standard', 'checkpoints', '0');
+
+    cli.ok('stage', 'W0');
+    const opened = openEveryGate('brief');
+    cli.ok('stage', 'W1');
+    opened.push(...openEveryGate('concept-and-budget'));
+    cli.ok('stage', 'W2');
+    opened.push(...openEveryGate('storyboard'));
+    cli.ok('stage', 'W3');
+    const asset = make();
+    opened.push(...openEveryGate('pilot-take', 'version', 'final'));
+    const delivered = deliver(asset);
+
+    expect(opened.map((gate) => gate['waiting'])).toEqual(Array(6).fill(false));
+    expect(delivered, JSON.stringify(delivered)).toMatchObject({ status: 0 });
+    cli.ok('end');
+    expect(cli.ok('status', '--json')).toMatchObject({ ended: true, waiting: [] });
+  });
+
+  it('delivers and ends with no final gate opened at all, but not past a check that blocks', () => {
+    startRun('standard', 'checkpoints', '0');
+    const unreviewed = cli.json('end');
+    const asset = make();
+    const loud = (verdict: string) => [
+      ...['check', 'record', '--asset', asset, '--kind', 'measured', '--name', 'loudness'],
+      ...['--verdict', verdict],
+    ];
+    cli.ok(...loud('fail'));
+
+    const blocked = deliver(asset);
+
+    expect(unreviewed).toMatchObject({ status: 3, json: { code: 'review_missing' } });
+    expect(blocked).toMatchObject({ status: 3, json: { code: 'delivery_blocked' } });
+    cli.ok(...loud('pass'));
+    expect(deliver(asset)).toMatchObject({ status: 0 });
+    cli.ok('end');
+  });
+
+  it('asks at a gate the user set to ask, and at every gate under Steer', () => {
+    startRun('standard', 'checkpoints', '0');
+    cli.ok('gates', 'set', '--gate', 'storyboard', '--mode', 'ask', '--by', 'user');
+    expect(cli.ok('gate', 'open', 'storyboard', '--title', PLAN_TITLE)).toMatchObject({
+      waiting: true,
+    });
+
+    cli.ok(
+      ...['run', 'start', '--title', 'Step by step', '--size', 'standard'],
+      ...['--budget', '0', '--gates', 'steer', '--by', 'user'],
+    );
+    expect(cli.ok('gate', 'open', 'brief', '--title', 'Right brief?')).toMatchObject({
+      waiting: true,
+    });
+  });
+
+  it('asks the user before the first paid call once the user gives it a budget', () => {
+    startRun('standard', 'checkpoints', '0');
+    cli.ok('stage', 'W1');
+    openEveryGate('concept-and-budget');
+    cli.ok('stage', 'W2');
+    const pay = () => cli.json('spend', 'reserve', '--provider', 'example', '--usd', '1');
+
+    const free = pay();
+    cli.ok('budget', 'set', '5', '--by', 'user');
+    const raised = pay();
+    const [asked] = openEveryGate('concept-and-budget');
+    cli.ok('gate', 'resolve', 'concept-and-budget', 'approve', '--by', 'user');
+
+    expect(free).toMatchObject({ status: 3, json: { code: 'over_budget' } });
+    expect(raised).toMatchObject({ status: 3, json: { code: 'concept_gate_not_passed' } });
+    expect(asked).toMatchObject({ waiting: true });
+    expect(pay()).toMatchObject({ status: 0 });
+  });
+});
+
+describe('a gate the user still has a say in, when the run is free ($0)', SLOW, () => {
+  // A log from before free runs stopped asking: the final gate opened and waited for the user.
+  const openFinalInLog = (...options: string[]) =>
+    appendEvent(project, {
+      run: 'r1',
+      by: 'agent',
+      type: 'gate.open',
+      data: { gate: 'final', title: 'Ship it?', options },
+    });
+  // Records a version whose spelling check did not run, which blocks its delivery.
+  const versionNotChecked = (source: string): string => {
+    const take = cli.ok('run', 'test.fake', '--source', source, '--slot', 'clip-1');
+    const asset = take['asset_id'] as string;
+    cli.ok('version', 'add', 'clip-1', '--asset', asset);
+    return asset;
+  };
+  const deliver = (asset: string) =>
+    cli.json(
+      ...['run', 'deliver.file', '--kind', 'archive', '--source', asset],
+      ...['--deliverable', 'clip-1'],
+    );
+
+  it('keeps an open final gate for the user: the agent cannot accept a check that did not run', () => {
+    const asset = versionNotChecked(startRun('quick', 'checkpoints', '0'));
+    openFinalInLog('approve', 'notes', 'accept-not-run');
+    const before = readEvents(project).length;
+
+    const agent = cli.json('gate', 'resolve', 'final', 'accept-not-run', '--by', 'agent');
+    const end = cli.json('end');
+    const held = deliver(asset);
+    const waiting = cli.ok('status', '--json')['waiting'];
+
+    expect(agent).toMatchObject({ status: 3, json: { code: 'needs_user' } });
+    expect(end).toMatchObject({ status: 3, json: { code: 'gate_open' } });
+    expect(held).toMatchObject({ status: 3, json: { code: 'gate_open' } });
+    expect(waiting).toMatchObject([{ gate: 'final' }]);
+    expect(readEvents(project)).toHaveLength(before);
+
+    cli.ok('gate', 'resolve', 'final', 'accept-not-run', '--by', 'user');
+    cli.ok('end');
+  });
+
+  it.each(['reject', 'notes'])(
+    'does not go past a final gate the user answered with %s, until they pass it',
+    (answer) => {
+      const asset = startRun('quick', 'checkpoints', '0');
+      cli.ok('version', 'add', 'clip-1', '--asset', asset);
+      openFinalInLog();
+      cli.ok('gate', 'resolve', 'final', answer, '--by', 'user');
+
+      const end = cli.json('end');
+      const delivery = deliver(asset);
+      const again = cli.ok('gate', 'open', 'final', '--title', 'Ship it now?');
+
+      expect(end).toMatchObject({ status: 3, json: { code: 'final_missing' } });
+      expect(delivery).toMatchObject({ status: 3, json: { code: 'final_missing' } });
+      expect(again).toMatchObject({ waiting: true });
+
+      cli.ok('gate', 'resolve', 'final', 'approve', '--by', 'user');
+      cli.ok('end');
+    },
+  );
+
+  it('keeps waiting at a gate that was open when the user lowered the budget to $0', () => {
+    waitAtStoryboard();
+    cli.ok('budget', 'set', '0', '--by', 'user');
+
+    const agent = cli.json('gate', 'resolve', 'storyboard', 'approve', '--by', 'agent');
+    const past = cli.json('stage', 'W3');
+
+    expect(agent).toMatchObject({ status: 3, json: { code: 'needs_user' } });
+    expect(past).toMatchObject({ status: 3, json: { code: 'gate_open' } });
+
+    cli.ok('gate', 'resolve', 'storyboard', 'approve', '--by', 'user');
+    cli.ok('stage', 'W3');
+    expect(cli.ok('gate', 'open', 'pilot-take', '--title', 'Go on?')).toMatchObject({
+      waiting: false,
+    });
   });
 });
 

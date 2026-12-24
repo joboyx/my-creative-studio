@@ -3,7 +3,7 @@ import { existsSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { captionPlan, readAssets, readEvents } from '../src/core/index.js';
-import { approveFinal, cliRunner } from './cli/bundle.js';
+import { WITH_BUDGET, approveFinal, cliRunner } from './cli/bundle.js';
 import { ffprobe, makeSource, seedMachineEncoder, talk } from './cli/media.js';
 import { makeTempDir, removeTempDir } from './temp-dir.js';
 
@@ -79,7 +79,7 @@ function prepare(
   makeVideo: () => string = () => talk(project),
 ): { clip: string; transcript: string } {
   cli.ok('init');
-  cli.ok('run', 'start', '--title', 'Captioned clip', '--size', 'quick');
+  cli.ok('run', 'start', '--title', 'Captioned clip', '--size', 'quick', ...WITH_BUDGET);
   const source = cli.ok(
     'asset',
     'add',
@@ -923,7 +923,7 @@ describe('mycs run deliver.platform', MEDIA, () => {
 
   it('reaches the loudness target of spiky, quiet audio under the true-peak ceiling', () => {
     cli.ok('init');
-    cli.ok('run', 'start', '--title', 'Spiky audio', '--size', 'quick');
+    cli.ok('run', 'start', '--title', 'Spiky audio', '--size', 'quick', ...WITH_BUDGET);
     /*
      * A quiet tone with a sharp burst every 0.5 s: about -24 LUFS with a true peak near -0.6
      * dBTP, so a linear gain to -14 LUFS would push the peaks about 10 dB over the ceiling.
@@ -963,7 +963,7 @@ describe('mycs run deliver.platform', MEDIA, () => {
 
   it('limits the audio again when the AAC encode lifts its true peak over the ceiling', () => {
     cli.ok('init');
-    cli.ok('run', 'start', '--title', 'Square bursts', '--size', 'quick');
+    cli.ok('run', 'start', '--title', 'Square bursts', '--size', 'quick', ...WITH_BUDGET);
     /*
      * A tone with a square-wave burst every 0.5 s. The limiter holds the bursts under the
      * ceiling, but the square edges ring after the resample and AAC's low pass: the first encode
@@ -1019,7 +1019,7 @@ describe('mycs run deliver.platform', MEDIA, () => {
 
   it('keeps the audio as long as the source audio through the linear loudness pass', () => {
     cli.ok('init');
-    cli.ok('run', 'start', '--title', 'Plain tone', '--size', 'quick');
+    cli.ok('run', 'start', '--title', 'Plain tone', '--size', 'quick', ...WITH_BUDGET);
     // A quiet steady tone: the gain to -14 LUFS keeps its peak far under the ceiling, so the
     // loudness pass is loudnorm's linear mode, which in ffmpeg 8 left a gap that made the audio
     // of this 3 s source 3.1 s long and failed the duration check.
@@ -1124,7 +1124,7 @@ describe(
       cli.ok('init');
       cli.ok(
         ...['run', 'start', '--title', 'Clips', '--size', 'quick'],
-        ...['--budget', '0', '--gates', 'checkpoints', '--by', 'user'],
+        ...['--budget', '5', '--gates', 'checkpoints', '--by', 'user'],
       );
       writeFileSync(
         join(project, 'work', 'brief.json'),
@@ -1213,7 +1213,7 @@ describe(
 
     it('encodes only the sound when only the sound is off spec, and copies the video', () => {
       cli.ok('init');
-      cli.ok('run', 'start', '--title', 'Quiet clip', '--size', 'quick');
+      cli.ok('run', 'start', '--title', 'Quiet clip', '--size', 'quick', ...WITH_BUDGET);
       // The lavfi sine at 44.1 kHz and about -21 LUFS: off the 48 kHz, -14 LUFS spec.
       const clip = specClip('quiet.mp4', 'sine=frequency=440:duration=6');
       const source = cli.ok('asset', 'add', clip, '--licence', 'own', '--source', 'lavfi')[
@@ -1250,7 +1250,7 @@ describe(
         JSON.stringify({ checks: { 'platform.shorts.loudness_lufs': -16 } }),
       );
       cli.ok('init');
-      cli.ok('run', 'start', '--title', 'Two targets', '--size', 'quick');
+      cli.ok('run', 'start', '--title', 'Two targets', '--size', 'quick', ...WITH_BUDGET);
       const source = cli.ok(
         'asset',
         'add',
@@ -1298,7 +1298,7 @@ describe('a delivery for platforms that a current file of the deliverable serves
 
   function startRun(): void {
     cli.ok('init');
-    cli.ok('run', 'start', '--title', 'Clips', '--size', 'quick');
+    cli.ok('run', 'start', '--title', 'Clips', '--size', 'quick', ...WITH_BUDGET);
   }
 
   const deliver = (source: string, platforms: string) =>

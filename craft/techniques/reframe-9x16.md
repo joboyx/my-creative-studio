@@ -27,7 +27,7 @@ A 16:9 frame holds about a third of its width in a 9:16 crop. The crop decides w
 - **Lead room.** Give the face a little more room on the side it looks or talks to: shift the crop 0.03 to 0.05 towards that side.
 - **Eyes in the upper third**, below the top safe band (14% of the height). A head cut at the chin or a face under the captions is a failed crop.
 - **One crop per shot.** A static crop over a moving subject is fine until the subject leaves the window; then cut and start a new crop at the next shot, rather than pan by hand.
-- **Two people talking** do not fit: crop to the one who speaks and cut when the other answers, or stack the two (top and bottom halves) as a deliberate layout. Say which at the plan gate.
+- **Two people talking** do not fit: crop to the one who speaks and cut when the other answers, or stack the two (top and bottom halves) as a deliberate layout. Say which in the plan.
 - **Wide shots and slides** lose their meaning in 9:16. Drop the moment, or put the wide frame in the middle with a blurred or plain fill above and below, as a choice the user sees.
 - **Resolution.** A crop of a 1080p source is 608 px wide, scaled up to 1080: it gets soft. Say so when the source is 1080p or less; a 4K source crops clean.
 - **Never stretch.** Crop or pad; never scale the two axes by different amounts.

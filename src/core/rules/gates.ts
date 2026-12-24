@@ -63,9 +63,16 @@ export function isPassingAnswer(answer: string): boolean {
 export const LOCAL_PROVIDER = 'local';
 
 /**
- * Tells whether the run makes paid generation calls. This is a fact of the run, not a flag: it
- * is true when the provider of the locked promise is not `local`. Before the promise is locked it
- * is true, the safe side: the gates that guard money ask until the run shows it is free.
+ * Tells whether the run is free: its budget is $0, so `checkPaidCall` refuses every paid call. A
+ * run whose budget is not known (no `run.start` yet, or a snapshot that hides it) is not free.
+ */
+export function isFreeRun(state: RunState): boolean {
+  return state.budgetUsd === 0;
+}
+
+/**
+ * Tells whether a run with a budget makes paid generation calls: true when the provider of the
+ * locked promise is not `local`, and before the promise is locked, the safe side.
  */
 export function isPaidGeneration(state: RunState): boolean {
   return state.promise === null || state.promise.provider !== LOCAL_PROVIDER;
@@ -78,19 +85,35 @@ export const DEFAULT_PRESET: GatePreset = 'checkpoints';
 
 /*
  * The preset table of the design. Steer asks at every gate and Autopilot at none. Checkpoints
- * asks at the concept and budget, at the storyboard when generation is paid, and at the final.
+ * asks at none on a free run (`isFreeRun`): its files wait for the user on the page. Only a gate
+ * the user still has a say in keeps asking there (`isHeldByUser`). With a budget it asks at the
+ * concept and budget, at the storyboard when generation is paid, and at the final.
  */
 function presetMode(preset: GatePreset, gate: Gate, state: RunState): GateMode {
   if (preset === 'steer') return 'ask';
   if (preset === 'autopilot') return 'auto';
+  if (isFreeRun(state)) return isHeldByUser(state, gate) ? 'ask' : 'auto';
   if (gate === 'concept-and-budget' || gate === 'final') return 'ask';
   if (gate === 'storyboard') return isPaidGeneration(state) ? 'ask' : 'auto';
   return 'auto';
 }
 
+/*
+ * Tells whether the user still has a say at a gate: it is open and waits, or the latest answer the
+ * user gave there does not pass it. A run that becomes free with such a gate (its budget lowered to
+ * $0, or a log from before free runs stopped asking) must not go past the user.
+ */
+function isHeldByUser(state: RunState, gate: Gate): boolean {
+  if (state.openGates.some((open) => open.gate === gate)) return true;
+  const latest = state.resolvedGates.findLast(
+    (resolved) => resolved.gate === gate && resolved.by === 'user',
+  );
+  return latest !== undefined && !isPassingAnswer(latest.answer);
+}
+
 /**
  * Returns the mode of one gate: the mode the user set for that gate with `gates.set`, else the
- * mode the preset gives it (see `isPaidGeneration` for the storyboard gate of Checkpoints).
+ * mode the preset gives it (Checkpoints reads `isFreeRun` and `isPaidGeneration`).
  */
 export function effectiveGateMode(state: RunState, gate: Gate): GateMode {
   return state.gates.modes[gate] ?? presetMode(state.gates.preset ?? DEFAULT_PRESET, gate, state);
@@ -99,13 +122,38 @@ export function effectiveGateMode(state: RunState, gate: Gate): GateMode {
 /**
  * Tells whether an answer counts at a gate in the given mode. At an `ask` gate only the user
  * decides: a `user` answer counts, and so does the studio's `auto` answer (recorded while the
- * gate was `auto`). An agent answer counts only at an `auto` gate, so an agent cannot approve
- * for the user.
+ * gate was `auto`), unless it expired with the free run (`expireFreePasses`). An agent answer
+ * counts only at an `auto` gate, so an agent cannot approve for the user.
  */
 export function countsAsAnswer(resolved: ResolvedGate, mode: GateMode): boolean {
   if (resolved.by === 'user') return true;
-  if (resolved.by === 'studio' && resolved.answer === AUTO) return true;
+  if (isAutoPass(resolved) && resolved.expired !== true) return true;
   return mode === 'auto';
+}
+
+// The studio's own pass of a gate in `auto` mode.
+function isAutoPass(resolved: ResolvedGate): boolean {
+  return resolved.by === 'studio' && resolved.answer === AUTO;
+}
+
+/*
+ * The gates that guard money: what the user approves there is what the run may pay for.
+ */
+const MONEY_GATES: ReadonlySet<string> = new Set<Gate>(['concept-and-budget', 'storyboard']);
+
+/**
+ * Expires the automatic passes of the gates that guard money when a new budget makes a free run
+ * able to spend. Nobody approved those passes, and they were safe only while every paid call was
+ * refused, so at an `ask` gate they no longer count (`countsAsAnswer`) and the user is asked
+ * before the first paid call. A pass by the user stays, and so does every pass of an ended run.
+ * The projection calls it, with the state before the event, on each `budget.set`; it changes
+ * `state` in place.
+ */
+export function expireFreePasses(state: RunState, budgetUsd: number): void {
+  if (!isFreeRun(state) || budgetUsd === 0 || state.ended) return;
+  for (const resolved of state.resolvedGates) {
+    if (MONEY_GATES.has(resolved.gate) && isAutoPass(resolved)) resolved.expired = true;
+  }
 }
 
 /**
@@ -130,7 +178,7 @@ export const STAGE_ORDER: readonly Stage[] = ['W0', 'W1', 'W2', 'W3', 'W4', 'W5'
  * answer) has not passed. Else:
  *
  * - only answers that count (`countsAsAnswer`: at an `ask` gate, the user's or the studio's
- *   `auto`) are read; an agent answer at an `ask` gate is ignored;
+ *   `auto`) are read; an agent answer or an expired automatic pass at an `ask` gate is ignored;
  * - a gate with an answer has passed when its latest such `gate.resolve` has a passing answer
  *   (`isPassingAnswer`: anything but `notes` and `reject`). A `notes` or `reject` answer holds
  *   the gate, also after the gate turns `auto`;

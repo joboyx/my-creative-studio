@@ -27,6 +27,10 @@ proven: 0 real runs # raised only when a real run with it passed
 
 A sub-workflow header has `name`, `summary`, and optionally `capabilities`, `needs` and `craft`. `test/workflows.test.ts` checks every header, capability, craft link and sub-workflow name.
 
+## Gates and money
+
+`gates` lists the gates a workflow opens, not the ones that ask: that is the user's preset and the budget. At a $0 budget, the default, the job is free and no gate asks, so a workflow never tells the agent to ask for a budget or an approval for free work. Each step still opens its gate (a gate that is `auto` passes at once), and a workflow with paid parts asks for the budget through the sub-workflow `paid-takes`.
+
 ## Layers
 
 The workflow commands read, in order: this folder, the studio home's `workflows/` (where `mycs workflow new` writes), and the project's `.my-creative-studio/workflows/`; each may hold a `sub/` folder. A file with the same name in a later layer replaces the one before it, whole.

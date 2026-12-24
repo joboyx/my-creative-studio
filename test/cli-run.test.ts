@@ -607,7 +607,7 @@ describe('read-only commands through the bundle', SLOW, () => {
     expect(checks.find((check) => check.id === 'settings')?.status).toBe('ok');
   }, 90_000);
 
-  it('writes no budget with setup --yes, so a standard run asks the user for one', () => {
+  it('writes no budget with setup --yes, so a standard run starts free, and only the user raises it', () => {
     mycs('setup', '--yes', '--json');
     mycs('init');
 
@@ -615,13 +615,13 @@ describe('read-only commands through the bundle', SLOW, () => {
     const start = mycs('run', 'start', '--title', 'No budget yet', '--size', 'standard');
 
     expect(settings).not.toHaveProperty('budget_usd');
-    expect(start.status).toBe(1);
-    expect(JSON.parse(start.stderr)).toMatchObject({
-      error: 'no budget: --budget is missing and the home settings have no budget_usd',
-      hint: expect.stringContaining(
-        'ask the user for a budget, then pass --budget <usd> --by user',
-      ),
+    expect(start).toMatchObject({ status: 0, json: { run: 'r1' } });
+    expect(mycs('status', '--json').json).toMatchObject({ spend: { budget: 0, left: 0 } });
+    expect(mycs('budget', 'set', '5', '--by', 'agent')).toMatchObject({
+      status: 3,
+      json: { code: 'needs_user' },
     });
+    expect(fold(readEvents(project)).budgetUsd).toBe(0);
   });
 });
 

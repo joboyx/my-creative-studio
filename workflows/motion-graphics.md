@@ -56,7 +56,7 @@ mycs gate open storyboard --title "Animate these <N> beats?"
 mycs wait
 ```
 
-On a quick run the storyboard gate is the user's only look before the final gate: show the plan and one preview there.
+On a quick run, put the plan and one preview on the page before you open the storyboard gate. The run is free, so the gate passes at once and the user looks at them on the page when they want to; it waits for them only when they set it to ask.
 
 ## Production (W3)
 

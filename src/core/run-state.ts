@@ -55,6 +55,11 @@ export interface ResolvedGate {
    */
   via?: AnswerChannel;
   /**
+   * Set on an automatic pass that stopped counting at an `ask` gate, because the user gave the
+   * free run a budget after it (see `expireFreePasses` in `rules/gates.ts`).
+   */
+  expired?: true;
+  /**
    * When the gate was answered.
    */
   at: string;
@@ -526,7 +531,7 @@ export interface RunState {
    */
   size: Size | null;
   /**
-   * The budget in US dollars.
+   * The budget in US dollars, or null before `run.start` and in a snapshot that hides it.
    */
   budgetUsd: number | null;
   /**

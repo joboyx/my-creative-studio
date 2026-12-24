@@ -111,37 +111,46 @@ describe('the read bundle', SLOW, () => {
       return { status: result.status, stdout: result.stdout, stderr: result.stderr };
     });
 
-  it('answers every form of the read calls as the full CLI does', () => {
-    const dir = recordedProject();
-    const home = folder();
-    const elsewhere = folder();
-    const empty = folder();
-    mkdirSync(join(empty, '.my-creative-studio'));
-    writeFileSync(join(empty, '.my-creative-studio', 'events.jsonl'), '');
-    const calls: [string, string[]][] = [
-      [dir, ['--version']],
-      [dir, ['-V']],
-      [dir, ['note', 'list', '--json']],
-      [dir, ['note', 'list']],
-      [dir, ['note', 'list', '--open', '--json']],
-      [elsewhere, ['--project', dir, 'note', 'list', '--deliverable', 'clip-2']],
-      [dir, ['note', 'list', '--deliverable=clip-3', '--json']],
-      [dir, ['note', 'list', '--run', 'r9', '--json']],
-      [elsewhere, ['note', 'list', '--json']],
-      [empty, ['note', 'list', '--json']],
-      [dir, ['learn', 'list', '--json']],
-      [dir, ['learn', 'list', '--layer', 'home']],
-      [dir, ['learn', 'list', '--layer', 'nope']],
-      [elsewhere, ['learn', 'list']],
-      [dir, ['craft', 'list', '--json']],
-      [dir, ['craft', 'list', '--kind', 'engine']],
-      [dir, ['craft', 'list', '--kind', 'nope']],
-      [dir, ['library', 'list', '--json']],
-      [elsewhere, ['library', 'list']],
-    ];
-    for (const [cwd, args] of calls) {
-      const [fast, full] = both(cwd, home, args);
-      expect(fast, args.join(' ')).toEqual(full);
-    }
+  // A folder with a recorded project, one with an empty log, and one with no project.
+  const places = {
+    recorded: recordedProject,
+    empty: () => {
+      const dir = folder();
+      mkdirSync(join(dir, '.my-creative-studio'));
+      writeFileSync(join(dir, '.my-creative-studio', 'events.jsonl'), '');
+      return dir;
+    },
+    none: folder,
+  };
+
+  // One test per call: each starts two processes, which a loaded Windows runner does slowly.
+  it.each<[keyof typeof places, string[]]>([
+    ['recorded', ['--version']],
+    ['recorded', ['-V']],
+    ['recorded', ['note', 'list', '--json']],
+    ['recorded', ['note', 'list']],
+    ['recorded', ['note', 'list', '--open', '--json']],
+    ['recorded', ['note', 'list', '--deliverable=clip-3', '--json']],
+    ['recorded', ['note', 'list', '--run', 'r9', '--json']],
+    ['none', ['note', 'list', '--json']],
+    ['empty', ['note', 'list', '--json']],
+    ['recorded', ['learn', 'list', '--json']],
+    ['recorded', ['learn', 'list', '--layer', 'home']],
+    ['recorded', ['learn', 'list', '--layer', 'nope']],
+    ['none', ['learn', 'list']],
+    ['recorded', ['craft', 'list', '--json']],
+    ['recorded', ['craft', 'list', '--kind', 'engine']],
+    ['recorded', ['craft', 'list', '--kind', 'nope']],
+    ['recorded', ['library', 'list', '--json']],
+    ['none', ['library', 'list']],
+  ])('answers in a folder with project "%s" as the full CLI does: %j', (place, args) => {
+    const [fast, full] = both(places[place](), folder(), args);
+    expect(fast).toEqual(full);
+  });
+
+  it('answers for a project named with --project as the full CLI does', () => {
+    const args = ['--project', recordedProject(), 'note', 'list', '--deliverable', 'clip-2'];
+    const [fast, full] = both(folder(), folder(), args);
+    expect(fast).toEqual(full);
   });
 });

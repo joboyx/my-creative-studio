@@ -27,7 +27,7 @@ mycs run image.crop --source <photo> --subject <cutout> --size youtube.thumbnail
 - The named sizes and their safe areas are in `data/image-sets.json`; `WxH` (`1200x800`) gets a 5% safe inset.
 - With no cutout, pass the point to keep: `--focus 0.4,0.35` (fractions of the width and height).
 - A subject taller than the safe area keeps its top in the safe area: heads stay, feet go.
-- `subject_in_safe` fails when the subject leaves the safe area or sits under a platform overlay (the YouTube length badge). Its evidence says when the source itself cuts the subject: then no crop helps; pick another size or accept the cut at the final gate.
+- `subject_in_safe` fails when the subject leaves the safe area or sits under a platform overlay (the YouTube length badge). Its evidence says when the source itself cuts the subject: then no crop helps; pick another size, or tell the user and ask for a source with more room around the subject.
 - `no_upscale` fails when the source is smaller than the size: run `image.upscale` first.
 
 ## Format set

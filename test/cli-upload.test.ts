@@ -4,7 +4,7 @@ import type { AddressInfo } from 'node:net';
 import { join } from 'node:path';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { readAssets, readEvents } from '../src/core/index.js';
-import { FAKE_TOOL_BUNDLE, approveFinal, cliRunner } from './cli/bundle.js';
+import { FAKE_TOOL_BUNDLE, WITH_BUDGET, approveFinal, cliRunner } from './cli/bundle.js';
 import { makeSource } from './cli/media.js';
 import { SLOW } from './slow.js';
 import { makeTempDir, removeTempDir } from './temp-dir.js';
@@ -126,7 +126,7 @@ function enable(): void {
  */
 function delivered(): { source: string; master: string } {
   cli.ok('init');
-  cli.ok('run', 'start', '--title', 'Launch', '--size', 'quick');
+  cli.ok('run', 'start', '--title', 'Launch', '--size', 'quick', ...WITH_BUDGET);
   const media = makeSource(
     project,
     'pattern.mp4',

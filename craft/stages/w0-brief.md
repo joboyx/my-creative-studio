@@ -12,7 +12,7 @@ sources:
 
 # W0 Brief: what good looks like
 
-The brief is the contract every later check holds the work to. Ends with: the brief approved.
+The brief is the contract every later check holds the work to. Ends with: the brief gate passed (at once on a free job).
 
 ## A good brief
 
@@ -20,7 +20,7 @@ The brief is the contract every later check holds the work to. Ends with: the br
 - **Audience and platform:** who watches, where (`reels`, `shorts`, `tiktok`, a site, a screen), and so the format: aspect, length range, sound on or off.
 - **Must-keeps and must-avoids:** moments, claims, people, words.
 - **Rights:** every source with its licence and origin. No licence, no use.
-- **Budget and deadline:** the user's numbers. Never set a budget yourself.
+- **Budget and deadline:** the user's numbers. Never set a budget yourself, and ask for one only when the job needs a paid call: a job with no budget is free.
 - **References,** when given: what the user likes about each one, said as visible facts (cut rate, colour, framing), not "the vibe".
 - **Inferred items marked.** Anything the user did not say is labelled as your inference, so they can correct it.
 
@@ -28,7 +28,7 @@ The brief is the contract every later check holds the work to. Ends with: the br
 
 - Ask only what is missing, in one message, most important first (purpose, then audience). Skip what the user already said.
 - With a long brief or document: restate it in two sentences and name the gaps.
-- With a reference video: take tone, pace and structure from it; ask only topic, length, narration and budget.
+- With a reference video: take tone, pace and structure from it; ask only topic, length, narration and, for paid work, budget.
 - Look at every source before the plan: probe it and make a contact sheet. Never plan from a file name.
 
 ## Review it

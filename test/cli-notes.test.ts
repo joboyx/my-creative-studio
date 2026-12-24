@@ -2,7 +2,7 @@ import { writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { readEvents } from '../src/core/index.js';
-import { cliRunner } from './cli/bundle.js';
+import { WITH_BUDGET, cliRunner } from './cli/bundle.js';
 import { SLOW } from './slow.js';
 import { makeTempDir, removeTempDir } from './temp-dir.js';
 
@@ -45,10 +45,7 @@ function version(name: string): string {
  */
 function atFinalGate(): string {
   cli.ok('init');
-  cli.ok(
-    ...['run', 'start', '--title', 'Talk clips', '--size', 'standard'],
-    ...['--budget', '0', '--by', 'user'],
-  );
+  cli.ok(...['run', 'start', '--title', 'Talk clips', '--size', 'standard'], ...WITH_BUDGET);
   const v1 = version('v1.txt');
   cli.ok(
     ...['check', 'record', '--asset', v1, '--kind', 'reviewed', '--name', 'reviewer'],

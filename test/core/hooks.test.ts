@@ -238,7 +238,7 @@ describe('startHooks', SLOW, () => {
     // The killed command never gets to finish its work.
     await pause(3000);
     expect(existsSync(marker)).toBe(false);
-  }, 10_000);
+  });
 
   it('returns from the append before a slow hook ends', async () => {
     const dir = project();

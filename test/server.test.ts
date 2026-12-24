@@ -953,7 +953,7 @@ describe('busy log lock', SLOW, () => {
     expect(result.status).toBe(503);
     expect(JSON.parse(result.body)).toMatchObject({ hint: 'try again in a few seconds' });
     expect(readEvents(studio.dir)).toHaveLength(2);
-  }, 15_000);
+  });
 });
 
 describe('media', SLOW, () => {

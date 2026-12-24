@@ -29,3 +29,5 @@ mycs wait --timeout 86400
 
 - `"status":"notes"`: the user wants a change, and their note opened the job again (also a note you left open at the end). Make the next version, answer each note (`mycs note reply <note> "<what changed>" --addressed-in <version>`), run `mycs end` again and start the wait again. The steps are in the review-rounds sub-workflow, "Notes after the end".
 - `"status":"ended"`: nobody wrote. Start it again while your session lasts.
+
+Give `--run <id>` to every command of the job from here, with the `run` that the wait printed: without it, a command acts on the newest run of the project.

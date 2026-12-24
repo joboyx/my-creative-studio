@@ -91,14 +91,14 @@ The rule is in one place: `src/core/rules/authority.ts`, called from `writeEvent
 - `mycs batch` runs jobs side by side as child `mycs` processes, so every rule holds per step.
 - `mycs bench` writes the machine profile (`src/core/machine-profile.ts`) that sets the job limit and the analysis decode.
 
-### Review and gates (`review_missing`, `gate_open`, `final_missing`, `final_stale`, `gate_changed`, `run_stopped`)
+### Review and gates (`review_missing`, `gate_open`, `run_paused`, `final_missing`, `final_stale`, `gate_changed`, `run_stopped`)
 
 On a `standard` or `full` run, `gate open final` and `mycs end` are refused with code `review_missing` until a `reviewed` check exists on a picked asset, take or version that is not rejected.
 
 While a gate in `ask` mode is open and unanswered, every step past it is refused with code `gate_open`. The rule is in one place, `src/core/rules/gate-hold.ts`, with three entry points:
 
 - `checkEventHold`, called from `writeEvent`, so the page and the CLI share it.
-- `checkToolHold`, called from the tool runtime before a tool starts and again before its first write, since a gate can open while it runs.
+- `checkToolHold`, called from the tool runtime before a tool starts and again before its first write, since a gate can open or the user can pause while it runs.
 - `checkWrite`, called before a step copies a file.
 
 The gate holds these steps:
@@ -110,6 +110,8 @@ The gate holds these steps:
 - `end`, for the user too, so an ended run never keeps a gate waiting. The projection also closes a gate that a log left open at `run.end`.
 
 A gate in `auto` mode holds nothing. Notes and their answers are never held.
+
+The user's pause (`pausedBy: user`) holds the same steps with code `run_paused`, on a run with any budget, through the same entry points, and it is named before a gate. It also holds `gate open` of every gate, `mycs work start` and `mycs upload` (also with `--by user`: the agent runs it, and a post cannot be taken back). The user's other actions are not held: answers, `resume`, `stop`, and an end `--by user`. A tool that runs when the pause comes finishes, and its output is kept as a plain asset with no slot, version or delivery; the refusal names the asset and the command that puts it in its place after the resume. A pause by the agent or at a production stop holds paid calls only (`checkPaidCall`).
 
 A run whose budget is $0 is a free job (`isFreeRun` in `src/core/rules/gates.ts`), and it never stops for an approval: Checkpoints makes every gate `auto`, a delivery needs no final pass, and `checkPaidCall` refuses every paid call. The check rules (`review_missing`, `delivery_blocked`, `asset_changed`) and the user's go for an upload hold as on any run. Steer, and a gate the user set to `ask`, still ask. So does a gate the user still has a say in when the run becomes free (a budget lowered to $0, or an older log): one that is open, or whose latest user answer does not pass it (`isHeldByUser`). When a `budget.set` raises the budget from $0, the projection expires the studio's automatic passes of the gates that guard money (`expireFreePasses`: `concept-and-budget`, `storyboard`), so at an `ask` gate they no longer count and the user is asked before the first paid call; a pass by the user stays. On an ended run the raise only marks them (`expireAtReopen` of the run state), and they expire when the run opens again. A snapshot without internals marks the budget of any other run as hidden (`budget_hidden`), so the page does not show it as a free one.
 
@@ -130,7 +132,7 @@ A page answer sends `seen`, the id of the last event the page showed. `resolveGa
 
 The agent may record any check verdict, also `pass` on a `reviewed` check or on an accepted `not_run` one: the CLI cannot tell a real run from a made-up result, so the stale pass makes the user see it.
 
-`mycs end` checks `gate_open`, `review_missing`, `delivery_blocked`, then `final_missing` and `final_stale`.
+`mycs end` checks `run_paused`, `gate_open`, `review_missing`, `delivery_blocked`, then `final_missing` and `final_stale`.
 
 A stop is final, and a stopped run makes no more output. These are refused with code `run_stopped`, also for the user (`checkStoppedRun` in `src/core/rules/stops.ts`, called from `writeEvent`; `checkStoppedTool`, called from the tool runtime):
 
@@ -147,7 +149,7 @@ The user's note on an ended run opens it again: `src/core/actions/note.ts` write
 - Only the user's note writes `run.reopen`: no command writes one without a note that waits for its answer, an agent's is refused with `needs_user`, and the projection drops one from the agent, on a run that has not ended, or for a note that the user did not write or that has its answer.
 - A stop is final: a note on a stopped run is saved and opens nothing.
 - A run whose budget the user raised from $0 after its end loses the automatic passes of the gates that guard money when it opens again (`expireReopenedPasses` in `src/core/rules/gates.ts`), as when a free run gets a budget. No later `run.end` clears that mark.
-- `mycs wait` on an ended run waits for notes: it returns them once the user wrote none for 15 seconds.
+- `mycs wait` on an ended run waits for notes: it returns them once the user wrote none for 15 seconds. On a run that is open again, with no open gate and open notes, it returns `"status":"notes"` at once, unless the user answered a gate after those notes. Every result names its `run`, since a command without `--run` acts on the newest run.
 
 ### Something to see before the next step (`nothing_shown`)
 
@@ -158,7 +160,7 @@ The user's note on an ended run opens it again: `src/core/actions/note.ts` write
 - A paid tool run goes through `checkPaidCall` in `src/core/rules/spend.ts` (the same rule as `mycs spend reserve`). It also binds the run to the locked promise (`promise_not_locked`, `promise_mismatch`).
 - A provider with no key hides its models from `mycs tools` and `mycs models`. A run with that model is exit 1, naming the variable.
 - Once the provider took a paid job, any failure (a lost answer, a body that does not parse, a hung download, a full disk) settles the call at its reserved worst case with the provider's job id; it never releases it. Status polls and downloads retry network errors, 429 and 5xx until the job deadline.
-- When a gate opened while a paid call ran, the output is recorded with no slot, and the call ends with `gate_open` naming the asset. `mycs asset slot` puts it in its slot after the gate.
+- When a gate opened or the user paused the run while a paid call ran, the output is recorded with no slot, and the call ends with `gate_open` or `run_paused` naming the asset. `mycs asset slot` puts it in its slot after that.
 - `mycs spend settle|release` refuses a call that a running paid tool owns (`call_owned`).
 - `work.start`, `work.end` and `output.show` are information only: no rule may read them to open, hold or refuse something, and a log without them is complete. The one exception is `nothing_shown`, which counts an `output.show` as something to see. `work.end` is accepted in every run state. Each registry entry gives the plain words of its work in `doing`.
 - The budget and `spend_caps` are per run. A run starts at $0 when neither `--budget` nor `budget_usd` gives one; only the user raises it.

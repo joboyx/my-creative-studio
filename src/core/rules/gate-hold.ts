@@ -3,7 +3,7 @@ import type { EventInput, Stage } from '../schema/event.js';
 import { type Gate, STAGE_ORDER, allowedAnswers, effectiveGateMode } from './gates.js';
 
 /**
- * A gate that waits for the user holds the run.
+ * A gate that waits for the user holds the run, and so does the user's pause.
  *
  * While a gate in `ask` mode is open and unanswered, the run cannot move past it: the agent (and
  * the studio on the agent's behalf) cannot enter a later stage, make a take, a version or a
@@ -23,6 +23,13 @@ import { type Gate, STAGE_ORDER, allowedAnswers, effectiveGateMode } from './gat
  *   the run forward, and their own rules (authority, spend, stops) guard them;
  * - every action of the user (`by: user`): the user decides; only the end is held for the user
  *   too, so an ended run never keeps a gate waiting.
+ *
+ * The user's pause holds the same steps, on a run with any budget, with the code `run_paused` until
+ * the user resumes it: the page tells the user that nothing new is made meanwhile. It is wider than
+ * a gate in three places: no gate opens at all, no work by hand starts (`work.start`), and nothing is
+ * uploaded, also not on the user's earlier go, since a post cannot be taken back. The user may still
+ * end the run. A pause by the agent or at a production stop (`by: studio`) holds paid calls only
+ * (`checkPaidCall`).
  *
  * `writeEvent` checks every event with `checkEventHold`, and the tool runtime checks a tool before
  * it runs and before it writes with `checkToolHold`, so the CLI and the studio page share this one
@@ -50,8 +57,8 @@ export const INFORMING_TOOLS: ReadonlySet<string> = new Set([
 ]);
 
 /**
- * The event types a waiting gate can hold. A writer reads the run state only for these (and the
- * authority types), so other appends stay cheap.
+ * The event types a waiting gate or the user's pause can hold. A writer reads the run state only
+ * for these (and the authority types), so other appends stay cheap.
  */
 export const HOLD_TYPES: ReadonlySet<EventInput['type']> = new Set([
   'stage.enter',
@@ -60,13 +67,17 @@ export const HOLD_TYPES: ReadonlySet<EventInput['type']> = new Set([
   'run.end',
   'gate.open',
   'gate.resolve',
+  'work.start',
+  'upload.start',
 ]);
 
 /**
- * The answer to a step while gates may wait: go on, or a `gate_open` refusal whose message names
- * the gate, its question and the steps that unblock it.
+ * The answer to a step while the run may be held: go on, a `run_paused` refusal while the user's
+ * pause holds it, or a `gate_open` refusal whose message names the gate and its question. Each
+ * message names the steps that unblock it.
  */
-export type HoldDecision = { ok: true } | { ok: false; code: 'gate_open'; message: string };
+export type HoldDecision =
+  { ok: true } | { ok: false; code: 'gate_open' | 'run_paused'; message: string };
 
 /**
  * Returns the gates that wait for the user, in the order they opened: open, unanswered and in
@@ -78,10 +89,15 @@ export function waitingGates(state: RunState): OpenGate[] {
 }
 
 /**
- * Decides whether an event may be written while gates wait for the user (see the module comment
- * for what is held). `state` is the run state before the event.
+ * Decides whether an event may be written while the user's pause or a gate that waits for the user
+ * holds the run (see the module comment for what is held). The pause is named first: an answer at a
+ * gate does not lift it. `state` is the run state before the event.
  */
 export function checkEventHold(state: RunState, event: EventInput): HoldDecision {
+  if (isPausedByUser(state)) {
+    const paused = pausedStep(state, event);
+    if (paused !== null) return pauseRefusal(event.run, paused);
+  }
   const waiting = waitingGates(state);
   const [first] = waiting;
   if (first === undefined) return { ok: true };
@@ -90,20 +106,36 @@ export function checkEventHold(state: RunState, event: EventInput): HoldDecision
 }
 
 /**
- * Decides whether a tool may run while gates wait for the user: only a tool that informs
- * (`INFORMING_TOOLS`) and makes no take (`slot`) may. The runtime asks before the tool starts and
- * again when it returns, before anything is written, since a gate can open while it runs.
+ * Decides whether a tool may run while the user's pause or a gate that waits for the user holds the
+ * run: only a tool that informs (`INFORMING_TOOLS`) and makes no take (`slot`) may. The runtime asks
+ * before the tool starts and again when it returns, before anything is written, since the user can
+ * pause and a gate can open while it runs.
  */
 export function checkToolHold(
   state: RunState,
+  run: string,
   tool: { id: string },
   slot: string | undefined,
 ): HoldDecision {
-  const [first] = waitingGates(state);
-  if (first === undefined) return { ok: true };
   if (slot === undefined && INFORMING_TOOLS.has(tool.id)) return { ok: true };
   const what = slot === undefined ? `run ${tool.id}` : `make a take for ${slot}`;
-  return holdRefusal(first, what);
+  if (isPausedByUser(state)) return pauseRefusal(run, what);
+  const [first] = waitingGates(state);
+  return first === undefined ? { ok: true } : holdRefusal(first, what);
+}
+
+function isPausedByUser(state: RunState): boolean {
+  return state.paused && state.pausedBy === 'user';
+}
+
+// The step an event takes on a run the user paused, in the refusal's words, or null when it may go.
+function pausedStep(state: RunState, event: EventInput): string | null {
+  // An upload is always written as the user's (the authority rule), and the agent runs it.
+  if (event.type === 'upload.start') return `upload ${event.data.asset}`;
+  if (event.by === 'user') return null;
+  // A tool that may run (`checkToolHold`) still records its work.
+  if (event.type === 'work.start') return event.data.tool === undefined ? 'start new work' : null;
+  return heldStep(state, event, []);
 }
 
 // The step an event takes past the waiting gates, in the refusal's words, or null when it may go.
@@ -136,6 +168,18 @@ function heldStep(state: RunState, event: EventInput, waiting: readonly OpenGate
 export function isLaterStage(state: RunState, stage: Stage): boolean {
   const now = state.stage === null ? -1 : STAGE_ORDER.indexOf(state.stage);
   return STAGE_ORDER.indexOf(stage) > now;
+}
+
+function pauseRefusal(run: string, step: string): HoldDecision {
+  return {
+    ok: false,
+    code: 'run_paused',
+    message: [
+      `The user paused the run ${run}, so it cannot ${step} until the user resumes it.`,
+      `To unblock: wait for the user: mycs wait --run ${run} (it returns when they resume); or, when they tell you to go on, relay it: mycs resume --run ${run} --by user.`,
+      `While the run is paused you may still read (mycs status), write to the feed (mycs say), revise a document (mycs doc put), answer notes (mycs note reply), show a result (mycs show), end open work (mycs work end), and run the tools that only inform (speech.transcribe, frames.contact, video.probe) without --slot.`,
+    ].join(' '),
+  };
 }
 
 function holdRefusal(open: OpenGate, step: string): HoldDecision {

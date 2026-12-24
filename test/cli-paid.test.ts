@@ -908,7 +908,7 @@ describe('steps taken while a paid call runs', SLOW, () => {
       refused: true,
       code: 'gate_open',
       message: expect.stringContaining(
-        `The paid output of this call is kept: ${kept} at ${record?.path}, recorded with no slot; once the gate passes, put it in its slot: mycs asset slot ${kept} frame-1.`,
+        `The paid output of this call is kept: ${kept} at ${record?.path}, recorded with no slot; once the gate passes, put it in its slot: mycs asset slot ${kept} frame-1 --run r1.`,
       ),
     });
     expect(readFileSync(join(project, record?.path ?? '')).length).toBeGreaterThan(0);

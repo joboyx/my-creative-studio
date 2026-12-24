@@ -1,7 +1,8 @@
 import { existsSync, readdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { type KnownEvent, appendEvent, readAssets, readEvents } from '../src/core/index.js';
+import { type KnownEvent, appendEvent, fold, readAssets, readEvents } from '../src/core/index.js';
+import { listeningTo } from '../src/core/listeners.js';
 import { FAKE_TOOL_BUNDLE, cliRunner, outputEvents } from './cli/bundle.js';
 import { talk } from './cli/media.js';
 import { SLOW } from './slow.js';
@@ -252,6 +253,142 @@ describe('a gate that waits for the user', SLOW, () => {
     ).toEqual(['work.start', 'gate.open', 'work.end']);
     // Nothing went wrong with the work: the gate holds what it made.
     expect(readEvents(project).at(-1)?.data).toMatchObject({ outcome: 'dropped' });
+  });
+});
+
+describe("the user's pause on a free run ($0)", SLOW, () => {
+  /*
+   * A free quick run at W2 with a picture of its own, which the user paused. Returns the ids of a
+   * video source and of the text source.
+   */
+  function pausedRun(): { video: string; text: string } {
+    const text = startRun('quick', 'checkpoints', '0');
+    const video = String(
+      cli.ok('asset', 'add', talk(project), '--licence', 'own', '--source', 'lavfi')['asset_id'],
+    );
+    cli.ok('stage', 'W2');
+    cli.ok('show', '--text', 'One clip');
+    cli.ok('pause', '--by', 'user', '--reason', 'Wait for the logo');
+    return { video, text };
+  }
+
+  it('refuses every step that makes something with run_paused, names the way on, and writes nothing', () => {
+    const { video, text } = pausedRun();
+    const before = readEvents(project).length;
+    const records = readAssets(project).length;
+
+    const steps: [string, string[]][] = [
+      ['enter W3', ['stage', 'W3']],
+      ['run video.cut', ['run', 'video.cut', '--source', video, '--in', '0', '--out', '1']],
+      ['make a take for clip-1', ['run', 'frames.contact', '--source', video, '--slot', 'clip-1']],
+      [
+        'make a take for clip-1',
+        [
+          ...['asset', 'add', 'sources/talk.txt', '--licence', 'own', '--source', 'test'],
+          ...['--slot', 'clip-1'],
+        ],
+      ],
+      ['make a take for clip-1', ['asset', 'slot', text, 'clip-1']],
+      ['record a version of clip-1', ['version', 'add', 'clip-1', '--asset', text]],
+      [
+        'run deliver.file',
+        [
+          ...['run', 'deliver.file', '--source', text, '--kind', 'subtitles'],
+          ...['--deliverable', 'clip-1'],
+        ],
+      ],
+      ['open or pass the version gate', ['gate', 'open', 'version', '--title', 'All cut?']],
+      ['start new work', ['work', 'start', 'Writing the hooks']],
+      ['end', ['end']],
+    ];
+    for (const [step, args] of steps) {
+      expect(cli.json(...args), args.join(' ')).toMatchObject({
+        status: 3,
+        json: {
+          refused: true,
+          code: 'run_paused',
+          message: expect.stringContaining(
+            `The user paused the run r1, so it cannot ${step} until the user resumes it. To unblock: wait for the user: mycs wait --run r1 `,
+          ),
+        },
+      });
+    }
+
+    expect(readEvents(project)).toHaveLength(before);
+    expect(readAssets(project)).toHaveLength(records);
+    expect(existsSync(join(project, 'renders', 'clip-1'))).toBe(false);
+    expect(readdirSync(join(project, 'deliver'))).toEqual([]);
+  });
+
+  it('still allows notes, documents, shown results, the end of open work and the tools that inform', () => {
+    const text = startRun('quick', 'checkpoints', '0');
+    const video = String(
+      cli.ok('asset', 'add', talk(project), '--licence', 'own', '--source', 'lavfi')['asset_id'],
+    );
+    const work = String(cli.ok('work', 'start', 'Writing the hooks')['work']);
+    cli.ok('pause', '--by', 'user');
+    writeFileSync(join(project, 'work', 'plan.json'), JSON.stringify(plan('Why it fell')));
+
+    const note = String(cli.ok('note', 'add', 'Louder', '--asset', text, '--by', 'user')['note']);
+    cli.ok('note', 'reply', note, 'It will be.');
+    cli.ok('doc', 'put', 'storyboard', 'plan', '--file', 'work/plan.json');
+    cli.ok('show', '--text', 'A hook');
+    cli.ok('say', 'Waiting for you');
+    cli.ok('work', 'end', work);
+    cli.ok('run', 'video.probe', '--source', video);
+    expect(cli.ok('status', '--json')).toMatchObject({ paused: true });
+    expect(cli.ok('wait', '--timeout', '1')).toMatchObject({ status: 'paused' });
+  });
+
+  it('is lifted by the resume of the user, which also ends the wait', async () => {
+    const { text } = pausedRun();
+    const wait = cli.start('wait', '--timeout', '20');
+    await until(() => listeningTo(project, 'r1').listening);
+
+    expect(cli.json('resume')).toMatchObject({ status: 3, json: { code: 'needs_user' } });
+    cli.ok('resume', '--by', 'user');
+
+    expect(await wait).toMatchObject({ status: 0, json: { status: 'idle', run: 'r1' } });
+    cli.ok('stage', 'W3');
+    cli.ok('version', 'add', 'clip-1', '--asset', text);
+    expect(cli.ok('end')).toMatchObject({ type: 'run.end' });
+  });
+
+  it('does not hold the user, who may end the paused run', () => {
+    pausedRun();
+
+    expect(cli.ok('end', '--by', 'user')).toMatchObject({ type: 'run.end' });
+  });
+
+  it('keeps what a tool made when the pause came while it ran, for its slot after the resume', async () => {
+    const source = startRun('quick', 'checkpoints', '0');
+    const running = cli.start(
+      ...['run', 'test.slow', '--source', source, '--slot', 'clip-1', '--release', 'work/go'],
+    );
+    await until(() => existsSync(join(project, 'work', 'go.started')));
+    cli.ok('pause', '--by', 'user');
+    writeFileSync(join(project, 'work', 'go'), '');
+    const result = await running;
+
+    const kept = readAssets(project).at(-1);
+    const step = `mycs asset slot ${kept?.id} clip-1 --run r1`;
+    expect(kept).toMatchObject({ parents: [source] });
+    expect(existsSync(join(project, kept!.path))).toBe(true);
+    expect(result).toMatchObject({
+      status: 3,
+      json: {
+        code: 'run_paused',
+        message: expect.stringContaining(
+          `The output of this tool is kept: ${kept?.id} at ${kept?.path}, recorded with no slot; once the user resumes the run, put it in its slot: ${step}.`,
+        ),
+      },
+    });
+    expect(fold(readEvents(project)).slots).toEqual({});
+    expect(readEvents(project).at(-1)?.data).toMatchObject({ outcome: 'dropped', asset: kept?.id });
+
+    cli.ok('resume', '--by', 'user');
+    cli.ok('asset', 'slot', kept!.id, 'clip-1');
+    expect(fold(readEvents(project)).slots).toEqual({ 'clip-1': [kept?.id] });
   });
 });
 

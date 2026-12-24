@@ -293,6 +293,31 @@ describe('in a project', SLOW, () => {
       expect(written().at(-1)?.data).toMatchObject({ outcome: 'dropped' });
     });
 
+    it('keeps its version for later when the user paused the run while it ran', async () => {
+      const result = await run(({ outDir }) => {
+        given(ev('run.pause', {}, { by: 'user' }));
+        const file = join(outDir, 'out.mp4');
+        writeFileSync(file, 'video');
+        return Promise.resolve({ file, checks: [], version: 'clip-01' });
+      });
+
+      const kept = (written().at(-1)?.data as EventOf<'work.end'>['data']).asset;
+      expect(result).toMatchObject({
+        refused: true,
+        code: 'run_paused',
+        message: expect.stringContaining(
+          `once the user resumes the run, put it in its slot: mycs asset slot ${kept} clip-01 --run r1, then record it as a version: mycs version add clip-01 --asset ${kept} --run r1.`,
+        ),
+      });
+      expect(written().map((event) => event.type)).toEqual([
+        'work.start',
+        'run.pause',
+        'asset.add',
+        'work.end',
+      ]);
+      expect(written().at(-1)?.data).toMatchObject({ outcome: 'dropped' });
+    });
+
     it.each([
       ['final_missing', 'dropped', 'it waits for your final approval'],
       [

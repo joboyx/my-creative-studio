@@ -354,7 +354,7 @@ test('a note on a finished job opens it again, and the page gives the line for a
   const line = page.getByTestId('agent-line');
   await expect(line).toContainText('No agent is listening. Paste this to any agent:');
   await expect(page.getByTestId('hand-over')).toHaveText(
-    `In the folder ${await projectDir(page, studio)}, the my-creative-studio job “Harbour film” (run r2) has a new note from me. Run "mycs wait --run r2" there, make the change and answer the note.`,
+    `In the folder ${await projectDir(page, studio)}, the my-creative-studio job “Harbour film” (run r2) has a new note from me. Run "mycs wait --run r2" there, make the change and answer the note, with --run r2 on every mycs command.`,
   );
   await expect(line.getByRole('button', { name: 'Copy' })).toBeVisible();
   await expect(page.getByLabel('What should change?')).toHaveValue('');

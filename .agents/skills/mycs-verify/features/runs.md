@@ -7,6 +7,7 @@ A user makes a project folder, starts a run in it, moves the run through the sta
 - `init` makes the project folders (`.my-creative-studio/`, `assets/`, `deliver/`, `renders/`, `sources/`, `work/`); safe to run again.
 - `run-start` starts a run (`r1`, `r2`, …) with the preset and budget from the home settings.
 - `run-start-user` starts a run with a preset or budget that the user names (`--by user`).
+- `run-start-free`: with no `--budget` and no `budget_usd` in the home settings, the run starts at $0, a free job.
 - `stage` enters a stage.
 - `say` writes a line to the run feed.
 - `doc-put` writes or replaces a composed block from a file.
@@ -30,16 +31,17 @@ Preconditions:
 - **Init again.** Run `init`. Exit 0, stdout `{"project":"<dir>/project"}`.
 - **Start.** Run `run start --title "Launch cut" --size standard`. Stdout `{"run":"r1"}`; `status --json` shows `"budget":10` and the feed line `Run started: Launch cut (standard, budget $10.00, gates checkpoints)`.
 - **Start with a user budget.** Run `run start --title "Second cut" --size standard --budget 20 --by user`. Stdout `{"run":"r2"}`. The same command without `--by user` exits 3 with code `needs_user`.
+- **Start with no budget anywhere.** In a second `up` folder, take `budget_usd` out of `home/settings.json`, then run `run start --title "Free cut" --size standard`. Stdout `{"run":"r1"}`; `status --json` shows `"budget":0`, and the `run.start` line is by `studio`.
 - **Stage.** Run `stage W1`. Stdout has `"type":"stage.enter","stage":"W1"`; `status --json` has `"stage":"W1"`.
 - **Feed.** Run `say "Two concepts are ready" --why "The brief is approved"`. Stdout has `"type":"say"`.
 - **Block.** Write `project/work/brief.json` with `{"goal":"A 30 s launch cut"}`, then run `doc put brief brief --file work/brief.json`. Stdout has `"type":"doc.put","block":"brief","block_id":"brief"`.
 - **Promise.** Run `promise lock --provider example --model video-1 --length 30 --format 9:16 --motion "live action"`. Stdout has `"type":"promise.lock"`.
 - **User pause.** Run `pause --by user --reason "Waiting for the logo files"`, then `resume`. The resume exits 3 with code `needs_user`; `resume --by user` exits 0 and `status --json` has `"paused":false`.
-- **End.** Run `end`. Refused in this order: exit 3 `gate_open` while a gate waits for the user (also with `--by user`; see [gates.md](./gates.md)); `review_missing` on a `standard` or `full` run with no `reviewed` check (see [assets-and-checks.md](./assets-and-checks.md)); `delivery_blocked` while a check failed or did not run and the user has not accepted it at the `final` gate; `final_missing` while the final gate asks (Steer, Checkpoints) and the user has not passed it. Exit 0 with `"type":"run.end"` after `gate open final --title Ship?` and `gate resolve final approve --by user`.
+- **End.** Run `end`. Refused in this order: exit 3 `gate_open` while a gate waits for the user (also with `--by user`; see [gates.md](./gates.md)); `review_missing` on a `standard` or `full` run with no `reviewed` check (see [assets-and-checks.md](./assets-and-checks.md)); `delivery_blocked` while a check failed or did not run and the user has not accepted it at the `final` gate; `final_missing` while the final gate asks (Steer, Checkpoints with a budget) and the user has not passed it. Exit 0 with `"type":"run.end"` after `gate open final --title Ship?` and `gate resolve final approve --by user`.
 - **Proof.** `node $D capture <dir>`; `evidence/events.jsonl` has one line per command above, each with `"run"` and `"by"`.
 
 ## Gotchas
 
-- `run start` exits 1 with `no budget` when the home settings have no `budget_usd` and no `--budget` is given. A plain scratch home has none: always start from `up`, which writes the starter settings.
+- A run with no budget is free, so under Checkpoints its gates do not ask. `up` sets `budget_usd` to 10; a proof of a gate that asks needs that budget (or `--budget <usd> --by user`).
 - A command without `--run` acts on the latest run. After a second `run start`, pass `--run r1` to act on the first.
 - `doc put --file` reads the path relative to the project folder (the working folder of `drive.mjs run`).

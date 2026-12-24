@@ -1,5 +1,5 @@
 import type { RunState } from '../run-state.js';
-import { isGatePassed } from './gates.js';
+import { isFreeRun, isGatePassed } from './gates.js';
 import { committedForProvider, committedUsd, roundUsd, usdText } from '../money.js';
 import { isSwapPending } from './promise.js';
 import { productionStop } from './stops.js';
@@ -97,17 +97,19 @@ export type SpendDecision =
  * 1. `run_stopped`: the run is stopped or ended.
  * 2. `run_paused`: the run is paused; resume it first.
  * 3. `size_quick`: the run is a `quick` job, which makes no paid generation.
- * 4. `concept_gate_not_passed`: the `concept-and-budget` gate has not passed.
- * 5. `promise_swapped`: the promise changed after the last `concept-and-budget` approval.
- * 5a. `promise_not_locked`: a generation call (`call.generation`) before any `promise.lock`.
- * 5b. `promise_mismatch`: a generation call for the promised capability (or any generation call
+ * 4. `over_budget`: the run is free (`isFreeRun`): it makes no paid call at all, also not one
+ *    estimated at $0.
+ * 5. `concept_gate_not_passed`: the `concept-and-budget` gate has not passed.
+ * 6. `promise_swapped`: the promise changed after the last `concept-and-budget` approval.
+ * 6a. `promise_not_locked`: a generation call (`call.generation`) before any `promise.lock`.
+ * 6b. `promise_mismatch`: a generation call for the promised capability (or any generation call
  *    when the promised model is not in the model list) with another provider or model than the
- *    promise. A swap goes through `mycs promise lock`, which re-opens the gate (5).
- * 6. `production_stopped`: `productionStop` gives a stop (spend already over budget, or the
+ *    promise. A swap goes through `mycs promise lock`, which re-opens the gate (6).
+ * 7. `production_stopped`: `productionStop` gives a stop (spend already over budget, or the
  *    takes of a slot failed); the message names it.
- * 7. `over_budget`: settled + reserved + the call would be more than the budget. A run with no
+ * 8. `over_budget`: settled + reserved + the call would be more than the budget. A run with no
  *    budget yet (no `run.start`) has a budget of $0.
- * 8. `over_provider_cap`: settled + reserved for the provider + the call would be more than the
+ * 9. `over_provider_cap`: settled + reserved for the provider + the call would be more than the
  *    cap of that provider in `caps`. A provider with no entry has no cap. Provider names and
  *    cap keys compare by `canonicalProvider`.
  */
@@ -134,6 +136,12 @@ export function checkPaidCall(
     return refuse(
       'size_quick',
       'Paid generation needs a standard or full job; start a new run with --size standard.',
+    );
+  }
+  if (isFreeRun(state)) {
+    return refuse(
+      'over_budget',
+      `The run is free: its budget is $0, so no paid call can start (${what} refused). Go on without it, or ${RAISE_BUDGET_STEP} Then ask the user to approve the concept and budget: mycs gate open concept-and-budget --title <question>, then mycs wait.`,
     );
   }
   if (!isGatePassed(state, 'concept-and-budget')) {

@@ -30,7 +30,10 @@ export function register(program: Command): void {
     .command('set')
     .description('Set the preset over all gates, or one gate to ask or auto (the user decides)')
     .addOption(
-      new Option('--preset <preset>', 'the preset over all gates').choices(gatePreset.options),
+      new Option(
+        '--preset <preset>',
+        'the preset over all gates; checkpoints asks at no gate while the budget is $0',
+      ).choices(gatePreset.options),
     )
     .addOption(new Option('--gate <gate>', 'one gate').choices(GATES))
     .addOption(new Option('--mode <mode>', 'the mode of --gate').choices(gateMode.options))

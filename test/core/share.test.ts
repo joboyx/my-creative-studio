@@ -11,7 +11,9 @@ import {
   appendAsset,
   appendEvent,
   buildRunJson,
+  finalPassChanges,
   findPrivateTerm,
+  fold,
   initProject,
   prepareSnapshot,
   publishSnapshot,
@@ -299,6 +301,41 @@ describe('snapshot run.json', () => {
 
     expect(result.media).toEqual([]);
     expect(result.json.workflows).toEqual({});
+  });
+
+  it('hides the budget and still shows the final gate of a paid run as waiting after a change', () => {
+    const shared = (budgets: number[]) => {
+      const [start = 0, ...raised] = budgets;
+      const { json } = buildRunJson({
+        events: [
+          ev(
+            'run.start',
+            { title: 'T', size: 'quick', budget_usd: start, gates: 'checkpoints' },
+            { by: 'user' },
+          ),
+          ...raised.map((usd) => ev('budget.set', { usd }, { by: 'user' })),
+          ev('gate.resolve', { gate: 'final', answer: 'approve' }, { by: 'user' }),
+          ev('version.add', { deliverable: 'cut', version: 2, asset: 'as_v2' }),
+        ],
+        assets: [],
+        run: 'r1',
+        projectName: 'p',
+        internals: false,
+        includeSources: false,
+        localDirs: [],
+        workflows: {},
+        version: '1',
+        at: '2026-12-03T01:00:00.000Z',
+      });
+      return fold(json.events);
+    };
+
+    const changed = ['cut v2 (as_v2) was added'];
+    expect(finalPassChanges(shared([7]))).toEqual(changed);
+    expect(finalPassChanges(shared([0, 7]))).toEqual(changed);
+    expect(finalPassChanges(shared([0]))).toEqual([]);
+    expect(shared([7]).budgetUsd).toBeNull();
+    expect(shared([7]).feed[0]?.text).toBe('Run started: T (quick, gates checkpoints)');
   });
 
   it('carries the wrap report, without spend or local paths unless internals are in', () => {

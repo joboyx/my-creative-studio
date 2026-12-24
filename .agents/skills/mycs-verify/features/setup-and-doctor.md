@@ -8,7 +8,7 @@
 - `doctor-json` prints the checks as one JSON array.
 - `setup-write` writes the starter settings with `--yes` and never changes an existing file.
 - `setup-json` prints `{home, settings_path, written, missing}`.
-- `setup-no-budget`: the starter settings hold no `budget_usd` (the agent may run setup; a budget is the user's call), so a standard `run start` without `--budget` exits 1 `no budget` and the agent asks the user.
+- `setup-no-budget`: the starter settings hold no `budget_usd` (the agent may run setup; a budget is the user's call), so a `run start` without `--budget` starts a free run ($0).
 
 ## How to get to it (user POV)
 
@@ -25,7 +25,7 @@ Preconditions:
 - **Doctor text.** Run `doctor`. Each line starts with `✓`, `✗` or `!`; a line that is not ok has a `fix:` line under it.
 - **Setup keeps settings.** Run `setup --json --yes`. Stdout has `"written":false` and the `settings_path` inside the scratch `home/`.
 - **Setup writes settings.** To prove the first write, make a second `up` folder, remove its `home/settings.json` by hand, then run `setup --json --yes`. Stdout has `"written":true`, and the file exists again with no `budget_usd` key.
-- **No budget.** In that folder, run `run start --title "No budget" --size standard`: exit 1, `{"error":"no budget: …","hint":"ask the user for a budget, then pass --budget <usd> --by user with their answer; …"}`.
+- **No budget.** In that folder, run `run start --title "No budget" --size standard`: exit 0, and `status --json` shows `"budget":0`.
 
 ## Gotchas
 

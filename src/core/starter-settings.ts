@@ -40,8 +40,7 @@ export function copySettingsSchema(home: string, schemaFile: string): string {
  * The starter home settings: the schema copy next to the file for editor autocomplete, the
  * Checkpoints preset, and empty spend caps and hooks to fill in. It holds no budget: the agent
  * may run `mycs setup --yes`, and a budget is the user's decision, so with none in the settings
- * each run asks the user for one (`mycs run start` exit 1 `no budget`) until the user sets
- * `budget_usd` here.
+ * each run is free ($0) until the user gives it a budget or sets `budget_usd` here.
  */
 export function starterSettings(): Settings {
   return {

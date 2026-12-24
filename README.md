@@ -25,15 +25,15 @@
 
 An AI agent with ffmpeg and a model API can already make media. Left alone, it also decides for you, spends without a limit, and hands over files that nobody checked.
 
-my-creative-studio gives the agent the structure of a real production. A run goes through brief, concept, pre-production, production, post, review rounds, delivery and wrap. You decide at the gates and set the budget, and the CLI refuses the agent when it tries to decide for you. Every output gets measured checks, and nothing ships before you pass the final review on what you saw.
+my-creative-studio gives the agent the structure of a real production. A run goes through brief, concept, pre-production, production, post, review rounds, delivery and wrap. You decide at the gates and set the budget, and the CLI refuses the agent when it tries to decide for you. Every output gets measured checks. A job with no budget is free: it runs to the finished files without a stop. With a budget, nothing ships before you pass the final review on what you saw.
 
 ## Features
 
-- **Studio stages and gates.** Eight stages from brief to wrap. Gate presets decide where the run waits for you: Steer asks at every gate, Checkpoints (the default) at the concept and budget, the storyboard of paid work and the final review, and Autopilot at none.
+- **Studio stages and gates.** Eight stages from brief to wrap. Gate presets decide where the run waits for you: Steer asks at every gate, Checkpoints (the default) at the concept and budget, the storyboard of paid work and the final review of a job with a budget, and at none of a free job, and Autopilot at none.
 - **Live studio page.** `mycs serve` starts a page that shows the run as it happens, on a desktop or a phone. You answer gates, compare versions, and pin review notes to a time in a video.
-- **Rules the agent cannot get around.** A user decision without your answer exits with code 3 (`needs_user`). A delivery is refused while a check fails, and the final pass covers only what you saw: a new version or check after it means you pass again.
+- **Rules the agent cannot get around.** A user decision without your answer exits with code 3 (`needs_user`). A delivery is refused while a check fails. When the final gate asks, your pass covers only what you saw: a new version or check after it means you pass again.
 - **Typed tools with checks.** Cut, reframe, caption, zoom, assemble, clean and mix audio, separate stems, find beats, crop and lay out stills, render motion (Remotion) and 3D (Blender). Each tool records its output and its checks, such as loudness, safe area, contrast and black frames.
-- **Paid generation with a budget.** Image, video, speech, music, sound effects, talking heads, lip-sync and dubbing through fal, Replicate, OpenAI, ElevenLabs and Google. Each call reserves its worst-case cost first, and `spend_caps` limits each provider per run.
+- **Paid generation with a budget.** Image, video, speech, music, sound effects, talking heads, lip-sync and dubbing through fal, Replicate, OpenAI, ElevenLabs and Google. A run starts at $0, where every paid call is refused, until you give it a budget; then you approve the concept and budget before the first paid call. Each call reserves its worst-case cost first, and `spend_caps` limits each provider per run.
 - **Fifteen workflows.** Clips from a long video, a still image, a product promo, an explainer, a music video, a talking head, dubbing, a 3D scene and more. Each is a Markdown template that you can replace with your own.
 - **Delivery and hand-off.** Platform presets for Reels, Shorts and TikTok, masters and subtitles, C2PA labels, OpenTimelineIO and FCPXML export, and upload to YouTube.
 - **Share and remember.** Read-only snapshots and share links of a run, a wrap report, lessons that later jobs read, and a library of earlier runs.
@@ -83,7 +83,7 @@ git clone https://github.com/joboyx/my-creative-studio.git "$HOME\my-creative-st
 
 ### Setup and checks
 
-- `mycs setup` writes a starter `settings.json` and prints install commands for any missing tool. The file holds the gate preset and no budget: each run asks you for one, until you set `budget_usd` there. It also tests the video encoders of this machine once and keeps the result in the studio home, so the first encode starts without that test.
+- `mycs setup` writes a starter `settings.json` and prints install commands for any missing tool. The file holds the gate preset and no budget: each run is free ($0) until you give it one, or set `budget_usd` there. It also tests the video encoders of this machine once and keeps the result in the studio home, so the first encode starts without that test.
 - `mycs doctor` lists every program, model and package the tools and commands can use, required ones first. Each missing one names what it disables and how to install it on this machine; each model shows its size until its first use downloads it. It must show `✓` for ffmpeg, ffprobe and uv.
 - `mycs doctor` also shows the video encoder the tools use: the GPU's H.264 encoder when its test encode works (VideoToolbox, NVENC, Quick Sync, VA-API or AMF), else libx264. On Apple Silicon it also shows the ProRes engine and hardware decode. Set `"video_encoder": "software"` in `settings.json` (or `MYCS_HW_VIDEO=0`) to force software.
 - `mycs bench` measures each heavy step on this machine, GPU against CPU, and how many encodes to run side by side (`mycs batch`).
@@ -96,9 +96,9 @@ Ask your agent, in a new empty folder:
 
 > Use my-creative-studio to cut 3 short clips for Reels from `talk.mp4` (public domain, from https://example.org/talk).
 
-The agent follows [`SKILL.md`](skills/my-creative-studio/SKILL.md) and [`workflows/clips.md`](workflows/clips.md): it transcribes the video, proposes a plan of clips, cuts and captions them, has them reviewed, and delivers them to `deliver/<platform>/`. It starts the studio page and gives you its URL (`mycs serve` prints it). Open it to watch the run and to answer the gates: the clip plan and the final delivery. You can also answer in chat; the agent then relays your answer with `--by user`.
+The agent follows [`SKILL.md`](skills/my-creative-studio/SKILL.md) and [`workflows/clips.md`](workflows/clips.md): it transcribes the video, proposes a plan of clips, cuts and captions them, has them reviewed, and delivers them to `deliver/<platform>/`. It starts the studio page and gives you its URL (`mycs serve` prints it). Open it to watch the run. This job is free, so it does not stop for an approval: the agent tells you when the files are ready on the page. To approve the plan or the finals yourself, say so, or set `gates` in the settings. When a gate asks, you answer it on the page or in chat; the agent then relays your answer with `--by user`.
 
-Only you change who decides or how much may be spent: the gate preset, a gate's mode and the budget. The agent gets exit 3 (`needs_user`) when it tries these without your answer. While a gate waits for you, the agent cannot go past it, deliver or end the run (`gate_open`), and it cannot deliver or end before you pass the final gate (`final_missing`). Your pass covers only what you saw: a new version, take, pick or check result after it means you pass the final gate again (`final_stale`). Only you stop a run, and a stop is final.
+Only you change who decides or how much may be spent: the gate preset, a gate's mode and the budget. The agent gets exit 3 (`needs_user`) when it tries these without your answer. While a gate waits for you, the agent cannot go past it, deliver or end the run (`gate_open`), and it cannot deliver or end before you pass a final gate that asks (`final_missing`). Your pass covers only what you saw: a new version, take, pick or check result after it means you pass the final gate again (`final_stale`). Only you stop a run, and a stop is final.
 
 `mycs --help` lists every command and the run loop; each command's `--help` has an example. `mycs workflow list` lists the workflows.
 
@@ -167,22 +167,22 @@ The other targets: `"dir"` with `"path"` (a folder a web server or a sync tool p
 
 Settings live in `settings.json` files, in two layers. The studio home file applies to every project: `~/.config/my-creative-studio/settings.json` on macOS and Linux, `%APPDATA%\my-creative-studio\settings.json` on Windows, or the folder that `MY_CREATIVE_STUDIO_HOME` names. A project file, `.my-creative-studio/settings.json`, changes the other keys for one project. Keys marked "home only" are read only from the home file, because they decide who decides, what may be spent, or what runs and leaves the machine. `mycs setup` writes a starter home file with a schema for editor autocomplete.
 
-| Key                  | Default                       | Effect                                                                                         |
-| -------------------- | ----------------------------- | ---------------------------------------------------------------------------------------------- |
-| `gates`              | `{"preset":"checkpoints"}`    | Home only. The gate preset (`steer`, `checkpoints`, `autopilot`) and the mode of single gates. |
-| `budget_usd`         | none                          | Home only. The budget of each run. Without it, each run asks you for one.                      |
-| `spend_caps`         | `{}`                          | Home only. The most each provider may spend in one run, in US dollars.                         |
-| `keys_command`       | none                          | Home only. A command that prints `NAME=value` lines with provider keys and tokens.             |
-| `hooks`              | `{}`                          | Home only. A command to run for each event type, or for every event with `*`.                  |
-| `hook_timeout_s`     | `10`                          | The time a hook may run, in seconds.                                                           |
-| `share`              | none                          | Home only. The target of `mycs share push`: `s3`, `dir` or `command`.                          |
-| `upload`             | off                           | Home only. The platforms that `mycs upload` may post to.                                       |
-| `c2pa_signing`       | the c2patool test certificate | Home only. Your own certificate and key for C2PA labels, as absolute paths.                    |
-| `checks`             | the shipped check profiles    | Thresholds that replace the shipped values of a check profile.                                 |
-| `video_encoder`      | `auto`                        | `software` forces libx264 and software decode. `MYCS_HW_VIDEO=0` does the same.                |
-| `intermediates`      | `h264`                        | `prores` writes ProRes intermediates with an H.264 preview: one lossy encode, at delivery.     |
-| `keep_intermediates` | `false`                       | `true` keeps the ProRes intermediates after `mycs end`.                                        |
-| `jobs`               | the machine limit             | The most encodes and renders that `mycs batch` runs side by side.                              |
+| Key                  | Default                       | Effect                                                                                                                                                                           |
+| -------------------- | ----------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `gates`              | `{"preset":"checkpoints"}`    | Home only. The gate preset (`steer`, `checkpoints`, `autopilot`), and the mode of single gates in `overrides`, such as `{"final":"ask"}` to approve the finals of free jobs too. |
+| `budget_usd`         | none                          | Home only. The budget of each run. Without it, each run is free ($0) until you give it one.                                                                                      |
+| `spend_caps`         | `{}`                          | Home only. The most each provider may spend in one run, in US dollars.                                                                                                           |
+| `keys_command`       | none                          | Home only. A command that prints `NAME=value` lines with provider keys and tokens.                                                                                               |
+| `hooks`              | `{}`                          | Home only. A command to run for each event type, or for every event with `*`.                                                                                                    |
+| `hook_timeout_s`     | `10`                          | The time a hook may run, in seconds.                                                                                                                                             |
+| `share`              | none                          | Home only. The target of `mycs share push`: `s3`, `dir` or `command`.                                                                                                            |
+| `upload`             | off                           | Home only. The platforms that `mycs upload` may post to.                                                                                                                         |
+| `c2pa_signing`       | the c2patool test certificate | Home only. Your own certificate and key for C2PA labels, as absolute paths.                                                                                                      |
+| `checks`             | the shipped check profiles    | Thresholds that replace the shipped values of a check profile.                                                                                                                   |
+| `video_encoder`      | `auto`                        | `software` forces libx264 and software decode. `MYCS_HW_VIDEO=0` does the same.                                                                                                  |
+| `intermediates`      | `h264`                        | `prores` writes ProRes intermediates with an H.264 preview: one lossy encode, at delivery.                                                                                       |
+| `keep_intermediates` | `false`                       | `true` keeps the ProRes intermediates after `mycs end`.                                                                                                                          |
+| `jobs`               | the machine limit             | The most encodes and renders that `mycs batch` runs side by side.                                                                                                                |
 
 ## Claude Code mod
 

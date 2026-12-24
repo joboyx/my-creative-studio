@@ -3,6 +3,12 @@ import { fileURLToPath } from 'node:url';
 import { expect } from 'vitest';
 
 /**
+ * The `mycs run start` options of a job the user gave a budget: with the Checkpoints preset, the
+ * concept, storyboard and final gates ask. A run with no budget is free and asks at no gate.
+ */
+export const WITH_BUDGET = ['--budget', '5', '--by', 'user'] as const;
+
+/**
  * The CLI bundle users run, built by test/global-setup.ts.
  */
 export const BUNDLE = fileURLToPath(new URL('../../dist/mycs.mjs', import.meta.url));

@@ -2,7 +2,7 @@ import { sumSpend, usdText } from './money.js';
 import { AGENT_RUN_TERMS, hasAuthority } from './rules/authority.js';
 import { versionOf } from './review.js';
 import { finalBinding } from './rules/delivery.js';
-import { AUTO, NOTES, isPassingAnswer } from './rules/gates.js';
+import { AUTO, NOTES, expireFreePasses, isPassingAnswer } from './rules/gates.js';
 import {
   type DocState,
   type FeedItem,
@@ -140,11 +140,12 @@ function applyKnown(draft: RunState, event: KnownEvent): void {
     case 'run.start':
       draft.title = event.data.title;
       draft.size = event.data.size;
-      draft.budgetUsd = event.data.budget_usd;
+      draft.budgetUsd = event.data.budget_hidden === true ? null : event.data.budget_usd;
       draft.workflow = event.data.workflow ?? null;
       draft.gates = { preset: event.data.gates, modes: {} };
       return;
     case 'budget.set':
+      expireFreePasses(draft, event.data.usd);
       draft.budgetUsd = event.data.usd;
       return;
     case 'stage.enter':
@@ -512,8 +513,9 @@ function withReason(text: string, reason: string | undefined): string {
 function feedText(event: KnownEvent, before: RunState): string | null {
   switch (event.type) {
     case 'run.start': {
-      const { title, size, budget_usd, gates } = event.data;
-      return `Run started: ${title} (${size}, budget ${usdText(budget_usd)}, gates ${gates})`;
+      const { title, size, budget_usd, budget_hidden, gates } = event.data;
+      const budget = budget_hidden === true ? '' : `budget ${usdText(budget_usd)}, `;
+      return `Run started: ${title} (${size}, ${budget}gates ${gates})`;
     }
     case 'budget.set':
       return `Budget set to ${usdText(event.data.usd)}`;

@@ -7,7 +7,14 @@ import {
   type RunState,
   currentDeliveries,
 } from '../run-state.js';
-import { APPROVE, type Gate, countsAsAnswer, effectiveGateMode, isGatePassed } from './gates.js';
+import {
+  APPROVE,
+  type Gate,
+  countsAsAnswer,
+  effectiveGateMode,
+  isFreeRun,
+  isGatePassed,
+} from './gates.js';
 
 /**
  * The answer on the `final` gate by which the user accepts the checks that did not run.
@@ -182,6 +189,13 @@ const DELIVERY_STEPS = {
   upload: 'no file can be uploaded',
 } as const;
 
+// The step before an answer at the final gate when that gate is `auto`, so it asks nobody.
+function finalAskFirst(state: RunState): string {
+  return effectiveGateMode(state, 'final') === 'auto'
+    ? 'the final gate is auto, so the user sets it to ask first (mycs gates set --gate final --mode ask --by user), then '
+    : '';
+}
+
 /**
  * Decides whether the run may end (`end`) or a file may be delivered (`deliver`, by
  * `deliver.platform` or `deliver.file`): not while a check blocks delivery (see
@@ -200,12 +214,8 @@ export function checkDelivery(
     'Checks on a rejected asset do not block (mycs asset status <asset_id> reject); only checks on a picked asset, a take (--slot), a version or the run do.',
   ];
   if (blockers.some((check) => check.verdict === 'not_run')) {
-    const askFirst =
-      effectiveGateMode(state, 'final') === 'auto'
-        ? 'the final gate is auto, so the user sets it to ask first (mycs gates set --gate final --mode ask --by user), then '
-        : '';
     sentences.push(
-      `To deliver without the checks that did not run, ${askFirst}open the final gate (mycs gate open final --title <question>) and the user answers ${ACCEPT_NOT_RUN} (mycs gate resolve final ${ACCEPT_NOT_RUN} --by user).`,
+      `To deliver without the checks that did not run, ${finalAskFirst(state)}open the final gate (mycs gate open final --title <question>) and the user answers ${ACCEPT_NOT_RUN} (mycs gate resolve final ${ACCEPT_NOT_RUN} --by user).`,
     );
   }
   sentences.push(
@@ -500,7 +510,7 @@ export interface Redelivery {
  *
  * - The source is a later version of the same deliverable as the earlier file's source (a version
  *   among its parents), and the user passed it at the final gate: it is a version in the binding
- *   of the pass that covers the run now.
+ *   of the pass that covers the run now. A free run whose final gate is `auto` needs no pass.
  * - The rights log, when the current deliveries are not the ones the earlier log lists (its
  *   parents): the rights log is about what the client gets.
  *
@@ -565,7 +575,8 @@ export function checkRedelivery(state: RunState, redelivery: Redelivery): Redeli
       `deliver v${delivered} or a later version, ${otherName}`,
     );
   }
-  if (finalPass(state)?.binding?.versions.includes(source) !== true) {
+  const needsPass = !isFreeRun(state) || effectiveGateMode(state, 'final') === 'ask';
+  if (needsPass && finalPass(state)?.binding?.versions.includes(source) !== true) {
     return refuse(
       `the user has not passed ${made.deliverable} v${made.version} at the final gate`,
       'open the final gate (mycs gate open final --title <question>), wait for the user (mycs wait, or relay their answer: mycs gate resolve final approve --by user; when the final gate is auto, the user sets it to ask first: mycs gates set --gate final --mode ask --by user), then deliver again',
@@ -596,7 +607,7 @@ export function checkSourceDelivery(state: RunState, asset: string): DeliveryDec
   ];
   if (blockers.some((check) => check.verdict === 'not_run')) {
     sentences.push(
-      `To deliver without the checks that did not run, the user answers ${ACCEPT_NOT_RUN} at the final gate (mycs gate resolve final ${ACCEPT_NOT_RUN} --by user).`,
+      `To deliver without the checks that did not run, ${finalAskFirst(state)}the user answers ${ACCEPT_NOT_RUN} at the final gate (mycs gate resolve final ${ACCEPT_NOT_RUN} --by user).`,
     );
   }
   return { ok: false, code: 'delivery_blocked', message: sentences.join(' ') };

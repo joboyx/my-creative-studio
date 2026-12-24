@@ -70,7 +70,7 @@ export function registerSetup(program: Command, deps: MachineDeps): void {
       const settingsLine = exists
         ? `Settings: ${file} exists; setup leaves it as it is.`
         : write
-          ? `Settings: wrote a starter ${file} with no budget: each run asks you for one. To give every run the same budget, set budget_usd there yourself.`
+          ? `Settings: wrote a starter ${file} with no budget: each run is free ($0) until you give it one. To give every run the same budget, set budget_usd there yourself.`
           : `Settings: not written. Run mycs setup --yes to write ${file}`;
       const out: string[] = [...doctorLines(checks), ''];
       const fixes = [

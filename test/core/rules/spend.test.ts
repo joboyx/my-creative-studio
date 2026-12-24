@@ -29,7 +29,11 @@ describe('checkPaidCall', () => {
 
   it('refuses any paid call before the concept-and-budget gate passes', () => {
     const state = fold([
-      ev('run.start', { title: 'T', size: 'standard', budget_usd: 20, gates: 'checkpoints' }),
+      ev(
+        'run.start',
+        { title: 'T', size: 'standard', budget_usd: 20, gates: 'checkpoints' },
+        { by: 'user' },
+      ),
       ev('gate.resolve', { gate: 'brief', answer: 'approve' }, { by: 'user' }),
       ev('stage.enter', { stage: 'W1' }),
     ]);
@@ -44,7 +48,11 @@ describe('checkPaidCall', () => {
 
   it('keeps refusing after a rejected concept gate turns auto and the run moves on', () => {
     const state = fold([
-      ev('run.start', { title: 'T', size: 'standard', budget_usd: 20, gates: 'checkpoints' }),
+      ev(
+        'run.start',
+        { title: 'T', size: 'standard', budget_usd: 20, gates: 'checkpoints' },
+        { by: 'user' },
+      ),
       ev('stage.enter', { stage: 'W1' }),
       ev('gate.resolve', { gate: 'concept-and-budget', answer: 'reject' }, { by: 'user' }),
       ev('gates.set', { preset: 'autopilot' }, { by: 'user' }),
@@ -492,8 +500,9 @@ describe('checkPaidCall property', () => {
               : {}),
           });
 
+          // A free run ($0) makes no paid call, also not one estimated at $0.
           const overCents = committedCents + Math.round(usd * 100) > Math.round(budget * 100);
-          expect(decision.ok).toBe(!overCents);
+          expect(decision.ok).toBe(budget > 0 && !overCents);
         },
       ),
     );

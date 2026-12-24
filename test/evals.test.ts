@@ -37,18 +37,9 @@ function deliverOneClip(): void {
     encoding: 'utf8',
   });
   expect(fetched.status, fetched.stderr).toBe(0);
-  cli.ok(
-    'run',
-    'start',
-    '--title',
-    'Pattern clip',
-    '--size',
-    'quick',
-    '--budget',
-    '0',
-    '--by',
-    'user',
-  );
+  cli.ok('run', 'start', '--title', 'Pattern clip', '--size', 'quick');
+  // The eval user's settings (evals/run.sh) keep the final gate asking on this free job.
+  cli.ok('gates', 'set', '--gate', 'final', '--mode', 'ask', '--by', 'user');
   const source = cli.ok(
     'asset',
     'add',

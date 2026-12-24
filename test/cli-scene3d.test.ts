@@ -5,7 +5,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { type KnownEvent, readAssets, readEvents } from '../src/core/index.js';
 import type { AssetRecord } from '../src/core/schema/asset.js';
 import type { WrapReport } from '../src/core/wrap.js';
-import { FAKE_TOOL_BUNDLE, approveFinal, cliRunner } from './cli/bundle.js';
+import { FAKE_TOOL_BUNDLE, WITH_BUDGET, approveFinal, cliRunner } from './cli/bundle.js';
 import { SLOW } from './slow.js';
 import { makeTempDir, removeTempDir } from './temp-dir.js';
 
@@ -43,7 +43,7 @@ const cli = cliRunner({
 
 function start(): void {
   cli.ok('init');
-  cli.ok('run', 'start', '--title', 'Product turntable', '--size', 'quick');
+  cli.ok('run', 'start', '--title', 'Product turntable', '--size', 'quick', ...WITH_BUDGET);
 }
 
 /**

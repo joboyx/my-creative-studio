@@ -79,7 +79,7 @@ function clipsRun(pick = true) {
     .add('run.start', 'user', {
       title: 'Talk clips',
       size: 'standard',
-      budget_usd: 0,
+      budget_usd: 5,
       gates: 'checkpoints',
     })
     .add('stage.enter', 'agent', { stage: 'W0' })
@@ -484,7 +484,7 @@ function finalRun(upTo?: number, subtitles = false) {
     .add('run.start', 'user', {
       title: 'Talk clips',
       size: 'standard',
-      budget_usd: 0,
+      budget_usd: 5,
       gates: 'checkpoints',
     })
     .add('stage.enter', 'agent', { stage: 'W2' })

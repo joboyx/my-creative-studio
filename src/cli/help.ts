@@ -58,13 +58,16 @@ Flow:
      "waiting"). The user answers on the studio page, or in chat: relay the user's own
      words with mycs gate resolve <gate> <answer> --by user. While a gate waits, the
      run cannot move past it (exit 3 gate_open).
-  7. Deliver and end, after the user passes the final gate: mycs run deliver.platform,
-     then mycs end.
+  7. Deliver and end, after the final gate passes: mycs run deliver.platform, then
+     mycs end.
+  A run with a $0 budget (the default) is free and never stops for an approval: each gate
+  passes at once ("waiting":false) unless the user set it to ask. Do not ask for a budget
+  or an approval; go on, and tell the user when the files are ready.
   Craft: mycs craft show W<n> when a stage starts; before a paid call, the engine note
   that mycs models --json names in "craft"; mycs craft list for the rest.
   The concept-and-budget gate guards money: no paid call (a paid tool, or mycs spend
-  reserve) before the user approves it. The budget and the spend_caps of each provider in
-  the home settings are per run.
+  reserve) before the user approves it, also after the user raises a $0 budget. The
+  budget and the spend_caps of each provider in the home settings are per run.
   Never answer for the user: --by user only relays what the user said.`;
 
 /**

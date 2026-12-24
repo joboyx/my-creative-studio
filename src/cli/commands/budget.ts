@@ -14,7 +14,9 @@ export function register(program: Command): void {
 
   const set = group
     .command('set')
-    .description('Set a new budget for the run (the user decides; --by says who)')
+    .description(
+      'Set a new budget for the run (the user decides; --by says who). Raised from $0, the user approves the concept and budget before the first paid call',
+    )
     .argument('<usd>', 'the new budget in US dollars', parseUsd)
     .addOption(byOption(true))
     .action((usd: number, options: { by: Author }, self: Command) => {

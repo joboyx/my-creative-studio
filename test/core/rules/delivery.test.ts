@@ -232,7 +232,7 @@ describe('assetBlockers and checkSourceDelivery', () => {
 describe('checkFinalGate binds the pass to what the user saw', () => {
   const start = ev(
     'run.start',
-    { title: 'T', size: 'quick', budget_usd: 0, gates: 'checkpoints' },
+    { title: 'T', size: 'quick', budget_usd: 5, gates: 'checkpoints' },
     { by: 'user' },
   );
   const seen = [
@@ -264,6 +264,25 @@ describe('checkFinalGate binds the pass to what the user saw', () => {
     expect(checkFinalGate(state, 'deliver', { ships: 'as_v1' })).toEqual({ ok: true });
     expect(checkFinalGate(state, 'end')).toEqual({ ok: true });
   });
+
+  it.each(['reject', 'notes'])(
+    'refuses with final_missing on a free run after the user answered %s',
+    (answer) => {
+      const state = fold([
+        ...seen,
+        ev('budget.set', { usd: 0 }, { by: 'user' }),
+        openFinal,
+        ev('gate.resolve', { gate: 'final', answer }, { by: 'user' }),
+      ]);
+
+      for (const step of ['deliver', 'end'] as const) {
+        expect(checkFinalGate(state, step, { ships: 'as_v1' })).toMatchObject({
+          ok: false,
+          code: 'final_missing',
+        });
+      }
+    },
+  );
 
   it('refuses with final_stale after a new version the user never saw', () => {
     const state = fold([

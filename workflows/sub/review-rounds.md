@@ -18,7 +18,10 @@ A standard or full run needs a reviewer that did not make the work and does not 
 
 ```sh
 mycs check record --asset <version_id> --kind reviewed --name reviewer --verdict pass --value <score> --note "<the reviewer's findings>"
+mycs show --text "<score and main finding, one sentence per deliverable>" --title "What the reviewer found"
 ```
+
+The last line is what the user sees from this step: a check alone is no result to look at.
 
 - No subagent and no reviewer command: record `--verdict not_run --note "no reviewer available"`. The final gate then offers `accept-not-run`. Say so in the gate `--detail` and in chat: the files ship only when the user answers `accept-not-run`; `approve` alone leaves them blocked. On a free job the final gate asks nobody, so the user turns it on first (SKILL.md, step 12).
 - A reviewer `fail`: fix it (a new take or version), then review the new version. At most 2 review rounds per version; then ask the user.

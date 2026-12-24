@@ -69,6 +69,23 @@
                 },
                 "workflow": {
                   "type": "string"
+                },
+                "part_name": {
+                  "type": "object",
+                  "properties": {
+                    "one": {
+                      "type": "string",
+                      "minLength": 1
+                    },
+                    "many": {
+                      "type": "string",
+                      "minLength": 1
+                    }
+                  },
+                  "required": [
+                    "one",
+                    "many"
+                  ]
                 }
               },
               "required": [
@@ -136,6 +153,18 @@
                     "W6",
                     "W7"
                   ]
+                },
+                "name": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "expect": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "nothing_to_show": {
+                  "type": "string",
+                  "minLength": 1
                 }
               },
               "required": [

@@ -205,6 +205,7 @@ describe('a gate that waits for the user', SLOW, () => {
       waiting: false,
       mode: 'auto',
     });
+    cli.ok('show', '--text', 'One clip');
     cli.ok('stage', 'W3');
     cli.ok('run', 'test.fake', '--source', source);
     // The final gate is auto too, so the run ends with no answer from the user.
@@ -424,10 +425,13 @@ describe('a free run ($0)', SLOW, () => {
 
     cli.ok('stage', 'W0');
     const opened = openEveryGate('brief');
+    cli.ok('show', '--text', 'The brief in short');
     cli.ok('stage', 'W1');
     opened.push(...openEveryGate('concept-and-budget'));
+    cli.ok('show', '--text', 'The concept');
     cli.ok('stage', 'W2');
     opened.push(...openEveryGate('storyboard'));
+    cli.ok('show', '--text', 'The plan');
     cli.ok('stage', 'W3');
     const asset = make();
     opened.push(...openEveryGate('pilot-take', 'version', 'final'));
@@ -478,6 +482,7 @@ describe('a free run ($0)', SLOW, () => {
     startRun('standard', 'checkpoints', '0');
     cli.ok('stage', 'W1');
     openEveryGate('concept-and-budget');
+    cli.ok('show', '--text', 'The concept');
     cli.ok('stage', 'W2');
     const pay = () => cli.json('spend', 'reserve', '--provider', 'example', '--usd', '1');
 
@@ -572,6 +577,41 @@ describe('a gate the user still has a say in, when the run is free ($0)', SLOW, 
     expect(cli.ok('gate', 'open', 'pilot-take', '--title', 'Go on?')).toMatchObject({
       waiting: false,
     });
+  });
+});
+
+describe('something to see before the next step', SLOW, () => {
+  it('refuses a later stage with nothing_shown until the user can see something, or reads why not', () => {
+    const source = startRun('quick', 'checkpoints', '0');
+    cli.ok('stage', 'W2');
+    cli.ok('run', 'test.fake', '--source', source);
+    const before = readEvents(project).length;
+
+    const refused = cli.json('stage', 'W3');
+    expect(refused).toMatchObject({
+      status: 3,
+      json: { refused: true, code: 'nothing_shown', message: expect.stringContaining('mycs show') },
+    });
+    expect(readEvents(project)).toHaveLength(before);
+
+    cli.ok('show', '--text', 'Two moments');
+    cli.ok('stage', 'W3');
+    cli.ok('stage', 'W4', '--nothing-to-show', 'The cuts are the ones you gave me');
+    expect(readEvents(project).at(-1)?.data).toEqual({
+      stage: 'W4',
+      nothing_to_show: 'The cuts are the ones you gave me',
+    });
+    expect(cli.json('stage', 'W5', '--nothing-to-show', ' ')).toMatchObject({ status: 1 });
+    cli.ok('stage', 'W3');
+    cli.ok('end');
+  });
+
+  it('names a gate that waits first, since only the user can open that way', () => {
+    startRun('standard');
+    cli.ok('stage', 'W2');
+    cli.ok('gate', 'open', 'storyboard', '--title', PLAN_TITLE);
+
+    expect(cli.json('stage', 'W3')).toMatchObject({ status: 3, json: { code: 'gate_open' } });
   });
 });
 

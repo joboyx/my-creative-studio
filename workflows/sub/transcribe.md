@@ -24,5 +24,6 @@ mycs run speech.transcribe --source <source_id> --language <code>
 - Leave out `--language` when you do not know the language. Save the `asset_id` of the transcript (`<transcript_id>`) and read the transcript file at the printed `path`.
 - For a long transcript, print one segment a line: `jq -r '.segments[] | "\(.start)\t\(.end)\t\(.text)"' <path>`, and the word times: `jq -r '.segments[].words[] | "\(.start)\t\(.end)\t\(.word)"' <path>`.
 - The transcript has segments with word times: `segments[{start, end, text, words[{start, end, word}]}]`. Take times from the words, not the segments: a segment can hold a long pause.
+- A transcript alone does not show on the page. Tell the user what it holds: `mycs show --text "<how long, who speaks, what it is about>" --title "The transcript is ready"`.
 - A source with no speech (music only, a test pattern, ambient sound) gives no words. Then there are no captions and no transcript-based cuts: tell the user and plan the cuts from the picture (`frames.contact`) instead.
 - Check the transcript against the speech before you rely on it: names, numbers and brand words are the usual misses. Note each wrong word in the brief's `must_keep` or the plan; a caption shows the word as the transcript has it.

@@ -7,6 +7,15 @@ inputs: [video]
 outputs: ['video:9x16']
 size: standard
 layout: batch
+part: [clip, clips]
+steps:
+  - W0: Agree on the brief -> the brief, with your platforms and the length
+  - W2: Choose the moments -> the scored moments, then the clip plan
+  - W3: Cut and caption the clips -> each clip as soon as it is cut, then with its captions
+  - W4: Check the clips side by side -> the whole set with its captions
+  - W5: Review the clips -> what the reviewer found in each clip
+  - W6: Deliver the clips -> the finished file of each clip
+  - W7: Look back -> the report of the job and what it taught
 gates: [brief, storyboard, pilot-take, version, final]
 sub-workflows: [transcribe, pick-moments, captions, review-rounds, platform-delivery, wrap]
 capabilities:
@@ -91,7 +100,7 @@ mycs stage W2
 2. Make a contact sheet: `mycs run frames.contact --source <source_id> --count 6`. It shows where the speaker sits in the frame, so you can set `crop_x` (see Craft), and what sits in the lower third (a lower-third title, a lectern), so you can place the captions (sub-workflow **captions**).
 3. Pick the moments with the sub-workflow **pick-moments** ([sub/pick-moments.md](sub/pick-moments.md)): rank, standalone test, hook, in and out points on sentence bounds.
 
-Write the plan as a `storyboard` block, one row per clip, in story order:
+Write the plan as a `storyboard` block. Each part of this job is a clip and each clip is a finished file, so the plan has one row per clip, in story order, and no `deliverables`. Give every row its times, its `hook` and its `why`:
 
 ```json
 {
@@ -133,6 +142,7 @@ mycs run frames.contact --source <clip_id> --count 3
 
 - Leave out `--crop-x` when the row has no `crop_x` (the crop is then centred).
 - `video.cut` records the checks `duration`, `size`, `black_frames`, `no_bars` and `audio`. Save its `asset_id` (`<clip_id>`). It crops inside any black bands of the source (a letterboxed or windowboxed video), so the clip has none; `no_bars` fails only when a band is left.
+- Show the cut before you caption it, so the user can object to the moment or the crop early: `mycs show <clip_id> --part <row id> --title "First cut, no captions yet"`.
 - Open the contact sheet. Is the speaker's face inside the frame, and is nothing important cut off at the sides? Record what you saw:
 
 ```sh
@@ -197,6 +207,7 @@ It prints the jobs in file order with each step's result; look at each contact s
 
 ```sh
 mycs stage W4
+mycs show --text "<which clips are captioned, and what differs between them>" --title "The whole set"
 mycs gate open version --title "All <N> clips are captioned" --detail "<one line per clip: id and version path>"
 mycs wait
 ```

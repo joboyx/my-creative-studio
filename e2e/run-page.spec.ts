@@ -168,7 +168,7 @@ test('the stage list and the details say the same about a stage, and name only o
     .click();
   await expect(page.getByTestId('gate-banner')).toHaveCount(0);
   studio.mycs('stage', 'W6');
-  studio.mycs('stage', 'W7');
+  studio.mycs('stage', 'W7', '--nothing-to-show', 'The files ship later');
   const delivery = stages.getByRole('button', { name: /^Delivery/ });
   await expect(delivery).toHaveClass(/\bdone\b/);
   await stage(page, /^Delivery/);

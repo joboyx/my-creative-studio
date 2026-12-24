@@ -498,6 +498,16 @@ describe('wrapReport', () => {
       '| loop | master | not in the plan | deliver/master/loop |',
       '2 delivered, 0 missing. The approved plan lists shots and names no deliverables, so these are the files the run delivered.',
     ]);
+    // Two pictures: files of the plan with no length of their own.
+    const pictures = [
+      { id: 'reel', title: 'The poster' },
+      { id: 'loop', title: 'The post' },
+    ];
+    expect(promise(run({ rows: pictures }))).toEqual([
+      '| The poster | any | in the plan | deliver/master/reel |',
+      '| The post | any | in the plan | deliver/master/loop |',
+      '2 delivered, 0 missing.',
+    ]);
   });
 
   it('shows a superseded delivery as superseded, at its moved path, out of the rights count', () => {

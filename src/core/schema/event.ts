@@ -189,6 +189,13 @@ export type WorkOutcome = z.infer<typeof workOutcome>;
 // What work or a shown result is for: the id of a deliverable or a slot. No plan has to name it.
 const part = z.string().min(1).optional();
 
+const partName = z.object({ one: z.string().min(1), many: z.string().min(1) });
+
+/**
+ * What the parts of a job are called, for one and for many: `clip`, `clips`.
+ */
+export type PartName = z.infer<typeof partName>;
+
 /**
  * The `data` schema of each known event type, by type.
  */
@@ -201,8 +208,20 @@ export const eventData = {
     budget_hidden: z.literal(true).optional(),
     gates: gatePreset,
     workflow: z.string().optional(),
+    // What the workflow calls one part of the job, and several: clip, clips.
+    part_name: partName.optional(),
   }),
-  'stage.enter': z.object({ stage }),
+  /*
+   * `name` and `expect` are the words of the workflow for this step of the job: what it is, and
+   * what the user sees from it. `nothing_to_show` is the reason the agent gives when it leaves a
+   * step from which nothing can be seen (see `checkNothingShown` in rules/nothing-shown.ts).
+   */
+  'stage.enter': z.object({
+    stage,
+    name: z.string().min(1).optional(),
+    expect: z.string().min(1).optional(),
+    nothing_to_show: z.string().min(1).optional(),
+  }),
   'run.pause': z.object({ reason: z.string().optional() }),
   'run.resume': z.object({}),
   'run.stop': z.object({ reason: z.string().optional() }),
@@ -390,7 +409,7 @@ export const eventData = {
    * A piece of work starts and ends, so the page can say what is being worked on. The tool runtime
    * writes both for every tool run (`tool`, its plain words in `title`, and the process that holds
    * it in `owner`); `mycs work` writes them for work by hand, which has no owner. They are
-   * information: no gate, check, take, version or pick reads them. A log from before them has none.
+   * information: no rule reads them. A log from before them has none.
    */
   'work.start': z.object({
     work: workId,
@@ -405,7 +424,10 @@ export const eventData = {
     reason: z.string().optional(),
     asset: assetId.optional(),
   }),
-  // An early result worth a look: a file of the run, or a short text. It is no take and no version.
+  /*
+   * An early result worth a look: a file of the run, or a short text. It is no take and no version.
+   * One rule reads it: a step that showed something may be left (`checkNothingShown`).
+   */
   'output.show': z.union([
     z.object({ asset: assetId, part, title: z.string().min(1).optional() }),
     z.object({ text: z.string().min(1), part, title: z.string().min(1).optional() }),

@@ -97,6 +97,7 @@ describe('a run driven through the CLI', SLOW, () => {
     });
     ok('gate', 'resolve', 'brief', 'approve', '--by', 'user');
     approveConcept();
+    ok('show', '--text', 'Night drive: a city at 3 am', '--title', 'The concept');
     ok(
       'promise',
       'lock',
@@ -124,7 +125,7 @@ describe('a run driven through the CLI', SLOW, () => {
       '1.20',
     );
     ok('spend', 'settle', String(frames['call']), '--usd', '1.20');
-    ok('stage', 'W3');
+    ok('stage', 'W3', '--nothing-to-show', 'The frames are drafts');
     const pilot = ok('spend', 'reserve', '--provider', 'example', '--usd', '3.60');
     ok('spend', 'settle', String(pilot['call']), '--usd', '3.60');
     ok('gate', 'open', 'pilot-take', '--title', 'Pilot take for shot 2 is ready');

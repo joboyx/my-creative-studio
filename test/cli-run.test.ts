@@ -178,7 +178,7 @@ describe('a run driven through the CLI', SLOW, () => {
       lengthS: 30,
       motion: 'live action',
     });
-  }, 15_000);
+  });
 
   it('refuses a paid call before the concept gate passes, with exit code 3', () => {
     startRun('checkpoints');

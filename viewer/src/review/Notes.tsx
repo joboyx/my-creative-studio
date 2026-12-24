@@ -30,24 +30,23 @@ export function Composer(props: {
    */
   onFocus?: () => void;
   /**
-   * Hears whether the form holds text, also that it is gone with its text.
+   * The text the form starts with: a half-written note that its owner kept.
    */
-  onText?: (has: boolean) => void;
+  text?: string;
+  /**
+   * Hears each change of the text.
+   */
+  onText?: (text: string) => void;
   children?: ReactNode;
 }) {
   const { draft, words, range } = props;
-  const [text, setValue] = useState('');
+  const [text, setValue] = useState(props.text ?? '');
   const setText = (value: string) => {
     setValue(value);
-    props.onText?.(value.trim() !== '');
+    props.onText?.(value);
   };
   const field = useRef<HTMLTextAreaElement>(null);
   const opens = props.onCancel !== undefined;
-  const hear = useRef(props.onText);
-  useEffect(() => {
-    hear.current = props.onText;
-  });
-  useEffect(() => () => hear.current?.(false), []);
   useEffect(() => {
     if (opens) field.current?.focus();
   }, [opens]);

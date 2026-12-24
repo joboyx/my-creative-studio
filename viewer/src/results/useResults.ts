@@ -1,5 +1,6 @@
 import { useRef, useState } from 'react';
 import type { Command } from '../shell/commands.js';
+import type { Draft } from '../review/model.js';
 import type { PlayerApi } from '../review/useReview.js';
 import type { ResultFile, ResultVersion } from './model.js';
 
@@ -25,9 +26,25 @@ export interface ResultsControl {
    */
   newer: ResultVersion | null;
   /**
-   * Hears whether the note form holds text.
+   * The text of the half-written note on the open file; empty when there is none.
    */
-  writing: (has: boolean) => void;
+  text: string;
+  /**
+   * Hears the text of the note form.
+   */
+  writing: (text: string) => void;
+  /**
+   * Where the player stands on the shown version, which is where a note goes.
+   */
+  place: Draft;
+  /**
+   * Changes the place; the same object back changes nothing.
+   */
+  setPlace: (next: (now: Draft) => Draft) => void;
+  /**
+   * Puts the player back at the time of a half-written note, when Results shows its file again.
+   */
+  comeBack: () => void;
   /**
    * Opens a file at its newest version and plays it.
    */
@@ -79,11 +96,11 @@ export interface ResultsControl {
 }
 
 /*
- * What stays on the page while the note form holds text: the version the note is about, and the
- * version that was the newest when the user came to it.
+ * The half-written note of a file: its text, the version it is about, and the version that was the
+ * newest when the user came to it. It stays while the user looks at another file or page.
  */
 interface Held {
-  id: string;
+  text: string;
   version: ResultVersion;
   newest: string;
 }
@@ -110,7 +127,9 @@ export function useResults(props: {
     id: null,
     version: null,
   });
-  const [held, setHeld] = useState<Held | null>(null);
+  const [held, setHeld] = useState<Readonly<Record<string, Held>>>({});
+  // Per file, for the version it was on: another version starts with no place.
+  const [places, setPlaces] = useState<Readonly<Record<string, Draft & { asset: string }>>>({});
   const [seekS, setSeekS] = useState<number | null>(null);
   const [starts, setStarts] = useState(false);
   const player = useRef<PlayerApi | null>(null);
@@ -120,7 +139,7 @@ export function useResults(props: {
   const at = file === null ? -1 : files.indexOf(file);
   const versionOf = (of: ResultFile, version: number | null) =>
     of.versions.find((entry) => entry.version === version) ?? of.newest;
-  const kept = held !== null && held.id === file?.id ? held : null;
+  const kept = file === null ? null : (held[file.id] ?? null);
   const version =
     file === null
       ? null
@@ -133,12 +152,32 @@ export function useResults(props: {
       ? file.newest
       : null;
 
-  const writing = (has: boolean) => {
-    if (!has) setHeld(null);
-    else if (kept === null && file !== null && version !== null) {
-      setPick({ id: file.id, version: pick.version });
-      setHeld({ id: file.id, version, newest: file.newest.asset });
+  const placed = file === null ? undefined : places[file.id];
+  const place: Draft =
+    placed !== undefined && placed.asset === version?.asset ? placed : { atS: undefined };
+
+  const writing = (text: string) => {
+    if (file === null || version === null) return;
+    const { id, newest } = file;
+    if (text.trim() === '')
+      setHeld((all) => Object.fromEntries(Object.entries(all).filter(([of]) => of !== id)));
+    else {
+      if (kept === null) setPick({ id, version: pick.version });
+      setHeld((all) => ({
+        ...all,
+        [id]: { ...(all[id] ?? { version, newest: newest.asset }), text },
+      }));
     }
+  };
+  const setPlace = (next: (now: Draft) => Draft) => {
+    if (file === null || version === null) return;
+    const { asset } = version;
+    setPlaces((all) => {
+      const had = all[file.id];
+      const now = had?.asset === asset ? had : { atS: undefined };
+      const then = next(now);
+      return then === had ? all : { ...all, [file.id]: { ...then, asset } };
+    });
   };
 
   const show = (id: string, version: number | null, seek?: number) => {
@@ -146,7 +185,10 @@ export function useResults(props: {
     setPick({ id, version });
     // A note that is being written goes to the version the user turns to.
     if (kept !== null && file !== null && id === file.id) {
-      setHeld({ id, version: versionOf(file, version), newest: file.newest.asset });
+      setHeld((all) => ({
+        ...all,
+        [id]: { ...kept, version: versionOf(file, version), newest: file.newest.asset },
+      }));
     }
     setSeekS(seek ?? null);
   };
@@ -155,7 +197,8 @@ export function useResults(props: {
     show(id, null);
     // The player is there already, so it does not load again.
     if (onPlayer) player.current?.play();
-    else setStarts(true);
+    // A file with a half-written note stands still at the time of the note.
+    else if (id === file?.id || held[id] === undefined) setStarts(true);
     panel.current?.scrollIntoView({ block: narrow ? 'start' : 'nearest' });
   };
   const step = (by: -1 | 1) => {
@@ -239,7 +282,13 @@ export function useResults(props: {
       file,
       version,
       newer,
+      text: kept?.text ?? '',
       writing,
+      place,
+      setPlace,
+      comeBack: () => {
+        if (kept !== null && place.atS !== undefined) setSeekS(place.atS);
+      },
       open,
       step,
       showCard,

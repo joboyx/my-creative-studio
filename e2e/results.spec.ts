@@ -200,6 +200,56 @@ test('a half-written note stays on its version and its time while a new version 
   await expect(open.getByRole('button', { name: 'Show v3' })).toHaveCount(0);
 });
 
+test('a half-written note is still there after a look at another file and another page', async ({
+  page,
+  studio,
+}) => {
+  addClipsJob(studio, 3);
+  await page.goto(studio.url);
+  const title = page.getByTestId('result-open').getByRole('heading');
+  const note = page.getByLabel('What should change?');
+  const where = page.getByTestId('note-where');
+  await page.getByTestId('result-clip-01').click();
+  await expect(title).toHaveText('01 Harbour moment 1');
+  await expect(page.getByRole('button', { name: 'Pause', exact: true })).toBeVisible();
+  await expect.poll(() => current(player(page))).toBeGreaterThan(0.1);
+  await note.focus();
+  // The time still moves until the player has paused.
+  await expect(page.getByRole('button', { name: 'Play', exact: true })).toBeVisible();
+  await page.getByTestId('review-timeline').focus();
+  await page.keyboard.press('ArrowLeft');
+  await expect(where).toHaveText('on the whole version');
+  await page.keyboard.press('ArrowRight');
+  await expect(where).toHaveText('at 0:00.5');
+  await note.fill('Hold this pic');
+  const at = await current(player(page));
+
+  await page.getByTestId('result-clip-02').click();
+  await expect(title).toHaveText('02 Harbour moment 2');
+  await expect(note).toHaveValue('');
+  await note.fill('Louder');
+
+  await page.getByTestId('result-clip-01').click();
+  await expect(note).toHaveValue('Hold this pic');
+  await expect.poll(() => current(player(page))).toBeCloseTo(0.5, 1);
+  await expect(where).toHaveText('at 0:00.5');
+
+  await tab(page, 'Plan').click();
+  await expect(note).toBeHidden();
+  await tab(page, 'Results').click();
+  await expect(note).toHaveValue('Hold this pic');
+  await expect.poll(() => current(player(page))).toBeCloseTo(0.5, 1);
+  await expect(where).toHaveText('at 0:00.5');
+
+  await page.getByRole('button', { name: 'Send note' }).click();
+  await expect
+    .poll(() => last(studio, 'note.add')?.data)
+    .toMatchObject({ at_s: Math.round(at * 100) / 100, text: 'Hold this pic' });
+  await expect(note).toHaveValue('');
+  await page.getByTestId('result-clip-02').click();
+  await expect(note).toHaveValue('Louder');
+});
+
 test('a note while the agent works says so, and that the agent has it once a wait gave it', async ({
   page,
   studio,

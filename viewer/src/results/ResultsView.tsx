@@ -1,4 +1,4 @@
-import { type CSSProperties, useCallback, useState } from 'react';
+import { type CSSProperties, useCallback, useEffect, useRef, useState } from 'react';
 import type { AssetRecord } from '../../../src/core/pure.js';
 import { durationOf, mediaUrl, timeText } from '../centre/model.js';
 import { inSnapshot } from '../data/mode.js';
@@ -6,7 +6,7 @@ import { PartPicture } from '../now/PartMedia.js';
 import { tileAspect } from '../now/parts.js';
 import { Composer, NoteList, VersionButtons } from '../review/Notes.js';
 import { Player } from '../review/Player.js';
-import { type Draft, round2 } from '../review/model.js';
+import { round2 } from '../review/model.js';
 import { shownMedia } from '../review/motion.js';
 import { useSendNote } from '../review/useNotes.js';
 import { EmptyIcon } from '../shell/parts.js';
@@ -174,11 +174,12 @@ function OpenFile(
 ) {
   const { control, file, version, state, assets, run } = props;
   const [active, setActive] = useState<string | null>(null);
-  // Where the player stands, per version: a new version or another file starts with no place.
-  const [place, setPlace] = useState<Draft & { asset: string }>({
-    ...{ asset: version.asset, atS: undefined },
+  const pin = control.place;
+  const comeBack = useRef(control.comeBack);
+  useEffect(() => {
+    comeBack.current = control.comeBack;
   });
-  const pin: Draft = place.asset === version.asset ? place : { atS: undefined };
+  useEffect(() => comeBack.current(), [file.id]);
   const { action, send } = useSendNote(run, props.onSent);
   const notes = resultNotes(state, file);
   const { record, ...standIn } = shownMedia(version.record, version.version, file.versions, assets);
@@ -223,15 +224,14 @@ function OpenFile(
         onTime={(seconds, durationS) => {
           // Before the start and after the end, a note is about the whole file.
           const atS = seconds > 0.05 && seconds < durationS - 0.05 ? round2(seconds) : undefined;
-          setPlace((now) => {
-            if (now.asset !== version.asset) return { asset: version.asset, atS };
+          control.setPlace((now) => {
             // The playhead settles a frame after a pause; a marked area stays with it.
             const moved = Math.abs((now.atS ?? 0) - (atS ?? 0)) > 0.3;
             if (now.atS === atS || (now.region !== undefined && !moved)) return now;
-            return { asset: version.asset, atS };
+            return { atS };
           });
         }}
-        onPin={(draft) => setPlace({ asset: version.asset, ...draft })}
+        onPin={(draft) => control.setPlace(() => draft)}
         onActive={setActive}
       />
       <div className="rs-what">
@@ -270,10 +270,11 @@ function OpenFile(
           pending={action.pending}
           message={action.message ?? props.offline}
           onFocus={control.pause}
+          text={control.text}
           onText={control.writing}
           onSend={async (text) => {
             const done = await send(version.asset, text, pin);
-            if (done) setPlace((now) => ({ asset: now.asset, atS: now.atS }));
+            if (done) control.setPlace((now) => ({ atS: now.atS }));
             return done;
           }}
         />

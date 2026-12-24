@@ -1,10 +1,13 @@
 import {
   AUTO,
+  type AssetRecord,
   type CheckResult,
   type FeedItem,
   NOTES,
   REJECT,
   type ResolvedGate,
+  brokenText,
+  workText,
 } from '../../../src/core/pure.js';
 import {
   type NowInput,
@@ -15,10 +18,12 @@ import {
   fileNounOf,
 } from './parts.js';
 import { isReview } from './facts.js';
+import { partName } from './work.js';
 
 /**
  * What happened in a job, in short plain lines: what the agent said, what the user answered,
- * warnings and pauses as they came, and the new files and reviews in groups.
+ * warnings and pauses as they came, early results, work that broke, and the new files and reviews
+ * in groups.
  *
  * @module
  */
@@ -39,6 +44,10 @@ export interface NewsLine {
    * The line.
    */
   text: string;
+  /**
+   * The file it is about, for an early result.
+   */
+  record?: AssetRecord;
 }
 
 /*
@@ -165,6 +174,29 @@ function resultsOf(input: NowInput, parts: Parts): Result[] {
   return results;
 }
 
+/*
+ * The early results the agent showed, and the work that broke. Work that starts and ends well is
+ * no news: its file is.
+ */
+function workNews({ state }: NowInput, parts: Parts): NewsLine[] {
+  return [
+    ...state.shown.map((shown): NewsLine => {
+      const name = partName(parts, shown.part);
+      const text = [
+        `Early result${name === undefined ? '' : ` for ${name}`}`,
+        ...(shown.title === undefined ? [] : [shown.title]),
+        ...('text' in shown ? [shown.text] : []),
+      ].join(': ');
+      const record = 'asset' in shown ? parts.facts.byId.get(shown.asset) : undefined;
+      return { at: shown.at, kind: 'result', text, ...(record === undefined ? {} : { record }) };
+    }),
+    ...state.brokenWork.map((work): NewsLine => {
+      const text = `${workText(work, partName(parts, work.part))} ${brokenText(work)}`;
+      return { at: work.endedAt, kind: 'warn', text };
+    }),
+  ];
+}
+
 /**
  * The news of a run, newest first. Results of one kind that follow each other make one line; a
  * line someone said, or ten quiet minutes, starts a new one.
@@ -183,7 +215,7 @@ export function newsLines(input: NowInput, parts: Parts): NewsLine[] {
       .filter((gate) => gate.by === 'user' && gate.answer !== AUTO)
       .map((gate): NewsLine => ({ at: gate.at, kind: 'said', text: answerText(gate, user) })),
   ];
-  const lines = [...spoken];
+  const lines = [...spoken, ...workNews(input, parts)];
   const open = new Map<string, Group>();
   const close = (key: string, group: Group) => {
     lines.push({ at: group.at, kind: 'result', text: groupText(group, parts) });

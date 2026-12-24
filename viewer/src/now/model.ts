@@ -15,6 +15,7 @@ import {
   partsOf,
 } from './parts.js';
 import { type Step, buildSteps } from './steps.js';
+import { type WorkLine, workLines } from './work.js';
 
 /**
  * The model of the Now view: where a job is, how each part of it does and what came out, read
@@ -68,6 +69,15 @@ export interface NowModel extends Parts {
    * When the last new file came, or null.
    */
   lastOutputAt: string | null;
+  /**
+   * What is being worked on now, then what broke.
+   */
+  work: WorkLine[];
+  /**
+   * When the last line of the log came, or null when the job does not go on by itself (it ended,
+   * stopped, is paused or waits for the user).
+   */
+  quietSince: string | null;
 }
 
 /*
@@ -190,9 +200,10 @@ export function buildNow(input: NowInput, story = true): NowModel {
       part.outputs.length > 0 ? part : { ...part, state: 'inside', stateText: 'No separate file' },
     );
   }
+  const head = headlineOf(state, parts, guest);
   return {
     ...parts,
-    ...headlineOf(state, parts, guest),
+    ...head,
     layout: parts.oneWork ? 'one' : 'many',
     strip: parts.oneWork && hasRealTimes(parts.pieces),
     steps: story ? buildSteps(input, logged) : [],
@@ -200,5 +211,7 @@ export function buildNow(input: NowInput, story = true): NowModel {
     lastOutputAt:
       events.findLast((event) => event.type === 'asset.add' || event.type === 'version.add')?.at ??
       null,
+    work: workLines(state, parts),
+    quietSince: (head.phase === 'working' ? events.at(-1)?.at : undefined) ?? null,
   };
 }

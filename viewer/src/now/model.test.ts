@@ -3,11 +3,15 @@ import {
   type AssetRecord,
   type AssetType,
   type CheckVerdict,
+  type EventDataOf,
+  type WorkOutcome,
   fold,
 } from '../../../src/core/pure.js';
 import { LogBuilder } from '../model/run-fixture.js';
+import { clockText } from '../model/run-view.js';
 import { type NowModel, buildNow } from './model.js';
 import { tileAspect } from './parts.js';
+import { quietText, spanText } from './work.js';
 
 /*
  * A made-up job: a run log with one line per file, review and answer, and the asset records the
@@ -126,6 +130,22 @@ class Job {
   answer(text: string, addressed_in: number) {
     const answer = { note: `n_${text.length}`, text: 'Done.', addressed_in };
     this.log.add('note.answer', 'agent', answer);
+    return this;
+  }
+
+  starts(work: string, data: Omit<EventDataOf<'work.start'>, 'work'>) {
+    this.log.add('work.start', 'studio', { work, ...data });
+    return this;
+  }
+
+  ends(work: string, outcome: WorkOutcome, reason?: string) {
+    const data = { work, outcome, ...(reason === undefined ? {} : { reason }) };
+    this.log.add('work.end', 'studio', data);
+    return this;
+  }
+
+  shows(data: EventDataOf<'output.show'>) {
+    this.log.add('output.show', 'agent', data);
     return this;
   }
 
@@ -713,6 +733,211 @@ describe('what waits on the user', () => {
       new Job(budget).version('clip-01', 1).final('approve').version('clip-01', 2).now().phase;
     expect(changed(5)).toBe('waiting');
     expect(changed(0)).toBe('working');
+  });
+});
+
+describe('the work under way', () => {
+  const job = () =>
+    new Job()
+      .plan([
+        ['clip-01', 'The lighthouse', 10, 30],
+        ['clip-02', 'The storm', 300, 330],
+        ['clip-03', 'The ferry', 100, 120],
+      ])
+      .version('clip-01', 1);
+  const part = (model: NowModel, id: string) => model.files.find((file) => file.id === id)!;
+  const workOf = (model: NowModel) => model.work.map((line) => line.text);
+
+  it('is named in plain words with its part and its start, several at once, and is no news', () => {
+    const model = job()
+      .starts('wk_1', { tool: 'video.cut', title: 'Cutting the clip', part: 'clip-03' })
+      .starts('wk_2', { title: 'Writing the hooks' })
+      .starts('wk_3', { title: 'Drawing a map', part: 'map-of-the-coast' })
+      .now();
+
+    expect(model.work).toMatchObject([
+      { text: 'Cutting the clip for clip 03', since: '2026-01-05T09:05:00.000Z', tool: true },
+      { text: 'Writing the hooks', tool: false },
+      { text: 'Drawing a map for map-of-the-coast', tool: false },
+    ]);
+    expect(newsTexts(model)).toEqual(['Drafted clip 01']);
+  });
+
+  it('shows on its part next to the state, which does not change', () => {
+    const model = job()
+      .starts('wk_1', { title: 'Cutting the clip', part: 'clip-01' })
+      .starts('wk_2', { title: 'Cutting the clip', part: 'clip-02' })
+      .now();
+
+    const working = { text: 'Working now', live: true };
+    expect(part(model, 'clip-01')).toMatchObject({ state: 'drafted', work: working });
+    expect(part(model, 'clip-01').stateText).toBe('Drafted');
+    expect(part(model, 'clip-02')).toMatchObject({ state: 'todo', work: working });
+    expect(part(model, 'clip-02').stateText).toBe('No file yet');
+    expect(part(model, 'clip-03')).toMatchObject({ stateText: 'Not started', work: null });
+    expect(model.headline).toBe('Making the clips: 1 of 3 drafted');
+  });
+
+  it('that ended well is gone, and says nothing more', () => {
+    const model = job()
+      .starts('wk_1', { title: 'Cutting the clip', part: 'clip-01' })
+      .ends('wk_1', 'done')
+      .starts('wk_2', { title: 'Cutting the clip', part: 'clip-01' })
+      .ends('wk_2', 'dropped')
+      .now();
+
+    expect(model.work).toEqual([]);
+    expect(part(model, 'clip-01').work).toBeNull();
+    expect(newsTexts(model)).toEqual(['Drafted clip 01']);
+  });
+
+  it('that failed or died says so on its part and in the news, until something newer comes', () => {
+    const broken = job()
+      .starts('wk_1', { title: 'Cutting the clip', part: 'clip-01' })
+      .starts('wk_2', { title: 'Cutting the clip', part: 'clip-02' })
+      .ends('wk_1', 'failed', 'the disk is full')
+      .ends('wk_2', 'lost', 'its process ended');
+    const model = broken.now();
+
+    expect(part(model, 'clip-01').work).toEqual({ text: 'Work failed', live: false });
+    expect(part(model, 'clip-02').work).toEqual({ text: 'Work stopped', live: false });
+    const lines = [
+      'Cutting the clip for clip 01 failed: the disk is full',
+      'Cutting the clip for clip 02 stopped: its process ended',
+    ];
+    expect(workOf(model)).toEqual(lines);
+    expect(model.work.every((line) => line.since === null)).toBe(true);
+    expect(model.news.slice(0, 2)).toMatchObject([
+      { kind: 'warn', text: lines[1] },
+      { kind: 'warn', text: lines[0] },
+    ]);
+
+    broken.starts('wk_3', { title: 'Cutting the clip', part: 'clip-01' }).version('clip-02', 1);
+    const later = broken.now();
+    expect(part(later, 'clip-01').work).toEqual({ text: 'Working now', live: true });
+    expect(part(later, 'clip-02').work).toBeNull();
+    expect(workOf(later)).toEqual(['Cutting the clip for clip 01']);
+    expect(newsTexts(later)).toContain(lines[0]);
+  });
+
+  it('never shows on a run that ended', () => {
+    const model = job()
+      .starts('wk_1', { title: 'Cutting the clip', part: 'clip-01' })
+      .starts('wk_2', { title: 'Cutting the clip', part: 'clip-02' })
+      .ends('wk_2', 'failed', 'the disk is full')
+      .end()
+      .now();
+
+    expect(model.work).toEqual([]);
+    expect(model.files.every((file) => file.work === null)).toBe(true);
+  });
+});
+
+describe('a quiet run', () => {
+  const at = Date.parse('2026-01-05T09:00:00.000Z');
+  const minutes = (n: number) => at + n * 60_000;
+  const tool = (id: string, title: string) => ({
+    ...{ id, text: title, tool: true },
+    since: '2026-01-05T09:02:00.000Z',
+  });
+  const hand = { ...tool('wk_9', 'Writing the hooks'), tool: false };
+  const since = '2026-01-05T09:00:00.000Z';
+
+  it('says for how long nothing new came, from the limit on', () => {
+    expect(quietText(since, [], minutes(14.9), 15)).toBeNull();
+    expect(quietText(since, [hand], minutes(15), 15)).toBe('Nothing new for 15 min.');
+    expect(quietText(since, [], minutes(125), 15)).toBe('Nothing new for 2 h 5 min.');
+    expect(quietText(since, [], minutes(500), 0)).toBeNull();
+  });
+
+  it('says that a tool still runs, and since when', () => {
+    const from = clockText('2026-01-05T09:02:00.000Z');
+    const render = tool('wk_1', 'Rendering clip 03');
+    expect(quietText(since, [render, hand], minutes(20), 15)).toBe(
+      `Nothing new for 20 min. “Rendering clip 03” still runs, since ${from}.`,
+    );
+    expect(quietText(since, [render, tool('wk_2', 'Mixing')], minutes(20), 15)).toBe(
+      `Nothing new for 20 min. 2 tools still run, the first since ${from}.`,
+    );
+  });
+
+  it('counts from the last line of the log, and only while the job goes on by itself', () => {
+    const working = () => new Job().version('clip-01', 1);
+    expect(working().now().quietSince).toBe('2026-01-05T09:03:00.000Z');
+
+    const paused = working();
+    paused.log.add('run.pause', 'user', {});
+    const waiting = working();
+    waiting.log.add('gate.open', 'agent', { gate: 'final', title: 'Ship it?', options: [] });
+    const stopped = working();
+    stopped.log.add('run.stop', 'user', {});
+    for (const job of [paused, waiting, stopped, working().end()]) {
+      expect(job.now().quietSince).toBeNull();
+    }
+  });
+});
+
+describe('the clock of the work', () => {
+  it('reads in seconds first, then in minutes and hours', () => {
+    expect([0, 14_900, 134_000, 3_900_000].map(spanText)).toEqual([
+      ...['0 s', '14 s', '2 min 14 s', '1 h 5 min'],
+    ]);
+    // The clock of the phone can be behind the clock of the studio.
+    expect(spanText(-3000)).toBe('0 s');
+  });
+});
+
+describe('an early result', () => {
+  const job = () =>
+    new Job()
+      .plan([
+        ['clip-01', 'The lighthouse', 10, 30],
+        ['clip-02', 'The storm', 300, 330],
+      ])
+      .version('clip-01', 1)
+      .file('as_still', 'image');
+
+  it('is the picture of its part until the part has a file of its own', () => {
+    const shown = job().shows({ asset: 'as_still', part: 'clip-02', title: 'First look' });
+    const early = shown.now().files[1]!;
+
+    expect(early).toMatchObject({ state: 'todo', stateText: 'No file yet', outputs: [] });
+    expect(early.view?.record.id).toBe('as_still');
+    expect(early.viewNote).toContain('early result');
+
+    const own = shown.version('clip-02', 1).now().files[1]!;
+    expect(own.view?.record.id).toBe('as_clip-02_v1');
+    expect(own.viewNote).toBeNull();
+  });
+
+  it('is in the news and under the step that makes its part, and counts as no file', () => {
+    const model = job().shows({ asset: 'as_still', part: 'clip-02', title: 'First look' }).now();
+
+    expect(model.news[0]).toMatchObject({
+      text: 'Early result for clip 02: First look',
+      record: { id: 'as_still' },
+    });
+    const files = model.steps.find((entry) => entry.id === 'files')!;
+    expect(files.assets[0]?.id).toBe('as_still');
+    expect(files.text).toBe('1 of 2 drafted');
+  });
+
+  it('can be a text, which is a line in the news and in the step', () => {
+    const model = job()
+      .shows({ text: 'Hook: nobody lights this lamp', part: 'clip-02' })
+      .shows({ text: 'The order: storm, then lighthouse', title: 'Order' })
+      .shows({ text: 'A map', part: 'no-such-part' })
+      .now();
+
+    expect(newsTexts(model).slice(0, 3)).toEqual([
+      'Early result for no-such-part: A map',
+      'Early result: Order: The order: storm, then lighthouse',
+      'Early result for clip 02: Hook: nobody lights this lamp',
+    ]);
+    expect(model.steps.flatMap((entry) => entry.texts)).toHaveLength(3);
+    expect(model.steps.find((entry) => entry.id === 'files')?.texts).toContain(
+      'Hook: nobody lights this lamp',
+    );
   });
 });
 

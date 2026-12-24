@@ -11,21 +11,24 @@ import {
 import type { AssetRecord, RunState } from '../../../src/core/pure.js';
 import { mediaUrl, timeText } from '../centre/model.js';
 import { SNAPSHOT_MODE, inSnapshot } from '../data/mode.js';
-import { type GateView, clockText } from '../model/run-view.js';
+import { type GateView, dayClockText } from '../model/run-view.js';
 import { DetailLines } from '../shell/parts.js';
 import { PartPicture, PartPlayer, PartSound } from './PartMedia.js';
-import { StepList } from './StepList.js';
+import { StepFiles, StepList } from './StepList.js';
 import type { NowModel } from './model.js';
 import {
   type NowPart,
+  canOpen,
   fullName,
   madeParts,
   mainFiles,
   newestPart,
   stateFilters,
+  statusText,
   tileAspect,
 } from './parts.js';
 import type { NowControl } from './useNow.js';
+import { type WorkLine, quietText, spanText } from './work.js';
 import './now.css';
 
 /**
@@ -45,16 +48,68 @@ function agoText(at: string, now: number): string {
 }
 
 /*
+ * The time now, read again every `ms`.
+ */
+function useClock(ms: number): number {
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    const timer = setInterval(() => setNow(Date.now()), ms);
+    return () => clearInterval(timer);
+  }, [ms]);
+  return now;
+}
+
+function Since({ at }: { at: string }) {
+  return <span className="meta num">{spanText(useClock(1000) - Date.parse(at))}</span>;
+}
+
+/*
+ * Says that nothing new came for a while, so the user knows whether to go on waiting.
+ */
+function Quiet({ since, ...props }: { since: string; work: readonly WorkLine[]; limit: number }) {
+  const text = quietText(since, props.work, useClock(20_000), props.limit);
+  return text === null ? null : <p data-testid="now-quiet">{text}</p>;
+}
+
+/*
+ * What is being worked on now, each piece with its running time, and what broke.
+ */
+function WorkList({ lines }: { lines: readonly WorkLine[] }) {
+  if (lines.length === 0) return null;
+  return (
+    <ul className="nworks" aria-label="Work" data-testid="now-work">
+      {lines.map(({ id, text, since }) => (
+        <li key={id} className="nwork" data-live={since !== null}>
+          <span>{text}</span> {since !== null && <Since at={since} />}
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+/*
+ * How a part does, and next to it that it is being worked on or that the work on it broke.
+ */
+function Status({ part: { stateText, work } }: { part: NowPart }) {
+  return (
+    <>
+      <span className="nstate">{stateText}</span>{' '}
+      {work !== null && (
+        <span className="nwork" data-live={work.live}>
+          {work.text}
+        </span>
+      )}
+    </>
+  );
+}
+
+/*
  * When the last new file came. A shared copy does not move on, so it shows the time itself.
  */
 function LastOutput({ at }: { at: string }) {
-  const [now, setNow] = useState(() => Date.now());
-  useEffect(() => {
-    const timer = setInterval(() => setNow(Date.now()), 20_000);
-    return () => clearInterval(timer);
-  }, []);
+  const now = useClock(20_000);
   // A new file may be newer than the last tick.
-  const text = SNAPSHOT_MODE ? clockText(at) : agoText(at, Math.max(now, Date.parse(at)));
+  const text = SNAPSHOT_MODE ? dayClockText(at) : agoText(at, Math.max(now, Date.parse(at)));
   return <span data-testid="now-last">Last new output: {text}</span>;
 }
 
@@ -76,7 +131,7 @@ const Tile = memo(function Tile(props: {
   const { part, onAspect } = props;
   const name = part.number ?? part.title;
   const sound = part.view?.record.type === 'audio' ? part.view : null;
-  const empty = part.outputs.length === 0;
+  const empty = !canOpen(part);
   return (
     <li className={sound === null ? 'ntile' : 'ntile sound'} data-state={part.state}>
       {sound !== null && <PartSound view={sound} label={part.title} />}
@@ -84,7 +139,7 @@ const Tile = memo(function Tile(props: {
         type="button"
         data-testid={`now-part-${part.id}`}
         aria-current={props.on ? 'true' : undefined}
-        aria-label={`${fullName(part)}: ${part.stateText}`}
+        aria-label={`${fullName(part)}: ${statusText(part)}`}
         title={part.title}
         disabled={empty}
         onClick={() => props.onOpen(part.id)}
@@ -98,7 +153,7 @@ const Tile = memo(function Tile(props: {
           </span>
         )}
         <span className="nname">{name}</span>
-        <span className="nstate">{part.stateText}</span>
+        <Status part={part} />
       </button>
     </li>
   );
@@ -123,8 +178,10 @@ function Grid(props: {
   const onAspect = useCallback((asset: string, size: number) => {
     setLoaded((all) => (all[asset] === size ? all : { ...all, [asset]: size }));
   }, []);
+  // An early result does not change the shape that the files give the tiles.
+  const filed = props.all.filter((part) => part.outputs.length > 0);
   const aspect = tileAspect(
-    props.all.flatMap(({ view }) =>
+    (filed.length > 0 ? filed : props.all).flatMap(({ view }) =>
       view === null ? [] : (view.aspect ?? loaded[view.record.id] ?? []),
     ),
   );
@@ -167,7 +224,7 @@ function PartDetail(props: {
       <PartPlayer part={part} />
       <div className="nwhat">
         {props.heading}
-        <span className="nstate">{part.stateText}</span>
+        <Status part={part} />
         {when !== null && part.endS !== 1 && <span className="meta num">{when}</span>}
       </div>
       {part.reason !== null && (
@@ -179,7 +236,7 @@ function PartDetail(props: {
       {shown !== null && (
         <div className="nacts">
           <span className="meta">
-            {shown.name} · {clockText(shown.at)}
+            {shown.name} · {dayClockText(shown.at)}
             {part.outputs.length > 1 && ` · ${part.outputs.length} files so far`}
           </span>
           {shown.record !== undefined && inSnapshot(shown.asset) && (
@@ -218,9 +275,9 @@ function TimeStrip(props: {
           <button
             type="button"
             aria-current={part.id === props.selected ? 'true' : undefined}
-            aria-label={`${part.title}, ${times(part)}: ${part.stateText}`}
+            aria-label={`${part.title}, ${times(part)}: ${statusText(part)}`}
             title={`${part.title}, ${times(part)}`}
-            disabled={part.outputs.length === 0}
+            disabled={!canOpen(part)}
             onClick={() => props.onOpen(part.id)}
           >
             {index + 1}
@@ -232,8 +289,8 @@ function TimeStrip(props: {
 }
 
 /*
- * The shots of the finished files. While none has a file of its own there is nothing to look at,
- * so they show as a plain list.
+ * The shots of the finished files. While none has a file or an early result there is nothing to
+ * look at, so they show as a plain list.
  */
 function Pieces(props: { model: NowModel; selected: string | null; onOpen: (id: string) => void }) {
   const { model } = props;
@@ -244,7 +301,7 @@ function Pieces(props: { model: NowModel; selected: string | null; onOpen: (id: 
       {model.strip && (
         <TimeStrip label={`The ${pieceNoun.many} in time`} parts={pieces} {...props} />
       )}
-      {madeParts(pieces).length > 0 ? (
+      {pieces.some((part) => canOpen(part) && part.state !== 'rejected') ? (
         <Grid
           label={`The ${pieceNoun.many}`}
           parts={pieces}
@@ -258,7 +315,7 @@ function Pieces(props: { model: NowModel; selected: string | null; onOpen: (id: 
             <li key={part.id}>
               <span>{part.title}</span>
               {model.strip && <span className="meta num">{times(part)}</span>}
-              {part.state === 'todo' && <span className="meta">{part.stateText}</span>}
+              {(part.state === 'todo' || part.work !== null) && <Status part={part} />}
             </li>
           ))}
         </ol>
@@ -308,10 +365,10 @@ function FileButtons(props: {
           <button
             type="button"
             aria-current={file.id === props.selected ? 'true' : undefined}
-            disabled={file.outputs.length === 0}
+            disabled={!canOpen(file)}
             onClick={() => props.onOpen(file.id)}
           >
-            <b>{fullName(file)}</b> <span className="nstate">{file.stateText}</span>
+            <b>{fullName(file)}</b> <Status part={file} />
           </button>
         </li>
       ))}
@@ -409,9 +466,10 @@ function News({ control }: { control: NowControl }) {
         {(allNews ? news : news.slice(0, NEWS_LINES)).map((line, index) => (
           <li key={`${line.at} ${index}`} data-kind={line.kind}>
             <time className="num" dateTime={line.at}>
-              {clockText(line.at)}
+              {dayClockText(line.at)}
             </time>
             <p>{line.text}</p>
+            {line.record !== undefined && <StepFiles assets={[line.record]} />}
           </li>
         ))}
       </ol>
@@ -439,6 +497,10 @@ export function NowView(props: {
    */
   controls: ReactNode;
   /**
+   * The minutes with nothing new after which the view says so; 0 never.
+   */
+  quietMinutes: number;
+  /**
    * Opens a version in the review room.
    */
   onReview: (deliverable: string, version: number) => void;
@@ -464,9 +526,13 @@ export function NowView(props: {
             <span>{model.sub}</span>
             {running && model.lastOutputAt !== null && <LastOutput at={model.lastOutputAt} />}
           </p>
+          {model.quietSince !== null && (
+            <Quiet since={model.quietSince} work={model.work} limit={props.quietMinutes} />
+          )}
         </div>
         {running && props.controls}
       </header>
+      <WorkList lines={model.work} />
       {gate !== null && (
         <section className="ngate" aria-label="The question" data-testid="now-gate">
           {gate.lines.length > 0 && <DetailLines lines={gate.lines} />}

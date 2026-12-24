@@ -75,6 +75,36 @@
   display: flex;
   gap: 6px;
 }
+/* The work: what is under way, with its clock, and what broke; also next to the state of a part. */
+.nworks {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(320px, 100%), 1fr));
+  gap: var(--sp-2);
+}
+.nview .nworks {
+  margin-top: var(--sp-4);
+}
+.nworks > li {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--sp-3);
+  padding: var(--sp-2) var(--sp-3);
+  border: 1px solid currentcolor;
+  border-radius: var(--r);
+  background: var(--surface);
+  font-size: var(--fs-ui);
+}
+.nworks .meta {
+  flex: none;
+}
+.nwork {
+  font-size: var(--fs-sm);
+  line-height: 1.4;
+  color: var(--warn);
+}
+.nwork[data-live='true'] {
+  color: var(--accent-ink);
+}
 .nview[data-phase='waiting'] h1 {
   color: var(--decide);
 }
@@ -504,6 +534,10 @@
 .nshots li > span:first-child {
   flex: 1;
 }
+/* The picture of an early result, for a part with no file of its own. */
+[data-state='todo'] .npic::after {
+  border-style: dashed;
+}
 
 /* What happened, newest first. */
 .nnews {
@@ -518,7 +552,10 @@
   font: 600 var(--fs-ui) / 1.4 var(--f-body);
   color: var(--ink-2);
 }
-.nnews li {
+.nnews ul {
+  margin-top: 4px;
+}
+.nnews > * > li {
   padding: var(--sp-2) 0;
   border-bottom: 1px solid var(--line);
 }

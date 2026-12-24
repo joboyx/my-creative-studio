@@ -17,6 +17,7 @@ import {
 import { durationIn, madeFrom, orderSlots, pictureSizeIn } from '../centre/model.js';
 import { isMotionPreview } from '../review/motion.js';
 import { type RunFacts, type Verdict, factsOf, reasonOf } from './facts.js';
+import { type PartWork, partWork } from './work.js';
 
 /**
  * The parts of a job: the finished files it makes and the shots of those files, each with its
@@ -177,9 +178,14 @@ export interface NowPart {
    */
   view: PartView | null;
   /**
-   * Says that the picture is of an older file than the current one, or null.
+   * Says that the picture is of an older file than the current one, or of an early result, or
+   * null.
    */
   viewNote: string | null;
+  /**
+   * What the work records say of it now, next to its state, or null.
+   */
+  work: PartWork | null;
 }
 
 /**
@@ -259,6 +265,20 @@ export interface NowInput {
  */
 export function fullName({ number, title }: Pick<NowPart, 'number' | 'title'>): string {
   return number === null ? title : `${number} ${title}`;
+}
+
+/**
+ * How a part does, with what the work records say of it now.
+ */
+export function statusText({ stateText, work }: Pick<NowPart, 'stateText' | 'work'>): string {
+  return work === null ? stateText : `${stateText}. ${work.text}`;
+}
+
+/**
+ * True for a part with a file, or an early result, to open.
+ */
+export function canOpen(part: Pick<NowPart, 'outputs' | 'view'>): boolean {
+  return part.outputs.length > 0 || part.view !== null;
 }
 
 /**
@@ -371,10 +391,15 @@ export function fileNounOf(files: readonly NowPart[]): Noun {
 }
 
 /*
- * What finished files are called by their media type, when they all share one.
+ * What finished files are called by their media type, when they all share one. An early result (a
+ * still of a film) does not tell the type of the file.
  */
 function typeNoun(files: readonly NowPart[]): Noun | undefined {
-  const types = new Set(files.flatMap((part) => (part.view === null ? [] : part.view.record.type)));
+  const types = new Set(
+    files.flatMap(({ outputs, view }) =>
+      view === null || outputs.length === 0 ? [] : view.record.type,
+    ),
+  );
   const [only] = types;
   return types.size === 1 && only !== undefined ? TYPE_NOUN[only] : undefined;
 }
@@ -597,6 +622,17 @@ function viewOf(
   return null;
 }
 
+/*
+ * The files the agent showed for a part (`mycs show`), oldest first.
+ */
+function looksOf(state: RunState, id: string, { byId }: RunFacts): PartOutput[] {
+  return state.shown.flatMap((shown) => {
+    if (shown.part !== id || !('asset' in shown)) return [];
+    const { asset, at, index } = shown;
+    return [{ asset, name: 'early result', at, index, record: byId.get(asset) }];
+  });
+}
+
 function scoreText(value: CheckResult['value']): string {
   if (value === undefined) return '';
   // The reviewer scores from 1 to 10 (craft/stages/w5-review.md).
@@ -687,7 +723,12 @@ export function partsOf(input: NowInput): Parts {
     return specs.map((spec, index) => {
       const outputs = made.get(spec.id) ?? [];
       const current = currentOf(outputs, state);
-      const view = viewOf(outputs, current, facts, hasFile);
+      const own = outputs.length > 0;
+      // What the agent showed for a part is its picture until the part has a file of its own.
+      const view = viewOf(own ? outputs : looksOf(state, spec.id, facts), current, facts, hasFile);
+      const work = partWork(state, spec.id);
+      const judged = judge(outputs, current, state, facts, approval, guest);
+      if (!own && !state.ended && (work ?? view) !== null) judged.stateText = NO_FILE;
       return {
         id: spec.id,
         title: spec.title ?? words(spec.id),
@@ -701,8 +742,11 @@ export function partsOf(input: NowInput): Parts {
         viewNote:
           view !== null && current !== null && view.output !== current
             ? `This shows ${view.output.name}. The newest file, ${current.name}, is ${isMotionPreview(current.record) ? 'a live preview with no picture' : 'not one this page can show'}.`
-            : null,
-        ...judge(outputs, current, state, facts, approval, guest),
+            : view !== null && !own
+              ? 'This is an early result, not a file of its own yet.'
+              : null,
+        work,
+        ...judged,
       };
     });
   };
@@ -780,6 +824,7 @@ export function finishedParts(parts: Parts, input: NowInput): Parts {
         current: null,
         view: null,
         viewNote: null,
+        work: null,
       };
       const todo = { state: 'todo', stateText: 'Not made', reason: null } as const;
       return deliver({ ...bare(id), title: words(id), ...none, ...todo }, copies);
@@ -800,6 +845,11 @@ export function newestPart(parts: readonly NowPart[]): NowPart | null {
     return best === null || part.view.output.index > best.view!.output.index ? part : best;
   }, null);
 }
+
+/*
+ * A part with no file that is worked on or has an early result: `Not started` would not be true.
+ */
+const NO_FILE = 'No file yet';
 
 const STATE_LABELS: readonly [PartState, string][] = [
   ['fix', 'Needs a fix'],
@@ -841,9 +891,11 @@ export interface StateFilter {
  * no part is in are left out.
  */
 export function stateFilters(parts: readonly NowPart[], ended: boolean): StateFilter[] {
+  const begun = parts.some((part) => part.stateText === NO_FILE);
   return STATE_LABELS.map(([state, label]) => ({
     state,
-    label: (ended ? ENDED_LABELS[state] : undefined) ?? label,
+    label:
+      (ended ? ENDED_LABELS[state] : undefined) ?? (begun && state === 'todo' ? NO_FILE : label),
     count: countState(parts, state),
   })).filter((filter) => filter.count > 0);
 }

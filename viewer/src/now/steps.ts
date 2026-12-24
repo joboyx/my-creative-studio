@@ -64,6 +64,10 @@ export interface Step {
    * The parts whose review asks for a fix.
    */
   fixes: NowPart[];
+  /**
+   * The texts the agent showed as early results of it, newest first.
+   */
+  texts: string[];
 }
 
 /*
@@ -172,7 +176,7 @@ export function buildSteps(input: NowInput, parts: Parts): Step[] {
   const ownPieces = madeParts(pieces);
   const steps: Step[] = [];
   const add = (step: Pick<Step, 'id' | 'name' | 'status' | 'text'> & Partial<Step>) =>
-    steps.push({ docs: [], assets: [], fixes: [], ...step });
+    steps.push({ docs: [], assets: [], fixes: [], texts: [], ...step });
 
   if (other.sources.length > 0) {
     const text = typeCounts(other.sources);
@@ -242,5 +246,29 @@ export function buildSteps(input: NowInput, parts: Parts): Step[] {
       assets: shipped.flatMap((id) => byId.get(id) ?? []).toReversed(),
     });
   }
+  addShown(state, parts, steps);
   return state.ended ? steps.filter((step) => step.status !== 'todo') : steps;
+}
+
+/*
+ * Puts each early result under the step that makes its part; one with no part of the plan goes
+ * under the first step that is not done, where the job is.
+ */
+function addShown(state: RunState, { files, pieces, facts }: Parts, steps: readonly Step[]): void {
+  const byId = (id: StepId) => steps.find((step) => step.id === id);
+  const current = steps.find((step) => step.status !== 'done') ?? steps.at(-1);
+  for (const shown of state.shown) {
+    const isIt = (part: NowPart) => part.id === shown.part;
+    const making =
+      (pieces.some(isIt) ? byId('pieces') : undefined) ??
+      ([...files, ...pieces].some(isIt) ? byId('files') : undefined);
+    const step = making ?? current;
+    if (step === undefined) continue;
+    if ('text' in shown) step.texts.unshift(shown.text);
+    else {
+      const record = facts.byId.get(shown.asset);
+      if (record === undefined) continue;
+      step.assets = [record, ...step.assets.filter((asset) => asset !== record)];
+    }
+  }
 }

@@ -8,7 +8,7 @@ layout: clock
 part: [shot, shots]
 steps:
   - W0: Agree on the brief -> the brief in short
-  - W1: Choose the idea -> the ideas, each with a picture and its price
+  - W1: Choose the idea -> the ideas, each with its price, and a picture when there is one
   - W2: Plan the shots on the beat -> the shots in time with the song
   - W3: Make the shots -> each shot as soon as it is made
   - W4: Cut the shots to the track -> the whole video with the song
@@ -79,8 +79,9 @@ Three concepts (full): the idea per song section, one style frame each, the cost
 ```sh
 mycs stage W1
 mycs doc put concepts concepts --file work/concepts.json --title Concepts
-mycs show <style frame id> --title "<concept>: the look"
 ```
+
+Show a style frame when there is one: `mycs show <style frame id> --title "<concept>: the look"`. A free job has one only when the user brought a picture or you drew it in code; else the words carry the look.
 
 ## Pre-production (W2): the beat map and the storyboard
 

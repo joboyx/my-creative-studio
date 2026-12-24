@@ -8,7 +8,7 @@ layout: storyboard
 part: [shot, shots]
 steps:
   - W0: Agree on the brief -> the brief, with the offer word for word
-  - W1: Choose the idea -> the idea, a picture of the look and the price
+  - W1: Choose the idea -> the idea and the price, with a picture of the look when there is one
   - W2: Plan the shots -> the shots in order, with their words
   - W3: Make the shots -> the product shot first, then the others
   - W4: Put the promo together -> the promo with its sound, in each size
@@ -76,8 +76,9 @@ Pitch 1 concept (standard) or 3 (full), each with the hook, the 4 to 6 beats, on
 ```sh
 mycs stage W1
 mycs doc put concepts concepts --file work/concepts.json --title Concept
-mycs show <style frame id> --title "The look"
 ```
+
+Show a style frame when there is one: `mycs show <style frame id> --title "The look"`. A free job has one only when the user brought a picture or you drew it in code; else the words carry the look.
 
 ## Pre-production (W2): storyboard
 

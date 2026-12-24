@@ -14,7 +14,7 @@ import { SNAPSHOT_MODE, inSnapshot } from '../data/mode.js';
 import { type GateView, dayClockText } from '../model/run-view.js';
 import { DetailLines } from '../shell/parts.js';
 import { PartPicture, PartPlayer, PartSound } from './PartMedia.js';
-import { StepFiles, StepList } from './StepList.js';
+import { NewsFile, StepList } from './StepList.js';
 import type { NowModel } from './model.js';
 import {
   type NowPart,
@@ -488,7 +488,7 @@ function News({ control }: { control: NowControl }) {
               {dayClockText(line.at)}
             </time>
             <p>{line.text}</p>
-            {line.record !== undefined && <StepFiles assets={[line.record]} />}
+            {line.record !== undefined && <NewsFile record={line.record} />}
           </li>
         ))}
       </ol>

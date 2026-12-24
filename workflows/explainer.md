@@ -12,7 +12,7 @@ steps:
   - W0: Agree on the brief -> the brief in short
   - W1: Choose the angle -> the angle, a first picture of the look and the price
   - W2: Write the script and the scenes -> the script, then the scenes in time
-  - W3: Make the voice and the scenes -> the voice, then each scene as it moves
+  - W3: Make the voice and the scenes -> the voice when there is one, then each scene as it moves
   - W4: Put the video together -> the whole explainer with its sound
   - W5: Review the video -> what the reviewer found
   - W6: Deliver the video -> the finished files

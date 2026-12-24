@@ -45,7 +45,15 @@ mycs workflow show <name>
 - Name your pick in the brief, `"workflow": "<name>"`, or `"workflow": "none"`, and start the run with `--workflow <name>`.
 - `mycs workflow show <name>` prints the workflow with its sub-workflows (shared parts such as transcribe and captions). Read it in full before step 3: it gives the commands of each stage. Its first lines name the capabilities this machine lacks (`no tool yet`, or `no provider key: <variable>`). Tell the user at the brief what the job can and cannot make here, before any work.
 - A workflow is a guide, not a track: adapt, mix or skip its steps when the brief asks; the rules below apply either way. With no fit, follow the run loop with your own steps.
-- At the wrap, when the user wants to reuse how you ran a job that no workflow fit (or that you changed a lot), write the steps to `work/workflow.md` and save them: `mycs workflow new <name> --from <closest workflow> --file work/workflow.md --summary "<one line>"`. It writes to the user's studio home only and starts at `0 real runs`; a name the studio ships replaces the shipped one for that user.
+- At the wrap, when the user wants to reuse how you ran a job that no workflow fit (or that you changed a lot), write the steps to `work/workflow.md` and save them: `mycs workflow new <name> --from <closest workflow> --file work/workflow.md --summary "<one line>"`. It writes to the user's studio home only and starts at `0 real runs`; a name the studio ships replaces the shipped one for that user. Start the file with a header that holds `part` (what one part of the job is called, and several) and `steps` (each stage in plain words, and what the user sees from it), the words the page shows; those of `--from` do not go with your text:
+  ```markdown
+  ---
+  part: [picture, pictures]
+  steps:
+    - W0: Agree on the brief -> the brief in short
+    - W3: Make the pictures -> each picture as soon as it is made
+  ---
+  ```
 
 ## 3. The run loop
 

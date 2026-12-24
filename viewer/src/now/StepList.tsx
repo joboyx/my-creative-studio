@@ -3,6 +3,7 @@ import type { AssetRecord, RunState } from '../../../src/core/pure.js';
 import { Block } from '../centre/blocks.js';
 import { mediaUrl } from '../centre/model.js';
 import { NOT_IN_SNAPSHOT, inSnapshot } from '../data/mode.js';
+import { VideoFrame } from './PartMedia.js';
 import { fullName } from './parts.js';
 import type { Step } from './steps.js';
 import type { NowControl } from './useNow.js';
@@ -15,6 +16,33 @@ const NOBODY = () => {};
 const MOST = 12;
 
 const fileName = (record: AssetRecord) => record.path.split('/').at(-1) ?? record.path;
+
+/**
+ * The file of a line of news: a picture or a video shows itself, any other file is a link.
+ */
+export function NewsFile({ record }: { record: AssetRecord }) {
+  if (!inSnapshot(record.id)) return <span className="meta">{NOT_IN_SNAPSHOT}</span>;
+  const { type } = record;
+  const image = type === 'image';
+  const link = (
+    <a
+      className="nlink"
+      href={mediaUrl(record)}
+      target="_blank"
+      rel="noreferrer"
+      aria-label="Open the file"
+    >
+      {image ? (
+        <img src={mediaUrl(record)} alt="" loading="lazy" />
+      ) : type === 'video' ? (
+        <VideoFrame view={{ record, durationS: null }} onAspect={NOBODY} />
+      ) : (
+        'Open the file'
+      )}
+    </a>
+  );
+  return image || type === 'video' ? <div className="nthumbs">{link}</div> : link;
+}
 
 /**
  * The files that came out of a step: pictures as pictures, the rest as links by file name.

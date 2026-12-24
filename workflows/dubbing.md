@@ -13,7 +13,7 @@ steps:
   - W0: Agree on the brief -> the brief, with the languages and what stays as it is
   - W1: Choose the voices -> the voice of each language and its price
   - W2: Translate the words -> the translated script of each language
-  - W3: Make each language -> each language as soon as it speaks
+  - W3: Make each language -> each language as soon as you can hear or read it
   - W4: Put the languages on the picture -> the video in each language
   - W5: Review each language -> what the reviewer found per language
   - W6: Deliver the languages -> the finished file of each language

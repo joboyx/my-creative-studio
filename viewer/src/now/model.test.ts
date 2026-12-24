@@ -1116,3 +1116,35 @@ describe('a finished run', () => {
     expect(model.steps.map((entry) => entry.id)).toEqual(['plan', 'files', 'review']);
   });
 });
+
+describe('the plan examples of the shipped workflows', () => {
+  const texts = Object.entries(
+    import.meta.glob<string>('../../../workflows/*.md', {
+      query: '?raw',
+      import: 'default',
+      eager: true,
+    }),
+  ).flatMap(([path, text]) => {
+    const name = /([^/]+)\.md$/.exec(path)![1]!;
+    return name === 'README' ? [] : [{ name, text }];
+  });
+
+  it('are 15', () => {
+    expect(texts).toHaveLength(15);
+  });
+
+  it.each(texts)('call the parts of $name what its header calls them', ({ text }) => {
+    const [, one, many] = /^part: \[(.+), (.+)\]$/m.exec(text)!;
+    const plan = [...text.matchAll(/^```json\n([\s\S]*?)^```$/gm)].find((match) =>
+      match[1]!.includes('"rows"'),
+    )![1]!;
+    const body = JSON.parse(plan) as BlockBodyOf<'storyboard'>;
+    const model = new Job(0, { one: one!, many: many! }).storyboard(body).now();
+    expect(body.deliverables === undefined ? model.fileNoun : model.pieceNoun).toEqual({
+      one,
+      many,
+    });
+    const count = body.rows.length;
+    expect(model.headline).toContain(`${count} ${count === 1 ? one : many} planned, `);
+  });
+});

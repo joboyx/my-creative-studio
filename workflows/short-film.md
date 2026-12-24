@@ -11,7 +11,7 @@ layout: storyboard
 part: [scene, scenes]
 steps:
   - W0: Agree on the brief -> the brief in short
-  - W1: Choose the story -> the story ideas, each with a picture and its price
+  - W1: Choose the story -> the story ideas, each with its price, and a picture when there is one
   - W2: Plan the scenes -> the look, the cast, then the scenes in order
   - W3: Make the scenes -> each scene as soon as it is made
   - W4: Put the film together -> the whole film with its sound
@@ -77,8 +77,9 @@ Three concepts (full): logline, the beat outline (setup, want, obstacle, turn, e
 ```sh
 mycs stage W1
 mycs doc put concepts concepts --file work/concepts.json --title Stories
-mycs show <style frame id> --title "<story>: the look"
 ```
+
+Show a style frame when there is one: `mycs show <style frame id> --title "<story>: the look"`. A free job has one only when the user brought a picture or you drew it in code; else the words carry the look.
 
 ## Pre-production (W2): look bible, cast, storyboard
 

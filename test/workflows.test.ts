@@ -639,6 +639,29 @@ describe('mycs workflow', SLOW, () => {
     expect(workflowWords(roots, 'talk-recap')).toEqual(workflowWords(roots, 'clips'));
   });
 
+  it('takes the words of the page from the file that replaces the text, or has none', () => {
+    const path = join(project, 'work', 'workflow.md');
+    const create = (name: string, text: string) => {
+      write(path, text);
+      cli.ok('workflow', 'new', name, '--from', 'clips', '--file', 'work/workflow.md');
+      return workflowWords({ shipped, home, projectDir: project }, name);
+    };
+    const part = 'part: [picture, pictures]';
+    const steps = 'steps:\n  - W3: Make the pictures -> each picture, as soon as it is made';
+
+    expect(create('no-words', 'Make the pictures.')).toEqual({ steps: {} });
+    expect(create('part-only', `---\n${part}\n---\nMake them.`)).toEqual({
+      part: { one: 'picture', many: 'pictures' },
+      steps: {},
+    });
+    expect(create('both', `---\n${part}\n${steps}\n---\nMake them.`)).toEqual({
+      part: { one: 'picture', many: 'pictures' },
+      steps: {
+        W3: { name: 'Make the pictures', expect: 'each picture, as soon as it is made' },
+      },
+    });
+  });
+
   it('writes nothing for a workflow whose header does not fit', () => {
     write(join(project, 'work', 'workflow.md'), 'Steps.');
 

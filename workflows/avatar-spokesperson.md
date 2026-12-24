@@ -91,7 +91,7 @@ The parts of this job are the paragraphs of the script. Put them in the plan as 
 {
   "rows": [
     {
-      "id": "presenter-1",
+      "id": "paragraph-1",
       "title": "The problem",
       "in_s": 0,
       "out_s": 14,
@@ -99,14 +99,14 @@ The parts of this job are the paragraphs of the script. Put them in the plan as 
       "why": "Names what the viewer feels"
     },
     {
-      "id": "presenter-2",
+      "id": "paragraph-2",
       "title": "What changes",
       "in_s": 14,
       "out_s": 31,
       "why": "The one thing the update does"
     },
     {
-      "id": "presenter-3",
+      "id": "paragraph-3",
       "title": "What to do now",
       "in_s": 31,
       "out_s": 38,
@@ -137,11 +137,11 @@ mycs wait
 mycs stage W3
 ```
 
-1. Voice: the sub-workflow **voiceover**, one take per paragraph, each proved by its transcript. Let the user hear each one: `mycs show <voice asset> --part presenter-1 --title "The voice"`.
+1. Voice: the sub-workflow **voiceover**, one take per paragraph, each proved by its transcript. Let the user hear each one: `mycs show <voice asset> --part paragraph-1 --title "The voice"`.
 2. Presenter video: a talking head driven by the voice, one paid take per paragraph (sub-workflow **paid-takes**; read `mycs craft show techniques/avatar-lipsync` first). The portrait is the approved still, the audio the paragraph's voice take, the slot the id of its plan row; the video runs as long as the audio, and the cost follows that length:
 
    ```sh
-   mycs run avatar.generate --model <model id> --image <portrait asset> --audio <voice asset> --slot presenter-1
+   mycs run avatar.generate --model <model id> --image <portrait asset> --audio <voice asset> --slot paragraph-1
    ```
 
    Its checks: `duration` against the audio, `face` in the frames, and `av_sync`, the offset between the mouth and the sound. An `av_sync` that did not run (a weak mouth signal) needs the user's eye at review, not a pass.
@@ -150,7 +150,7 @@ mycs stage W3
 4. A changed line on a take that is already right: redraw only the mouth on the new voice with `video.lipsync`, instead of a new avatar take:
 
    ```sh
-   mycs run video.lipsync --model <model id> --video <presenter asset> --audio <new voice asset> --slot presenter-1
+   mycs run video.lipsync --model <model id> --video <presenter asset> --audio <new voice asset> --slot paragraph-1
    ```
 
 ## Post (W4)

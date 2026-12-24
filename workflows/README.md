@@ -29,7 +29,7 @@ proven: 0 real runs # raised only when a real run with it passed
 ---
 ```
 
-`part` and `steps` are the words the studio page shows: `mycs run start --workflow <name>` and `mycs stage <stage>` write them into the log of the run. A shipped workflow has both, with a step for every stage its text names; a workflow of the user works without them.
+`part` and `steps` are the words the studio page shows: `mycs run start --workflow <name>` and `mycs stage <stage>` write them into the log of the run. A shipped workflow has both, with a step for every stage its text names; a workflow of the user works without them. `mycs workflow new --file <file>` takes both from the header of the file only, not from the `--from` workflow.
 
 The steps of a shipped workflow also say what the parts are in the plan, with one example of the plan as JSON (the test puts it on the page with `mycs doc put`), and what to show at each step.
 

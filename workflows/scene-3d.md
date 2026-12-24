@@ -8,7 +8,7 @@ layout: storyboard
 part: [view, views]
 steps:
   - W0: Agree on the brief -> the brief in short
-  - W1: Choose the look -> a picture of the look, the light and the camera
+  - W1: Choose the look -> the look, the light and the camera in words, with a picture when there is one
   - W2: Block out the scene -> the views the job renders, with sizes and cameras
   - W3: Build the scene -> the 3D model to turn, then a small first render
   - W4: Render the views -> each view at full size
@@ -73,16 +73,11 @@ Show a style frame when there is one: `mycs show <style frame id> --title "The l
 
 ## Pre-production (W2): the block-out
 
-For 3D, W2 is the block-out: the objects as simple shapes with their sizes in metres, the camera positions and paths (lens in mm, height, move), the key light's direction, and per shot its frames. The parts of this job are the views, and each view is a finished file: one row per camera or shot, and one for the 3D model itself, no `deliverables`. A still and the model have no times:
+For 3D, W2 is the block-out: the objects as simple shapes with their sizes in metres, the camera positions and paths (lens in mm, height, move), the key light's direction, and per shot its frames. The parts of this job are the views, and each view is a finished file: one row per camera or shot, no `deliverables`. A still has no times. Add a row for the 3D model (`model`) only when the user asked for the 3D file: a row is a file you promise to deliver.
 
 ```json
 {
   "rows": [
-    {
-      "id": "model",
-      "title": "The lamp, to turn on the page",
-      "why": "The user judges the shape from all sides"
-    },
     {
       "id": "turntable",
       "title": "One slow turn",
@@ -109,13 +104,15 @@ mycs wait
 
 ## Production (W3)
 
-Write the scene script at `work/scene3d/<name>/scene.py`: objects, then materials, then light, then the camera. Mark the set (a floor, a wall) with `obj["backdrop"] = True`: it stays still in a turntable, the auto camera frames the product without it, and the GLB leaves it out, so the page's 3D view shows the product. Writing the script is slow work by hand, so say it (`mycs work start "Modelling the lamp" --part model`, then `mycs work end <work>`). Build, and record the GLB as the first version of the model so the user can turn it on the page:
+Write the scene script at `work/scene3d/<name>/scene.py`: objects, then materials, then light, then the camera. Mark the set (a floor, a wall) with `obj["backdrop"] = True`: it stays still in a turntable, the auto camera frames the product without it, and the GLB leaves it out, so the page's 3D view shows the product. Writing the script is slow work by hand, so say it (`mycs work start "Modelling the lamp" --part turntable`, then `mycs work end <work>`). Build, and show the GLB under a view, so the user can turn the model on the page:
 
 ```sh
 mycs stage W3
 mycs run scene3d.build --script work/scene3d/product/scene.py
-mycs version add model --asset <glb asset>
+mycs show <glb asset> --part turntable --title "The model, to turn"
 ```
+
+When the user asked for the 3D file, record each build as a version of its row too: `mycs version add model --asset <glb asset>`.
 
 The `polygons` check fails above `--max-triangles` (default 500,000); keep a model for the page under 100,000. The `textures` check fails on an image that is neither packed nor next to the script.
 
@@ -145,11 +142,11 @@ Any change to the scene is an edit of the script and a new build: a render refus
 
 ## Review (W5)
 
-The sub-workflow **review-rounds**. The reviewer checks: scale reads right (a door is 2 m), no intersecting or floating objects, no flicker or noise in motion, the product true to the user's reference, the camera moves smooth, the light matches the concept. On the page the GLB version turns in the 3D view and a render plays as video; notes pin on either.
+The sub-workflow **review-rounds**. The reviewer checks: scale reads right (a door is 2 m), no intersecting or floating objects, no flicker or noise in motion, the product true to the user's reference, the camera moves smooth, the light matches the concept. On the page a render plays as video, and the user pins notes on it; the 3D file, when the job delivers one, turns in the 3D view.
 
 ## Delivery (W6)
 
-`mycs stage W6`. Deliver each approved version with `mycs run deliver.file --kind <video|image> --source <version id> --deliverable <row id>`, and the `.glb` when asked as an archive (`--kind archive`, a zip you made of it; `mycs craft show techniques/delivery-files`). A vertical turntable (1080×1920) for Reels, Shorts or TikTok goes through `mycs run deliver.platform --source <render asset> --platform reels --deliverable turntable`. Then `mycs end`. Check: resolution, frame rate, a loop that loops, the GLB opens in a standard viewer.
+`mycs stage W6`. Deliver each approved version with `mycs run deliver.file --kind <video|image> --source <version id> --deliverable <row id>`, and the `.glb`, when the user asked for it, as an archive (`--kind archive --deliverable model`, a zip you made of it; `mycs craft show techniques/delivery-files`). A vertical turntable (1080×1920) for Reels, Shorts or TikTok goes through `mycs run deliver.platform --source <render asset> --platform reels --deliverable turntable`. Then `mycs end`. Check: resolution, frame rate, a loop that loops, the GLB opens in a standard viewer.
 
 ## Wrap (W7)
 

@@ -11,7 +11,7 @@ part: [step, steps]
 steps:
   - W0: Agree on the brief -> the brief in short
   - W2: List the steps to show -> the steps of the demo, with what is cut
-  - W3: Zoom, label and narrate -> the narration, then each step with its zoom
+  - W3: Zoom, label and narrate -> the narration when there is one, then each step with its zoom
   - W4: Add the captions -> the whole demo with captions
   - W5: Review the demo -> what the reviewer found
   - W6: Deliver the demo -> the finished file

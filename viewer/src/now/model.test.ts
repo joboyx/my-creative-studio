@@ -811,6 +811,11 @@ describe('the words of the workflow', () => {
     expect(job.now().pieceNoun).toEqual(scene);
   });
 
+  it('do not name a sound in a slot no plan names: the soundtrack of a film is no scene', () => {
+    const job = new Job(0, scene).take('soundtrack', 'as_one', 'audio');
+    expect(job.now().headline).toBe('The sound is drafted');
+  });
+
   it('give way to the word of numbered ids', () => {
     const job = new Job(0, { one: 'cut', many: 'cuts' }).plan([
       ['clip-01', 'The lighthouse', 10, 30],

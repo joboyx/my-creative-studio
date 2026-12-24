@@ -11,7 +11,7 @@ import {
   deliverablesInPlanOrder,
   isKnownEvent,
   rowLength,
-  servedPlatforms,
+  deliveredWords,
   sheetGrid,
   storyboardBody,
 } from '../../../src/core/pure.js';
@@ -745,6 +745,8 @@ export function partsOf(input: NowInput): Parts {
   const facts = factsOf(state, events, assets);
   const { made, loose } = outputsById(events, facts);
   const approval = approvalOf(state);
+  // With no plan, a slot can hold anything: the soundtrack of a film is no shot.
+  const isSound = (outputs: readonly PartOutput[]) => outputs.at(-1)?.record?.type === 'audio';
   const build = (specs: readonly Spec[], loose = false): NowPart[] => {
     const numbers = seriesOf(specs.map((spec) => spec.id))?.numbers;
     return specs.map((spec, index) => {
@@ -761,7 +763,7 @@ export function partsOf(input: NowInput): Parts {
         title: spec.title ?? words(spec.id),
         loose,
         file: spec.file,
-        noun: spec.row ? state.partName : null,
+        noun: spec.row && (plans.length > 0 || !isSound(outputs)) ? state.partName : null,
         number: numbers?.[index] ?? null,
         startS: spec.startS,
         endS: spec.endS,
@@ -818,7 +820,7 @@ export function finishedParts(parts: Parts, input: NowInput): Parts {
     const record = facts.byId.get(entry.asset);
     const id = partOf(entry);
     if (id === null) continue;
-    const name = `delivered for ${servedPlatforms(entry).join(', ')}`;
+    const name = deliveredWords(entry);
     const copy = { asset: entry.asset, name, at: entry.at, index: state.lastIndex, record };
     shipped.set(id, [...(shipped.get(id) ?? []), copy]);
   }

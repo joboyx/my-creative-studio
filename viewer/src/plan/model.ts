@@ -3,7 +3,7 @@ import {
   type RunState,
   briefBody,
   currentDeliveries,
-  servedPlatforms,
+  platformNames,
   storyboardBody,
   usdText,
 } from '../../../src/core/pure.js';
@@ -88,7 +88,7 @@ export function buildPlan(state: RunState, parts: Pick<Parts, 'files' | 'pieces'
         lengthS: lengths.get(part.id) ?? null,
         part,
       })),
-    platforms: [...new Set([...picked, ...currentDeliveries(state).flatMap(servedPlatforms)])],
+    platforms: [...new Set([...picked, ...currentDeliveries(state).flatMap(platformNames)])],
     budget: budgetUsd === null ? null : budgetUsd === 0 ? 'Free' : `Up to ${usdText(budgetUsd)}`,
   };
 }

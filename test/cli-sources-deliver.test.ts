@@ -1091,6 +1091,18 @@ describe('redelivery of a later approved version', SLOW, () => {
     expect(superseded).toContain(`\`${v1}\` (video, licence unknown)`);
   });
 
+  it('names a file whose joined licence has an unverified part', () => {
+    startRun();
+    const cut = version('cut', 2, 'own AND unverified');
+    approveFinal(cli);
+    expect(master(cut).status).toBe(0);
+
+    expect(rightsLog().status).toBe(0);
+
+    const log = readFileSync(join(project, 'deliver/rights/rights-log.md'), 'utf8');
+    expect(log.split('## Rights not verified')[1]).toContain(`\`${cut}\``);
+  });
+
   it('replaces the rights log only after the delivered set changed', () => {
     startRun();
     const v1 = version('cut', 2);

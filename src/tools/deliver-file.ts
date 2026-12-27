@@ -14,7 +14,7 @@ import { checkDeliverableName, deliveryPreflight, deliveryTarget } from './deliv
 import { type EncoderUsed, encodeVideo, encoderChoice, encoderSettings } from './encode.js';
 import { type MediaInfo, probeMedia, runMedia } from './ffmpeg.js';
 import { round3 } from './measure.js';
-import { needsCredit, rightsLog, rightsMarkdown } from './rights-log.js';
+import { isUnverified, needsCredit, rightsLog, rightsMarkdown } from './rights-log.js';
 import { subtitleChecks } from './subtitles-make.js';
 
 /**
@@ -308,6 +308,7 @@ function deliverRights(
   const uncredited = log.rows.filter(
     ({ asset }) => needsCredit(asset.rights.licence) && asset.rights.attribution === undefined,
   );
+  const unverified = log.rows.filter(({ asset }) => isUnverified(asset.rights.licence));
   const records = new Map(readAssets(input.projectDir).map((record) => [record.id, record]));
   // The log lists the delivered set: a later rights log may replace it once that set changes.
   const parents = log.current.flatMap((delivery) => {
@@ -333,7 +334,9 @@ function deliverRights(
       verdict: unknown.length + uncredited.length === 0 ? 'pass' : 'fail',
       evidence: [
         unknown.length === 0
-          ? 'every source has a licence'
+          ? unverified.length === 0
+            ? 'every source has a licence'
+            : `rights not verified: ${unverified.map(({ asset }) => asset.id).join(', ')}`
           : `no licence: ${unknown.map(({ asset }) => asset.id).join(', ')}`,
         uncredited.length === 0
           ? 'every CC BY source has a credit line'

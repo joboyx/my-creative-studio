@@ -140,6 +140,20 @@ export function needsCredit(licence: string): boolean {
   return /\bCC[- ]?BY\b/i.test(licence);
 }
 
+/**
+ * The licence of a source whose rights nobody has verified. The user may still choose to use it;
+ * the rights log then names it.
+ */
+export const UNVERIFIED = 'unverified';
+
+/**
+ * Whether a licence record has a part that nobody has verified. A file reused from another project
+ * holds the licences of all its sources, joined with AND.
+ */
+export function isUnverified(licence: string): boolean {
+  return licence.split(' AND ').includes(UNVERIFIED);
+}
+
 function cell(text: string | undefined): string {
   return (text ?? '–').replaceAll('|', '\\|').replaceAll('\n', ' ');
 }
@@ -174,6 +188,20 @@ export function rightsMarkdown(run: string, log: ReturnType<typeof rightsLog>): 
   for (const { asset } of generated) {
     lines.push(
       `- \`${asset.id}\`: made by ${asset.made.provider ?? 'a model'} ${asset.made.model ?? ''}`.trimEnd(),
+    );
+  }
+  const unverified = log.rows.filter(({ asset }) => isUnverified(asset.rights.licence));
+  if (unverified.length > 0) {
+    lines.push(
+      '',
+      '## Rights not verified',
+      '',
+      'Nobody has verified who owns these sources. The owner or a platform can claim or block a file that uses one:',
+      '',
+      ...unverified.map(
+        ({ asset, used_in }) =>
+          `- \`${asset.id}\`: ${asset.rights.source ?? 'no origin'}, used in ${used_in.map((path) => `\`${path}\``).join(', ')}`,
+      ),
     );
   }
   if (log.superseded.length > 0) {

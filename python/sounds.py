@@ -39,6 +39,7 @@ from __future__ import annotations
 
 import argparse
 import array
+import contextlib
 import csv
 import datetime as dt
 import gzip
@@ -831,7 +832,13 @@ def dispatch(args) -> int:
         print(f"recorded {len(args.refs)} for {args.clip}")
         return 0
 
-    db = open_index()
+    # Closed at the end: Windows cannot delete or replace a file that is open.
+    with contextlib.closing(open_index()) as db:
+        return answer(args, db)
+
+
+def answer(args, db: sqlite3.Connection) -> int:
+    """Run a command that reads the saved catalogues."""
     if hasattr(args, "region"):
         languages(args.region)
     saved = db.execute("SELECT 1 FROM item LIMIT 1").fetchone()

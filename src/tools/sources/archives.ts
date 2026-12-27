@@ -20,6 +20,33 @@ export const ARCHIVES = ['nasa', 'wikimedia', 'pexels', 'pixabay'] as const;
 export type Archive = (typeof ARCHIVES)[number];
 
 /**
+ * The catalogues `source.search` reads for sound effects, meme clips and music, through
+ * `python/sounds.py`. None needs a key.
+ */
+export const SOUND_ARCHIVES = [
+  'dankmachine',
+  'soupup-greenscreen',
+  'soupup-sfx',
+  'sfxmint',
+  'incompetech',
+] as const;
+
+/**
+ * A catalogue of sounds, memes or music.
+ */
+export type SoundArchive = (typeof SOUND_ARCHIVES)[number];
+
+/**
+ * The kinds the sound catalogues hold: sound effects, green screen meme clips and music.
+ */
+export const SOUND_KINDS = ['sfx', 'meme', 'music'] as const;
+
+/**
+ * A kind of the sound catalogues.
+ */
+export type SoundKind = (typeof SOUND_KINDS)[number];
+
+/**
  * The key variable of each archive that needs one.
  */
 export const ARCHIVE_KEY_ENV: Partial<Record<Archive, string>> = {
@@ -53,9 +80,9 @@ export const USER_AGENT = 'my-creative-studio (open-source creative studio CLI)'
  * the file, and the licence, author and credit line the rights log prints.
  */
 export const sourceResult = z.object({
-  archive: z.enum(ARCHIVES),
+  archive: z.enum([...ARCHIVES, ...SOUND_ARCHIVES]),
   id: z.string().min(1),
-  kind: z.enum(['video', 'image']),
+  kind: z.enum(['video', 'image', ...SOUND_KINDS]),
   title: z.string(),
   page_url: z.string().url(),
   // The file to download, or the archive's list of renditions to pick it from (NASA).
@@ -69,6 +96,17 @@ export const sourceResult = z.object({
   licence_url: z.string().url().optional(),
   author: z.string().optional(),
   attribution: z.string().min(1),
+  // Sounds, memes and music only: what it is, how often it was played worldwide, the green to key
+  // out, and the user's own advice when the item is on their shelf.
+  about: z.string().optional(),
+  plays: z.number().optional(),
+  key_color: z
+    .string()
+    .regex(/^0x[0-9a-f]{6}$/i)
+    .optional(),
+  on_shelf: z.boolean().optional(),
+  use_when: z.string().optional(),
+  avoid_when: z.string().optional(),
 });
 
 /**
@@ -78,13 +116,15 @@ export type SourceResult = z.infer<typeof sourceResult>;
 
 /**
  * What `source.search` writes: the query, the kind, the archives asked and skipped (with the
- * reason), and the results in archive order.
+ * reason), and the results: in archive order, or best first for sounds, memes and music, whose
+ * search also has `notes` (a source that is down, what was left out).
  */
 export const searchFile = z.object({
   query: z.string(),
-  kind: z.enum(['video', 'image', 'any']),
-  archives: z.array(z.enum(ARCHIVES)),
+  kind: z.enum(['video', 'image', 'any', ...SOUND_KINDS]),
+  archives: z.array(z.enum([...ARCHIVES, ...SOUND_ARCHIVES])),
   skipped: z.array(z.object({ archive: z.enum(ARCHIVES), reason: z.string() })),
+  notes: z.array(z.string()).optional(),
   results: z.array(sourceResult),
 });
 
@@ -107,7 +147,7 @@ export interface SearchRequest {
  * Gets JSON from an archive, or throws a ToolFailure that names the archive and the status.
  */
 export async function getJson(
-  archive: Archive,
+  archive: SourceResult['archive'],
   url: string,
   headers: Record<string, string> = {},
 ): Promise<unknown> {
@@ -356,7 +396,10 @@ const pexelsPhotos = z.object({
   ),
 });
 
-const PEXELS_LICENCE = {
+/**
+ * The licence of Pexels media.
+ */
+export const PEXELS_LICENCE = {
   licence: 'Pexels-License',
   licence_url: 'https://www.pexels.com/license/',
 };
@@ -457,7 +500,10 @@ const pixabayImages = z.object({
   ),
 });
 
-const PIXABAY_LICENCE = {
+/**
+ * The licence of Pixabay media.
+ */
+export const PIXABAY_LICENCE = {
   licence: 'Pixabay-Content-License',
   licence_url: 'https://pixabay.com/service/license-summary/',
 };

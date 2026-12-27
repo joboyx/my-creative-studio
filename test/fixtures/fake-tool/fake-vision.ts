@@ -1,5 +1,9 @@
 import { copyFileSync, readFileSync, writeFileSync } from 'node:fs';
 import { ARCHIVES, ARCHIVE_URLS } from '../../../src/tools/sources/archives.js';
+import { makeSourceGet, makeSourceSearch } from '../../../src/tools/sources/source-tools.js';
+import { ToolFailure } from '../../../src/core/tools/contract.js';
+import { findInstalledFile } from '../../../src/core/installed-file.js';
+import { runHelper } from '../../../src/tools/helper.js';
 import { TOOL_RUNS } from '../../../src/tools/index.js';
 import { makeReframe, makeSubjectsRunner } from '../../../src/tools/video-reframe.js';
 import { VisionUnavailable } from '../../../src/tools/vision-subjects.js';
@@ -55,3 +59,29 @@ TOOL_RUNS['video.search'] = makeVideoSearch(async (request) => {
 
 const base = process.env['MYCS_TEST_ARCHIVE_URL'] ?? 'http://127.0.0.1:9';
 for (const archive of ARCHIVES) ARCHIVE_URLS[archive] = `${base}/${archive}`;
+
+/*
+ * The real sound finder (python/sounds.py through uv) with every catalogue on the fake server, one
+ * path prefix per source, so a test covers the options and files the CLI and the script share.
+ */
+const SOUNDS = [
+  'import sys',
+  'from pathlib import Path',
+  'script, base, args = Path(sys.argv[1]), sys.argv[2], sys.argv[3:]',
+  'sys.path.insert(0, str(script.parent))',
+  'import sounds',
+  'for name in ("DANK", "GREEN", "PACK", "MINT", "MINT_FILES", "INCO"):',
+  '    setattr(sounds, name, f"{base}/sounds/{name.lower()}")',
+  'sys.exit(sounds.main(args))',
+].join('\n');
+
+const sounds = async (args: readonly string[]): Promise<void> => {
+  const script = findInstalledFile(import.meta.url, 'python/sounds.py');
+  const python = ['run', '--no-project', '--python', '3.12', 'python', '-B', '-X', 'utf8'];
+  await runHelper('uv', [...python, '-c', SOUNDS, script, base, ...args], {
+    missing: () => new ToolFailure('uv is not installed', 'install uv'),
+    failed: (code, last) => new ToolFailure(`sounds.py failed (exit ${code}): ${last}`, 'fix it'),
+  });
+};
+TOOL_RUNS['source.search'] = makeSourceSearch(sounds);
+TOOL_RUNS['source.get'] = makeSourceGet(sounds);

@@ -2,11 +2,19 @@
   "$schema": "../../schemas/registry.schema.json",
   "id": "source.get",
   "capability": "source.get",
-  "description": "Download one result of a source.search into the project as a source (a video or an image), with the result's licence record as its rights: licence, author, page URL and credit line, which the delivery rights log prints.",
+  "description": "Download one result of a source.search into the project as a source (a video, an image or a sound), with the result's licence record as its rights: licence, author, page URL and credit line, which the delivery rights log prints. A sound effect, meme or music is also measured: its asset settings hold seconds, lufs, peak_db and hit_s (the second of the loudest hit), and for a meme key_filter, the ffmpeg filter that keys out its green.",
   "doing": "Downloading a source file",
   "inputs": {
-    "search": { "type": "asset", "required": true, "help": "the results of source.search" },
-    "pick": { "type": "number", "required": true, "help": "the result to download, 1-based" },
+    "search": {
+      "type": "asset",
+      "required": true,
+      "help": "the results of source.search"
+    },
+    "pick": {
+      "type": "number",
+      "required": true,
+      "help": "the result to download, 1-based"
+    },
     "max_mb": {
       "type": "number",
       "default": 500,
@@ -16,11 +24,18 @@
   "output": "other",
   "deterministic": false,
   "checks": [
-    { "name": "licence", "kind": "measured" },
-    { "name": "decodes", "kind": "measured" }
+    {
+      "name": "licence",
+      "kind": "measured"
+    },
+    {
+      "name": "decodes",
+      "kind": "measured"
+    }
   ],
   "cost_usd": 0,
   "requires": ["ffprobe"],
   "example": "mycs run source.get --search as_01JD0000000000000000000008 --pick 2",
-  "craft": ["techniques/sourcing-licences"]
+  "craft": ["techniques/sourcing-licences", "techniques/sounds-and-memes"],
+  "optional": ["uv", "ffmpeg"]
 }

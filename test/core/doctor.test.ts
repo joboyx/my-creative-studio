@@ -161,7 +161,7 @@ describe('runDoctor: requirements', () => {
       status: 'warn',
       state: 'missing',
       found:
-        'not found; disables audio.beats, audio.separate, image.cutout, image.upscale, speech.transcribe, video.reframe, video.search; the face and lip-sync checks stay not_run (avatar.generate, video.lipsync)',
+        'not found; disables audio.beats, audio.separate, image.cutout, image.upscale, speech.transcribe, video.reframe, video.search; the face and lip-sync checks stay not_run, and there is no search for sound effects, memes and music (avatar.generate, source.get, source.search, video.lipsync)',
       fix: 'curl -LsSf https://astral.sh/uv/install.sh | sh',
     });
     expect(byId('blender')).toMatchObject({
@@ -202,7 +202,7 @@ describe('runDoctor: requirements', () => {
       status: 'missing',
       state: 'missing',
       found:
-        'not found; disables audio.beats, audio.clean, audio.mix, audio.separate, avatar.generate, captions.burn, captions.make, deliver.file and 26 more (mycs doctor --json lists them)',
+        'not found; disables audio.beats, audio.clean, audio.mix, audio.separate, avatar.generate, captions.burn, captions.make, deliver.file and 26 more (mycs doctor --json lists them); runs with less (source.get)',
       fix: 'winget install --id Gyan.FFmpeg -e',
       needed_by: [
         'audio.beats',

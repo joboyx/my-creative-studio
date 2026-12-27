@@ -156,7 +156,7 @@ This gate is the last cheap point to change the film.
 
 `mycs stage W4`. Writing the edit list and the mix by hand takes a while: `mycs work start "Cutting the film" --part film`, then `mycs work end <work>`.
 
-- **Sound**: a score (`music.generate`, instrumental) and sound effects (`sfx.generate`: from a prompt, or foley in sync with a take through `--video` when the model takes one), both paid and in the cost at `concept-and-budget`. One mix spec places them: voice-over lines as `voice` tracks, the score as `music` (it ducks under the voice), each effect as `sfx` at its shot time (`mycs craft show techniques/mixing-and-ducking`).
+- **Sound**: a score (`music.generate`, instrumental) and sound effects (`sfx.generate`: from a prompt, or foley in sync with a take through `--video` when the model takes one), both paid and in the cost at `concept-and-budget`. Free ones come first: `mycs run source.search --kind sfx|music` finds them with their licence (`mycs craft show techniques/sounds-and-memes`). One mix spec places them: voice-over lines as `voice` tracks, the score as `music` (it ducks under the voice), each effect as `sfx` at its shot time (`mycs craft show techniques/mixing-and-ducking`).
 
 ```sh
 mycs run sfx.generate --model <model id> --prompt "<the sound>" --seconds <s> --slot sfx-<shot>

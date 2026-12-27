@@ -291,7 +291,8 @@ export const REQUIREMENTS: readonly Requirement[] = [
     required: false,
     purpose:
       'runs the Python helpers in their own environments (the first run of each downloads its packages)',
-    without: 'the face and lip-sync checks stay not_run',
+    without:
+      'the face and lip-sync checks stay not_run, and there is no search for sound effects, memes and music',
     features: [],
     install: UV_INSTALL,
     program: { command: 'uv', versionArgs: ['--version'] },

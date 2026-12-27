@@ -2,21 +2,43 @@
   "$schema": "../../schemas/registry.schema.json",
   "id": "source.search",
   "capability": "source.search",
-  "description": "Search public archives for footage or stills and write the results, each with its licence record (licence, licence URL, author, page, credit line): JSON {query, kind, archives, skipped, results[]}. NASA Image and Video Library and Wikimedia Commons need no key; Pexels and Pixabay only with PEXELS_API_KEY or PIXABAY_API_KEY.",
+  "description": "Search public archives for footage or stills, or free catalogues for sound effects, green screen meme clips and music, and write the results, each with its licence record (licence, licence URL, author, page, credit line): JSON {query, kind, archives, skipped, notes, results[]}. NASA Image and Video Library and Wikimedia Commons need no key; Pexels and Pixabay only with PEXELS_API_KEY or PIXABAY_API_KEY. The kinds sfx, meme and music take a described moment, rank what fits it best first (the user's own shelf, sounds/shelf.json of the studio home, before the rest), and need uv but no key.",
   "doing": "Searching the archives",
   "inputs": {
     "query": {
       "type": "string",
       "required": true,
-      "help": "what to look for, such as \"rocket launch\""
+      "help": "what to look for, such as \"rocket launch\"; for sfx, meme and music what happens in the moment, such as \"he brags, then loses at once\""
     },
-    "kind": { "type": "string", "default": "video", "help": "video, image or any" },
+    "kind": {
+      "type": "string",
+      "default": "video",
+      "help": "video, image or any; or sfx, meme or music"
+    },
     "archive": {
       "type": "string",
       "default": "all",
-      "help": "all, or a comma-separated list of nasa, wikimedia, pexels, pixabay"
+      "help": "for video, image and any: all, or a comma-separated list of nasa, wikimedia, pexels, pixabay"
     },
-    "limit": { "type": "number", "default": 10, "help": "the most results per archive, 1 to 50" }
+    "limit": {
+      "type": "number",
+      "default": 10,
+      "help": "the most results, 1 to 50: per archive for footage and stills, in all for sfx, meme and music"
+    },
+    "job": {
+      "type": "string",
+      "help": "for sfx, meme and music: what the item does there, one or more with commas, the main one first, such as fail,punchline (the craft note lists them)"
+    },
+    "region": {
+      "type": "string",
+      "default": "US",
+      "help": "for sfx, meme and music: the viewers' country, or WORLD; keeps what they understand"
+    },
+    "rights": {
+      "type": "string",
+      "default": "cleared",
+      "help": "for sfx, meme and music: cleared (known rights only), or any, which adds the known memes whose rights nobody has verified: only when the user accepts that risk"
+    }
   },
   "output": "text",
   "deterministic": false,
@@ -24,5 +46,6 @@
   "cost_usd": 0,
   "requires": [],
   "example": "mycs run source.search --query \"rocket launch\" --kind video --archive nasa,wikimedia",
-  "craft": ["techniques/sourcing-licences"]
+  "craft": ["techniques/sourcing-licences", "techniques/sounds-and-memes"],
+  "optional": ["uv"]
 }

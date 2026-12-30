@@ -77,7 +77,7 @@ export function Workbench(props: {
   if (data === null) {
     return (
       <div className="wb">
-        <PlainTopBar project="Studio" />
+        <PlainTopBar project="my-creative-studio" />
         {connection.kind === 'failed' ? (
           <div className="empty failed" role="alert">
             <EmptyIcon kind="failed" />

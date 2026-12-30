@@ -180,7 +180,7 @@ export function LibraryPage(props: {
     setAttempt((count) => count + 1);
   };
   useEffect(() => {
-    document.title = `Library · ${project?.project.name ?? 'Studio'}`;
+    document.title = `Library · ${project?.project.name ?? 'my-creative-studio'}`;
   }, [project?.project.name]);
 
   const runs = useMemo(() => library?.runs ?? [], [library]);

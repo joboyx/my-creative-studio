@@ -774,6 +774,10 @@ test('the theme picker is there while the page loads, when it fails, and before 
   await failing.goto(studio.url);
   await expect(failing.getByRole('status')).toContainText('Loading the project');
   await expect(picker(failing)).toBeVisible();
+  // No project name yet: the top bar and the title of the library name the app.
+  await expect(failing.getByRole('banner')).toContainText('my-creative-studio');
+  await failing.goto(new URL('#/library', studio.url).href);
+  await expect(failing).toHaveTitle('Library · my-creative-studio');
   await failing.unroute('**/api/bootstrap');
   await failing.route('**/api/bootstrap', (route) =>
     route.fulfill({
